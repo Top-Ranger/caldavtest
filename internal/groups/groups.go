@@ -29,4 +29,5 @@ func Register(r *harness.Runner) {
 	registerACL(r)
 	registerOperational(r)
 	registerScheduling(r)
+	registerITIP(r)
 }

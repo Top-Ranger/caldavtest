@@ -444,3 +444,9 @@ Legend: **P** = positive test, **N** = negative test.
 | 6.18 | N | `POST` to outbox with `text/calendar` body lacking the `METHOD` property | 400 | `6.18-outbox-body-no-method` |
 | 6.19 | P | With `schedule-agent: client`, POST to outbox is accepted (202) but causes no scheduling side effects (no event created in any calendar) | 202, no side effect | `6.19-client-agent-no-side-effects` |
 | 6.20 | P | `schedule-default-calendar-URL` property on the principal (default calendar for scheduling) | 207 | `6.20-schedule-default-calendar-url` |
+
+## 14. iTIP scheduling payload conformance (RFC 5546) — runs with section 6 (scheduling advertised)
+
+| # | Type | Test | Expected | Case ID |
+|---|---|---|---|---|
+| 14.1 | P | `REQUEST` with all required props (UID, DTSTAMP, ORGANIZER, DTSTART, SUMMARY optional per method) accepted | 202/204 | `14.1-request-full-props` |

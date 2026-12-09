@@ -1467,6 +1467,35 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.48-patch-malformed-xml-400", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-48")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					for i, body := range [][]byte{
+						[]byte("not xml"),
+						[]byte(`<D:patch xmlns:D="DAV:"><D:set><D:prop><X:p xmlns:X="urn:t">v</D:p></D:set></D:patch>`),
+					} {
+						resp, err := t.Fixtures.Request(ctx, "PATCH", obj, body, map[string]string{"Content-Type": "application/xml; charset=utf-8"})
+						if err != nil {
+							return err
+						}
+						if resp.Status == 405 || resp.Status == 501 {
+							return nil
+						}
+						if resp.Status != 400 {
+							t.Errorf("variant %d: status: got %d, want 400", i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

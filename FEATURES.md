@@ -88,3 +88,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.57 | P | Spot-check that every method advertised in `Allow` actually works (OPTIONS, GET, HEAD, PROPFIND, PROPPATCH, MKCOL, PUT, DELETE, COPY, MOVE, LOCK, UNLOCK, REPORT, POST where applicable) | no 501/405 on advertised methods | `1.57-allow-methods-work` |
 | 1.46 | P | RFC 5789 `PATCH` with an `application/xml` patch document (add/remove/set props) applies exactly the requested changes | 207 | `1.46-patch-xml` |
 | 1.47 | N | `PATCH` with unsupported patch document content type | 415 | `1.47-patch-unsupported-content-type-415` |
+| 1.48 | N | `PATCH` with malformed patch XML | 400 | `1.48-patch-malformed-xml-400` |

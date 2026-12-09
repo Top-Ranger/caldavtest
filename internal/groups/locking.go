@@ -171,6 +171,25 @@ func registerLocking(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "2.7-put-with-lock-token", Group: "locking", Kind: harness.Positive,
+				RequiresFunc: lockRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					obj, token, err := lockFixture(ctx, t, "2-7", false)
+					if err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("via lock"), map[string]string{
+						"Content-Type": "text/plain",
+						"If":           "(<" + token + ">)",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 204)
+					return nil
+				},
+			},
 		},
 	})
 }

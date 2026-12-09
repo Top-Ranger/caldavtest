@@ -185,6 +185,28 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.10-get-vcard-exact-bytes", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-10")
+					obj := ab + "/card.vcf"
+					payload := testdata.MustGet("vcard/valid/vcard40.vcf")
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", payload); err != nil {
+						return err
+					}
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					if normalizeWS(string(get.Body)) != normalizeWS(string(payload)) {
+						t.Errorf("GET body differs from PUT payload (whitespace-normalized)")
+					}
+					t.ExpectBodyContainsFolded(get.Body, "FN:Alice Example")
+					return nil
+				},
+			},
 		},
 	})
 }

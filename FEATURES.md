@@ -212,3 +212,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.7 | P | `PUT` valid vCard 4.0 (`text/vcard; charset=utf-8; version=4.0`) | 201 | `8.7-put-valid-vcard40-201` |
 | 8.8 | N | `PUT` malformed vCard (missing FN/VERSION per RFC 6764) | 400/403/415 | `8.8-put-malformed-vcard` |
 | 8.9 | N | `PUT` vCard version not in supported-address-data (e.g. 4.0 when only 3.0) | 415 | `8.9-put-unsupported-vcard-version-415` |
+| 8.10 | P | `GET` vCard returns exact bytes | 200 | `8.10-get-vcard-exact-bytes` |

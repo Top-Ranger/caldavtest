@@ -366,6 +366,50 @@ func registerPayload(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "10.15-vtimezone-tzoid-roundtrip", Group: "payload", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-10-15", "VEVENT")
+					obj := cal + "/tz.ics"
+					vtz := ical.Component("VTIMEZONE", []ical.Property{
+						{Name: "TZID", Value: "TestZone"},
+					})
+					std := ical.Component("STANDARD", []ical.Property{
+						{Name: "DTSTART", Value: "19701101T020000"},
+						{Name: "TZOFFSETFROM", Value: "+0000"},
+						{Name: "TZOFFSETTO", Value: "+0000"},
+					})
+					vtzLines := append(strings.Split(string(vtz), "\r\n"), strings.Split(string(std), "\r\n")...)
+					vtzLines = append(vtzLines, "END:VTIMEZONE")
+					vevent := ical.Component("VEVENT", []ical.Property{
+						{Name: "UID", Value: "tzoid@caldavtest.local"},
+						{Name: "DTSTAMP", Value: "20260101T000000Z"},
+						{Name: "DTSTART", Params: "TZID=TestZone", Value: "20260601T100000"},
+						{Name: "DTEND", Params: "TZID=TestZone", Value: "20260601T110000"},
+					})
+					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
+					lines = append(lines, vtzLines...)
+					lines = append(lines, strings.Split(string(vevent), "\r\n")...)
+					lines = append(lines, "END:VCALENDAR")
+					payload := ical.Serialize(lines)
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", payload); err != nil {
+						return err
+					}
+					ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false,
+						`<C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + obj)
+					if r == nil || r.Prop() == nil ||
+						!strings.Contains(normalizeWS(r.Prop().InnerXML), "VTIMEZONE") ||
+						!strings.Contains(normalizeWS(r.Prop().InnerXML), "TZID=TestZone") {
+						t.Errorf("VTIMEZONE/TZOID did not round-trip")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -264,3 +264,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 10.12 | N | iCalendar content line exceeding 75 octets without folding | 400/403 or folded on ingest (documented) | `10.12-long-line-unfolded` |
 | 10.13 | P | VALARM nested inside VEVENT round-trips; invalid component nesting (VALARM at top level) | 201 vs 400/403 | `10.13-valarm-nested-roundtrip` |
 | 10.14 | N | iCalendar with duplicate UID within one resource / conflicting DTSTART vs RECURRENCE-ID | 400/403 or deterministic | `10.14-duplicate-uid-in-resource` |
+| 10.15 | P | iCalendar with VTIMEZONE referenced by DTSTART;TZOID round-trips | 207 | `10.15-vtimezone-tzoid-roundtrip` |

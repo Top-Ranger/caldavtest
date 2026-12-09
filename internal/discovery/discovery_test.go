@@ -96,3 +96,28 @@ func TestDiscoverEndToEnd(t *testing.T) {
 		t.Error("Requires() logic wrong")
 	}
 }
+
+func TestLocationToPath(t *testing.T) {
+	cases := map[string]string{
+		"/dav/alice/":                            "/dav/alice/",
+		"https://dav.example.com/dav/alice/":     "/dav/alice/",
+		"https://dav.example.com":                "/",
+		"https://dav.example.com/dav/alice/?x=1": "/dav/alice/",
+		"dav/alice/":                             "/dav/alice/",
+	}
+	for in, want := range cases {
+		if got := locationToPath(in); got != want {
+			t.Errorf("locationToPath(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestRequiresIsCaseInsensitive(t *testing.T) {
+	f := &Features{DAVTokens: map[string]bool{"dav:basicsearch": true, "calendar-access": true}}
+	if !f.Requires("DAV:basicsearch") || !f.Requires("Calendar-Access") {
+		t.Error("Requires should match DAV tokens case-insensitively")
+	}
+	if f.Requires("acl") {
+		t.Error("Requires should reject absent token")
+	}
+}

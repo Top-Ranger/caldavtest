@@ -2,6 +2,7 @@ package report
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"os"
@@ -90,6 +91,12 @@ func (j jsonReporter) Write(results *harness.Results, feats *discovery.Features,
 
 type junit struct{ out string }
 
+func xmlEscapeString(s string) string {
+	var b strings.Builder
+	_ = xml.EscapeText(&b, []byte(s))
+	return b.String()
+}
+
 func (j junit) Write(results *harness.Results, feats *discovery.Features, cfg *config.Config) error {
 	w, closeFn, err := writer(j.out)
 	if err != nil {
@@ -99,14 +106,14 @@ func (j junit) Write(results *harness.Results, feats *discovery.Features, cfg *c
 	fmt.Fprintln(w, `<?xml version="1.0" encoding="UTF-8"?>`)
 	fmt.Fprintf(w, "<testsuites tests=\"%d\">\n", len(results.Items))
 	for _, r := range results.Items {
-		fmt.Fprintf(w, "  <testcase classname=\"%s\" name=\"%s\">", r.Case.Group, r.Case.ID)
+		fmt.Fprintf(w, "  <testcase classname=\"%s\" name=\"%s\">", xmlEscapeString(r.Case.Group), xmlEscapeString(r.Case.ID))
 		switch r.Status {
 		case harness.StatusFail:
-			fmt.Fprintf(w, "<failure>%s</failure>", r.Detail)
+			fmt.Fprintf(w, "<failure>%s</failure>", xmlEscapeString(r.Detail))
 		case harness.StatusError:
-			fmt.Fprintf(w, "<error>%s</error>", r.Detail)
+			fmt.Fprintf(w, "<error>%s</error>", xmlEscapeString(r.Detail))
 		case harness.StatusSkip:
-			fmt.Fprintf(w, "<skipped>%s</skipped>", r.Detail)
+			fmt.Fprintf(w, "<skipped>%s</skipped>", xmlEscapeString(r.Detail))
 		}
 		fmt.Fprintln(w, "</testcase>")
 	}

@@ -787,8 +787,8 @@ func registerCalDAV(r *harness.Runner) {
 						{Name: "DTEND", Value: "20260601T110000Z"},
 					})
 					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
-					lines = append(lines, strings.Split(string(vevent), "\r\n")...)
-					lines = append(lines, strings.Split(string(alarm), "\r\n")...)
+					lines = append(lines, ical.SplitLines(string(vevent))...)
+					lines = append(lines, ical.SplitLines(string(alarm))...)
 					lines = append(lines, "END:VEVENT", "END:VCALENDAR")
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", ical.Serialize(lines)); err != nil {
 						return err
@@ -1046,8 +1046,8 @@ func registerCalDAV(r *harness.Runner) {
 						{Name: "SUMMARY", Value: "task"},
 					})
 					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
-					lines = append(lines, strings.Split(string(vevent), "\r\n")...)
-					lines = append(lines, strings.Split(string(vtodo), "\r\n")...)
+					lines = append(lines, ical.SplitLines(string(vevent))...)
+					lines = append(lines, ical.SplitLines(string(vtodo))...)
 					lines = append(lines, "END:VCALENDAR")
 					resp, err := t.Fixtures.Request(ctx, "PUT", obj, ical.Serialize(lines), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 					if err != nil {
@@ -1198,7 +1198,7 @@ func registerCalDAV(r *harness.Runner) {
 						{Name: "DUE", Value: "20260605T100000Z"},
 					})
 					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
-					lines = append(lines, strings.Split(string(vtodo), "\r\n")...)
+					lines = append(lines, ical.SplitLines(string(vtodo))...)
 					lines = append(lines, "END:VCALENDAR")
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", ical.Serialize(lines)); err != nil {
 						return err

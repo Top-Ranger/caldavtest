@@ -48,3 +48,19 @@ func TestTodoBuilder(t *testing.T) {
 		t.Fatalf("built todo invalid: %v", err)
 	}
 }
+
+func TestBuiltEventHasNoBlankLines(t *testing.T) {
+	start := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
+	for _, data := range [][]byte{
+		Event("u@x", start, start.Add(time.Hour), "S"),
+		EventAt("u@x", start, start.Add(time.Hour), "S", start),
+		Todo("u@x", "t"),
+	} {
+		if strings.Contains(string(data), "\r\n\r\n") {
+			t.Errorf("built payload contains a blank line: %q", data)
+		}
+		if err := Validate(data); err != nil {
+			t.Errorf("built payload does not validate: %v\n%q", err, data)
+		}
+	}
+}

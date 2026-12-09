@@ -13,7 +13,7 @@ data, so runs are repeatable and non-destructive.
 
 | Document | Contents |
 |----------|----------|
-| [docs/ROADMAP.md](docs/ROADMAP.md) | The complete test plan: 349 feature-gated positive/negative cases across 17 sections, sorted by advertised server features, each mapped to its RFC |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | The complete test plan: 351 feature-gated positive/negative cases across 17 sections, sorted by advertised server features, each mapped to its RFC |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design of the tester: packages, discovery, execution model, fixture/test-data lifecycle, secrets handling |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to add a roadmap section or test case, run the suite, and open a PR |
 
@@ -89,7 +89,10 @@ All flags have env equivalents (`CALDAVTEST_SERVER`, `CALDAVTEST_USER`,
 | Flag | Default | Meaning |
 |------|---------|---------|
 | `-server` | — (required unless `-webui` without server) | Server base URL |
-| `-user` / `-pass` | — (required unless `-webui` without user) | Credentials |
+| `-user` / `-pass` | — (required unless `-webui` without user) | Credentials (falls back to `-netrc` / `~/.netrc` when unset) |
+| `-pass-stdin` | `false` | Read the password from the first line of stdin |
+| `-netrc` | `~/.netrc` if present | netrc file with `machine`/`login`/`password` entries |
+| `-user2` / `-pass2` | — | Optional second account for multi-user ACL/proxy tests |
 | `-auth` | `auto` | `auto`, `basic`, or `digest` (RFC 7616) |
 | `-insecure` | `false` | Skip TLS verification (lab servers only) |
 | `-req-timeout` | `30s` | Per-request timeout |

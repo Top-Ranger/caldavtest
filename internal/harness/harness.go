@@ -67,7 +67,10 @@ func (t *T) ExpectStatusIn(got int, want ...int) {
 }
 
 func (t *T) ExpectHeader(hdr map[string][]string, name, wantSubstr string) {
-	vals := hdr[name]
+	vals := hdr[http.CanonicalHeaderKey(name)]
+	if len(vals) == 0 {
+		vals = hdr[name]
+	}
 	if len(vals) == 0 {
 		t.Errorf("header %s missing", name)
 		return

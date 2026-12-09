@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"caldavtest/internal/client"
@@ -52,7 +53,7 @@ type Features struct {
 
 func (f *Features) Requires(tokens ...string) bool {
 	for _, t := range tokens {
-		if !f.DAVTokens[t] {
+		if !f.DAVTokens[strings.ToLower(t)] {
 			return false
 		}
 	}
@@ -63,6 +64,9 @@ func (f *Features) HomeSetPaths() []string {
 	out := append([]string{}, f.CalendarHomeSet...)
 	out = append(out, f.AddressbookHomeSet...)
 	out = append(out, f.PrincipalCollections...)
+	if f.CurrentPrincipal != "" {
+		out = append(out, f.CurrentPrincipal)
+	}
 	if f.ScheduleInboxURL != "" {
 		out = append(out, f.ScheduleInboxURL)
 	}
@@ -82,7 +86,7 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 		return nil, err
 	}
 	for _, tok := range strings.Split(resp.Headers.Get("DAV"), ",") {
-		if tok = strings.TrimSpace(tok); tok != "" {
+		if tok = strings.ToLower(strings.TrimSpace(tok)); tok != "" {
 			f.DAVTokens[tok] = true
 		}
 	}
@@ -99,7 +103,7 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 	f.HasCheckin = f.DAVTokens["checkin"]
 	f.HasCalendarProxy = f.DAVTokens["calendar-proxy"]
 	f.HasSync = f.DAVTokens["sync-collection"]
-	f.HasDASL = f.DAVTokens["DAV:basicsearch"] || f.DAVTokens["basicsearch"]
+	f.HasDASL = f.DAVTokens["dav:basicsearch"] || f.DAVTokens["basicsearch"]
 	f.HasBind = f.DAVTokens["bind"]
 	f.HasOrdered = f.DAVTokens["ordered-collections"]
 	f.HasRedirectRefs = f.DAVTokens["redirectrefs"]
@@ -183,6 +187,26 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 	return f, nil
 }
 
+// locationToPath converts a redirect Location header into a request path:
+// absolute URLs are reduced to their path, relative references are resolved
+// against the server root.
+func locationToPath(loc string) string {
+	u, err := url.Parse(loc)
+	if err != nil {
+		return ""
+	}
+	if u.IsAbs() {
+		if u.Path == "" {
+			return "/"
+		}
+		return u.EscapedPath()
+	}
+	if strings.HasPrefix(loc, "/") {
+		return loc
+	}
+	return "/" + loc
+}
+
 func probeWellKnown(ctx context.Context, cl *client.Client) string {
 	for _, wk := range []string{"/.well-known/caldav", "/.well-known/carddav"} {
 		resp, err := cl.Do(ctx, client.Request{Method: "GET", Path: wk, NoRedirect: true})
@@ -191,7 +215,9 @@ func probeWellKnown(ctx context.Context, cl *client.Client) string {
 		}
 		if resp.Status >= 300 && resp.Status < 400 {
 			if loc := resp.Headers.Get("Location"); loc != "" {
-				return loc
+				if p := locationToPath(loc); p != "" {
+					return p
+				}
 			}
 		}
 	}

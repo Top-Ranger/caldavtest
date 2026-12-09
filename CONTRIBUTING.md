@@ -2,7 +2,7 @@
 
 Guide for humans and AI coding assistants. Read [README.md](README.md) first,
 then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and
-[docs/ROADMAP.md](docs/ROADMAP.md) for the test plan (349 cases, 17 sections).
+[docs/ROADMAP.md](docs/ROADMAP.md) for the test plan (351 cases, 17 sections).
 
 ## Rules of the road
 

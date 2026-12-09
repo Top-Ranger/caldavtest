@@ -575,9 +575,9 @@ func registerOperational(r *harness.Runner) {
 					if err != nil {
 						return nil
 					}
-					var code int
-					if _, err := fmt.Sscanf(line, "HTTP/%*s %d", &code); err != nil {
-						t.Errorf("unparseable status line %q", line)
+					code, err := parseStatusCode(line)
+					if err != nil {
+						t.Errorf("%v", err)
 						return nil
 					}
 					t.ExpectStatusIn(code, 400, 501)

@@ -43,3 +43,42 @@ func TestNoAuthSendsNoAuthorizationHeader(t *testing.T) {
 		t.Errorf("authenticated request: status=%d auth=%q", resp2.Status, gotAuth)
 	}
 }
+
+func TestRelativePathGetsLeadingSlash(t *testing.T) {
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	cl, err := New(config.ClientConfig{Server: srv.URL, User: "u", Password: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := cl.Do(context.Background(), Request{Method: "GET", Path: "dav/alice/cal/f.ics"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Status != 200 {
+		t.Fatalf("status = %d", resp.Status)
+	}
+	if gotPath != "/dav/alice/cal/f.ics" {
+		t.Errorf("server saw path %q, want /dav/alice/cal/f.ics", gotPath)
+	}
+}
+
+func TestNormalizePath(t *testing.T) {
+	cases := map[string]string{
+		"dav/alice/f.ics":         "/dav/alice/f.ics",
+		"/dav/alice/f.ics":        "/dav/alice/f.ics",
+		"*":                       "*",
+		"https://other.example/x": "https://other.example/x",
+		"http://other.example/y":  "http://other.example/y",
+		"":                        "/",
+	}
+	for in, want := range cases {
+		if got := normalizePath(in); got != want {
+			t.Errorf("normalizePath(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

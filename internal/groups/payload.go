@@ -226,11 +226,12 @@ func registerPayload(r *harness.Runner) {
 					}
 					body := make([]byte, size)
 					prefix := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:big@caldavtest.local\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260601T100000Z\r\nDTEND:20260601T110000Z\r\nDESCRIPTION:"
+					suffix := "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
 					copy(body, []byte(prefix))
-					for i := len(prefix); i < int(size)-16; i++ {
+					for i := len(prefix); i < int(size)-len(suffix); i++ {
 						body[i] = 'x'
 					}
-					copy(body[int(size)-16:], []byte("\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"))
+					copy(body[int(size)-len(suffix):], []byte(suffix))
 					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/big.ics", body, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 					if err != nil {
 						return err
@@ -319,8 +320,8 @@ func registerPayload(r *harness.Runner) {
 						{Name: "DTEND", Value: "20260601T110000Z"},
 					})
 					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
-					lines = append(lines, strings.Split(string(vevent), "\r\n")...)
-					lines = append(lines, strings.Split(string(alarm), "\r\n")...)
+					lines = append(lines, ical.SplitLines(string(vevent))...)
+					lines = append(lines, ical.SplitLines(string(alarm))...)
 					lines = append(lines, "END:VEVENT", "END:VCALENDAR")
 					payload := ical.Serialize(lines)
 					resp, err := t.Fixtures.Request(ctx, "PUT", obj, payload, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
@@ -351,8 +352,8 @@ func registerPayload(r *harness.Runner) {
 						})
 					}
 					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
-					lines = append(lines, strings.Split(string(mk("20260601T100000Z")), "\r\n")...)
-					lines = append(lines, strings.Split(string(mk("20260602T100000Z")), "\r\n")...)
+					lines = append(lines, ical.SplitLines(string(mk("20260601T100000Z")))...)
+					lines = append(lines, ical.SplitLines(string(mk("20260602T100000Z")))...)
 					lines = append(lines, "END:VCALENDAR")
 					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/dup.ics", ical.Serialize(lines), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 					if err != nil {
@@ -380,7 +381,7 @@ func registerPayload(r *harness.Runner) {
 						{Name: "TZOFFSETFROM", Value: "+0000"},
 						{Name: "TZOFFSETTO", Value: "+0000"},
 					})
-					vtzLines := append(strings.Split(string(vtz), "\r\n"), strings.Split(string(std), "\r\n")...)
+					vtzLines := append(ical.SplitLines(string(vtz)), ical.SplitLines(string(std))...)
 					vtzLines = append(vtzLines, "END:VTIMEZONE")
 					vevent := ical.Component("VEVENT", []ical.Property{
 						{Name: "UID", Value: "tzoid@caldavtest.local"},
@@ -390,7 +391,7 @@ func registerPayload(r *harness.Runner) {
 					})
 					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
 					lines = append(lines, vtzLines...)
-					lines = append(lines, strings.Split(string(vevent), "\r\n")...)
+					lines = append(lines, ical.SplitLines(string(vevent))...)
 					lines = append(lines, "END:VCALENDAR")
 					payload := ical.Serialize(lines)
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", payload); err != nil {
@@ -422,7 +423,7 @@ func registerPayload(r *harness.Runner) {
 						{Name: "DTSTART", Params: "VALUE=DATE", Value: "20260601"},
 					})
 					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
-					lines = append(lines, strings.Split(string(vevent), "\r\n")...)
+					lines = append(lines, ical.SplitLines(string(vevent))...)
 					lines = append(lines, "END:VCALENDAR")
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", ical.Serialize(lines)); err != nil {
 						return err
@@ -458,7 +459,7 @@ func registerPayload(r *harness.Runner) {
 						{Name: "EXDATE", Value: "20260603T100000Z"},
 					})
 					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
-					lines = append(lines, strings.Split(string(vevent), "\r\n")...)
+					lines = append(lines, ical.SplitLines(string(vevent))...)
 					lines = append(lines, "END:VCALENDAR")
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", ical.Serialize(lines)); err != nil {
 						return err
@@ -469,8 +470,8 @@ func registerPayload(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(resp.Status, 207)
-					if n := strings.Count(string(resp.Body), "DTSTART"); n != 6 {
-						t.Errorf("expand: %d DTSTART, want exactly 6 (5 RRULE - 1 EXDATE + 1 RDATE)", n)
+					if n := strings.Count(string(resp.Body), "DTSTART"); n != 5 {
+						t.Errorf("expand: %d DTSTART, want exactly 5 (5 RRULE - 1 EXDATE + 1 RDATE)", n)
 					}
 					return nil
 				},

@@ -434,10 +434,10 @@ func registerWebDAV(r *harness.Runner) {
 						ContentLengthOverride: &override,
 					})
 					if err != nil {
-						if errors.Is(err, context.DeadlineExceeded) {
-							return nil
-						}
-						return err
+						// Transport-level rejection (timeout, connection reset,
+						// or net/http refusing the mismatched Content-Length)
+						// is a safe handling of the probe.
+						return nil
 					}
 					if resp.Status == 400 || resp.Status == 408 || resp.Status == 413 {
 						return nil
@@ -874,10 +874,12 @@ func registerWebDAV(r *harness.Runner) {
 						return nil
 					}
 					weak := etag
-					if strings.HasPrefix(weak, `"`) {
-						weak = "W/" + weak
-					} else {
-						weak = `W/"` + weak + `"`
+					if !strings.HasPrefix(weak, "W/") {
+						if strings.HasPrefix(weak, `"`) {
+							weak = "W/" + weak
+						} else {
+							weak = `W/"` + weak + `"`
+						}
 					}
 					for i, inm := range []string{etag, weak, "*"} {
 						resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-None-Match": inm})

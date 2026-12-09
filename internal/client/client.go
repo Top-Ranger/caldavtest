@@ -101,7 +101,20 @@ func New(cfg config.ClientConfig) (*Client, error) {
 	return c, nil
 }
 
+// normalizePath makes a request path absolute: relative paths get a leading
+// slash, absolute URLs are kept as-is, and the OPTIONS "*" form is preserved.
+func normalizePath(p string) string {
+	if p == "*" || strings.HasPrefix(p, "http://") || strings.HasPrefix(p, "https://") {
+		return p
+	}
+	if !strings.HasPrefix(p, "/") {
+		return "/" + p
+	}
+	return p
+}
+
 func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
+	req.Path = normalizePath(req.Path)
 	var lastErr error
 	for attempt := 0; attempt <= c.retries; attempt++ {
 		resp, err := c.doOnce(ctx, req)
@@ -130,6 +143,13 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 }
 
 func (c *Client) requestURI(path string) string {
+	if u, err := url.Parse(path); err == nil && u.IsAbs() {
+		uri := u.RequestURI()
+		if uri == "" {
+			uri = "/"
+		}
+		return uri
+	}
 	u, err := url.Parse(c.base)
 	if err != nil {
 		return path
@@ -164,7 +184,12 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 	if req.NoRedirect {
 		ctx = context.WithValue(ctx, noRedirectKey, true)
 	}
-	url := c.base + req.Path
+	url := req.Path
+	if url == "*" {
+		url = c.base + "/"
+	} else if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
+		url = c.base + url
+	}
 	httpReq, err := http.NewRequestWithContext(ctx, req.Method, url, bytes.NewReader(req.Body))
 	if err != nil {
 		return nil, err

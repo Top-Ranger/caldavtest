@@ -260,8 +260,11 @@ func registerLocking(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatusIn(resp.Status, 200, 201)
-					if !strings.Contains(normalizeWS(string(resp.Body)), "Second-60") {
-						t.Errorf("lockdiscovery does not contain Second-60")
+					// RFC 4918: the server may grant a different (e.g. capped)
+					// timeout than requested; only require a timeout to be present.
+					body := normalizeWS(string(resp.Body))
+					if !strings.Contains(body, "Second-") && !strings.Contains(body, "Infinite") {
+						t.Errorf("lockdiscovery contains no timeout: %.120s", body)
 					}
 					return nil
 				},
@@ -303,8 +306,9 @@ func registerLocking(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(resp.Status, 200)
-					if !strings.Contains(normalizeWS(string(resp.Body)), "Second-600") {
-						t.Errorf("refreshed lockdiscovery does not contain Second-600")
+					body := normalizeWS(string(resp.Body))
+					if !strings.Contains(body, "Second-") && !strings.Contains(body, "Infinite") {
+						t.Errorf("refreshed lockdiscovery contains no timeout: %.120s", body)
 					}
 					return nil
 				},

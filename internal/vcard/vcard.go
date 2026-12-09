@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -11,9 +12,12 @@ import (
 var (
 	errEmpty     = errors.New("vcard: empty payload")
 	errNoCRLF    = errors.New("vcard: missing CRLF line endings")
+	errBareLF    = errors.New("vcard: bare LF line ending")
 	errNoVersion = errors.New("vcard: missing VERSION")
 	errNoFN      = errors.New("vcard: missing FN")
 )
+
+var bareLF = regexp.MustCompile(`[^\r]\n`)
 
 func Validate(data []byte) error {
 	if len(data) == 0 {
@@ -21,6 +25,9 @@ func Validate(data []byte) error {
 	}
 	if !bytes.Contains(data, []byte("\r\n")) {
 		return errNoCRLF
+	}
+	if bareLF.Match(data) || bytes.HasPrefix(data, []byte("\n")) {
+		return errBareLF
 	}
 	text := string(data)
 	if !strings.Contains(text, "VERSION:") {

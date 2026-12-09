@@ -10,7 +10,10 @@ import (
 	"caldavtest/internal/harness"
 )
 
-var linkHeaderRe = regexp.MustCompile(`^<[^>]+>(\s*;\s*[A-Za-z-]+="[^"]*")*$`)
+// RFC 8288 link-value: "<" URI-Reference ">" *( ";" link-param ) where a
+// link-param is token [ "=" ( token / quoted-string ) ] — values may be
+// unquoted tokens (e.g. rel=alternate), not only quoted-strings.
+var linkHeaderRe = regexp.MustCompile(`^<[^>]+>(; *[!#$%&'*+\-.^_` + "`" + `|~0-9A-Za-z]+( *= *("[^"]*"|[^;]*))?)*$`)
 
 // registerHTTP wires roadmap section 16 (HTTP-level RFC behaviors). Cases
 // are added one roadmap test at a time.
@@ -21,7 +24,8 @@ func registerHTTP(r *harness.Runner) {
 			{
 				ID: "16.1-current-user-principal-on-any-resource", Group: "http-level", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					for _, p := range []string{davBase(t), davCol(t, "col-16-1")} {
+					col := mkDavCol(ctx, t, "col-16-1")
+					for _, p := range []string{davBase(t), col} {
 						ms, resp, err := t.Fixtures.Propfind(ctx, p, "0", false, "<D:current-user-principal/>")
 						if err != nil {
 							return err
@@ -73,7 +77,7 @@ func registerHTTP(r *harness.Runner) {
 			{
 				ID: "16.3-malformed-link-request-header", Group: "http-level", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					base := davCol(t, "col-16-3")
+					base := mkDavCol(ctx, t, "col-16-3")
 					resp, err := t.Client.Do(ctx, client.Request{
 						Method: "PROPFIND", Path: base, Body: propfindProps("<D:displayname/>"),
 						Headers:    map[string]string{"Depth": "0"},
@@ -97,7 +101,7 @@ func registerHTTP(r *harness.Runner) {
 			{
 				ID: "16.4-error-responses-have-body-and-content-type", Group: "http-level", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					base := davCol(t, "col-16-4")
+					base := mkDavCol(ctx, t, "col-16-4")
 					get, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: base + "/no-such-object"})
 					if err != nil {
 						return err

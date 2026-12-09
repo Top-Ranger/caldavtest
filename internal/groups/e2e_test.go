@@ -1,8 +1,10 @@
 package groups
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -192,5 +194,53 @@ func TestEndToEndMiniRun(t *testing.T) {
 	}
 	if len(fake.collections) != 1 {
 		t.Errorf("fixtures leaked collections: %v", fake.collections)
+	}
+}
+
+func TestParseStatusCode(t *testing.T) {
+	for line, want := range map[string]int{
+		"HTTP/1.1 400 Bad Request": 400,
+		"HTTP/2 207":               207,
+	} {
+		got, err := parseStatusCode(line)
+		if err != nil || got != want {
+			t.Errorf("parseStatusCode(%q) = %d, %v; want %d", line, got, err, want)
+		}
+	}
+	if _, err := parseStatusCode("garbage"); err == nil {
+		t.Error("expected error for non-status line")
+	}
+}
+
+func TestOptionsAsterisk(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	lineCh := make(chan string, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		line, _ := bufio.NewReader(conn).ReadString('\n')
+		fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nDAV: 1, 2, 3\r\nAllow: OPTIONS\r\nContent-Length: 0\r\n\r\n")
+		lineCh <- strings.TrimSpace(line)
+	}()
+	cl, err := client.New(config.ClientConfig{Server: "http://" + ln.Addr().String(), User: "u", Password: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := cl.Do(context.Background(), client.Request{Method: "OPTIONS", Path: "*"})
+	if err != nil {
+		t.Fatalf("OPTIONS *: %v", err)
+	}
+	if resp.Status != 200 {
+		t.Errorf("status = %d, want 200", resp.Status)
+	}
+	if line := <-lineCh; line != "OPTIONS * HTTP/1.1" {
+		t.Errorf("server saw request line %q, want %q", line, "OPTIONS * HTTP/1.1")
 	}
 }

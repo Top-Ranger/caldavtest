@@ -1,6 +1,7 @@
 package dav
 
 import (
+	"encoding/xml"
 	"strings"
 	"testing"
 )
@@ -112,3 +113,29 @@ func TestReportBodiesContainNamespaces(t *testing.T) {
 		t.Errorf("sync-collection without limit should omit it: %s", scNoLimit)
 	}
 }
+
+func TestMkcalendarBodyWellFormed(t *testing.T) {
+	body := MkcalendarBody("my cal", "VEVENT", "VTODO")
+	var v any
+	if err := xmlUnmarshal(body, &v); err != nil {
+		t.Fatalf("MkcalendarBody not well-formed XML: %v\n%s", err, body)
+	}
+	s := string(body)
+	if strings.Count(s, "<C:mkcalendar") != 1 || strings.Count(s, "</C:mkcalendar>") != 1 {
+		t.Errorf("mkcalendar root element duplicated: %s", s)
+	}
+	for _, want := range []string{`C:comp name="VEVENT"`, `C:comp name="VTODO"`, "<D:displayname>my cal</D:displayname>", "<C:calendar/>"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("body missing %q: %s", want, s)
+		}
+	}
+}
+
+func TestMkcolAddressbookBodyWellFormed(t *testing.T) {
+	var v any
+	if err := xmlUnmarshal(MkcolAddressbookBody("desc"), &v); err != nil {
+		t.Fatalf("MkcolAddressbookBody not well-formed: %v", err)
+	}
+}
+
+func xmlUnmarshal(b []byte, v any) error { return xml.Unmarshal(b, v) }

@@ -1003,6 +1003,36 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.35-move-event-to-addressbook", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access", "addressbook"},
+				RequiresFunc: func(f *discovery.Features) bool {
+					return calRequired(f) && f.AddressbookHome != ""
+				},
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-35", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					ab := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.AddressbookHome, "ab-5-35"), "/")
+					resp, err := t.Fixtures.Request(ctx, "MKCOL", ab, []byte(`<?xml version="1.0"?><mkcol xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><set><prop><resourcetype><collection/><C:addressbook/></resourcetype></prop></set></mkcol>`), nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 201 {
+						t.Fixtures.Track(ab)
+					}
+					mv, err := t.Fixtures.Request(ctx, "MOVE", obj, nil, map[string]string{
+						"Destination": t.Client.Base() + "/" + ab + "/event.ics",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(mv.Status, 403, 409, 400, 415)
+					return nil
+				},
+			},
 		},
 	})
 }

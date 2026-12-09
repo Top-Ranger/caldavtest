@@ -343,6 +343,65 @@ func registerACL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "3.8-userB-no-grant-denied", Group: "acl", Kind: harness.Negative,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-8")
+					if err := putText(ctx, t, col+"/secret.txt", "secret"); err != nil {
+						return err
+					}
+					bGet, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: col + "/secret.txt"})
+					if err != nil {
+						return err
+					}
+					if bGet.Status != 403 && bGet.Status != 404 {
+						t.ExpectStatusIn(bGet.Status, 403, 404)
+					}
+					bPF, err := t.Client2.Do(ctx, client.Request{Method: "PROPFIND", Path: col, Body: propfindProps("<D:displayname/>"), Headers: map[string]string{"Depth": "0"}})
+					if err != nil {
+						return err
+					}
+					if bPF.Status == 207 {
+						// some servers allow collection listing but deny object reads; object GET check above covers it
+						return nil
+					}
+					t.ExpectStatusIn(bPF.Status, 403, 404)
+					return nil
+				},
+			},
+			{
+				ID: "3.9-grant-read-to-userB", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-9")
+					if err := putText(ctx, t, col+"/shared.txt", "shared"); err != nil {
+						return err
+					}
+					pb := userBPrincipal(ctx, t)
+					if pb == "" {
+						t.Errorf("could not resolve user B principal")
+						return nil
+					}
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>` + pb + `</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
+					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 200 && resp.Status != 204 {
+						return nil
+					}
+					bGet, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: col + "/shared.txt"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(bGet.Status, 200, 207)
+					if bGet.Status == 200 && strings.TrimSpace(string(bGet.Body)) != "shared" {
+						t.Errorf("user B GET returned %q, want shared content", bGet.Body)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

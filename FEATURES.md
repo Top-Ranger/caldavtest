@@ -459,3 +459,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 14.8 | P | `VEVENT` in scheduling message carries `DTEND` or `DURATION` (not both) | 202/204 vs 400 | `14.8-dtend-xor-duration` |
 | 14.9 | N | iTIP with both `DTEND` and `DURATION` | 400/403 | `14.9-dtend-and-duration` |
 | 14.10 | P | `FREEBUSY` iTIP with `FREEBUSY` periods accepted to outbox | 202 | `14.10-freebusy-periods` |
+| 3.8 | N | Authenticated as user B, attempt `PROPFIND`/`GET` on user A's collection with no grant | 403 | `3.8-userB-no-grant-denied` |

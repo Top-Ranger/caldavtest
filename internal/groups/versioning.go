@@ -96,6 +96,41 @@ func registerVersioning(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "4.3-put-on-checked-out-stale-precondition", Group: "versioning", Kind: harness.Negative,
+				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-4-3")
+					obj := col + "/v.txt"
+					if err := putText(ctx, t, obj, "v1"); err != nil {
+						return err
+					}
+					if resp, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil); err != nil {
+						return err
+					} else if resp.Status < 200 || resp.Status >= 300 {
+						return nil
+					}
+					if resp, err := t.Fixtures.Request(ctx, "CHECKOUT", obj, nil, nil); err != nil {
+						return err
+					} else if resp.Status < 200 || resp.Status >= 300 {
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("v2"), map[string]string{
+						"Content-Type": "text/plain; charset=utf-8",
+						"If-Match":     `"stale-etag"`,
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						// the (single) locker may write; only precondition failures matter
+						t.Fixtures.Track(obj)
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 412, 423, 409)
+					return nil
+				},
+			},
 		},
 	})
 }

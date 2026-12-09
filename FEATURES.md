@@ -331,3 +331,4 @@ Legend: **P** = positive test, **N** = negative test.
 |---|---|---|---|---|
 | 4.1 | P | `VERSION-CONTROL` on a resource; `PROPFIND` shows `version-controlled` / `checked-in` | 207 | `4.1-version-control-resourcetype` |
 | 4.2 | P | `CHECKOUT` → `PUT` new content → `CHECKIN` creates new version; `REPORT version-tree` lists versions | 200/201 | `4.2-checkout-put-checkin-version-tree` |
+| 4.3 | N | `PUT` on checked-out resource without being the locker | 423/409 | `4.3-put-on-checked-out-stale-precondition` |

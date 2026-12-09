@@ -149,3 +149,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.14 | P | `GET` calendar object returns exact bytes | 200 | `5.14-get-object-exact-bytes` |
 | 5.15 | P | `calendar-data` property in PROPFIND returns the iCalendar | 207 | `5.15-propfind-calendar-data` |
 | 5.16 | N | `PROPFIND` requesting `calendar-data` with invalid `calendar-data` XML element (bad time-range) | 400 | `5.16-propfind-calendar-data-bad-timerange` |
+
+### 5b. CalDAV REPORTs
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 5.17 | P | `REPORT calendar-query` with `comp-filter` VEVENT, no time-range → all VEVENTs | 207 multistatus with hrefs+calendar-data | `5.17-calendar-query-all-vevents` |

@@ -476,6 +476,28 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.17-calendar-query-all-vevents", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-17", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryBody(
+						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter>`))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+obj)
+					r := ms.FindHrefSuffix("/" + obj)
+					if r == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "UID:valid-event-1@caldavtest.local") {
+						t.Errorf("calendar-query response missing calendar-data for /%s", obj)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

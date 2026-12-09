@@ -269,6 +269,39 @@ func registerScheduling(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "6.12-request-reply-cancel-sequence", Group: "scheduling", Kind: harness.Positive,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					mk := func(method, extra string) []byte {
+						return []byte("BEGIN:VCALENDAR\r\nMETHOD:" + method + "\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\n" + extra + "END:VCALENDAR\r\n")
+					}
+					evt := "BEGIN:VEVENT\r\nUID:itip-6-12\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nDTEND:20260202T100000Z\r\nORGANIZER:mailto:organizer@example.com\r\nSUMMARY:s\r\nEND:VEVENT\r\n"
+					reply := "BEGIN:VEVENT\r\nUID:itip-6-12\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:attendee@example.com\r\nEND:VEVENT\r\n"
+					cancel := "BEGIN:VEVENT\r\nUID:itip-6-12\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nORGANIZER:mailto:organizer@example.com\r\nEND:VEVENT\r\n"
+					for _, m := range []struct{ method, body string }{
+						{"REQUEST", string(mk("REQUEST", evt))},
+						{"REPLY", string(mk("REPLY", reply))},
+						{"CANCEL", string(mk("CANCEL", cancel))},
+					} {
+						resp, err := t.Fixtures.Request(ctx, "POST", outbox(t), []byte(m.body), map[string]string{
+							"Content-Type": "text/calendar; charset=utf-8",
+							"Originator":   "mailto:organizer@example.com",
+							"Recipient":    "mailto:attendee@example.com",
+						})
+						if err != nil {
+							return err
+						}
+						if resp.Status < 200 || resp.Status >= 300 {
+							t.Errorf("POST %s to outbox: status %d, want 202/204", m.method, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

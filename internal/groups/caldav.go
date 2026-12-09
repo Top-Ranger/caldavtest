@@ -177,6 +177,37 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.7b-mkcalendar-sets-props", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, "cal-5-7b"), "/")
+					resp, err := t.Fixtures.Request(ctx, "MKCALENDAR", cal, dav.MkcalendarBody("cal-5-7b-name", "VEVENT", "VTODO"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 201)
+					t.Fixtures.Track(cal)
+					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false,
+						"<D:displayname/>", `<C:supported-calendar-component-set xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + cal)
+					if r == nil || r.Prop() == nil {
+						t.Errorf("no prop for /%s", cal)
+						return nil
+					}
+					if strings.TrimSpace(r.Prop().Displayname) != "cal-5-7b-name" {
+						t.Errorf("displayname = %q, want cal-5-7b-name", r.Prop().Displayname)
+					}
+					inner := r.Prop().InnerXML
+					if !strings.Contains(inner, "VEVENT") || !strings.Contains(inner, "VTODO") {
+						t.Errorf("component set missing VEVENT/VTODO")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

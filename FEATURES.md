@@ -136,3 +136,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.6 | P | `supported-calendar-data` lists content types (text/calendar; charset, version 2.0) | 207 | `5.6-supported-calendar-data` |
 | 5.7 | P | `supported-calendar-component-set` includes at least VEVENT for a basic calendar | 207 containing VEVENT | `5.7-component-set-has-vevent` |
 | 5.7a | P | `calendar-user-address-set` on the principal lists mailto: URIs used for scheduling | 207 | `5.7a-calendar-user-address-set` |
+| 5.7b | P | `MKCALENDAR` with request body setting `supported-calendar-component-set` (VEVENT+VTODO) and `displayname` | 201, props set | `5.7b-mkcalendar-sets-props` |

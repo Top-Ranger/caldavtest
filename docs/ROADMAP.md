@@ -44,7 +44,6 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected |
 |---|------|------|----------|
 | 3.5 | N | `ACL` with `protected` ACE modification by non-privileged user | 403 |
-| 3.9 | P | Grant `DAV:read` to user B; B can now GET/PROPFIND | 200/207 |
 | 3.10 | N | Grant only `read`, B attempts `PUT` | 403 |
 | 3.16 | N | Principal without `DAV:write-acl` privilege attempts `ACL` method | 403 |
 | 3.19 | P | `CALDAV:read-free-busy` privilege (RFC 4791 §6.2): granted principal gets `free-busy-query` on the calendar, non-granted gets 403 | 207 vs 403 |

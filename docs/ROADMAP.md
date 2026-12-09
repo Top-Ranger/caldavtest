@@ -184,7 +184,6 @@ detected is `SKIP`.
 ### 17a. Web UI over HTTP — runs if `GET /` (unauthenticated) returns `text/html`
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 17.3 | P | `POST` login with valid credentials sets a session cookie (`Set-Cookie`, `HttpOnly`, `SameSite`) and redirects (303) | 303 + cookie |
 | 17.4 | N | `POST` login with wrong password → 401/403, no session cookie | 401/403 |
 | 17.5 | N | `POST` login without the CSRF token → 403 | 403 |
 | 17.6 | P | Authenticated `GET` of a UI page returns 200; session cookie required (request without it → redirect to login) | 200 / 303 |

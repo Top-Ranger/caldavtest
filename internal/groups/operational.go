@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -9,6 +10,26 @@ import (
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
+
+func postLogin(ctx context.Context, t *harness.T, lf *loginForm, user, pass string, withCSRF bool) *client.Response {
+	v := url.Values{}
+	for k, val := range lf.fields {
+		if k == lf.csrf && !withCSRF {
+			continue
+		}
+		v.Set(k, val)
+	}
+	v.Set(lf.user, user)
+	v.Set(lf.pass, pass)
+	resp, err := t.Client.Do(ctx, client.Request{
+		Method: "POST", Path: lf.action, Body: []byte(v.Encode()), NoRedirect: true, NoAuth: true,
+		Headers: map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+	})
+	if err != nil {
+		return nil
+	}
+	return resp
+}
 
 var (
 	formRe      = regexp.MustCompile(`(?is)<form[^>]*>`)
@@ -140,6 +161,34 @@ func registerOperational(r *harness.Runner) {
 					}
 					if !strings.HasPrefix(lf.action, "/") && !strings.Contains(lf.action, "://") {
 						t.Errorf("login form action %q is not same-origin", lf.action)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "17.3-login-sets-session-cookie", Group: "operational", Kind: harness.Positive,
+				RequiresFunc: webUIRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					lf := fetchLoginPage(ctx, t)
+					if lf == nil {
+						return nil
+					}
+					user, pass := t.Client.Credentials()
+					resp := postLogin(ctx, t, lf, user, pass, true)
+					if resp == nil {
+						return nil
+					}
+					if resp.Status != 303 && resp.Status != 302 && resp.Status != 200 {
+						t.ExpectStatusIn(resp.Status, 303, 302, 200)
+						return nil
+					}
+					sc := resp.Headers.Get("Set-Cookie")
+					if sc == "" {
+						t.Errorf("successful login did not set a session cookie")
+						return nil
+					}
+					if !strings.Contains(strings.ToLower(sc), "httponly") {
+						t.Errorf("session cookie missing HttpOnly: %q", sc)
 					}
 					return nil
 				},

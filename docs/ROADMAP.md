@@ -136,7 +136,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 8a. Address book discovery & creation
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 8.5 | P | `supported-address-data` lists `text/vcard` version 3.0/4.0 (RFC 6350/6764) | 207 |
 | 8.6 | N | `PUT` vCard with `Content-Type: text/plain` | 415 |
 | 8.7 | P | `PUT` valid vCard 4.0 (`text/vcard; charset=utf-8; version=4.0`) | 201 |
 | 8.8 | N | `PUT` malformed vCard (missing FN/VERSION per RFC 6764) | 400/403/415 |

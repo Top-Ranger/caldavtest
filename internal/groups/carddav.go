@@ -99,6 +99,23 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.5-supported-address-data", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-5")
+					ms, _, err := t.Fixtures.Propfind(ctx, ab, "0", false,
+						`<C:supported-address-data xmlns:C="urn:ietf:params:xml:ns:carddav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + ab)
+					if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().InnerXML, "text/vcard") {
+						t.Errorf("supported-address-data does not list text/vcard")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

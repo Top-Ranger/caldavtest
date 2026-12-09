@@ -1191,6 +1191,32 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.44-vtodo-due-time-range", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-44", "VEVENT", "VTODO")
+					obj := cal + "/todo.ics"
+					vtodo := ical.Component("VTODO", []ical.Property{
+						{Name: "UID", Value: "todo-due-1@caldavtest.local"},
+						{Name: "DTSTAMP", Value: "20260101T000000Z"},
+						{Name: "DUE", Value: "20260605T100000Z"},
+					})
+					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
+					lines = append(lines, strings.Split(string(vtodo), "\r\n")...)
+					lines = append(lines, "END:VCALENDAR")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", ical.Serialize(lines)); err != nil {
+						return err
+					}
+					body := dav.CalendarQueryBody(`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VTODO"><C:time-range start="20260601T000000Z" end="20260610T000000Z"/></C:comp-filter></C:comp-filter>`)
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, body)
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+obj)
+					return nil
+				},
+			},
 		},
 	})
 }

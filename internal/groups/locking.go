@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"strconv"
 
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
@@ -9,6 +10,45 @@ import (
 )
 
 func lockRequired(f *discovery.Features) bool { return f.Allow["LOCK"] }
+
+func lockFixture(ctx context.Context, t *harness.T, name string, shared bool) (obj, token string, err error) {
+	col := davCol(t, "col-"+name)
+	if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+		return "", "", err
+	}
+	obj = col + "/f.txt"
+	if err := putText(ctx, t, obj, "locked"); err != nil {
+		return "", "", err
+	}
+	body := dav.LockBody("caldavtest", 300)
+	if shared {
+		body = dav.LockBodyShared("caldavtest", 300)
+	}
+	resp, err := t.Fixtures.Request(ctx, "LOCK", obj, body, nil)
+	if err != nil {
+		return "", "", err
+	}
+	if resp.Status != 200 && resp.Status != 201 {
+		return "", "", errLockFailed(resp.Status)
+	}
+	token = lockToken(resp.Body)
+	if token == "" {
+		return "", "", errNoToken
+	}
+	return obj, token, nil
+}
+
+type lockErr string
+
+func (e lockErr) Error() string { return string(e) }
+
+func errLockFailed(status int) error { return lockErr("LOCK status " + itoa(status)) }
+
+var errNoToken = lockErr("no lock token in LOCK response")
+
+func itoa(n int) string {
+	return strconv.Itoa(n)
+}
 
 // registerLocking wires roadmap section 2 (locking, RFC 4918 §6.3-6.6).
 // Cases are added one roadmap test at a time.
@@ -38,6 +78,24 @@ func registerLocking(r *harness.Runner) {
 					if lockToken(resp.Body) == "" {
 						t.Errorf("no opaquelocktoken in LOCK response")
 					}
+					return nil
+				},
+			},
+			{
+				ID: "2.2-unlock-correct-token", Group: "locking", Kind: harness.Positive,
+				RequiresFunc: lockRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					obj, token, err := lockFixture(ctx, t, "2-2", false)
+					if err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "UNLOCK", obj, nil, map[string]string{
+						"Lock-Token": "<" + token + ">",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 204)
 					return nil
 				},
 			},

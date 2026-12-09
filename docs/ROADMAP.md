@@ -38,7 +38,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 2.2 | P | `UNLOCK` with correct token → 204 | 204 |
 | 2.3 | N | `UNLOCK` with wrong/missing token | 403/409/423 |
 | 2.4 | N | Second exclusive `LOCK` while locked → 423 | 423 |
 | 2.5 | P | Shared lock alongside existing shared lock | 200 |

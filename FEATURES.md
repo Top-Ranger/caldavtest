@@ -104,3 +104,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
 | 2.1 | P | `LOCK` exclusive write lock on unlocked resource → 200/201 with `locktoken` and `lockdiscovery` | lock token returned | `2.1-lock-exclusive` |
+| 2.2 | P | `UNLOCK` with correct token → 204 | 204 | `2.2-unlock-correct-token` |

@@ -4,11 +4,36 @@ import (
 	"context"
 	"strings"
 
+	"caldavtest/internal/client"
+	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
 
 func aclRequired(f *discovery.Features) bool { return f.HasACL }
+
+// twoUsersRequired gates multi-user tests on a working second account
+// (-user2/-pass2), mirroring the server-feature guards.
+func twoUsersRequired(f *discovery.Features) bool { return f.HasSecondUser }
+
+// userBPrincipal resolves the second account's principal URL.
+func userBPrincipal(ctx context.Context, t *harness.T) string {
+	resp, err := t.Client2.Do(ctx, client.Request{
+		Method: "PROPFIND", Path: "/", Body: propfindProps("<D:current-user-principal/>"),
+		Headers: map[string]string{"Depth": "0"},
+	})
+	if err != nil {
+		return ""
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil || len(ms.Responses) == 0 {
+		return ""
+	}
+	if p := ms.Responses[0].Prop(); p != nil {
+		return p.CurrentUserPrincipal.Href
+	}
+	return ""
+}
 
 // registerACL wires roadmap section 3 (ACL, RFC 3744). Cases are added one
 // roadmap test at a time. Tests needing a second user account are deferred.

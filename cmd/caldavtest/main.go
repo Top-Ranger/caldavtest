@@ -48,10 +48,30 @@ func run() int {
 		return 2
 	}
 
+	var cl2 *client.Client
+	if cfg.Client.HasSecondUser() {
+		c2cfg := cfg.Client
+		c2cfg.User = cfg.Client.User2
+		c2cfg.Password = cfg.Client.Password2
+		c2, err := client.New(c2cfg)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "client2:", err)
+			return 2
+		}
+		probe, perr := c2.Do(ctx, client.Request{Method: "OPTIONS", Path: "/"})
+		if perr == nil && probe.Status < 400 {
+			cl2 = c2
+			feats.HasSecondUser = true
+		} else {
+			fmt.Fprintln(os.Stderr, "warning: -user2 credentials rejected; multi-user tests will be skipped")
+		}
+	}
+
 	results := &harness.Results{}
 	bar := report.NewBar(os.Stderr, isTerminal(os.Stderr), results.Total)
 	runner := harness.New(harness.Options{
 		Client:          cl,
+		Client2:         cl2,
 		Features:        feats,
 		Parallel:        cfg.Parallel,
 		Timeout:         cfg.Timeout,

@@ -47,6 +47,7 @@ type Features struct {
 	SupportsJCal           bool
 	SupportsXCard          bool
 	HasWebUI               bool
+	HasSecondUser          bool
 }
 
 func (f *Features) Requires(tokens ...string) bool {

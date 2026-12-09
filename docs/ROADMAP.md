@@ -88,7 +88,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5a. Calendar collection discovery & creation
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.7d | N | `PUT` event with DTSTART outside advertised `min-date-time`/`max-date-time` | 403 |
 | 5.7e | N | Recurring event whose expansion exceeds `max-instances` in a calendar-query | 403/507 per server |
 | 5.8 | P | `calendar-timezone` property returns valid VTIMEZONE iCalendar | 207 |
 | 5.9 | P | `min-date-time`/`max-date-time`/`max-resource-size`/`max-instances` advertised | 207 |

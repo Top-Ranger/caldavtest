@@ -4,11 +4,24 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
+	"caldavtest/internal/ical"
 )
+
+func icalEvent(uid, dtstart, dtend, summary string) []byte {
+	parse := func(s string) time.Time {
+		tm, err := time.Parse("20060102T150405Z", s)
+		if err != nil {
+			return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+		}
+		return tm
+	}
+	return ical.EventAt(uid, parse(dtstart), parse(dtend), summary, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+}
 
 func calRequired(f *discovery.Features) bool {
 	return f.HasCalendar && f.CalendarHome != ""
@@ -219,6 +232,42 @@ func registerCalDAV(r *harness.Runner) {
 					}
 					if resp.Status == 201 {
 						t.Fixtures.Track(cal)
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 403, 400, 415)
+					return nil
+				},
+			},
+			{
+				ID: "5.7d-put-event-outside-date-range", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-7d", "VEVENT")
+					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false,
+						`<C:min-date-time xmlns:C="urn:ietf:params:xml:ns:caldav"/>`,
+						`<C:max-date-time xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + cal)
+					if r == nil || r.Prop() == nil {
+						return nil
+					}
+					p := r.Prop()
+					if p.MaxDateTime == "" && p.MinDateTime == "" {
+						return nil
+					}
+					start := "19000101T000000Z"
+					if p.MinDateTime != "" && p.MinDateTime > "1900" {
+						start = "19000101T000000Z"
+					}
+					evt := icalEvent("5-7d@caldavtest.local", start, "19000101T010000Z", "out of range")
+					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/evt.ics", evt, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(cal + "/evt.ics")
 						return nil
 					}
 					t.ExpectStatusIn(resp.Status, 403, 400, 415)

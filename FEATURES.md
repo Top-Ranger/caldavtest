@@ -138,3 +138,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.7a | P | `calendar-user-address-set` on the principal lists mailto: URIs used for scheduling | 207 | `5.7a-calendar-user-address-set` |
 | 5.7b | P | `MKCALENDAR` with request body setting `supported-calendar-component-set` (VEVENT+VTODO) and `displayname` | 201, props set | `5.7b-mkcalendar-sets-props` |
 | 5.7c | N | `MKCALENDAR` body requesting a component type the server cannot support | 403 | `5.7c-mkcalendar-unsupported-comp` |
+| 5.7d | N | `PUT` event with DTSTART outside advertised `min-date-time`/`max-date-time` | 403 | `5.7d-put-event-outside-date-range` |

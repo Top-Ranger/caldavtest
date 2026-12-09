@@ -143,6 +143,34 @@ func registerPayload(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "10.7-vcard-30-40-roundtrip", Group: "payload", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-10-7")
+					for i, f := range []string{"vcard/valid/vcard30.vcf", "vcard/valid/vcard40.vcf"} {
+						obj := ab + "/" + strconv.Itoa(i) + ".vcf"
+						payload := testdata.MustGet(f)
+						version := "4.0"
+						if strings.Contains(string(payload), "VERSION:3.0") {
+							version = "3.0"
+						}
+						if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version="+version, payload); err != nil {
+							return err
+						}
+						ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false,
+							`<C:address-data xmlns:C="urn:ietf:params:xml:ns:carddav"/>`)
+						if err != nil {
+							return err
+						}
+						r := ms.FindHrefSuffix("/" + obj)
+						if r == nil || r.Prop() == nil || normalizeWS(r.Prop().InnerXML) != normalizeWS(string(payload)) {
+							t.Errorf("fixture %s did not round-trip via address-data", f)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

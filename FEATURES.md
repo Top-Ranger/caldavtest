@@ -256,3 +256,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 10.4 | N | iCalendar with VALARM outside component / invalid nesting | 400/403 | `10.4-valarm-top-level` |
 | 10.5 | N | iCalendar with RECURRENCE-ID without matching master | server-defined; must not corrupt | documented | `10.5-orphan-recurrence-id` |
 | 10.6 | P | Recurring event expansion via calendar-query expand | 207 | `10.6-recurring-expand` |
+| 10.7 | P | Valid vCard 3.0 and 4.0 round-trip | 207 | `10.7-vcard-30-40-roundtrip` |

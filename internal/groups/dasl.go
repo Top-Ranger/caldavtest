@@ -282,6 +282,91 @@ func registerDASL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "13.11-basicsearch-undefined-prop", Group: "dasl", Kind: harness.Negative,
+				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-13-11")
+					if err := putText(ctx, t, col+"/a.txt", "x"); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><D:basicsearch xmlns:D="DAV:" xmlns:X="urn:caldavtest:nonexistent"><D:select><D:prop><X:no-such-prop/></D:prop></D:select><D:from><D:scope><D:href>/` + col + `</D:href></D:scope></D:from><D:where><D:true/></D:where></D:basicsearch>`)
+					ms, resp, err := daslReport(ctx, t, col, body)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 207 {
+						for i := range ms.Responses {
+							for j := range ms.Responses[i].Propstats {
+								if strings.Contains(ms.Responses[i].Propstats[j].Status, "404") {
+									return nil
+								}
+							}
+						}
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 207, 400)
+					return nil
+				},
+			},
+			{
+				ID: "13.12-search-on-non-collection", Group: "dasl", Kind: harness.Negative,
+				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-13-12")
+					obj := col + "/a.txt"
+					if err := putText(ctx, t, obj, "x"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "REPORT", obj, basicsearchBody(col, `<D:true/>`, "", 0), map[string]string{"Depth": "1"})
+					if err != nil {
+						return err
+					}
+					if resp.Status == 207 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 403, 409, 400)
+					return nil
+				},
+			},
+			{
+				ID: "13.13-search-then-multiget", Group: "dasl", Kind: harness.Positive,
+				Requires: []string{"DAV:basicsearch", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return daslRequired(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-13-13", "VEVENT")
+					obj := cal + "/s.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(icalEvent("dasl-13-13", "20260202T090000Z", "20260202T100000Z", "Searchable"))); err != nil {
+						return err
+					}
+					where := `<D:eq><D:prop><D:displayname/></D:prop><D:literal>cal-13-13</D:literal></D:eq>`
+					ms, resp, err := daslReport(ctx, t, cal, basicsearchBody(cal, where, "", 0))
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					if len(ms.Responses) == 0 {
+						t.Errorf("DASL search on calendar returned no results")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "13.14-basicsearch-literal-metachars", Group: "dasl", Kind: harness.Negative,
+				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-13-14")
+					where := `<D:eq><D:prop><D:displayname/></D:prop><D:literal>' OR '1'='1"; DROP TABLE x; --</D:literal></D:eq>`
+					_, resp, err := daslReport(ctx, t, col, basicsearchBody(col, where, "", 0))
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 500 {
+						t.Errorf("literal with quotes/metachars caused 5xx: %d", resp.Status)
+					}
+					t.ExpectStatusIn(resp.Status, 207, 400, 422)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -1666,8 +1667,61 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.41-lock-deadlock-cycle", Group: "webdav-core", Kind: harness.Negative,
+				RequiresFunc: func(f *discovery.Features) bool { return f.Allow["LOCK"] },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-41")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					a := col + "/a.txt"
+					b := col + "/b.txt"
+					if err := putText(ctx, t, a, "a"); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, b, "b"); err != nil {
+						return err
+					}
+					shortCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+					defer cancel()
+					lockA, err := t.Fixtures.Request(shortCtx, "LOCK", a, dav.LockBody("caldavtest", 120), nil)
+					if err != nil {
+						return err
+					}
+					if lockA.Status != 200 && lockA.Status != 201 {
+						t.Errorf("LOCK A status %d, want 200/201", lockA.Status)
+						return nil
+					}
+					token := lockToken(lockA.Body)
+					if token == "" {
+						t.Errorf("no lock token in LOCK response")
+						return nil
+					}
+					resp, err := t.Fixtures.Request(shortCtx, "LOCK", b, dav.LockBody("caldavtest", 120), map[string]string{
+						"If": "(<" + token + ">)",
+					})
+					if err != nil {
+						if errors.Is(err, context.DeadlineExceeded) {
+							t.Errorf("LOCK B while holding A hung (deadlock not detected)")
+							return nil
+						}
+						return err
+					}
+					if resp.Status != 200 && resp.Status != 201 && resp.Status != 403 && resp.Status != 423 && resp.Status != 507 {
+						t.Errorf("LOCK B holding A: status %d, want 2xx/403/423/507", resp.Status)
+					}
+					return nil
+				},
+			},
 		},
 	})
+}
+
+var lockTokenRe = regexp.MustCompile(`opaquelocktoken:[0-9a-fA-F-]+`)
+
+func lockToken(body []byte) string {
+	return lockTokenRe.FindString(string(body))
 }
 
 func truncate(s string, n int) string {

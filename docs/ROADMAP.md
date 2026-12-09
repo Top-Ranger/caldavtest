@@ -70,7 +70,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 4.4 | P | `REPORT` with `DAV:version-tree`, `DAV:expand-property`, `DAV:version-controlled-configuration`... use defined REPORTs (`version-tree`, `version-controlled-configuration` is a resource) | 207 |
 | 4.5 | N | `CHECKIN` on non-checked-out resource | 409 |
 | 4.6 | N | `UNCHECKOUT` discards changes; content reverts | 200 |
 | 4.7 | P | `MKWORKSPACE` creates workspace; `UPDATE`/`MERGE` basics | 201/207 |

@@ -131,6 +131,32 @@ func registerVersioning(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "4.4-version-tree-expand-property", Group: "versioning", Kind: harness.Positive,
+				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-4-4")
+					obj := col + "/v.txt"
+					if err := putText(ctx, t, obj, "v1"); err != nil {
+						return err
+					}
+					if resp, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil); err != nil {
+						return err
+					} else if resp.Status < 200 || resp.Status >= 300 {
+						return nil
+					}
+					body := []byte(`<?xml version="1.0"?><D:version-tree xmlns:D="DAV:"><D:prop><D:expand-property/></D:prop></D:version-tree>`)
+					ms, resp2, err := t.Fixtures.REPORT(ctx, obj, body)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp2)
+					if len(ms.Responses) == 0 {
+						t.Errorf("version-tree with expand-property returned no versions")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

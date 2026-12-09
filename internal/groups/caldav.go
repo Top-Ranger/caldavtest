@@ -606,6 +606,40 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.24-multiget-non-calendar-href", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-24", "VEVENT")
+					plain := davCol(t, "plain-5-24")
+					if err := t.Fixtures.MKCOL(ctx, plain); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, plain+"/f.txt", "not a calendar object"); err != nil {
+						return err
+					}
+					ms, resp, err := t.Fixtures.REPORT(ctx, cal, dav.MultigetBody("calendar-data", []string{"/" + plain + "/f.txt"}))
+					if err != nil {
+						if resp != nil && (resp.Status == 403 || resp.Status == 404) {
+							return nil
+						}
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + plain + "/f.txt")
+					has404 := false
+					if r != nil {
+						for _, ps := range r.Propstats {
+							if strings.Contains(ps.Status, "404") || strings.Contains(ps.Status, "403") {
+								has404 = true
+							}
+						}
+					}
+					if !has404 {
+						t.Errorf("multiget of non-calendar href: no 404/403 propstat")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

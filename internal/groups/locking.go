@@ -309,6 +309,32 @@ func registerLocking(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "2.13-lock-collection-infinity-locks-members", Group: "locking", Kind: harness.Positive,
+				RequiresFunc: lockRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-2-13")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, col+"/f.txt", "data"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "LOCK", col, dav.LockBody("caldavtest", 300), map[string]string{
+						"Depth": "infinity",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201)
+					put, err := t.Fixtures.Request(ctx, "PUT", col+"/f.txt", []byte("x"), map[string]string{"Content-Type": "text/plain"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(put.Status, 423)
+					return nil
+				},
+			},
 		},
 	})
 }

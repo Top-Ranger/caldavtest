@@ -38,7 +38,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 2.6 | N | Exclusive lock while shared lock held → 423 | 423 |
 | 2.7 | P | `PUT` with `If: (<locktoken>)` on locked resource | 204 |
 | 2.8 | N | `PUT` without lock token on locked resource | 423 |
 | 2.9 | N | `LOCK` with malformed XML body (missing locktype/lockscope) | 400 |

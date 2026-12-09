@@ -355,6 +355,33 @@ func registerRobustness(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "11.11-crlf-property-injection", Group: "robustness", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-11-11")
+					inj := "inj\r\nX-Injected: yes"
+					body := []byte(`<?xml version="1.0"?><D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:displayname>` + inj + `</D:displayname></D:prop></D:set></D:propertyupdate>`)
+					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", col, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 400 || resp.Status == 403 {
+						return nil
+					}
+					if resp.Status != 207 {
+						t.ExpectStatusIn(resp.Status, 207, 400, 403)
+						return nil
+					}
+					_, resp2, err := t.Fixtures.Propfind(ctx, col, "0", false, "<D:displayname/>")
+					if err != nil {
+						return err
+					}
+					if strings.Contains(string(resp2.Body), "\r\nX-Injected") {
+						t.Errorf("raw CRLF from PROPPATCH value reflected in later PROPFIND response")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

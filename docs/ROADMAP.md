@@ -172,7 +172,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 11.11 | N | Header/response injection: `PROPPATCH` a property value containing CRLF → rejected (400/403) and never reflected raw in later responses | 400/403, no raw CRLF |
 | 11.13 | N | `/.well-known` redirect loop (A→B→A) — client stops after max redirects, no hang | ≤10 hops, then error |
 
 ---

@@ -43,7 +43,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 3.4 | N | `ACL` with malformed privilege (not in supported-privilege-set) | 400/403 |
 | 3.5 | N | `ACL` with `protected` ACE modification by non-privileged user | 403 |
 | 3.6 | P | `ACL REPORT` (DAV:acl-principal-prop-set etc. via `DAV:expand`) returns principals/privileges | 207 |
 | 3.7 | P | `PROPFIND` `principal-property-search` / `principal-search-property-set` | 207 |

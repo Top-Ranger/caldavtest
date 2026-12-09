@@ -172,7 +172,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 11.13 | N | `/.well-known` redirect loop (A→B→A) — client stops after max redirects, no hang | ≤10 hops, then error |
 
 ---
 

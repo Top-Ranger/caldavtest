@@ -382,6 +382,18 @@ func registerRobustness(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "11.13-redirect-loop-no-hang", Group: "robustness", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					start := time.Now()
+					_, _ = t.Client.Do(ctx, client.Request{Method: "GET", Path: "/.well-known/caldav"})
+					elapsed := time.Since(start)
+					if elapsed > 20*time.Second {
+						t.Errorf("well-known redirect followed for %v (>20s), possible redirect loop hang", elapsed)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

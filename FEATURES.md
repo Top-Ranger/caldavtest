@@ -213,3 +213,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.8 | N | `PUT` malformed vCard (missing FN/VERSION per RFC 6764) | 400/403/415 | `8.8-put-malformed-vcard` |
 | 8.9 | N | `PUT` vCard version not in supported-address-data (e.g. 4.0 when only 3.0) | 415 | `8.9-put-unsupported-vcard-version-415` |
 | 8.10 | P | `GET` vCard returns exact bytes | 200 | `8.10-get-vcard-exact-bytes` |
+| 8.11 | P | `address-data` property returns vCard | 207 | `8.11-propfind-address-data` |

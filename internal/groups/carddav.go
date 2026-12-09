@@ -207,6 +207,27 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.11-propfind-address-data", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-11")
+					obj := ab + "/card.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false,
+						`<C:address-data xmlns:C="urn:ietf:params:xml:ns:carddav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + obj)
+					if r == nil || r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "FN:Alice Example") {
+						t.Errorf("address-data property missing FN")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

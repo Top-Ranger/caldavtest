@@ -136,7 +136,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 8a. Address book discovery & creation
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 8.11 | P | `address-data` property returns vCard | 207 |
 | 8.11a | P | `addressbook-description` property on address book collection (set via MKCOL body, readable via PROPFIND) | 201/207 |
 | 8.11b | N | `PUT` vCard exceeding address book `max-resource-size` | 413/403 |
 | 8.11c | P | `PUT` vCard 4.0 with binary property (PHOTO) round-trips byte-identical | 201/200 |

@@ -337,6 +337,35 @@ func registerPayload(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "10.14-duplicate-uid-in-resource", Group: "payload", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-10-14", "VEVENT")
+					mk := func(dtstart string) []byte {
+						return ical.Component("VEVENT", []ical.Property{
+							{Name: "UID", Value: "dup-in-resource@caldavtest.local"},
+							{Name: "DTSTAMP", Value: "20260101T000000Z"},
+							{Name: "DTSTART", Value: dtstart},
+							{Name: "DTEND", Value: "20260601T110000Z"},
+						})
+					}
+					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
+					lines = append(lines, strings.Split(string(mk("20260601T100000Z")), "\r\n")...)
+					lines = append(lines, strings.Split(string(mk("20260602T100000Z")), "\r\n")...)
+					lines = append(lines, "END:VCALENDAR")
+					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/dup.ics", ical.Serialize(lines), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(cal + "/dup.ics")
+					} else if resp.Status != 400 && resp.Status != 403 && resp.Status != 415 {
+						t.Errorf("duplicate UID in one resource: status %d, want 400/403/415 or 2xx (documented)", resp.Status)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

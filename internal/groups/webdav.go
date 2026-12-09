@@ -166,6 +166,44 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.4-proppatch-protected-property", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-4")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", obj, dav.PropPatchSetBody("<D:getcontentlength>999</D:getcontentlength>"), nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 207 {
+						ms, perr := dav.ParseMultistatus(resp.Body)
+						if perr != nil {
+							t.Errorf("207 body not multistatus: %v", perr)
+							return nil
+						}
+						ok := false
+						for _, r := range ms.Responses {
+							for _, ps := range r.Propstats {
+								if strings.Contains(ps.Status, "403") || strings.Contains(ps.Status, "409") {
+									ok = true
+								}
+							}
+						}
+						if !ok {
+							t.Errorf("207 without 403/409 propstat for protected property")
+						}
+					} else if resp.Status != 403 && resp.Status != 409 {
+						t.Errorf("status: got %d, want 207-with-403/409-propstat or 403/409", resp.Status)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

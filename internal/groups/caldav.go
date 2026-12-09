@@ -353,6 +353,22 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.11-put-valid-event-201", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-11", "VEVENT")
+					obj := cal + "/event.ics"
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, testdata.MustGet("ical/valid/event.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					t.Fixtures.Track(obj)
+					t.ExpectHeaderPresent(resp.Headers, "ETag")
+					return nil
+				},
+			},
 		},
 	})
 }

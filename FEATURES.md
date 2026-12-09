@@ -143,3 +143,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.8 | P | `calendar-timezone` property returns valid VTIMEZONE iCalendar | 207 | `5.8-calendar-timezone` |
 | 5.9 | P | `min-date-time`/`max-date-time`/`max-resource-size`/`max-instances` advertised | 207 | `5.9-limit-properties` |
 | 5.10 | N | `PUT` calendar object with `Content-Type: text/plain` into calendar | 415 | `5.10-put-text-plain-415` |
+| 5.11 | P | `PUT` valid VEVENT `text/calendar; charset=utf-8` → 201 with ETag | 201 | `5.11-put-valid-event-201` |

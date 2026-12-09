@@ -86,6 +86,19 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.4-mkcol-addressbook-existing-405", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-4")
+					resp, err := t.Fixtures.Request(ctx, "MKCOL", ab, dav.MkcolAddressbookBody(""), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 405, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

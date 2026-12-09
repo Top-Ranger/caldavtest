@@ -390,3 +390,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.13 | P | `PROPFIND` principal properties: `principal-URL`, `alternate-URI-set`, `group-member-set`, `resourcetype` = `principal` | 207 | `3.13-principal-properties` |
 | 3.14 | P | ACE ordering: `deny` ACE listed before `grant` ACE wins for that principal/privilege (RFC 3744 §5.1.1 evaluation order) | 403 despite later grant | `3.14-deny-before-grant-wins` |
 | 3.15 | N | `ACL` setting an ACE with `inherited` element by a client | 403 | `3.15-acl-inherited-element-rejected` |
+| 3.17 | N | `REPORT` `DAV:need-privileges` on a request that would fail → 403 with `need-privileges` listing missing privileges | 403 + body | `3.17-need-privileges-report` |

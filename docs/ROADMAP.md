@@ -167,7 +167,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 10.6 | P | Recurring event expansion via calendar-query expand | 207 |
 | 10.7 | P | Valid vCard 3.0 and 4.0 round-trip | 207 |
 | 10.8 | N | vCard missing VERSION or FN | 400/403 |
 | 10.9 | N | vCard with invalid EMAIL/PROP value type | 400/403 |

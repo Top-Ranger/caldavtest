@@ -255,3 +255,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 10.3 | N | iCalendar with invalid DATE-TIME (bad format) | 400/403 | `10.3-invalid-datetime` |
 | 10.4 | N | iCalendar with VALARM outside component / invalid nesting | 400/403 | `10.4-valarm-top-level` |
 | 10.5 | N | iCalendar with RECURRENCE-ID without matching master | server-defined; must not corrupt | documented | `10.5-orphan-recurrence-id` |
+| 10.6 | P | Recurring event expansion via calendar-query expand | 207 | `10.6-recurring-expand` |

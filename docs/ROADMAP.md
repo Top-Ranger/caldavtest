@@ -38,7 +38,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 2.12 | P | Lock refresh extends timeout | 200 |
 | 2.13 | P | Lock on collection with `Depth: infinity` locks members (verify via child PUT → 423) | 201 |
 | 2.14 | N | `LOCK` with `Depth: 0` does not lock children | child PUT succeeds |
 | 2.15 | N | `LOCK` with `Depth: 1` (only 0 or infinity allowed, RFC 4918 §6.3.1) | 400 |

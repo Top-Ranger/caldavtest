@@ -286,6 +286,29 @@ func registerLocking(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "2.12-lock-refresh-extends", Group: "locking", Kind: harness.Positive,
+				RequiresFunc: lockRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					obj, token, err := lockFixture(ctx, t, "2-12", false)
+					if err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "LOCK", obj, nil, map[string]string{
+						"If":           "(<" + token + ">)",
+						"Timeout":      "Second-600",
+						"Content-Type": "application/xml",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 200)
+					if !strings.Contains(normalizeWS(string(resp.Body)), "Second-600") {
+						t.Errorf("refreshed lockdiscovery does not contain Second-600")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

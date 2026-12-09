@@ -33,7 +33,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 1.43 | N | `PUT` exceeding server storage quota → 507 Insufficient Storage | 507 |
 
 ## 2. Locking (RFC 4918 §6.3–6.6) — runs if `LOCK` in `Allow`
 

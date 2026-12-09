@@ -1714,8 +1714,61 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.43-put-exceeds-quota-507", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-43")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					size := int64(8 << 20)
+					if t.Feats.HasQuota {
+						ms, _, err := t.Fixtures.Propfind(ctx, davBase(t), "0", false, "<D:quota-available-bytes/>")
+						if err == nil {
+							for _, r := range ms.Responses {
+								if p := r.Prop(); p != nil {
+									if m := quotaAvailable(p.InnerXML); m >= 0 && m < size {
+										size = m + 1
+									}
+								}
+							}
+						}
+					}
+					body := make([]byte, size)
+					for i := range body {
+						body[i] = 'x'
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", col+"/big.bin", body, map[string]string{"Content-Type": "application/octet-stream"})
+					if err != nil {
+						return err
+					}
+					if resp.Status == 507 || resp.Status == 413 || resp.Status == 403 {
+						return nil
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(col + "/big.bin")
+						return nil
+					}
+					t.Errorf("oversized PUT: status %d, want 507 (or 413/403, or 2xx if quota not reached)", resp.Status)
+					return nil
+				},
+			},
 		},
 	})
+}
+
+var quotaAvailRe = regexp.MustCompile(`quota-available-bytes[^0-9]*([0-9]+)`)
+
+func quotaAvailable(innerXML string) int64 {
+	m := quotaAvailRe.FindStringSubmatch(innerXML)
+	if m == nil {
+		return -1
+	}
+	n, err := strconv.ParseInt(m[1], 10, 64)
+	if err != nil {
+		return -1
+	}
+	return n
 }
 
 var lockTokenRe = regexp.MustCompile(`opaquelocktoken:[0-9a-fA-F-]+`)

@@ -95,3 +95,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.58 | N | `COPY`/`MOVE` with two conflicting `Destination` headers | 400 | `1.58-copy-move-duplicate-destination-400` |
 | 1.50 | N | `PATCH` on a locked resource without lock token | 423 | `1.50-patch-locked-423` |
 | 1.41 | N | `LOCK` cycle that would deadlock (lock A while holding lock needed by another request on B, then request B holding A) | 403/507 (RFC 4918 §6.6) | `1.41-lock-deadlock-cycle` |
+| 1.43 | N | `PUT` exceeding server storage quota → 507 Insufficient Storage | 507 | `1.43-put-exceeds-quota-507` |

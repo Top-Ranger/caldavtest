@@ -85,3 +85,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.54 | P | All 207 multistatus responses carry `Content-Type: application/xml` (or `text/xml`) | header check | `1.54-multistatus-content-type` |
 | 1.55 | N | `If` header with malformed condition (unbalanced parens / unknown tag) | 400 | `1.55-malformed-if-header-400` |
 | 1.56 | P | 4xx responses on precondition failure (e.g. 423 locked PUT) include an XML error body with the matching precondition element (RFC 4918 §10 error marshalling) | XML body present | `1.56-error-xml-body` |
+| 1.57 | P | Spot-check that every method advertised in `Allow` actually works (OPTIONS, GET, HEAD, PROPFIND, PROPPATCH, MKCOL, PUT, DELETE, COPY, MOVE, LOCK, UNLOCK, REPORT, POST where applicable) | no 501/405 on advertised methods | `1.57-allow-methods-work` |

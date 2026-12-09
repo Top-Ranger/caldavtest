@@ -1374,6 +1374,46 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.57-allow-methods-work", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-57")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					probes := map[string]client.Request{
+						"OPTIONS":   {Method: "OPTIONS", Path: "/"},
+						"GET":       {Method: "GET", Path: "/" + obj},
+						"HEAD":      {Method: "HEAD", Path: "/" + obj},
+						"PROPFIND":  {Method: "PROPFIND", Path: "/" + obj, Body: propfindProps("<D:resourcetype/>"), Headers: map[string]string{"Depth": "0"}},
+						"PROPPATCH": {Method: "PROPPATCH", Path: "/" + obj, Body: dav.PropPatchSetBody(`<X:p xmlns:X="urn:caldavtest:t">v</X:p>`)},
+						"PUT":       {Method: "PUT", Path: "/" + col + "/f2.txt", Body: []byte("x"), Headers: map[string]string{"Content-Type": "text/plain"}},
+						"DELETE":    {Method: "DELETE", Path: "/" + col + "/f2.txt"},
+						"MKCOL":     {Method: "MKCOL", Path: "/" + col + "/sub"},
+						"COPY":      {Method: "COPY", Path: "/" + obj, Headers: map[string]string{"Destination": t.Client.Base() + "/" + col + "/copy.txt"}},
+						"MOVE":      {Method: "MOVE", Path: "/" + col + "/copy.txt", Headers: map[string]string{"Destination": t.Client.Base() + "/" + col + "/moved.txt"}},
+						"LOCK":      {Method: "LOCK", Path: "/" + col + "/moved.txt", Body: dav.LockBody("caldavtest", 60), Headers: map[string]string{"Timeout": "Second-60"}},
+						"REPORT":    {Method: "REPORT", Path: "/" + col, Body: propfindProps("<D:resourcetype/>")},
+					}
+					for method, req := range probes {
+						if !t.Feats.Allow[method] {
+							continue
+						}
+						resp, err := t.Client.Do(ctx, req)
+						if err != nil {
+							return err
+						}
+						if resp.Status == 501 || resp.Status == 405 {
+							t.Errorf("advertised method %s returned %d", method, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -76,6 +76,54 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "7.3-non-proxy-write-denied", Group: "proxy", Kind: harness.Negative,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return proxyRequired(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-7-3", "VEVENT")
+					bPut, err := t.Client2.Do(ctx, client.Request{Method: "PUT", Path: cal + "/evil.ics", Body: []byte(icalEvent("evil-7-3", "20260202T090000Z", "20260202T100000Z", "E")),
+						Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8"}})
+					if err != nil {
+						return err
+					}
+					if bPut.Status >= 200 && bPut.Status < 300 {
+						t.Fixtures.Track(cal + "/evil.ics")
+						t.Errorf("non-proxy user B wrote to user A's calendar")
+					}
+					t.ExpectStatusIn(bPut.Status, 403, 401, 404)
+					return nil
+				},
+			},
+			{
+				ID: "7.4-proxy-props-on-non-principal", Group: "proxy", Kind: harness.Negative,
+				Requires: []string{"calendar-proxy"}, RequiresFunc: proxyRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-7-4")
+					ms, resp, err := t.Fixtures.Propfind(ctx, col, "0", false,
+						`<C:calendar-proxy-read xmlns:C="urn:ietf:params:xml:ns:caldav"/>`,
+						`<C:calendar-proxy-write xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 207 {
+						r := ms.FindHrefSuffix("/" + col)
+						if r == nil {
+							return nil
+						}
+						for i := range r.Propstats {
+							if strings.Contains(r.Propstats[i].Status, "404") {
+								return nil
+							}
+						}
+						if r.Prop() != nil && (strings.Contains(r.Prop().InnerXML, "calendar-proxy-read") || strings.Contains(r.Prop().InnerXML, "calendar-proxy-write")) {
+							t.Errorf("calendar-proxy properties present on non-principal collection")
+						}
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 403, 404)
+					return nil
+				},
+			},
 		},
 	})
 }

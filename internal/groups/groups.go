@@ -20,4 +20,5 @@ func Register(r *harness.Runner) {
 	registerCardDAV(r)
 	registerPayload(r)
 	registerRobustness(r)
+	registerHTTP(r)
 }

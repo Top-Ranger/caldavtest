@@ -286,3 +286,9 @@ Legend: **P** = positive test, **N** = negative test.
 | 11.10 | P | Well-known URIs (`/.well-known/caldav`, `/.well-known/carddav`) redirect/resolve to homes | 301/302/207 | `11.10-well-known-uris` |
 | 11.11 | N | Header/response injection: `PROPPATCH` a property value containing CRLF → rejected (400/403) and never reflected raw in later responses | 400/403, no raw CRLF | `11.11-crlf-property-injection` |
 | 11.13 | N | `/.well-known` redirect loop (A→B→A) — client stops after max redirects, no hang | ≤10 hops, then error | `11.13-redirect-loop-no-hang` |
+
+## 16. HTTP-level RFC behaviors (always runs)
+
+| # | Type | Test | Expected | Case ID |
+|---|---|---|---|---|
+| 16.1 | P | RFC 5397: `current-user-principal` available via PROPFIND on any protected resource, not only the root | 207 | `16.1-current-user-principal-on-any-resource` |

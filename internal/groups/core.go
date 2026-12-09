@@ -140,6 +140,26 @@ func registerCore(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "0.6-propfind-invalid-xml", Group: "discovery", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					variants := [][]byte{
+						[]byte("this is not xml at all"),
+						[]byte(`<?xml version="1.0"?><propfind xmlns="DAV:"><prop><resourcetype/></propfind>`),
+						[]byte(`<propfind xmlns="DAV:"><prop><resourcetype/></prop></propfind`),
+					}
+					for i, body := range variants {
+						resp, err := t.Client.Do(ctx, propfindReq("/", "0", body))
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 {
+							t.Errorf("variant %d: status: got %d, want 400", i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

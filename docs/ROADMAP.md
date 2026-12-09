@@ -27,7 +27,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 0.6 | N | `PROPFIND` with invalid XML body | 400 |
 | 0.7 | N | `PROPFIND` with unknown/invalid `Depth` header value | 400 |
 | 0.8 | P | Unauthenticated request to a protected resource → 401 with `WWW-Authenticate` | 401 |
 | 0.9 | N | Wrong password → 401; malformed `Authorization` header → 401 | 401 |

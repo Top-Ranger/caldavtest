@@ -464,3 +464,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.10 | N | Grant only `read`, B attempts `PUT` | 403 | `3.10-read-grant-denies-write` |
 | 3.5 | N | `ACL` with `protected` ACE modification by non-privileged user | 403 | `3.5-nonprivileged-protected-ace` |
 | 3.16 | N | Principal without `DAV:write-acl` privilege attempts `ACL` method | 403 | `3.16-userB-without-write-acl` |
+| 3.22 | P | After granting `DAV:read` to user B, B's `current-user-privilege-set` includes `DAV:read` | 207, privilege listed | `3.22-userB-privilege-set` |

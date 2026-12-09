@@ -806,6 +806,24 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.30c-prop-filter-nested-time-range", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-30c", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="DTSTART"><C:time-range start="20260601T000000Z" end="20260602T000000Z"/></C:prop-filter></C:comp-filter></C:comp-filter>`
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryBody(filter))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+obj)
+					return nil
+				},
+			},
 		},
 	})
 }

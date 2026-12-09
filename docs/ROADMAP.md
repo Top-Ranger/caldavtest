@@ -92,7 +92,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5b. CalDAV REPORTs
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.30c | P | `prop-filter` on a property with nested `time-range` (e.g. inside VEVENT) | 207 |
 | 5.30d | N | `calendar-query` `filter` with both `comp-filter` and `prop-filter` at the same level | 400 |
 | 5.30e | P | `POST` to a calendar collection with `text/calendar` body (advertised via `Accept-Post`) adds a member with server-assigned href | 201 + Location |
 | 5.30f | N | `POST` to a calendar collection when `Accept-Post` does not allow `text/calendar` | 405/415 |

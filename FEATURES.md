@@ -78,3 +78,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.39 | N | `PUT` with `If-Unmodified-Since` older than last modification → 412 | 412 | `1.39-put-if-unmodified-since-stale-412` |
 | 1.42 | P | `GET` on a collection returns 200 (listing) or 403/405 — server-defined, must be consistent and not an error | 200/403/405 | `1.42-get-on-collection` |
 | 1.44 | P | `HEAD` on a resource returns headers identical to `GET`, no body | 200 | `1.44-head-matches-get` |
+| 1.45 | N | `COPY`/`MOVE` with `Destination` header pointing to a different server/host | 502 | `1.45-copy-move-cross-host-502` |

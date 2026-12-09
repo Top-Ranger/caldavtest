@@ -1203,6 +1203,31 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.45-copy-move-cross-host-502", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-45")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					src := col + "/f.txt"
+					if err := putText(ctx, t, src, "data"); err != nil {
+						return err
+					}
+					for i, method := range []string{"COPY", "MOVE"} {
+						resp, err := t.Fixtures.Request(ctx, method, src, nil, map[string]string{
+							"Destination": "https://caldavtest.invalid-other-host.example/" + col + "/dst.txt",
+						})
+						if err != nil {
+							return err
+						}
+						if resp.Status != 502 && resp.Status != 400 && resp.Status != 403 {
+							t.Errorf("%s cross-host (variant %d): status: got %d, want 502 (or 400/403 rejection)", method, i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -157,6 +157,69 @@ func registerVersioning(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "4.5-checkin-not-checked-out", Group: "versioning", Kind: harness.Negative,
+				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-4-5")
+					obj := col + "/v.txt"
+					if err := putText(ctx, t, obj, "v1"); err != nil {
+						return err
+					}
+					if resp, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil); err != nil {
+						return err
+					} else if resp.Status < 200 || resp.Status >= 300 {
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "CHECKIN", obj, nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 409, 403, 400)
+					return nil
+				},
+			},
+			{
+				ID: "4.6-uncheckout-reverts", Group: "versioning", Kind: harness.Positive,
+				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-4-6")
+					obj := col + "/v.txt"
+					if err := putText(ctx, t, obj, "original"); err != nil {
+						return err
+					}
+					if resp, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil); err != nil {
+						return err
+					} else if resp.Status < 200 || resp.Status >= 300 {
+						return nil
+					}
+					if resp, err := t.Fixtures.Request(ctx, "CHECKOUT", obj, nil, nil); err != nil {
+						return err
+					} else if resp.Status < 200 || resp.Status >= 300 {
+						return nil
+					}
+					if err := putText(ctx, t, obj, "modified"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "UNCHECKOUT", obj, nil, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status < 200 || resp.Status >= 300 {
+						t.ExpectStatusIn(resp.Status, 200, 204)
+						return nil
+					}
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					if strings.TrimSpace(string(get.Body)) != "original" {
+						t.Errorf("after UNCHECKOUT body = %q, want original content", get.Body)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

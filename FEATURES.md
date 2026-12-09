@@ -408,3 +408,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 17.8 | N | Session fixation: cookie value issued pre-login must change after login | cookie rotates | `17.8-session-cookie-rotates` |
 | 17.9 | N | UI must not reflect raw input unescaped (stored/reflected XSS probe in a fixture displayname) | escaped output | `17.9-ui-xss-probe` |
 | 17.10 | P | Auth matrix: each offered scheme works — Basic, Digest (RFC 7616), bearer token if advertised; wrong scheme → 401 with matching `WWW-Authenticate` | per scheme | `17.10-auth-matrix` |
+| 17.11 | P | `Accept-Encoding: gzip` on a compressible response → `Content-Encoding: gzip`, decompresses to identical bytes | 200 + gzip | `17.11-gzip-content-encoding` |

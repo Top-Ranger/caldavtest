@@ -593,6 +593,42 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.20-copy-move-existing-no-overwrite-412", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-20")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					src := col + "/src.txt"
+					dst := col + "/dst.txt"
+					if err := putText(ctx, t, src, "src"); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, dst, "dst-original"); err != nil {
+						return err
+					}
+					for i, method := range []string{"COPY", "MOVE"} {
+						resp, err := t.Fixtures.Request(ctx, method, src, nil, map[string]string{
+							"Destination": t.Client.Base() + "/" + dst,
+						})
+						if err != nil {
+							return err
+						}
+						if resp.Status != 412 {
+							t.Errorf("%s without Overwrite (variant %d): status: got %d, want 412", method, i, resp.Status)
+						}
+					}
+					get, err := t.Fixtures.GET(ctx, dst)
+					if err != nil {
+						return err
+					}
+					if string(get.Body) != "dst-original" {
+						t.Errorf("destination modified despite missing Overwrite: T: %q", get.Body)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

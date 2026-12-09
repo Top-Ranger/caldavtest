@@ -57,3 +57,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.17 | P | `COPY` resource → destination; verify content and properties | 201 | `1.17-copy-resource` |
 | 1.18 | P | `COPY` collection with `Depth: infinity` | 201, full tree copied | `1.18-copy-collection-infinity` |
 | 1.19 | N | `COPY` with `Depth: 0` on collection copies only the collection, not children | 201, no children | `1.19-copy-collection-depth0` |
+| 1.20 | N | `COPY`/`MOVE` onto existing resource without `Overwrite: T` | 412 | `1.20-copy-move-existing-no-overwrite-412` |

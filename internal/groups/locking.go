@@ -3,11 +3,16 @@ package groups
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
+
+func normalizeWS(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
 
 func lockRequired(f *discovery.Features) bool { return f.Allow["LOCK"] }
 
@@ -232,6 +237,31 @@ func registerLocking(r *harness.Runner) {
 						if resp.Status != 400 {
 							t.Errorf("variant %d: status: got %d, want 400", i, resp.Status)
 						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "2.10-lock-timeout-reflected", Group: "locking", Kind: harness.Positive,
+				RequiresFunc: lockRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-2-10")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "LOCK", obj, dav.LockBody("caldavtest", 60), map[string]string{
+						"Timeout": "Second-60",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201)
+					if !strings.Contains(normalizeWS(string(resp.Body)), "Second-60") {
+						t.Errorf("lockdiscovery does not contain Second-60")
 					}
 					return nil
 				},

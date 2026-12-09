@@ -38,7 +38,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 2.10 | P | `LOCK` with `Timeout: Second-60` returns matching timeout in lockdiscovery | 200 |
 | 2.11 | N | Refresh `LOCK` (empty body, `If` token) with invalid token | 412 |
 | 2.12 | P | Lock refresh extends timeout | 200 |
 | 2.13 | P | Lock on collection with `Depth: infinity` locks members (verify via child PUT → 423) | 201 |

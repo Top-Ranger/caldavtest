@@ -80,3 +80,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.44 | P | `HEAD` on a resource returns headers identical to `GET`, no body | 200 | `1.44-head-matches-get` |
 | 1.45 | N | `COPY`/`MOVE` with `Destination` header pointing to a different server/host | 502 | `1.45-copy-move-cross-host-502` |
 | 1.51 | N | `COPY`/`MOVE` without `Destination` header | 400 | `1.51-copy-move-no-destination-400` |
+| 1.52 | N | `COPY`/`MOVE` with malformed / non-absolute `Destination` URI | 400 | `1.52-copy-move-bad-destination-400` |

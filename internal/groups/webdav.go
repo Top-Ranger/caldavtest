@@ -714,6 +714,42 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.24-move-resource", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-24")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					src := col + "/src.txt"
+					dst := col + "/dst.txt"
+					if err := putText(ctx, t, src, "move me"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "MOVE", src, nil, map[string]string{
+						"Destination": t.Client.Base() + "/" + dst,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 201, 204)
+					t.Fixtures.Track(dst)
+					srcGet, err := t.Fixtures.GET(ctx, src)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(srcGet.Status, 404)
+					dstGet, err := t.Fixtures.GET(ctx, dst)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(dstGet.Status, 200)
+					if string(dstGet.Body) != "move me" {
+						t.Errorf("moved body = %q, want %q", dstGet.Body, "move me")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

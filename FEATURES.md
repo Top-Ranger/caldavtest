@@ -205,3 +205,4 @@ Legend: **P** = positive test, **N** = negative test.
 |---|------|------|----------|---------|
 | 8.1 | P | `PROPFIND` addressbook-home-set lists collections with resourcetype `addressbook` | 207 | `8.1-propfind-home-lists-addressbooks` |
 | 8.2 | P | Create address book via `MKCOL` with resourcetype body (RFC 6352 §5.1) | 201 | `8.2-mkcol-addressbook-201` |
+| 8.3 | N | `MKCOL` addressbook with malformed XML | 400 | `8.3-mkcol-addressbook-malformed-400` |

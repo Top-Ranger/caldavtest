@@ -66,6 +66,26 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.3-mkcol-addressbook-malformed-400", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					home := strings.TrimPrefix(t.Feats.AddressbookHome, "/")
+					for i, body := range [][]byte{
+						[]byte("not xml"),
+						[]byte(`<?xml version="1.0"?><mkcol xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><set><prop><resourcetype><C:addressbook/></set></mkcol>`),
+					} {
+						resp, err := t.Fixtures.Request(ctx, "MKCOL", home+"/"+t.Fixtures.Path("bad-8-3-"+strconv.Itoa(i)), body, nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 {
+							t.Errorf("variant %d: status: got %d, want 400", i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

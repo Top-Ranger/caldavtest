@@ -93,3 +93,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.29 | N | `DELETE` on a locked resource without lock token | 423 | `1.29-delete-locked-423` |
 | 1.40 | P | `PROPFIND` for `supportedlock` (exclusive/shared write) and `lockdiscovery` on a locked resource | 207 | `1.40-supportedlock-lockdiscovery` |
 | 1.58 | N | `COPY`/`MOVE` with two conflicting `Destination` headers | 400 | `1.58-copy-move-duplicate-destination-400` |
+| 1.50 | N | `PATCH` on a locked resource without lock token | 423 | `1.50-patch-locked-423` |

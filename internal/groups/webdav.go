@@ -1634,6 +1634,38 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.50-patch-locked-423", Group: "webdav-core", Kind: harness.Negative,
+				RequiresFunc: func(f *discovery.Features) bool { return f.Allow["LOCK"] },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-50")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "locked"); err != nil {
+						return err
+					}
+					lockResp, err := t.Fixtures.Request(ctx, "LOCK", obj, dav.LockBody("caldavtest", 120), nil)
+					if err != nil {
+						return err
+					}
+					if lockResp.Status != 200 && lockResp.Status != 201 {
+						t.Errorf("LOCK status %d, want 200/201", lockResp.Status)
+						return nil
+					}
+					patch := []byte(`<?xml version="1.0"?><D:patch xmlns:D="DAV:" xmlns:X="urn:caldavtest:t"><D:set><D:prop><X:color>red</X:color></D:prop></D:set></D:patch>`)
+					resp, err := t.Fixtures.Request(ctx, "PATCH", obj, patch, map[string]string{"Content-Type": "application/xml; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					if resp.Status == 405 || resp.Status == 501 {
+						return nil
+					}
+					t.ExpectStatus(resp.Status, 423)
+					return nil
+				},
+			},
 		},
 	})
 }

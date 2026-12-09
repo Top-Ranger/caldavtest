@@ -640,6 +640,19 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.25-multiget-empty-hrefs-400", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-25", "VEVENT")
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.MultigetBody("calendar-data", nil), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 207)
+					return nil
+				},
+			},
 		},
 	})
 }

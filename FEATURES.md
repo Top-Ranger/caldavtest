@@ -161,3 +161,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.22 | P | `calendar-query` with `limit`/`sort` (DAV:limit, calendar-sort) — partial results + 507 handling | 207/507 | `5.22-calendar-query-limit` |
 | 5.23 | P | `calendar-multiget` with multiple hrefs returns all objects with calendar-data | 207 | `5.23-calendar-multiget` |
 | 5.24 | N | `calendar-multiget` with href of non-calendar resource | 404 propstat / 403 | `5.24-multiget-non-calendar-href` |
+| 5.25 | N | `calendar-multiget` with empty href list | 400 | `5.25-multiget-empty-hrefs-400` |

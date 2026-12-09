@@ -475,3 +475,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 7.1 | P | `calendar-proxy-read`/`calendar-proxy-write` properties on principal | 207 | `7.1-proxy-properties-on-principal` |
 | 7.2 | P | Proxy user granted read; proxy performs calendar-query on owner's calendar | 207 | `7.2-proxy-read-calendar-query` |
 | 7.3 | N | Non-proxy user attempts owner's calendar write | 403 | `7.3-non-proxy-write-denied` |
+| 7.4 | N | `PROPFIND` `calendar-proxy` props on non-principal | 403/404 propstat | `7.4-proxy-props-on-non-principal` |

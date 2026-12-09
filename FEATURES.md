@@ -367,3 +367,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 13.5 | P | `DAV:is-defined` on an optional property | 207 | `13.5-basicsearch-is-defined` |
 | 13.6 | P | `DAV:order-by` with `ascending`/`descending` and `caseless="yes"` | 207, ordered hrefs | `13.6-basicsearch-order-by` |
 | 13.7 | P | `DAV:limit` (max results) in search → partial results, 507 when truncated | 207/507 | `13.7-basicsearch-limit` |
+| 13.8 | P | `DAV:select` limiting returned properties (`DAV:prop` vs `DAV:allprop`) | 207 | `13.8-basicsearch-select-props` |

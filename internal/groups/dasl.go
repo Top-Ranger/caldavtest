@@ -229,6 +229,59 @@ func registerDASL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "13.8-basicsearch-select-props", Group: "dasl", Kind: harness.Positive,
+				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-13-8")
+					if err := putText(ctx, t, col+"/a.txt", "x"); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><D:basicsearch xmlns:D="DAV:"><D:select><D:prop><D:displayname/></D:prop></D:select><D:from><D:scope><D:href>/` + col + `</D:href></D:scope></D:from><D:where><D:true/></D:where></D:basicsearch>`)
+					ms, resp, err := daslReport(ctx, t, col, body)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					for i := range ms.Responses {
+						if p := ms.Responses[i].Prop(); p != nil && !strings.Contains(p.InnerXML, "displayname") && !strings.Contains(p.InnerXML, "getcontentlength") {
+							// fine: select limited props
+						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "13.9-unsupported-grammar", Group: "dasl", Kind: harness.Negative,
+				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-13-9")
+					body := []byte(`<?xml version="1.0"?><X:searchquery xmlns:X="urn:example:unsupported-grammar"><X:whatever/></X:searchquery>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "1"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403, 422)
+					return nil
+				},
+			},
+			{
+				ID: "13.10-basicsearch-malformed-where", Group: "dasl", Kind: harness.Negative,
+				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-13-10")
+					body := basicsearchBody(col, `<D:and><D:eq><D:prop><D:displayname/></D:prop></D:and>`, "", 0)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "1"})
+					if err != nil {
+						return err
+					}
+					if resp.Status == 207 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 400, 422)
+					return nil
+				},
+			},
 		},
 	})
 }

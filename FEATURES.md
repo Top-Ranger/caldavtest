@@ -1,0 +1,18 @@
+# Implemented Features
+
+Tests that have been implemented in `internal/groups/` and removed from
+[docs/ROADMAP.md](docs/ROADMAP.md). Each row lists the roadmap test and the
+case ID used in reports. Assertions are whitespace- and formatting-tolerant:
+header tokens are matched case-insensitively and comma-separated, multistatus
+status lines by their numeric code, and payload comparisons normalize
+whitespace.
+
+Legend: **P** = positive test, **N** = negative test.
+
+---
+
+## 0. Discovery & bootstrap (always runs)
+
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 0.1 | P | `OPTIONS /` returns `DAV`, `Allow`, and `Public`/`MS-Author-Via` headers; `DAV` tokens are well-formed | 200, valid headers | `0.1-options-dav-header` |

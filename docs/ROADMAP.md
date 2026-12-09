@@ -27,7 +27,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 0.1 | P | `OPTIONS /` returns `DAV`, `Allow`, and `Public`/`MS-Author-Via` headers; `DAV` tokens are well-formed | 200, valid headers |
 | 0.2 | N | `OPTIONS` on a non-existent path | 404 |
 | 0.3 | P | `PROPFIND Depth: 0` on current-user-principal resolves via `current-user-principal` from an unauthenticated/`.well-known` or authenticated root | 207 with `href` |
 | 0.4 | P | Discover `calendar-home-set` and `addressbook-home-set` (may be empty href lists if server has none — then CalDAV/CardDAV groups skip) | 207 |

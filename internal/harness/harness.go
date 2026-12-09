@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -82,6 +83,41 @@ func (t *T) ExpectBodyContains(body []byte, substr string) {
 	if !strings.Contains(string(body), substr) {
 		t.Errorf("body missing %q", substr)
 	}
+}
+
+func normalizeWS(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func (t *T) ExpectBodyContainsFolded(body []byte, substr string) {
+	if !strings.Contains(normalizeWS(string(body)), normalizeWS(substr)) {
+		t.Errorf("body missing %q (whitespace-normalized)", substr)
+	}
+}
+
+func (t *T) ExpectHeaderPresent(hdr map[string][]string, name string) {
+	if len(hdr[http.CanonicalHeaderKey(name)]) == 0 && len(hdr[name]) == 0 {
+		t.Errorf("header %s missing", name)
+	}
+}
+
+func (t *T) ExpectHeaderToken(hdr map[string][]string, name, token string) {
+	vals := hdr[http.CanonicalHeaderKey(name)]
+	if len(vals) == 0 {
+		vals = hdr[name]
+	}
+	if len(vals) == 0 {
+		t.Errorf("header %s missing", name)
+		return
+	}
+	for _, v := range vals {
+		for _, tok := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(tok), token) {
+				return
+			}
+		}
+	}
+	t.Errorf("header %s = %v, want token %q", name, vals, token)
 }
 
 func (t *T) ExpectMultistatus(resp *client.Response) *dav.Multistatus {

@@ -143,6 +143,10 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 	if err != nil {
 		return nil, err
 	}
+	if req.Path == "*" {
+		httpReq.URL.Opaque = "*"
+		httpReq.URL.Path = ""
+	}
 	for k, v := range req.Headers {
 		httpReq.Header.Set(k, v)
 	}

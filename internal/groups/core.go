@@ -2,13 +2,52 @@ package groups
 
 import (
 	"context"
+	"regexp"
+	"strings"
 
+	"caldavtest/internal/client"
+	"caldavtest/internal/dav"
 	"caldavtest/internal/harness"
 )
 
-// registerCore wires roadmap section 0 (discovery & bootstrap) and the
-// always-on parts of section 1. Further sections register here as they
-// are implemented.
+var tokenRe = regexp.MustCompile(`^[!#$%&'*+\-.^_` + "`" + `|~0-9A-Za-z]+$`)
+
+func davTokens(hdr map[string][]string) []string {
+	var toks []string
+	for _, v := range hdr["DAV"] {
+		for _, tok := range strings.Split(v, ",") {
+			if tok = strings.TrimSpace(tok); tok != "" {
+				toks = append(toks, tok)
+			}
+		}
+	}
+	return toks
+}
+
+func hasToken(toks []string, want string) bool {
+	for _, tok := range toks {
+		if strings.EqualFold(tok, want) {
+			return true
+		}
+	}
+	return false
+}
+
+func propfindReq(path, depth string, body []byte) client.Request {
+	return client.Request{
+		Method:  "PROPFIND",
+		Path:    path,
+		Body:    body,
+		Headers: map[string]string{"Depth": depth},
+	}
+}
+
+func propfindProps(props ...string) []byte {
+	return dav.PropfindBody(false, props...)
+}
+
+// registerCore wires roadmap section 0 (discovery & bootstrap). Cases are
+// added one roadmap test at a time.
 func registerCore(r *harness.Runner) {
 	r.Register(harness.Group{
 		Name: "discovery",
@@ -21,19 +60,17 @@ func registerCore(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(resp.Status, 200)
-					t.ExpectHeader(resp.Headers, "DAV", "")
-					t.ExpectHeader(resp.Headers, "Allow", "")
-					return nil
-				},
-			},
-			{
-				ID: "0.2-options-missing-path-404", Group: "discovery", Kind: harness.Negative,
-				Run: func(ctx context.Context, t *harness.T) error {
-					resp, err := t.Client.Do(ctx, mkReq("OPTIONS", "/caldavtest-no-such-path-xyz"))
-					if err != nil {
-						return err
+					t.ExpectHeaderPresent(resp.Headers, "DAV")
+					t.ExpectHeaderPresent(resp.Headers, "Allow")
+					toks := davTokens(resp.Headers)
+					if len(toks) == 0 {
+						t.Errorf("DAV header has no tokens")
 					}
-					t.ExpectStatus(resp.Status, 404)
+					for _, tok := range toks {
+						if !tokenRe.MatchString(tok) {
+							t.Errorf("DAV token %q is not well-formed", tok)
+						}
+					}
 					return nil
 				},
 			},

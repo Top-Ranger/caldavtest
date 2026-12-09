@@ -563,6 +563,26 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.22-calendar-query-limit", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-22", "VEVENT")
+					for _, n := range []string{"a", "b"} {
+						evt := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "valid-event-1", "limit-"+n)
+						if err := t.Fixtures.PUT(ctx, cal+"/"+n+".ics", "text/calendar; charset=utf-8", []byte(evt)); err != nil {
+							return err
+						}
+					}
+					body := []byte(`<?xml version="1.0"?><calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter><D:limit><D:nresults>1</D:nresults></D:limit></calendar-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 207, 507)
+					return nil
+				},
+			},
 		},
 	})
 }

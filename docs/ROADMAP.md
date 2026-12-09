@@ -136,7 +136,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 8a. Address book discovery & creation
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 8.1 | P | `PROPFIND` addressbook-home-set lists collections with resourcetype `addressbook` | 207 |
 | 8.2 | P | Create address book via `MKCOL` with resourcetype body (RFC 6352 §5.1) | 201 |
 | 8.3 | N | `MKCOL` addressbook with malformed XML | 400 |
 | 8.4 | N | `MKCOL` addressbook on existing path | 405 |

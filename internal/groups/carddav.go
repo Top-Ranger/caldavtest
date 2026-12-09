@@ -1,0 +1,51 @@
+package groups
+
+import (
+	"context"
+	"strconv"
+	"strings"
+
+	"caldavtest/internal/dav"
+	"caldavtest/internal/discovery"
+	"caldavtest/internal/harness"
+)
+
+func abRequired(f *discovery.Features) bool {
+	return f.HasAddressbook && f.AddressbookHome != ""
+}
+
+func mkAB(ctx context.Context, t *harness.T, name string) string {
+	path := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.AddressbookHome, name), "/")
+	resp, err := t.Fixtures.Request(ctx, "MKCOL", path, dav.MkcolAddressbookBody(""), nil)
+	if err != nil {
+		panic(err)
+	}
+	if resp.Status != 201 {
+		panic("MKCOL addressbook: status " + strconv.Itoa(resp.Status))
+	}
+	t.Fixtures.Track(path)
+	return path
+}
+
+// registerCardDAV wires roadmap section 8 (CardDAV, RFC 6352). Cases are
+// added one roadmap test at a time.
+func registerCardDAV(r *harness.Runner) {
+	r.Register(harness.Group{
+		Name: "carddav",
+		Cases: []harness.Case{
+			{
+				ID: "8.1-propfind-home-lists-addressbooks", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-1")
+					ms, _, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(t.Feats.AddressbookHome, "/"), "1", false, "<D:resourcetype/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectResourcetype(ms, "/"+ab, "addressbook")
+					return nil
+				},
+			},
+		},
+	})
+}

@@ -195,3 +195,12 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.45 | N | `MKCALENDAR` body whose `resourcetype` lacks `calendar` | 400 | `5.45-mkcalendar-no-calendar-resourcetype-400` |
 | 5.46 | P | `calendar-timezone` settable via PROPPATCH and readable back via PROPFIND | 207 | `5.46-calendar-timezone-proppatch` |
 | 5.47 | N | PROPPATCH attempting to change `supported-calendar-component-set` (protected property) | 403 propstat | `5.47-proppatch-protected-component-set` |
+
+---
+
+## 8. CardDAV (RFC 6352) — runs if `addressbook` in `DAV` and `addressbook-home-set` found
+
+### 8a. Address book discovery & creation
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 8.1 | P | `PROPFIND` addressbook-home-set lists collections with resourcetype `addressbook` | 207 | `8.1-propfind-home-lists-addressbooks` |

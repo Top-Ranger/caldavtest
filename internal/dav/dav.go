@@ -165,6 +165,17 @@ func MkcalendarBody(displayname string, components ...string) []byte {
 		`</D:prop></D:set></mkcalendar>`)
 }
 
+func MkcolAddressbookBody(description string) []byte {
+	desc := ""
+	if description != "" {
+		desc = `<C:addressbook-description>` + xmlEscape(description) + `</C:addressbook-description>`
+	}
+	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
+		`<mkcol xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">` +
+		`<set><prop><resourcetype><collection/><C:addressbook/></resourcetype>` +
+		`<displayname>addrbook</displayname>` + desc + `</prop></set></mkcol>`)
+}
+
 func CalendarQueryBody(filter string) []byte {
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
 		`<calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` +

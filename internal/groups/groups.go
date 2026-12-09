@@ -17,4 +17,5 @@ func Register(r *harness.Runner) {
 	registerWebDAV(r)
 	registerLocking(r)
 	registerCalDAV(r)
+	registerCardDAV(r)
 }

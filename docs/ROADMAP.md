@@ -75,7 +75,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 6.19 | P | With `schedule-agent: client`, POST to outbox is accepted (202) but causes no scheduling side effects (no event created in any calendar) | 202, no side effect |
 | 6.20 | P | `schedule-default-calendar-URL` property on the principal (default calendar for scheduling) | 207 |
 
 ## 7. Calendar Proxy (RFC 6638 §3–4 / proxy) — runs if `calendar-proxy` in `DAV`

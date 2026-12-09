@@ -452,6 +452,68 @@ func registerScheduling(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "6.19-client-agent-no-side-effects", Group: "scheduling", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return schedulingRequired(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					ob := outbox(t)
+					body := []byte(`<?xml version="1.0"?><C:propertyupdate xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop><C:schedule-agent><C:client/></C:schedule-agent></D:prop></D:set></C:propertyupdate>`)
+					if resp, err := t.Fixtures.Request(ctx, "PROPPATCH", ob, body, nil); err != nil {
+						return err
+					} else if resp.Status != 207 {
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "POST", ob, itipRequest("itip-6-19"), map[string]string{
+						"Content-Type": "text/calendar; charset=utf-8",
+						"Originator":   "mailto:organizer@example.com",
+						"Recipient":    "mailto:attendee@example.com",
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status < 200 || resp.Status >= 300 {
+						t.ExpectStatusIn(resp.Status, 202, 204)
+						return nil
+					}
+					ms, _, err := t.Fixtures.REPORT(ctx, t.Feats.CalendarHome, []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="UID"><C:text-match>itip-6-19</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`))
+					if err != nil {
+						return err
+					}
+					if len(ms.Responses) > 0 {
+						t.Errorf("schedule-agent=client POST still created a calendar object")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "6.20-schedule-default-calendar-url", Group: "scheduling", Kind: harness.Positive,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					p := t.Feats.CurrentPrincipal
+					if p == "" {
+						p = davBase(t)
+					}
+					ms, resp, err := t.Fixtures.Propfind(ctx, p, "0", false, `<C:schedule-default-calendar-URL xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					r := ms.FindHrefSuffix(p)
+					if r == nil {
+						r = ms.FindHrefSuffix("/" + p)
+					}
+					if r == nil || r.Prop() == nil {
+						return nil
+					}
+					if !strings.Contains(r.Prop().InnerXML, "href") {
+						t.Errorf("schedule-default-calendar-URL missing href: %.120s", r.Prop().InnerXML)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

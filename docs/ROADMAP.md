@@ -154,7 +154,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 12.9 | P | RFC 7953 VAVAILABILITY: `VAVAILABILITY` component in calendar, `calendar-availability` property | 207 (if advertised) |
 
 ---
 

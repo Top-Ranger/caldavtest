@@ -337,6 +337,37 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.11-put-get-identical", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-11")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					content := "line one\r\nline two with unicode ✓\r\n"
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte(content), map[string]string{"Content-Type": "text/plain; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 201)
+					t.Fixtures.Track(obj)
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					if string(get.Body) != content {
+						t.Errorf("GET body = %q, want %q", get.Body, content)
+					}
+					ct := get.Headers.Get("Content-Type")
+					if !strings.Contains(ct, "text/plain") {
+						t.Errorf("Content-Type = %q, want text/plain", ct)
+					}
+					t.ExpectHeaderPresent(get.Headers, "ETag")
+					return nil
+				},
+			},
 		},
 	})
 }

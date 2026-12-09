@@ -381,6 +381,25 @@ func registerCore(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "0.16-propfind-empty-body-allprop", Group: "discovery", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					for i, body := range [][]byte{nil, {}} {
+						resp, err := t.Client.Do(ctx, propfindReq("/", "0", body))
+						if err != nil {
+							return err
+						}
+						if resp.Status != 207 {
+							t.Errorf("variant %d: status: got %d, want 207", i, resp.Status)
+							continue
+						}
+						if _, err := dav.ParseMultistatus(resp.Body); err != nil {
+							t.Errorf("variant %d: response is not a multistatus: %v", i, err)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

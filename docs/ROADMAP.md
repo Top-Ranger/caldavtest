@@ -27,8 +27,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 0.16 | P | `PROPFIND` with empty body is treated as `allprop` (RFC 4918 §9.1) | 207 |
-
 ---
 
 ## 1. Core WebDAV (RFC 4918) — runs when server is a WebDAV server (always)

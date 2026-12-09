@@ -75,7 +75,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 6.14 | P | POST VFREEBUSY request to outbox; response free/busy matches `free-busy-query` | 202/207 |
 | 6.15 | N | POST to inbox with `Schedule-Reply` semantics that cannot be honored (`Schedule-Force-Send` abuse) | 403 |
 | 6.16 | P | Scheduling object resource stored in inbox is a valid calendar resource (GET returns iCalendar, has ETag) | 200 |
 | 6.17 | N | `POST` to inbox without `Originator` header | 400 |

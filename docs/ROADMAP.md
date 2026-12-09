@@ -92,7 +92,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5b. CalDAV REPORTs
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.28 | N | `REPORT` with unknown report type on calendar | 400/403 |
 | 5.29 | N | `REPORT calendar-query` with malformed XML | 400 |
 | 5.30 | P | `calendar-query` `expand`/`limit` on time-range with recurrence expansion (RFC 4791 §9.6.5) | 207, expanded instances |
 | 5.30a | P | `calendar-query` `filter` with `test="anyof"`/`"allof"` combining comp-filter and prop-filter | 207 |

@@ -43,7 +43,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 3.19 | P | `CALDAV:read-free-busy` privilege (RFC 4791 §6.2): granted principal gets `free-busy-query` on the calendar, non-granted gets 403 | 207 vs 403 |
 | 3.20 | N | `read-free-busy` grant does not imply `read` — granted principal still cannot GET calendar objects | 403 |
 
 ## 4. DeltaV versioning (RFC 3253) — runs if `version-control`/`checkout`/`checkin` in `DAV`

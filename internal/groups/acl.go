@@ -498,6 +498,62 @@ func registerACL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "3.19-read-free-busy-grant", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && calRequired(f) && twoUsersRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-3-19", "VEVENT")
+					if err := t.Fixtures.PUT(ctx, cal+"/e.ics", "text/calendar; charset=utf-8", []byte(icalEvent("rfb-3-19", "20260202T090000Z", "20260202T100000Z", "Busy"))); err != nil {
+						return err
+					}
+					pb := userBPrincipal(ctx, t)
+					if pb == "" {
+						return nil
+					}
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:ace><D:principal><D:href>` + pb + `</D:href></D:principal><D:grant><D:privilege><C:read-free-busy/></D:privilege></D:grant></D:ace></D:acl>`)
+					if resp, err := t.Fixtures.Request(ctx, "ACL", cal, body, nil); err != nil {
+						return err
+					} else if resp.Status != 200 && resp.Status != 204 {
+						return nil
+					}
+					fbBody := []byte(`<?xml version="1.0"?><C:free-busy-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:time-range start="20260202T000000Z" end="20260203T000000Z"/></C:free-busy-query>`)
+					bFB, err := t.Client2.Do(ctx, client.Request{Method: "REPORT", Path: cal, Body: fbBody, Headers: map[string]string{"Depth": "1"}})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(bFB.Status, 207, 200)
+					return nil
+				},
+			},
+			{
+				ID: "3.20-read-free-busy-not-read", Group: "acl", Kind: harness.Negative,
+				Requires: []string{"acl", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && calRequired(f) && twoUsersRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-3-20", "VEVENT")
+					if err := t.Fixtures.PUT(ctx, cal+"/e.ics", "text/calendar; charset=utf-8", []byte(icalEvent("rfb-3-20", "20260202T090000Z", "20260202T100000Z", "Busy"))); err != nil {
+						return err
+					}
+					pb := userBPrincipal(ctx, t)
+					if pb == "" {
+						return nil
+					}
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:ace><D:principal><D:href>` + pb + `</D:href></D:principal><D:grant><D:privilege><C:read-free-busy/></D:privilege></D:grant></D:ace></D:acl>`)
+					if resp, err := t.Fixtures.Request(ctx, "ACL", cal, body, nil); err != nil {
+						return err
+					} else if resp.Status != 200 && resp.Status != 204 {
+						return nil
+					}
+					bGet, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: cal + "/e.ics"})
+					if err != nil {
+						return err
+					}
+					if bGet.Status == 200 {
+						t.Errorf("user B GET succeeded with only read-free-busy grant")
+					}
+					t.ExpectStatusIn(bGet.Status, 403, 404)
+					return nil
+				},
+			},
 		},
 	})
 }

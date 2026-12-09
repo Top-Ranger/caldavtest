@@ -172,7 +172,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 11.1 | N | XXE attempt in PROPFIND/REPORT XML body (external entity) — must not resolve | 400, no leak |
 | 11.2 | N | Billion-laughs entity expansion in XML body | 400, no hang |
 | 11.3 | N | Extremely deep `Depth` header / huge multistatus request | 400/414/413 |
 | 11.4 | P | Unicode (UTF-8) display names, event summaries with emoji round-trip | 207 |

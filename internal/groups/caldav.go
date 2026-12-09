@@ -773,6 +773,39 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.30b-nested-comp-filter-valarm", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-30b", "VEVENT")
+					obj := cal + "/alarm.ics"
+					alarm := ical.Component("VALARM", []ical.Property{
+						{Name: "ACTION", Value: "DISPLAY"},
+						{Name: "TRIGGER", Params: "RELATED=START", Value: "-PT15M"},
+						{Name: "DESCRIPTION", Value: "reminder"},
+					})
+					vevent := ical.Component("VEVENT", []ical.Property{
+						{Name: "UID", Value: "alarm-1@caldavtest.local"},
+						{Name: "DTSTAMP", Value: "20260101T000000Z"},
+						{Name: "DTSTART", Value: "20260601T100000Z"},
+						{Name: "DTEND", Value: "20260601T110000Z"},
+					})
+					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
+					lines = append(lines, strings.Split(string(vevent), "\r\n")...)
+					lines = append(lines, strings.Split(string(alarm), "\r\n")...)
+					lines = append(lines, "END:VEVENT", "END:VCALENDAR")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", ical.Serialize(lines)); err != nil {
+						return err
+					}
+					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:comp-filter name="VALARM"/></C:comp-filter></C:comp-filter>`
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryBody(filter))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+obj)
+					return nil
+				},
+			},
 		},
 	})
 }

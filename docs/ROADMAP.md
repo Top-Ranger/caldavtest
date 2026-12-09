@@ -70,7 +70,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 4.6 | N | `UNCHECKOUT` discards changes; content reverts | 200 |
 | 4.7 | P | `MKWORKSPACE` creates workspace; `UPDATE`/`MERGE` basics | 201/207 |
 | 4.8 | N | `MKWORKSPACE` with invalid body | 400 |
 | 4.9 | N | `REPORT` with unknown report name | 400/403 |

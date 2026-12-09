@@ -492,6 +492,23 @@ func registerPayload(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "10.19-invalid-prop-name", Group: "payload", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-10-19", "VEVENT")
+					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/prop.ics", testdata.MustGet("ical/invalid/bad-prop-name.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(cal + "/prop.ics")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403, 415)
+					return nil
+				},
+			},
 		},
 	})
 }

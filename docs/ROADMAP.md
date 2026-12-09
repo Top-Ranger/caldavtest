@@ -96,7 +96,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5c. Calendar object lifecycle
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.31 | P | `PUT` new event, `GET` with ETag, conditional `PUT` with `If-Match` | 201/200/204 |
 | 5.32 | P | `DELETE` calendar object → 204 | 204 |
 | 5.33 | N | `DELETE` non-existent object | 404 |
 | 5.34 | P | `COPY`/`MOVE` calendar object within/between calendars; UID preserved, href changes | 201 |

@@ -909,6 +909,37 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.31-put-get-conditional-put", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-31", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					etag := get.Headers.Get("ETag")
+					if etag == "" {
+						t.Errorf("GET missing ETag")
+						return nil
+					}
+					evt2 := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "Valid event", "Updated event")
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte(evt2), map[string]string{
+						"Content-Type": "text/calendar; charset=utf-8",
+						"If-Match":     etag,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 204)
+					return nil
+				},
+			},
 		},
 	})
 }

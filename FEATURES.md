@@ -174,3 +174,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.30e | P | `POST` to a calendar collection with `text/calendar` body (advertised via `Accept-Post`) adds a member with server-assigned href | 201 + Location | `5.30e-post-add-member` |
 | 5.30f | N | `POST` to a calendar collection when `Accept-Post` does not allow `text/calendar` | 405/415 | `5.30f-post-not-allowed-405` |
 | 5.30g | P | `free-busy-query` result `VFREEBUSY` `FBTYPE` reflects event transparency (BUSY vs BUSY-TENTATIVE vs BUSY-UNAVAILABLE) | 207 | `5.30g-free-busy-fbtype` |
+
+### 5c. Calendar object lifecycle
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 5.31 | P | `PUT` new event, `GET` with ETag, conditional `PUT` with `If-Match` | 201/200/204 | `5.31-put-get-conditional-put` |

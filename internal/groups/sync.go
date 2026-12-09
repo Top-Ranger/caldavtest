@@ -91,6 +91,31 @@ func registerSync(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "9.4-sync-collection-limit", Group: "sync", Kind: harness.Positive,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-9-4", "VEVENT")
+					for i := 0; i < 3; i++ {
+						obj := cal + "/" + string(rune('a'+i)) + ".ics"
+						if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(icalEvent("sync-9-4-"+string(rune('a'+i)), "20260202T090000Z", "20260202T100000Z", "L"))); err != nil {
+							return err
+						}
+					}
+					ms, resp, err := syncReport(ctx, t, cal, dav.SyncCollectionBody("", 1))
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					if ms.SyncToken == "" {
+						t.Errorf("limited sync response missing continuation sync-token")
+					}
+					if len(ms.Responses) > 1 {
+						t.Errorf("limit nresults=1 returned %d responses, want ≤1", len(ms.Responses))
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

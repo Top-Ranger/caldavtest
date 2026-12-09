@@ -314,3 +314,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 9.1 | P | Initial `REPORT sync-collection` with empty `sync-token` returns all members + new sync-token | 207 | `9.1-initial-sync-collection` |
 | 9.2 | P | After adding/modifying/deleting objects, sync with old token returns only changes with correct `status` (200/404 per member) | 207 | `9.2-incremental-sync-changes` |
 | 9.3 | N | Sync with invalid/garbage sync-token | 400/410 (Gone) | `9.3-garbage-sync-token` |
+| 9.4 | P | `sync-collection` with `limit` returns partial + token for continuation | 207 | `9.4-sync-collection-limit` |

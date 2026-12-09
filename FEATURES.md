@@ -28,3 +28,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 0.11 | P | `OPTIONS` on a calendar / addressbook collection still returns its feature token (`calendar-access` / `addressbook`) in `DAV` | 200 | `0.11-options-collection-feature-token` |
 | 0.12 | P | `PROPFIND` with `allprop` (incl. `DAV:include` of `resourcetype`) returns all properties | 207 | `0.12-propfind-allprop` |
 | 0.13 | N | `PROPFIND` body containing both `allprop` and `prop` | 400 (RFC 4918 §9.1) | `0.13-propfind-allprop-and-prop` |
+| 0.14 | N | `PROPFIND` with `propname` plus `allprop` | 400 | `0.14-propfind-propname-allprop` |

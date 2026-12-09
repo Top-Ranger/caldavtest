@@ -333,6 +333,30 @@ func registerCore(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "0.14-propfind-propname-allprop", Group: "discovery", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					bodies := [][]byte{
+						[]byte(`<?xml version="1.0"?><propfind xmlns="DAV:"><propname/><allprop/></propfind>`),
+						[]byte(`<?xml version="1.0"?><propfind xmlns="DAV:"><allprop/><propname/></propfind>`),
+					}
+					for i, body := range bodies {
+						resp, err := t.Client.Do(ctx, propfindReq("/", "0", body))
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 {
+							t.Errorf("variant %d: status: got %d, want 400", i, resp.Status)
+						}
+					}
+					resp, err := t.Client.Do(ctx, propfindReq("/", "0", []byte(`<?xml version="1.0"?><propfind xmlns="DAV:"><propname/></propfind>`)))
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					return nil
+				},
+			},
 		},
 	})
 }

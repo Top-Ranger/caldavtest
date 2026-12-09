@@ -133,6 +133,33 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.7-component-set-has-vevent", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-7", "VEVENT")
+					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false,
+						`<C:supported-calendar-component-set xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + cal)
+					if r == nil || r.Prop() == nil {
+						t.Errorf("no prop for /%s", cal)
+						return nil
+					}
+					found := false
+					for _, c := range r.Prop().SupportedCalendarComponentSet.Comps {
+						if strings.EqualFold(c.Name, "VEVENT") {
+							found = true
+						}
+					}
+					if !found && !strings.Contains(r.Prop().InnerXML, "VEVENT") {
+						t.Errorf("supported-calendar-component-set lacks VEVENT")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

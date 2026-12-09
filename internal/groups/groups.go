@@ -1,9 +1,21 @@
 package groups
 
 import (
+	"context"
+
 	"caldavtest/internal/client"
 	"caldavtest/internal/harness"
 )
+
+// mkDavCol creates a plain DAV collection fixture under the current home and
+// returns its path (relative, without leading slash).
+func mkDavCol(ctx context.Context, t *harness.T, name string) string {
+	col := davCol(t, name)
+	if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+		panic(err)
+	}
+	return col
+}
 
 func mkReq(method, path string) client.Request {
 	return client.Request{Method: method, Path: path}

@@ -132,7 +132,7 @@ func registerHTTP(r *harness.Runner) {
 			{
 				ID: "16.5-expect-100-continue-invalid-body", Group: "http-level", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-16-5")
+					col := mkDavCol(ctx, t, "col-16-5")
 					resp, err := t.Client.Do(ctx, client.Request{
 						Method: "PUT", Path: col + "/x.bin", Body: []byte("not valid for anything"),
 						Headers: map[string]string{

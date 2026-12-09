@@ -159,11 +159,12 @@ func MkcalendarBody(displayname string, components ...string) []byte {
 		comps += `<C:comp name="` + c + `"/>`
 	}
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
-		`<mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` +
+		`<C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` +
+		`<C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` +
 		`<D:set><D:prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype>` +
 		`<D:displayname>` + xmlEscape(displayname) + `</D:displayname>` +
 		`<C:supported-calendar-component-set>` + comps + `</C:supported-calendar-component-set>` +
-		`</D:prop></D:set></mkcalendar>`)
+		`</D:prop></D:set></C:mkcalendar>`)
 }
 
 func MkcolAddressbookBody(description string) []byte {
@@ -172,16 +173,16 @@ func MkcolAddressbookBody(description string) []byte {
 		desc = `<C:addressbook-description>` + xmlEscape(description) + `</C:addressbook-description>`
 	}
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
-		`<mkcol xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">` +
+		`<mkcol xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">` +
 		`<set><prop><resourcetype><collection/><C:addressbook/></resourcetype>` +
 		`<displayname>addrbook</displayname>` + desc + `</prop></set></mkcol>`)
 }
 
 func CalendarQueryBody(filter string) []byte {
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
-		`<calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` +
+		`<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` +
 		`<D:prop><D:getetag/><C:calendar-data/></D:prop>` +
-		`<C:filter>` + filter + `</C:filter></calendar-query>`)
+		`<C:filter>` + filter + `</C:filter></C:calendar-query>`)
 }
 
 func CalendarQueryTimeRangeBody(start, end string) []byte {
@@ -202,33 +203,35 @@ func CalendarQueryTimeRangeBody(start, end string) []byte {
 
 func FreeBusyQueryBody(start, end string) []byte {
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
-		`<free-busy-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` +
-		`<D:prop><D:getetag/></D:prop>` +
-		`<C:time-range start="` + start + `" end="` + end + `"/></free-busy-query>`)
+		`<C:free-busy-query xmlns:C="urn:ietf:params:xml:ns:caldav">` +
+		`<C:time-range start="` + start + `" end="` + end + `"/></C:free-busy-query>`)
 }
 
 func MultigetBody(dataProp string, hrefs []string) []byte {
 	var b strings.Builder
-	b.WriteString(`<?xml version="1.0" encoding="utf-8"?>` +
-		`<multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:`)
+	b.WriteString(`<?xml version="1.0" encoding="utf-8"?>`)
 	if dataProp == "address-data" {
-		b.WriteString(`carddav">`)
+		b.WriteString(`<C:addressbook-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">`)
 	} else {
-		b.WriteString(`caldav">`)
+		b.WriteString(`<C:calendar-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`)
 	}
 	b.WriteString(`<D:prop><D:getetag/><C:` + dataProp + `/></D:prop>`)
 	for _, h := range hrefs {
 		b.WriteString(`<D:href>` + xmlEscape(h) + `</D:href>`)
 	}
-	b.WriteString(`</multiget>`)
+	if dataProp == "address-data" {
+		b.WriteString(`</C:addressbook-multiget>`)
+	} else {
+		b.WriteString(`</C:calendar-multiget>`)
+	}
 	return []byte(b.String())
 }
 
 func AddressbookQueryBody(filter string) []byte {
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
-		`<addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">` +
+		`<C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">` +
 		`<D:prop><D:getetag/><C:address-data/></D:prop>` +
-		`<C:filter>` + filter + `</C:filter></addressbook-query>`)
+		`<C:filter>` + filter + `</C:filter></C:addressbook-query>`)
 }
 
 func SyncCollectionBody(syncToken string, limit int) []byte {
@@ -237,11 +240,11 @@ func SyncCollectionBody(syncToken string, limit int) []byte {
 		limitXML = fmt.Sprintf(`<D:limit><D:nresults>%d</D:nresults></D:limit>`, limit)
 	}
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
-		`<sync-collection xmlns:D="DAV:">` +
+		`<D:sync-collection xmlns:D="DAV:">` +
 		`<D:sync-token>` + xmlEscape(syncToken) + `</D:sync-token>` +
 		`<D:sync-level>1</D:sync-level>` +
 		`<D:prop><D:getetag/><D:resourcetype/></D:prop>` + limitXML +
-		`</sync-collection>`)
+		`</D:sync-collection>`)
 }
 
 func BasicsearchBody(where, orderby string, limit int) []byte {
@@ -254,11 +257,11 @@ func BasicsearchBody(where, orderby string, limit int) []byte {
 		orderXML = `<D:orderby><D:order><D:prop><D:displayname/></D:prop><D:ascending/></D:order></D:orderby>`
 	}
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
-		`<basicsearch xmlns:D="DAV:">` +
+		`<D:basicsearch xmlns:D="DAV:">` +
 		`<D:select><D:prop><D:displayname/><D:resourcetype/></D:prop></D:select>` +
 		`<D:from><D:scope><D:href>/</D:href></D:scope></D:from>` +
 		`<D:where>` + where + `</D:where>` + orderXML + limitXML +
-		`</basicsearch>`)
+		`</D:basicsearch>`)
 }
 
 func PropPatchSetBody(props ...string) []byte {

@@ -27,11 +27,15 @@ func Fold(line string) string {
 		return line
 	}
 	var out []string
-	for len(line) > 75 {
-		out = append(out, line[:75])
-		line = " " + line[75:]
+	out = append(out, line[:75])
+	line = line[75:]
+	for len(line) > 74 {
+		out = append(out, " "+line[:74])
+		line = line[74:]
 	}
-	out = append(out, line)
+	if line != "" {
+		out = append(out, " "+line)
+	}
 	result := out[0]
 	for _, l := range out[1:] {
 		result += "\r\n" + l

@@ -57,7 +57,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.17 | P | `COPY` resource → destination; verify content and properties | 201 | `1.17-copy-resource` |
 | 1.18 | P | `COPY` collection with `Depth: infinity` | 201, full tree copied | `1.18-copy-collection-infinity` |
 | 1.19 | N | `COPY` with `Depth: 0` on collection copies only the collection, not children | 201, no children | `1.19-copy-collection-depth0` |
-| 1.20 | N | `COPY`/`MOVE` onto existing resource without `Overwrite: T` | 412 | `1.20-copy-move-existing-no-overwrite-412` |
+| 1.20 | P | `COPY`/`MOVE` onto existing resource without `Overwrite` header (defaults to `T`, RFC 4918 §10.6) | 2xx, destination replaced | `1.20-copy-move-default-overwrite-t` |
 | 1.21 | P | `COPY`/`MOVE` with `Overwrite: T` replaces destination | 204 | `1.21-copy-move-overwrite-t` |
 | 1.22 | N | `COPY`/`MOVE` to a destination in a different collection that doesn't exist | 409 | `1.22-copy-move-missing-dst-collection-409` |
 | 1.23 | N | `COPY` with `Overwrite: F` and existing destination | 412 | `1.23-copy-overwrite-f-existing-412` |

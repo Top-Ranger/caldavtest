@@ -325,7 +325,7 @@ func registerOperational(r *harness.Runner) {
 				ID: "17.9-ui-xss-probe", Group: "operational", Kind: harness.Negative,
 				RequiresFunc: webUIRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-17-9")
+					col := mkDavCol(ctx, t, "col-17-9")
 					payload := "<script>alert('xss-17-9')</script>"
 					body := []byte(`<?xml version="1.0"?><D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:displayname>` + payload + `</D:displayname></D:prop></D:set></D:propertyupdate>`)
 					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", col, body, nil)
@@ -371,7 +371,7 @@ func registerOperational(r *harness.Runner) {
 			{
 				ID: "17.11-gzip-content-encoding", Group: "operational", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-17-11")
+					col := mkDavCol(ctx, t, "col-17-11")
 					if err := putText(ctx, t, col+"/big.txt", strings.Repeat("compressible content line\n", 200)); err != nil {
 						return err
 					}
@@ -534,7 +534,7 @@ func registerOperational(r *harness.Runner) {
 			{
 				ID: "17.18-version-disclosure-recorded", Group: "operational", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-17-18")
+					col := mkDavCol(ctx, t, "col-17-18")
 					resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: col + "/missing"})
 					if err != nil {
 						return err

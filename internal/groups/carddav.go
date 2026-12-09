@@ -459,7 +459,7 @@ func registerCardDAV(r *harness.Runner) {
 							return err
 						}
 					}
-					body := []byte(`<?xml version="1.0"?><addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop><C:filter test="anyof"><C:prop-filter name="FN"><C:is-defined/></C:prop-filter></C:filter><D:limit><D:nresults>1</D:nresults></D:limit></addressbook-query>`)
+					body := []byte(`<?xml version="1.0"?><C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop><C:filter test="anyof"><C:prop-filter name="FN"><C:is-defined/></C:prop-filter></C:filter><D:limit><D:nresults>1</D:nresults></D:limit></C:addressbook-query>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
 					if err != nil {
 						return err

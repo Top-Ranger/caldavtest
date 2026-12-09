@@ -55,7 +55,7 @@ func registerDASL(r *harness.Runner) {
 				ID: "13.1-supported-query-grammar-set", Group: "dasl", Kind: harness.Positive,
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-13-1")
+					col := mkDavCol(ctx, t, "col-13-1")
 					ms, resp, err := t.Fixtures.Propfind(ctx, col, "0", false,
 						"<D:supported-query-grammar-set/>", "<D:supported-query-grammar/>")
 					if err != nil {
@@ -73,7 +73,7 @@ func registerDASL(r *harness.Runner) {
 				ID: "13.2-basicsearch-eq-displayname", Group: "dasl", Kind: harness.Positive,
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-13-2")
+					col := mkDavCol(ctx, t, "col-13-2")
 					if err := putText(ctx, t, col+"/a.txt", "aaa"); err != nil {
 						return err
 					}
@@ -96,7 +96,7 @@ func registerDASL(r *harness.Runner) {
 				ID: "13.3-basicsearch-boolean-and-range", Group: "dasl", Kind: harness.Positive,
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-13-3")
+					col := mkDavCol(ctx, t, "col-13-3")
 					if err := putText(ctx, t, col+"/small.txt", "x"); err != nil {
 						return err
 					}
@@ -124,7 +124,7 @@ func registerDASL(r *harness.Runner) {
 				ID: "13.4-basicsearch-like-contains", Group: "dasl", Kind: harness.Positive,
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-13-4")
+					col := mkDavCol(ctx, t, "col-13-4")
 					if err := putText(ctx, t, col+"/report.txt", "x"); err != nil {
 						return err
 					}
@@ -156,7 +156,7 @@ func registerDASL(r *harness.Runner) {
 				ID: "13.5-basicsearch-is-defined", Group: "dasl", Kind: harness.Positive,
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-13-5")
+					col := mkDavCol(ctx, t, "col-13-5")
 					if err := putText(ctx, t, col+"/a.txt", "a"); err != nil {
 						return err
 					}
@@ -176,7 +176,7 @@ func registerDASL(r *harness.Runner) {
 				ID: "13.6-basicsearch-order-by", Group: "dasl", Kind: harness.Positive,
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-13-6")
+					col := mkDavCol(ctx, t, "col-13-6")
 					for _, n := range []string{"ccc.txt", "aaa.txt", "bbb.txt"} {
 						if err := putText(ctx, t, col+"/"+n, "x"); err != nil {
 							return err
@@ -212,7 +212,7 @@ func registerDASL(r *harness.Runner) {
 				ID: "13.7-basicsearch-limit", Group: "dasl", Kind: harness.Positive,
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-13-7")
+					col := mkDavCol(ctx, t, "col-13-7")
 					for _, n := range []string{"a.txt", "b.txt", "c.txt"} {
 						if err := putText(ctx, t, col+"/"+n, "x"); err != nil {
 							return err
@@ -233,7 +233,7 @@ func registerDASL(r *harness.Runner) {
 				ID: "13.8-basicsearch-select-props", Group: "dasl", Kind: harness.Positive,
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-13-8")
+					col := mkDavCol(ctx, t, "col-13-8")
 					if err := putText(ctx, t, col+"/a.txt", "x"); err != nil {
 						return err
 					}
@@ -255,7 +255,7 @@ func registerDASL(r *harness.Runner) {
 				ID: "13.9-unsupported-grammar", Group: "dasl", Kind: harness.Negative,
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-13-9")
+					col := mkDavCol(ctx, t, "col-13-9")
 					body := []byte(`<?xml version="1.0"?><X:searchquery xmlns:X="urn:example:unsupported-grammar"><X:whatever/></X:searchquery>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "1"})
 					if err != nil {
@@ -269,7 +269,7 @@ func registerDASL(r *harness.Runner) {
 				ID: "13.10-basicsearch-malformed-where", Group: "dasl", Kind: harness.Negative,
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-13-10")
+					col := mkDavCol(ctx, t, "col-13-10")
 					body := basicsearchBody(col, `<D:and><D:eq><D:prop><D:displayname/></D:prop></D:and>`, "", 0)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "1"})
 					if err != nil {
@@ -286,7 +286,7 @@ func registerDASL(r *harness.Runner) {
 				ID: "13.11-basicsearch-undefined-prop", Group: "dasl", Kind: harness.Negative,
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-13-11")
+					col := mkDavCol(ctx, t, "col-13-11")
 					if err := putText(ctx, t, col+"/a.txt", "x"); err != nil {
 						return err
 					}
@@ -313,7 +313,7 @@ func registerDASL(r *harness.Runner) {
 				ID: "13.12-search-on-non-collection", Group: "dasl", Kind: harness.Negative,
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-13-12")
+					col := mkDavCol(ctx, t, "col-13-12")
 					obj := col + "/a.txt"
 					if err := putText(ctx, t, obj, "x"); err != nil {
 						return err
@@ -354,7 +354,7 @@ func registerDASL(r *harness.Runner) {
 				ID: "13.14-basicsearch-literal-metachars", Group: "dasl", Kind: harness.Negative,
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-13-14")
+					col := mkDavCol(ctx, t, "col-13-14")
 					where := `<D:eq><D:prop><D:displayname/></D:prop><D:literal>' OR '1'='1"; DROP TABLE x; --</D:literal></D:eq>`
 					_, resp, err := daslReport(ctx, t, col, basicsearchBody(col, where, "", 0))
 					if err != nil {

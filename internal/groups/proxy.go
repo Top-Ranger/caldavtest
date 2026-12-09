@@ -98,7 +98,7 @@ func registerProxy(r *harness.Runner) {
 				ID: "7.4-proxy-props-on-non-principal", Group: "proxy", Kind: harness.Negative,
 				Requires: []string{"calendar-proxy"}, RequiresFunc: proxyRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-7-4")
+					col := mkDavCol(ctx, t, "col-7-4")
 					ms, resp, err := t.Fixtures.Propfind(ctx, col, "0", false,
 						`<C:calendar-proxy-read xmlns:C="urn:ietf:params:xml:ns:caldav"/>`,
 						`<C:calendar-proxy-write xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)

@@ -77,7 +77,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.2-acl-method-grant-read", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-2")
+					col := mkDavCol(ctx, t, "col-3-2")
 					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
 					if err != nil {
@@ -103,7 +103,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.3-acl-unknown-principal", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-3")
+					col := mkDavCol(ctx, t, "col-3-3")
 					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>/principals/nobody-such-3-3/</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
 					if err != nil {
@@ -117,7 +117,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.4-acl-unknown-privilege", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-4")
+					col := mkDavCol(ctx, t, "col-3-4")
 					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:" xmlns:X="urn:caldavtest:bogus"><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:grant><D:privilege><X:total-makeover/></D:privilege></D:grant></D:ace></D:acl>`)
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
 					if err != nil {
@@ -171,7 +171,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.11-acl-invalid-xml", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-11")
+					col := mkDavCol(ctx, t, "col-3-11")
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, []byte("<D:acl><unclosed"), nil)
 					if err != nil {
 						return err
@@ -228,7 +228,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.14-deny-before-grant-wins", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-14")
+					col := mkDavCol(ctx, t, "col-3-14")
 					if err := putText(ctx, t, col+"/s.txt", "secret"); err != nil {
 						return err
 					}
@@ -257,7 +257,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.15-acl-inherited-element-rejected", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-15")
+					col := mkDavCol(ctx, t, "col-3-15")
 					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant><D:inherited/></D:ace></D:acl>`)
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
 					if err != nil {
@@ -274,7 +274,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.17-need-privileges-report", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-17")
+					col := mkDavCol(ctx, t, "col-3-17")
 					body := []byte(`<?xml version="1.0"?><D:need-privileges xmlns:D="DAV:"><D:href>/` + col + `/missing.txt</D:href><D:privilege><D:write/></D:privilege></D:need-privileges>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "0"})
 					if err != nil {
@@ -329,7 +329,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.21-pseudo-principals", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-21")
+					col := mkDavCol(ctx, t, "col-3-21")
 					for _, pseudo := range []string{"DAV:all", "DAV:authenticated"} {
 						body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>` + pseudo + `</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
 						resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
@@ -347,7 +347,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.8-userB-no-grant-denied", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-8")
+					col := mkDavCol(ctx, t, "col-3-8")
 					if err := putText(ctx, t, col+"/secret.txt", "secret"); err != nil {
 						return err
 					}
@@ -374,7 +374,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.9-grant-read-to-userB", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-9")
+					col := mkDavCol(ctx, t, "col-3-9")
 					if err := putText(ctx, t, col+"/shared.txt", "shared"); err != nil {
 						return err
 					}
@@ -406,7 +406,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.10-read-grant-denies-write", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-10")
+					col := mkDavCol(ctx, t, "col-3-10")
 					if err := putText(ctx, t, col+"/ro.txt", "ro"); err != nil {
 						return err
 					}
@@ -437,7 +437,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.5-nonprivileged-protected-ace", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-5")
+					col := mkDavCol(ctx, t, "col-3-5")
 					pb := userBPrincipal(ctx, t)
 					if pb == "" {
 						return nil
@@ -455,7 +455,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.16-userB-without-write-acl", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-16")
+					col := mkDavCol(ctx, t, "col-3-16")
 					pb := userBPrincipal(ctx, t)
 					if pb == "" {
 						return nil
@@ -473,7 +473,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.22-userB-privilege-set", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-3-22")
+					col := mkDavCol(ctx, t, "col-3-22")
 					pb := userBPrincipal(ctx, t)
 					if pb == "" {
 						return nil
@@ -516,7 +516,7 @@ func registerACL(r *harness.Runner) {
 					} else if resp.Status != 200 && resp.Status != 204 {
 						return nil
 					}
-					fbBody := []byte(`<?xml version="1.0"?><C:free-busy-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:time-range start="20260202T000000Z" end="20260203T000000Z"/></C:free-busy-query>`)
+					fbBody := []byte(`<?xml version="1.0"?><C:free-busy-query xmlns:C="urn:ietf:params:xml:ns:caldav"><C:time-range start="20260202T000000Z" end="20260203T000000Z"/></C:free-busy-query>`)
 					bFB, err := t.Client2.Do(ctx, client.Request{Method: "REPORT", Path: cal, Body: fbBody, Headers: map[string]string{"Depth": "1"}})
 					if err != nil {
 						return err

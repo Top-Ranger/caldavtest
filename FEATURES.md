@@ -107,3 +107,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 2.2 | P | `UNLOCK` with correct token → 204 | 204 | `2.2-unlock-correct-token` |
 | 2.3 | N | `UNLOCK` with wrong/missing token | 403/409/423 | `2.3-unlock-wrong-token` |
 | 2.4 | N | Second exclusive `LOCK` while locked → 423 | 423 | `2.4-second-exclusive-lock-423` |
+| 2.5 | P | Shared lock alongside existing shared lock | 200 | `2.5-shared-with-shared` |

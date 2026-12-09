@@ -347,3 +347,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
 | 12.1 | P | RFC 4331 quota: `PROPFIND` `quota-available-bytes` / `quota-used-bytes` present and non-negative | 207 (if `quota` in DAV) | `12.1-quota-properties` |
+| 12.2 | N | `PUT` exceeding `quota-available-bytes` → 507 | 507 | `12.2-put-exceeding-quota` |

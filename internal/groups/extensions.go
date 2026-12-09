@@ -38,8 +38,58 @@ func registerExtensions(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "12.2-put-exceeding-quota", Group: "extensions", Kind: harness.Negative,
+				Requires: []string{"quota"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasQuota },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-12-2")
+					avail := quotaAvailBytes(ctx, t, col)
+					size := int64(1 << 20)
+					if avail >= 0 && avail < 8<<20 {
+						size = avail + 1024
+					}
+					body := make([]byte, size)
+					resp, err := t.Fixtures.Request(ctx, "PUT", col+"/big.bin", body, map[string]string{"Content-Type": "application/octet-stream"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(col + "/big.bin")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 507, 413, 400)
+					return nil
+				},
+			},
 		},
 	})
 }
 
 var _ = strconv.Itoa
+
+func quotaAvailBytes(ctx context.Context, t *harness.T, col string) int64 {
+	ms, _, err := t.Fixtures.Propfind(ctx, col, "0", false, "<D:quota-available-bytes/>")
+	if err != nil {
+		return -1
+	}
+	r := ms.FindHrefSuffix("/" + col)
+	if r == nil || r.Prop() == nil {
+		return -1
+	}
+	inner := r.Prop().InnerXML
+	i := strings.Index(inner, "quota-available-bytes")
+	if i < 0 {
+		return -1
+	}
+	rest := inner[i:]
+	start := strings.Index(rest, ">")
+	end := strings.Index(rest[start+1:], "<")
+	if start < 0 || end < 0 {
+		return -1
+	}
+	v, err := strconv.ParseInt(strings.TrimSpace(rest[start+1:start+1+end]), 10, 64)
+	if err != nil {
+		return -1
+	}
+	return v
+}

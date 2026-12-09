@@ -154,7 +154,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 12.2 | N | `PUT` exceeding `quota-available-bytes` → 507 | 507 |
 | 12.3 | P | RFC 5842 bindings: `BIND` creates a second URI for one resource; both GETs return identical content | 201 (if `bind` in DAV) |
 | 12.4 | P | `UNBIND` removes one binding; other still works | 200/204 |
 | 12.5 | N | `BIND` creating a loop / binding into own descendant | 403/409 |

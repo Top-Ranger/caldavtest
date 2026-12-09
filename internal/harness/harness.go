@@ -106,6 +106,20 @@ func (t *T) ExpectHref(ms *dav.Multistatus, href string) {
 	}
 }
 
+func (t *T) ExpectResourcetype(ms *dav.Multistatus, hrefSuffix, rt string) {
+	if ms == nil {
+		return
+	}
+	resp := ms.FindHrefSuffix(hrefSuffix)
+	if resp == nil {
+		t.Errorf("multistatus missing href suffix %q", hrefSuffix)
+		return
+	}
+	if p := resp.Prop(); !p.HasResourcetype(rt) {
+		t.Errorf("href %q: resourcetype missing %q", hrefSuffix, rt)
+	}
+}
+
 type Result struct {
 	Case     Case
 	Status   Status

@@ -145,7 +145,7 @@ func (r *Run) PUT(ctx context.Context, path string, contentType string, body []b
 	if err != nil {
 		return err
 	}
-	if resp.Status != 201 && resp.Status != 204 {
+	if resp.Status != 200 && resp.Status != 201 && resp.Status != 204 {
 		return fmt.Errorf("fixtures: PUT %s: status %d", path, resp.Status)
 	}
 	r.register(path)

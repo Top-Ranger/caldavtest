@@ -24,6 +24,7 @@ type Request struct {
 	Body       []byte
 	Headers    map[string]string
 	NoRedirect bool
+	NoAuth     bool
 }
 
 type Response struct {
@@ -148,7 +149,9 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 	if req.Body != nil && httpReq.Header.Get("Content-Type") == "" {
 		httpReq.Header.Set("Content-Type", "application/xml; charset=utf-8")
 	}
-	if authHeader != "" {
+	if req.NoAuth {
+		// send no Authorization header at all
+	} else if authHeader != "" {
 		httpReq.Header.Set("Authorization", authHeader)
 	} else {
 		authHeader = "Basic " + base64.StdEncoding.EncodeToString([]byte(c.user+":"+c.pass))

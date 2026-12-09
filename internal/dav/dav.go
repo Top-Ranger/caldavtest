@@ -103,6 +103,27 @@ func (ms *Multistatus) FindHrefSuffix(suffix string) *Response {
 	return nil
 }
 
+func (p *Prop) HasResourcetype(name string) bool {
+	if p == nil {
+		return false
+	}
+	switch name {
+	case "collection":
+		return p.Resourcetype.Collection != nil
+	case "calendar":
+		return p.Resourcetype.Calendar != nil
+	case "addressbook":
+		return p.Resourcetype.Addressbook != nil
+	case "principal":
+		return p.Resourcetype.Principal != nil
+	case "schedule-inbox":
+		return p.Resourcetype.ScheduleInbox != nil
+	case "schedule-outbox":
+		return p.Resourcetype.ScheduleOutbox != nil
+	}
+	return false
+}
+
 func (r *Response) Prop() *Prop {
 	for i := range r.Propstats {
 		if strings.Contains(r.Propstats[i].Status, "200") {

@@ -427,3 +427,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 6.1 | P | `PROPFIND` inbox/outbox shows resourcetype `schedule-inbox`/`schedule-outbox` | 207 | `6.1-inbox-outbox-resourcetype` |
 | 6.2 | P | `schedule-agent` property values (`server`, `client`, `none`) honored | 207 | `6.2-schedule-agent-property` |
 | 6.3 | P | POST valid iTIP REQUEST to outbox → scheduling processed, 202/204 | 202/204 | `6.3-post-itip-request-outbox` |
+| 6.4 | N | POST malformed iTIP to outbox | 400/415 | `6.4-post-malformed-itip` |

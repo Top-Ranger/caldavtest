@@ -104,6 +104,47 @@ func registerScheduling(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "6.4-post-malformed-itip", Group: "scheduling", Kind: harness.Negative,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "POST", outbox(t), []byte("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nNOT-CLOSED"), map[string]string{
+						"Content-Type": "text/calendar; charset=utf-8",
+						"Originator":   "mailto:organizer@example.com",
+						"Recipient":    "mailto:attendee@example.com",
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 400, 415, 403)
+					return nil
+				},
+			},
+			{
+				ID: "6.5-post-text-plain-to-inbox", Group: "scheduling", Kind: harness.Negative,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleInboxURL == "" {
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "POST", strings.TrimPrefix(t.Feats.ScheduleInboxURL, "/"), []byte("hello"), map[string]string{
+						"Content-Type": "text/plain",
+						"Originator":   "mailto:organizer@example.com",
+						"Recipient":    "mailto:attendee@example.com",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 415, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

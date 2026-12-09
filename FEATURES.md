@@ -304,3 +304,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 15.1 | P | RFC 7265 jCal: `GET`/`REPORT` calendar-data with `Accept: application/calendar+json` returns valid jCal (array form, `["vcalendar",…]`) | 200/207 (if supported) | `15.1-jcal-get` |
 | 15.2 | N | jCal response must round-trip to the same iCalendar when converted back | equal semantic content | `15.2-jcal-roundtrip` |
 | 15.3 | P | RFC 6351 xCard: `Accept: application/vcard+xml` (or `application/xml`) returns well-formed xCard | 200 (if supported) | `15.3-xcard-get` |
+| 15.4 | N | `Accept` with only unsupported media types on a calendar resource | 406 | `15.4-accept-unsupported-media-type` |

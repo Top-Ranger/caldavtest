@@ -110,6 +110,44 @@ func registerNegotiation(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "15.4-accept-unsupported-media-type", Group: "negotiation", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-15-4", "VEVENT")
+					obj := cal + "/n.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: obj,
+						Headers: map[string]string{"Accept": "application/x-nonsense-9"}})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 406, 200, 207)
+					return nil
+				},
+			},
+			{
+				ID: "15.5-put-jcal-unsupported", Group: "negotiation", Kind: harness.Negative,
+				Requires:     []string{"calendar-access"},
+				RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) && !f.SupportsJCal },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-15-5", "VEVENT")
+					jcal := `["vcalendar",[],[["uid",{},"text","jcal-15-5"],["dtstamp",{},"date-time","20260101T000000Z"],["prodid",{},"text","-//t//t//EN"],["version",{},"text","2.0"]],[["vevent",[["uid",{},"text","jcal-15-5"],["dtstamp",{},"date-time","20260101T000000Z"],["dtstart",{},"date-time","20260202T090000Z"]],[]]]]`
+					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/j.json", []byte(jcal),
+						map[string]string{"Content-Type": "application/calendar+json"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(cal + "/j.json")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 415, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

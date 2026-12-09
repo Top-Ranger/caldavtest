@@ -231,6 +231,31 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.6-mkcol-creates-collection", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-6")
+					resp, err := t.Fixtures.Request(ctx, "MKCOL", col, nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 201)
+					t.Fixtures.Track(col)
+					resp2, err := t.Fixtures.Request(ctx, "MKCOL", col+"/", nil, nil)
+					if err != nil {
+						return err
+					}
+					if resp2.Status != 201 && resp2.Status != 405 {
+						t.Errorf("MKCOL trailing-slash variant: status %d, want 201 or 405 (already exists)", resp2.Status)
+					}
+					ms, _, err := t.Fixtures.Propfind(ctx, col, "0", false, "<D:resourcetype/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectResourcetype(ms, "/"+col, "collection")
+					return nil
+				},
+			},
 		},
 	})
 }

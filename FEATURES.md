@@ -43,3 +43,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.3 | P | `PROPPATCH` set then get a dead property; remove it | 207, property round-trips | `1.3-proppatch-dead-property-roundtrip` |
 | 1.4 | N | `PROPPATCH` on a protected property (e.g. `getcontentlength`) | 403/409 propstat | `1.4-proppatch-protected-property` |
 | 1.5 | N | `PROPPATCH` with malformed XML / empty body | 400 | `1.5-proppatch-malformed` |
+| 1.6 | P | `MKCOL` creates collection; `PROPFIND` shows `collection` resourcetype | 201 | `1.6-mkcol-creates-collection` |

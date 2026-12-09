@@ -14,4 +14,5 @@ func mkReq(method, path string) client.Request {
 // its groups here as they are implemented.
 func Register(r *harness.Runner) {
 	registerCore(r)
+	registerWebDAV(r)
 }

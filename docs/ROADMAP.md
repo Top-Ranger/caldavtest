@@ -33,7 +33,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 1.10 | N | `MKCOL` under a non-collection parent | 409 |
 | 1.11 | P | `PUT` creates resource; `GET` returns identical bytes and correct `Content-Type`/`ETag` | 201 then 200 |
 | 1.12 | P | `PUT` overwriting existing resource | 204 (or 200) |
 | 1.13 | N | `PUT` to a path whose parent collection does not exist | 409 |

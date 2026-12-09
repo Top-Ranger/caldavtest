@@ -318,6 +318,25 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.10-mkcol-under-file-409", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-10")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					file := col + "/f.txt"
+					if err := putText(ctx, t, file, "data"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "MKCOL", file+"/child", nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 409, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

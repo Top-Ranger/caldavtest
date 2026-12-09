@@ -74,6 +74,34 @@ func registerACL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "3.3-acl-unknown-principal", Group: "acl", Kind: harness.Negative,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-3")
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>/principals/nobody-such-3-3/</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
+					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 403, 409, 400)
+					return nil
+				},
+			},
+			{
+				ID: "3.4-acl-unknown-privilege", Group: "acl", Kind: harness.Negative,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-4")
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:" xmlns:X="urn:caldavtest:bogus"><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:grant><D:privilege><X:total-makeover/></D:privilege></D:grant></D:ace></D:acl>`)
+					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

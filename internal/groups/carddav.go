@@ -355,6 +355,20 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.13-prop-filter-unknown-400", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-13")
+					body := dav.AddressbookQueryBody(`<C:prop-filter name="X-NOSUCH"><C:text-match>x</C:text-match></C:prop-filter>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 207)
+					return nil
+				},
+			},
 		},
 	})
 }

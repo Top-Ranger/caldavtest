@@ -140,7 +140,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 8b. CardDAV REPORTs
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 8.13 | N | `addressbook-query` with `prop-filter` on unknown property | 400 |
 | 8.14 | N | `addressbook-query` with `test="anyof"/"allof"` malformed | 400 |
 | 8.15 | P | `addressbook-multiget` with hrefs returns address-data | 207 |
 | 8.16 | N | `addressbook-multiget` with non-addressbook href | 403/404 propstat |

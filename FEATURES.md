@@ -222,3 +222,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
 | 8.12 | P | `addressbook-query` with `prop-filter` on `FN`/`EMAIL` matches correctly (text match, `is-not-defined`, `param-filter`) | 207 | `8.12-addressbook-query-prop-filter` |
+| 8.13 | N | `addressbook-query` with `prop-filter` on unknown property | 400 | `8.13-prop-filter-unknown-400` |

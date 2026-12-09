@@ -1258,6 +1258,39 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.47-proppatch-protected-component-set", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-47", "VEVENT")
+					body := dav.PropPatchSetBody(`<C:supported-calendar-component-set xmlns:C="urn:ietf:params:xml:ns:caldav"><C:comp name="VTODO"/></C:supported-calendar-component-set>`)
+					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 207 {
+						ms, perr := dav.ParseMultistatus(resp.Body)
+						if perr != nil {
+							t.Errorf("207 body not multistatus: %v", perr)
+							return nil
+						}
+						ok := false
+						for _, r := range ms.Responses {
+							for _, ps := range r.Propstats {
+								if strings.Contains(ps.Status, "403") || strings.Contains(ps.Status, "409") {
+									ok = true
+								}
+							}
+						}
+						if !ok {
+							t.Errorf("207 without 403/409 propstat for protected component set")
+						}
+					} else if resp.Status != 403 && resp.Status != 409 {
+						t.Errorf("status: got %d, want 207-with-403/409-propstat or 403/409", resp.Status)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

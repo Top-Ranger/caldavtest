@@ -410,6 +410,38 @@ func registerPayload(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "10.16-all-day-event", Group: "payload", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-10-16", "VEVENT")
+					obj := cal + "/allday.ics"
+					vevent := ical.Component("VEVENT", []ical.Property{
+						{Name: "UID", Value: "allday@caldavtest.local"},
+						{Name: "DTSTAMP", Value: "20260101T000000Z"},
+						{Name: "DTSTART", Params: "VALUE=DATE", Value: "20260601"},
+					})
+					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
+					lines = append(lines, strings.Split(string(vevent), "\r\n")...)
+					lines = append(lines, "END:VCALENDAR")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", ical.Serialize(lines)); err != nil {
+						return err
+					}
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryTimeRangeBody("20260601T000000Z", "20260602T000000Z"))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+obj)
+					ms2, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryTimeRangeBody("20260603T000000Z", "20260604T000000Z"))
+					if err != nil {
+						return err
+					}
+					if ms2.FindHrefSuffix("/"+obj) != nil {
+						t.Errorf("all-day event matched outside its day")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

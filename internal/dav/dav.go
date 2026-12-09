@@ -260,12 +260,20 @@ func PropPatchRemoveBody(props ...string) []byte {
 }
 
 func LockBody(owner string, timeout int) []byte {
+	return lockBody(owner, timeout, "exclusive")
+}
+
+func LockBodyShared(owner string, timeout int) []byte {
+	return lockBody(owner, timeout, "shared")
+}
+
+func lockBody(owner string, timeout int, scope string) []byte {
 	timeoutXML := ""
 	if timeout > 0 {
 		timeoutXML = fmt.Sprintf(`<D:timeout>Second-%d</D:timeout>`, timeout)
 	}
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
-		`<lockinfo xmlns="DAV:"><lockscope><exclusive/></lockscope><locktype><write/></locktype>` +
+		`<lockinfo xmlns="DAV:"><lockscope><` + scope + `/></lockscope><locktype><write/></locktype>` +
 		`<owner><href>` + xmlEscape(owner) + `</href></owner>` + timeoutXML + `</lockinfo>`)
 }
 

@@ -96,3 +96,11 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.50 | N | `PATCH` on a locked resource without lock token | 423 | `1.50-patch-locked-423` |
 | 1.41 | N | `LOCK` cycle that would deadlock (lock A while holding lock needed by another request on B, then request B holding A) | 403/507 (RFC 4918 §6.6) | `1.41-lock-deadlock-cycle` |
 | 1.43 | N | `PUT` exceeding server storage quota → 507 Insufficient Storage | 507 | `1.43-put-exceeds-quota-507` |
+
+---
+
+## 2. Locking (RFC 4918 §6.3–6.6) — runs if `LOCK` in `Allow`
+
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 2.1 | P | `LOCK` exclusive write lock on unlocked resource → 200/201 with `locktoken` and `lockdiscovery` | lock token returned | `2.1-lock-exclusive` |

@@ -34,7 +34,6 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected |
 |---|------|------|----------|
 | 1.29 | N | `DELETE` on a locked resource without lock token | 423 |
-| 1.35 | N | Unknown method (e.g. `FOOBAR`) → 405 with `Allow` | 405 |
 | 1.36 | N | `POST` to a resource that doesn't accept POST (no `Accept-Post`) | 405 |
 | 1.37 | P | `PUT` then `PROPFIND` shows correct live properties: `getcontenttype`, `getcontentlength`, `getcontentlanguage`, `getetag`, `displayname`, `source` | 207 with matching values |
 | 1.38 | P | `GET` with `If-Modified-Since` newer than `getlastmodified` → 304; older → 200 | 304/200 (RFC 7232) |

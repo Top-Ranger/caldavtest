@@ -996,6 +996,24 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.35-unknown-method-405", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					for i, m := range []string{"FOOBAR", "BREW"} {
+						resp, err := t.Client.Do(ctx, client.Request{Method: m, Path: "/"})
+						if err != nil {
+							return err
+						}
+						if resp.Status != 405 && resp.Status != 501 {
+							t.Errorf("method %s (variant %d): status: got %d, want 405 (or 501)", m, i, resp.Status)
+						}
+						if resp.Status == 405 {
+							t.ExpectHeaderPresent(resp.Headers, "Allow")
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

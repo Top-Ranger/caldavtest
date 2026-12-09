@@ -69,3 +69,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.30 | P | Conditional requests (RFC 7232): `GET` with `If-None-Match` matching ETag | 304 | `1.30-get-if-none-match-304` |
 | 1.31 | P | `PUT` with `If-None-Match: *` on existing resource | 412 | `1.31-put-if-none-match-star` |
 | 1.32 | P | `PUT` with `If-Match` matching ETag succeeds; stale ETag | 204 vs 412 | `1.32-put-if-match` |
+| 1.33 | N | `If-Match: *` on non-existent resource | 412 | `1.33-if-match-star-nonexistent-412` |

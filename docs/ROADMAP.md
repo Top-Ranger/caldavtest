@@ -174,7 +174,6 @@ Legend: **P** = positive test, **N** = negative test.
 |---|------|------|----------|
 | 11.4 | P | Unicode (UTF-8) display names, event summaries with emoji round-trip | 207 |
 | 11.6 | P | Concurrent PUTs to same resource with If-Match — exactly one wins | one 204, rest 412 |
-| 11.7 | N | `Content-Type` with unsupported charset on calendar PUT | 415 |
 | 11.8 | P | HEAD request on calendar object | 200 with headers, no body |
 | 11.9 | N | Request with conflicting `Content-Length` and `Transfer-Encoding: chunked` | 400 |
 | 11.10 | P | Well-known URIs (`/.well-known/caldav`, `/.well-known/carddav`) redirect/resolve to homes | 301/302/207 |

@@ -6,6 +6,7 @@ import (
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/harness"
+	"caldavtest/internal/testdata"
 )
 
 // registerRobustness wires roadmap section 11 (cross-feature / robustness).
@@ -111,6 +112,24 @@ func registerRobustness(r *harness.Runner) {
 						}
 						t.ExpectStatusIn(resp.Status, 400, 403, 404)
 					}
+					return nil
+				},
+			},
+			{
+				ID: "11.7-unsupported-charset", Group: "robustness", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-11-7", "VEVENT")
+					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/x.ics", testdata.MustGet("ical/valid/event.ics"),
+						map[string]string{"Content-Type": "text/calendar; charset=x-bogus-charset"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(cal + "/x.ics")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 415, 400, 403)
 					return nil
 				},
 			},

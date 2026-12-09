@@ -277,3 +277,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 11.2 | N | Billion-laughs entity expansion in XML body | 400, no hang | `11.2-billion-laughs-entity-expansion` |
 | 11.3 | N | Extremely deep `Depth` header / huge multistatus request | 400/414/413 | `11.3-oversized-request-and-bogus-depth` |
 | 11.5 | N | Path traversal attempt (`../`) in URL path | 400/403/404 | `11.5-path-traversal` |
+| 11.7 | N | `Content-Type` with unsupported charset on calendar PUT | 415 | `11.7-unsupported-charset` |

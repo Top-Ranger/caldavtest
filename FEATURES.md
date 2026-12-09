@@ -139,3 +139,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.7b | P | `MKCALENDAR` with request body setting `supported-calendar-component-set` (VEVENT+VTODO) and `displayname` | 201, props set | `5.7b-mkcalendar-sets-props` |
 | 5.7c | N | `MKCALENDAR` body requesting a component type the server cannot support | 403 | `5.7c-mkcalendar-unsupported-comp` |
 | 5.7d | N | `PUT` event with DTSTART outside advertised `min-date-time`/`max-date-time` | 403 | `5.7d-put-event-outside-date-range` |
+| 5.7e | N | Recurring event whose expansion exceeds `max-instances` in a calendar-query | 403/507 per server | `5.7e-recurring-exceeds-max-instances` |

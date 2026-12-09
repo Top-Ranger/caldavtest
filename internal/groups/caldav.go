@@ -10,6 +10,7 @@ import (
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 	"caldavtest/internal/ical"
+	"caldavtest/internal/testdata"
 )
 
 func icalEvent(uid, dtstart, dtend, summary string) []byte {
@@ -271,6 +272,26 @@ func registerCalDAV(r *harness.Runner) {
 						return nil
 					}
 					t.ExpectStatusIn(resp.Status, 403, 400, 415)
+					return nil
+				},
+			},
+			{
+				ID: "5.7e-recurring-exceeds-max-instances", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-7e", "VEVENT")
+					big := strings.ReplaceAll(string(testdata.MustGet("ical/valid/recurring.ics")), "COUNT=5", "COUNT=100000")
+					if err := t.Fixtures.PUT(ctx, cal+"/rec.ics", "text/calendar; charset=utf-8", []byte(big)); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:expand start="20260101T000000Z" end="20300101T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260101T000000Z" end="20300101T000000Z"/></C:comp-filter></C:comp-filter></C:filter></calendar-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 207 && resp.Status != 403 && resp.Status != 507 {
+						t.Errorf("expand query status %d, want 207/403/507", resp.Status)
+					}
 					return nil
 				},
 			},

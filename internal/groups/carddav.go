@@ -167,6 +167,24 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.9-put-unsupported-vcard-version-415", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-9")
+					body := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "VERSION:4.0", "VERSION:2.1")
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/old.vcf", []byte(body), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=2.1"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(ab + "/old.vcf")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 415, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

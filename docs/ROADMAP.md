@@ -136,7 +136,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 8a. Address book discovery & creation
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 8.9 | N | `PUT` vCard version not in supported-address-data (e.g. 4.0 when only 3.0) | 415 |
 | 8.10 | P | `GET` vCard returns exact bytes | 200 |
 | 8.11 | P | `address-data` property returns vCard | 207 |
 | 8.11a | P | `addressbook-description` property on address book collection (set via MKCOL body, readable via PROPFIND) | 201/207 |

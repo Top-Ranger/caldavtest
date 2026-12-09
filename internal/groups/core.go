@@ -175,6 +175,18 @@ func registerCore(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "0.8-unauthenticated-401", Group: "discovery", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					resp, err := t.Client.Do(ctx, client.Request{Method: "PROPFIND", Path: "/", Body: propfindProps("<D:resourcetype/>"), Headers: map[string]string{"Depth": "0"}, NoAuth: true})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 401)
+					t.ExpectHeaderPresent(resp.Headers, "WWW-Authenticate")
+					return nil
+				},
+			},
 		},
 	})
 }

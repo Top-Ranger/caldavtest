@@ -482,6 +482,32 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.19-query-filter-subset", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-19")
+					alice := ab + "/alice.vcf"
+					bob := ab + "/bob.vcf"
+					if err := t.Fixtures.PUT(ctx, alice, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					bobCard := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "Alice Example", "Bob Example")
+					bobCard = strings.ReplaceAll(bobCard, "card-1@caldavtest.local", "card-8-19-bob@caldavtest.local")
+					if err := t.Fixtures.PUT(ctx, bob, "text/vcard; charset=utf-8; version=4.0", []byte(bobCard)); err != nil {
+						return err
+					}
+					ms, _, err := t.Fixtures.REPORT(ctx, ab, dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match>Alice</C:text-match></C:prop-filter>`))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+alice)
+					if ms.FindHrefSuffix("/"+bob) != nil {
+						t.Errorf("subset query returned non-matching bob.vcf")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

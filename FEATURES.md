@@ -228,3 +228,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.16 | N | `addressbook-multiget` with non-addressbook href | 403/404 propstat | `8.16-multiget-non-addressbook-href` |
 | 8.17 | N | `addressbook-query` with `limit` exceeded → 507 or partial | 207/507 | `8.17-query-limit-exceeded` |
 | 8.18 | N | `REPORT` unknown type on addressbook | 400/403 | `8.18-unknown-report-400` |
+| 8.19 | P | `addressbook-query` with `filter` matching subset returns only matching cards | 207 | `8.19-query-filter-subset` |

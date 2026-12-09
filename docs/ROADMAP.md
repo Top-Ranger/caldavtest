@@ -140,7 +140,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 8b. CardDAV REPORTs
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 8.19 | P | `addressbook-query` with `filter` matching subset returns only matching cards | 207 |
 
 ### 8c. Address book object lifecycle
 | # | Type | Test | Expected |

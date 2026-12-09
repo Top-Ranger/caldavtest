@@ -120,6 +120,58 @@ func registerDASL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "13.4-basicsearch-like-contains", Group: "dasl", Kind: harness.Positive,
+				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-13-4")
+					if err := putText(ctx, t, col+"/report.txt", "x"); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, col+"/image.png", "y"); err != nil {
+						return err
+					}
+					where := `<D:or><D:like><D:prop><D:displayname/></D:prop><D:literal>%.txt</D:literal></D:like>` +
+						`<D:contains><D:prop><D:displayname/></D:prop><D:literal>report</D:literal></D:contains></D:or>`
+					ms, resp, err := daslReport(ctx, t, col, basicsearchBody(col, where, "", 0))
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					found := false
+					for i := range ms.Responses {
+						if strings.HasSuffix(ms.Responses[i].Href, "/report.txt") {
+							found = true
+						} else if strings.HasSuffix(ms.Responses[i].Href, "/image.png") {
+							t.Errorf("image.png should not match like/contains query")
+						}
+					}
+					if !found {
+						t.Errorf("report.txt not found by like/contains query")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "13.5-basicsearch-is-defined", Group: "dasl", Kind: harness.Positive,
+				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-13-5")
+					if err := putText(ctx, t, col+"/a.txt", "a"); err != nil {
+						return err
+					}
+					where := `<D:is-defined><D:prop><D:getetag/></D:prop></D:is-defined>`
+					ms, resp, err := daslReport(ctx, t, col, basicsearchBody(col, where, "", 0))
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					if len(ms.Responses) == 0 {
+						t.Errorf("is-defined getetag returned no results")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

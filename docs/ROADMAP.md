@@ -161,7 +161,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 13.4 | P | `DAV:like` (SQL LIKE with `%`/`_`) and `DAV:contains` on string dead properties | 207 |
 | 13.5 | P | `DAV:is-defined` on an optional property | 207 |
 | 13.6 | P | `DAV:order-by` with `ascending`/`descending` and `caseless="yes"` | 207, ordered hrefs |
 | 13.7 | P | `DAV:limit` (max results) in search → partial results, 507 when truncated | 207/507 |

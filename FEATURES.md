@@ -337,3 +337,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 4.6 | N | `UNCHECKOUT` discards changes; content reverts | 200 | `4.6-uncheckout-reverts` |
 | 4.7 | P | `MKWORKSPACE` creates workspace; `UPDATE`/`MERGE` basics | 201/207 | `4.7-mkworkspace` |
 | 4.8 | N | `MKWORKSPACE` with invalid body | 400 | `4.8-mkworkspace-invalid-body` |
+| 4.9 | N | `REPORT` with unknown report name | 400/403 | `4.9-unknown-report` |

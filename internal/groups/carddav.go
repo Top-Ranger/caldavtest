@@ -669,6 +669,19 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.27-multiget-empty-hrefs-400", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-27")
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, dav.MultigetBody("address-data", nil), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 207)
+					return nil
+				},
+			},
 		},
 	})
 }

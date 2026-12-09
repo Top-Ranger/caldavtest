@@ -53,7 +53,7 @@ type Features struct {
 
 func (f *Features) Requires(tokens ...string) bool {
 	for _, t := range tokens {
-		if !f.DAVTokens[t] {
+		if !f.DAVTokens[strings.ToLower(t)] {
 			return false
 		}
 	}
@@ -86,7 +86,7 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 		return nil, err
 	}
 	for _, tok := range strings.Split(resp.Headers.Get("DAV"), ",") {
-		if tok = strings.TrimSpace(tok); tok != "" {
+		if tok = strings.ToLower(strings.TrimSpace(tok)); tok != "" {
 			f.DAVTokens[tok] = true
 		}
 	}
@@ -103,7 +103,7 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 	f.HasCheckin = f.DAVTokens["checkin"]
 	f.HasCalendarProxy = f.DAVTokens["calendar-proxy"]
 	f.HasSync = f.DAVTokens["sync-collection"]
-	f.HasDASL = f.DAVTokens["DAV:basicsearch"] || f.DAVTokens["basicsearch"]
+	f.HasDASL = f.DAVTokens["dav:basicsearch"] || f.DAVTokens["basicsearch"]
 	f.HasBind = f.DAVTokens["bind"]
 	f.HasOrdered = f.DAVTokens["ordered-collections"]
 	f.HasRedirectRefs = f.DAVTokens["redirectrefs"]

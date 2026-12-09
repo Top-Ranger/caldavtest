@@ -1,21 +1,27 @@
 package config
 
 import (
+	"bufio"
 	"errors"
 	"flag"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
 type ClientConfig struct {
-	Server   string
-	User     string
-	Password string
-	Auth     string
-	Insecure bool
-	Timeout  time.Duration
+	Server    string
+	User      string
+	Password  string
+	Auth      string
+	Insecure  bool
+	Timeout   time.Duration
+	PassStdin bool
+	Netrc     string
 	// Optional second account for multi-user tests (ACL grants, proxy).
 	User2     string
 	Password2 string
@@ -50,6 +56,8 @@ func Load(args []string) (*Config, error) {
 	fs.StringVar(&cfg.Client.Server, "server", envOr("CALDAVTEST_SERVER", ""), "server base URL")
 	fs.StringVar(&cfg.Client.User, "user", envOr("CALDAVTEST_USER", ""), "username")
 	fs.StringVar(&cfg.Client.Password, "pass", envOr("CALDAVTEST_PASS", ""), "password")
+	fs.BoolVar(&cfg.Client.PassStdin, "pass-stdin", envOr("CALDAVTEST_PASS_STDIN", "") != "", "read password from the first line of stdin")
+	fs.StringVar(&cfg.Client.Netrc, "netrc", envOr("CALDAVTEST_NETRC", ""), "netrc file with machine/login/password (default ~/.netrc when present)")
 	fs.StringVar(&cfg.Client.Auth, "auth", envOr("CALDAVTEST_AUTH", "auto"), "auth scheme: auto, basic, digest")
 	fs.BoolVar(&cfg.Client.Insecure, "insecure", false, "skip TLS verification")
 	fs.DurationVar(&cfg.Client.Timeout, "req-timeout", 30*time.Second, "per-request timeout")
@@ -66,6 +74,18 @@ func Load(args []string) (*Config, error) {
 	fs.StringVar(&cfg.WebUIAddr, "webui-addr", "127.0.0.1:8080", "web UI listen address (must be loopback)")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
+	}
+	if cfg.Client.PassStdin {
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return nil, fmt.Errorf("-pass-stdin: reading password from stdin: %w", err)
+		}
+		cfg.Client.Password = strings.TrimRight(line, "\r\n")
+	}
+	if cfg.Client.User == "" || cfg.Client.Password == "" {
+		if err := applyNetrc(cfg); err != nil {
+			return nil, err
+		}
 	}
 	if cfg.Parallel < 1 {
 		return nil, fmt.Errorf("-parallel must be >= 1")
@@ -113,4 +133,93 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+type netrcEntry struct {
+	machine  string
+	login    string
+	password string
+}
+
+func parseNetrc(path string) ([]netrcEntry, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var entries []netrcEntry
+	var cur *netrcEntry
+	fields := strings.Fields(string(data))
+	get := func(i int) string {
+		if i+1 < len(fields) {
+			return fields[i+1]
+		}
+		return ""
+	}
+	for i := 0; i < len(fields); i++ {
+		switch fields[i] {
+		case "machine":
+			if cur != nil {
+				entries = append(entries, *cur)
+			}
+			cur = &netrcEntry{machine: get(i)}
+			i++
+		case "login":
+			if cur != nil {
+				cur.login = get(i)
+			}
+			i++
+		case "password":
+			if cur != nil {
+				cur.password = get(i)
+			}
+			i++
+		case "default":
+			if cur != nil {
+				entries = append(entries, *cur)
+			}
+			cur = &netrcEntry{machine: "*"}
+		}
+	}
+	if cur != nil {
+		entries = append(entries, *cur)
+	}
+	return entries, nil
+}
+
+func applyNetrc(cfg *Config) error {
+	path := cfg.Client.Netrc
+	if path == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil
+		}
+		candidate := filepath.Join(home, ".netrc")
+		if _, err := os.Stat(candidate); err != nil {
+			return nil
+		}
+		path = candidate
+	}
+	entries, err := parseNetrc(path)
+	if err != nil {
+		return fmt.Errorf("netrc %s: %w", path, err)
+	}
+	host := ""
+	if u, err := url.Parse(cfg.Client.Server); err == nil {
+		host = u.Hostname()
+	}
+	for _, e := range entries {
+		if e.machine != "*" && e.machine != host {
+			continue
+		}
+		if cfg.Client.User == "" {
+			cfg.Client.User = e.login
+		}
+		if cfg.Client.Password == "" {
+			cfg.Client.Password = e.password
+		}
+		if cfg.Client.User != "" && cfg.Client.Password != "" {
+			return nil
+		}
+	}
+	return nil
 }

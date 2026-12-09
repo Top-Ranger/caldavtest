@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 func TestLoadRequiresServerAndUser(t *testing.T) {
 	if _, err := Load([]string{}); err == nil {
@@ -47,5 +50,43 @@ func TestLoadRefusesNonLoopbackWebUI(t *testing.T) {
 	_, err := Load([]string{"-server", "http://x", "-user", "u", "-webui", "-webui-addr", "0.0.0.0:8080"})
 	if err == nil {
 		t.Fatal("expected error for non-loopback webui addr")
+	}
+}
+
+func TestParseNetrc(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/netrc"
+	content := "machine dav.example.com login alice password s3cret\nmachine other.example login bob password x\ndefault login anon password y\n"
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := parseNetrc(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 3 {
+		t.Fatalf("entries = %d, want 3", len(entries))
+	}
+	if entries[0].machine != "dav.example.com" || entries[0].login != "alice" || entries[0].password != "s3cret" {
+		t.Errorf("entry 0 = %+v", entries[0])
+	}
+	if entries[2].machine != "*" || entries[2].login != "anon" {
+		t.Errorf("default entry = %+v", entries[2])
+	}
+
+	cfg := &Config{}
+	cfg.Client.Server = "https://dav.example.com/dav/"
+	cfg.Client.Netrc = path
+	if err := applyNetrc(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Client.User != "alice" || cfg.Client.Password != "s3cret" {
+		t.Errorf("netrc not applied: user=%q pass=%q", cfg.Client.User, cfg.Client.Password)
+	}
+}
+
+func TestParseNetrcMissingFile(t *testing.T) {
+	if _, err := parseNetrc("/nonexistent/.netrc"); err == nil {
+		t.Fatal("expected error for missing netrc")
 	}
 }

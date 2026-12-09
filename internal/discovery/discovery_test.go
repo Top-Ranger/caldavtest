@@ -111,3 +111,13 @@ func TestLocationToPath(t *testing.T) {
 		}
 	}
 }
+
+func TestRequiresIsCaseInsensitive(t *testing.T) {
+	f := &Features{DAVTokens: map[string]bool{"dav:basicsearch": true, "calendar-access": true}}
+	if !f.Requires("DAV:basicsearch") || !f.Requires("Calendar-Access") {
+		t.Error("Requires should match DAV tokens case-insensitively")
+	}
+	if f.Requires("acl") {
+		t.Error("Requires should reject absent token")
+	}
+}

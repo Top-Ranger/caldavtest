@@ -142,6 +142,39 @@ func registerACL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "3.11-acl-invalid-xml", Group: "acl", Kind: harness.Negative,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-11")
+					resp, err := t.Fixtures.Request(ctx, "ACL", col, []byte("<D:acl><unclosed"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 422)
+					return nil
+				},
+			},
+			{
+				ID: "3.12-acl-report-expand", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					p := t.Feats.CurrentPrincipal
+					if p == "" {
+						p = davBase(t)
+					}
+					body := []byte(`<?xml version="1.0"?><D:acl-principal-prop-set xmlns:D="DAV:"><D:prop><D:displayname/></D:prop><D:expand/></D:acl-principal-prop-set>`)
+					ms, resp, err := t.Fixtures.REPORT(ctx, p, body)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					if len(ms.Responses) == 0 {
+						t.Errorf("ACL REPORT with expand returned no responses")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

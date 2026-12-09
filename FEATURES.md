@@ -385,3 +385,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.4 | N | `ACL` with malformed privilege (not in supported-privilege-set) | 400/403 | `3.4-acl-unknown-privilege` |
 | 3.6 | P | `ACL REPORT` (DAV:acl-principal-prop-set etc. via `DAV:expand`) returns principals/privileges | 207 | `3.6-acl-principal-prop-set-report` |
 | 3.7 | P | `PROPFIND` `principal-property-search` / `principal-search-property-set` | 207 | `3.7-principal-property-search` |
+| 3.11 | N | `ACL` request with invalid XML | 400 | `3.11-acl-invalid-xml` |

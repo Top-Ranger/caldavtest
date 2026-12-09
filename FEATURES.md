@@ -467,3 +467,9 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.22 | P | After granting `DAV:read` to user B, B's `current-user-privilege-set` includes `DAV:read` | 207, privilege listed | `3.22-userB-privilege-set` |
 | 3.19 | P | `CALDAV:read-free-busy` privilege (RFC 4791 §6.2): granted principal gets `free-busy-query` on the calendar, non-granted gets 403 | 207 vs 403 | `3.19-read-free-busy-grant` |
 | 3.20 | N | `read-free-busy` grant does not imply `read` — granted principal still cannot GET calendar objects | 403 | `3.20-read-free-busy-not-read` |
+
+## 7. Calendar Proxy (RFC 6638 §3–4 / proxy) — runs if `calendar-proxy` in `DAV` (needs second account)
+
+| # | Type | Test | Expected | Case ID |
+|---|---|---|---|---|
+| 7.1 | P | `calendar-proxy-read`/`calendar-proxy-write` properties on principal | 207 | `7.1-proxy-properties-on-principal` |

@@ -144,7 +144,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 8c. Address book object lifecycle
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 8.25 | N | Two cards same UID in one address book — deterministic behavior (reject or allow) | documented |
 | 8.26 | N | `addressbook-query` REPORT on a plain (non-addressbook) collection | 403/409 |
 | 8.27 | N | `addressbook-multiget` with empty href list | 400 |
 | 8.28 | N | `addressbook-query` `param-filter` on a property that takes no parameters | 400 or empty result (documented) |

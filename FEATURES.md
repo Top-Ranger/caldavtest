@@ -238,3 +238,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.22 | N | `DELETE` missing card | 404 | `8.22-delete-missing-card-404` |
 | 8.23 | P | `COPY`/`MOVE` card between address books; UID preserved | 201 | `8.23-copy-move-between-addressbooks` |
 | 8.24 | N | `MOVE` card into calendar collection | 403/409 | `8.24-move-card-into-calendar` |
+| 8.25 | N | Two cards same UID in one address book — deterministic behavior (reject or allow) | documented | `8.25-duplicate-uid` |

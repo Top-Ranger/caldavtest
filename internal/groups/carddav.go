@@ -633,6 +633,26 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.25-duplicate-uid", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-25")
+					if err := t.Fixtures.PUT(ctx, ab+"/a.vcf", "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/b.vcf", testdata.MustGet("vcard/valid/vcard40.vcf"), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(ab + "/b.vcf")
+					} else if resp.Status != 403 {
+						t.Errorf("duplicate UID: status %d, want 403 or 2xx (documented)", resp.Status)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

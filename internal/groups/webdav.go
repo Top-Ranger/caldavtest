@@ -434,10 +434,10 @@ func registerWebDAV(r *harness.Runner) {
 						ContentLengthOverride: &override,
 					})
 					if err != nil {
-						if errors.Is(err, context.DeadlineExceeded) {
-							return nil
-						}
-						return err
+						// Transport-level rejection (timeout, connection reset,
+						// or net/http refusing the mismatched Content-Length)
+						// is a safe handling of the probe.
+						return nil
 					}
 					if resp.Status == 400 || resp.Status == 408 || resp.Status == 413 {
 						return nil

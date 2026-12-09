@@ -22,6 +22,16 @@ func (p Property) line() string {
 
 var bareLF = regexp.MustCompile(`[^\r]\n`)
 
+// SplitLines splits a serialized component/event into content lines, dropping
+// the empty element produced by the trailing CRLF.
+func SplitLines(s string) []string {
+	parts := strings.Split(s, "\r\n")
+	if n := len(parts); n > 0 && parts[n-1] == "" {
+		parts = parts[:n-1]
+	}
+	return parts
+}
+
 func Fold(line string) string {
 	if len(line) <= 75 {
 		return line
@@ -65,7 +75,7 @@ func EventAt(uid string, start, end time.Time, summary string, stamp time.Time) 
 		{Name: "SUMMARY", Value: summary},
 	})
 	vcal := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
-	vcal = append(vcal, strings.Split(string(vevent), "\r\n")...)
+	vcal = append(vcal, SplitLines(string(vevent))...)
 	vcal = append(vcal, "END:VCALENDAR")
 	return Serialize(vcal)
 }
@@ -77,7 +87,7 @@ func Todo(uid string, summary string) []byte {
 		{Name: "SUMMARY", Value: summary},
 	})
 	vcal := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
-	vcal = append(vcal, strings.Split(string(vtodo), "\r\n")...)
+	vcal = append(vcal, SplitLines(string(vtodo))...)
 	vcal = append(vcal, "END:VCALENDAR")
 	return Serialize(vcal)
 }
@@ -89,10 +99,14 @@ func Validate(data []byte) error {
 	if !bytes.Contains(data, []byte("\r\n")) {
 		return errNoCRLF
 	}
-	if bareLF.Match(data) {
+	if bareLF.Match(data) || bytes.HasPrefix(data, []byte("\n")) {
 		return errBareLF
 	}
-	for _, line := range bytes.Split(data, []byte("\r\n")) {
+	trimmed := bytes.TrimSuffix(data, []byte("\r\n"))
+	for _, line := range bytes.Split(trimmed, []byte("\r\n")) {
+		if len(line) == 0 {
+			return errEmptyLine
+		}
 		if len(line) > 75 {
 			return errLineTooLong
 		}

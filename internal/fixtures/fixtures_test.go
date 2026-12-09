@@ -50,3 +50,9 @@ func TestRunNamespaceFormat(t *testing.T) {
 		t.Errorf("run ID %q missing prefix", r.ID)
 	}
 }
+
+func TestDoNormalizesDoubleSlash(t *testing.T) {
+	if got := normalizePath("/" + "/home/ns/cal"); got != "/home/ns/cal" {
+		t.Errorf("normalizePath double-slash = %q", got)
+	}
+}

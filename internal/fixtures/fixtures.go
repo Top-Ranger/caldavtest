@@ -105,6 +105,7 @@ func (r *Run) checkAllowed(path string) error {
 }
 
 func (r *Run) do(ctx context.Context, req client.Request) (*client.Response, error) {
+	req.Path = normalizePath(req.Path)
 	if err := r.checkAllowed(req.Path); err != nil {
 		return nil, err
 	}

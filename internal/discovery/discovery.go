@@ -64,6 +64,9 @@ func (f *Features) HomeSetPaths() []string {
 	out := append([]string{}, f.CalendarHomeSet...)
 	out = append(out, f.AddressbookHomeSet...)
 	out = append(out, f.PrincipalCollections...)
+	if f.CurrentPrincipal != "" {
+		out = append(out, f.CurrentPrincipal)
+	}
 	if f.ScheduleInboxURL != "" {
 		out = append(out, f.ScheduleInboxURL)
 	}

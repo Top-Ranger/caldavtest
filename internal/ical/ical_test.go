@@ -28,3 +28,23 @@ func TestSerializeUsesCRLF(t *testing.T) {
 		t.Errorf("got %q", out)
 	}
 }
+
+func TestValidateRejectsEmptyLine(t *testing.T) {
+	data := []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n\r\nEND:VCALENDAR\r\n")
+	if err := Validate(data); err == nil {
+		t.Error("expected error for empty content line")
+	}
+}
+
+func TestValidateDetectsLeadingBareLF(t *testing.T) {
+	if err := Validate([]byte("\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")); err == nil {
+		t.Error("expected error for leading bare LF")
+	}
+}
+
+func TestSplitLinesDropsTrailingEmpty(t *testing.T) {
+	parts := SplitLines("A\r\nB\r\n")
+	if len(parts) != 2 || parts[0] != "A" || parts[1] != "B" {
+		t.Errorf("SplitLines = %q", parts)
+	}
+}

@@ -268,11 +268,12 @@ func registerCardDAV(r *harness.Runner) {
 					}
 					card := make([]byte, size)
 					prefix := "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Big\r\nUID:big@caldavtest.local\r\nNOTE:"
+					suffix := "\r\nEND:VCARD\r\n"
 					copy(card, []byte(prefix))
-					for i := len(prefix); i < int(size)-10; i++ {
+					for i := len(prefix); i < int(size)-len(suffix); i++ {
 						card[i] = 'x'
 					}
-					copy(card[int(size)-10:], []byte("\r\nEND:VCARD\r\n"))
+					copy(card[int(size)-len(suffix):], []byte(suffix))
 					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/big.vcf", card, map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
 					if err != nil {
 						return err

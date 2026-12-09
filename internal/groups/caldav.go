@@ -749,6 +749,30 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.30a-filter-anyof-allof", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-30a", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					for i, filter := range []string{
+						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT" test="anyof"><C:prop-filter name="SUMMARY"><C:text-match>Valid</C:text-match></C:prop-filter><C:prop-filter name="UID"><C:text-match>nomatch</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`,
+						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT" test="allof"><C:prop-filter name="SUMMARY"><C:text-match>Valid</C:text-match></C:prop-filter><C:prop-filter name="UID"><C:text-match>valid-event-1</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`,
+					} {
+						ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryBody(filter))
+						if err != nil {
+							return err
+						}
+						if ms.FindHrefSuffix("/"+obj) == nil {
+							t.Errorf("variant %d: event not matched", i)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -1445,6 +1445,28 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.47-patch-unsupported-content-type-415", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-47")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "PATCH", obj, []byte("x=1"), map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+					if err != nil {
+						return err
+					}
+					if resp.Status == 405 || resp.Status == 501 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 415, 400)
+					return nil
+				},
+			},
 		},
 	})
 }

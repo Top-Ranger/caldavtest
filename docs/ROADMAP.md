@@ -33,7 +33,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 1.7 | N | `MKCOL` on existing collection | 405 |
 | 1.8 | N | `MKCOL` with request body on server without extended MKCOL (RFC 5689) | 415 |
 | 1.9 | P | Extended `MKCOL` with body (if RFC 5689 advertised via successful response) sets properties | 201 |
 | 1.10 | N | `MKCOL` under a non-collection parent | 409 |

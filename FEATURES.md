@@ -44,3 +44,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.4 | N | `PROPPATCH` on a protected property (e.g. `getcontentlength`) | 403/409 propstat | `1.4-proppatch-protected-property` |
 | 1.5 | N | `PROPPATCH` with malformed XML / empty body | 400 | `1.5-proppatch-malformed` |
 | 1.6 | P | `MKCOL` creates collection; `PROPFIND` shows `collection` resourcetype | 201 | `1.6-mkcol-creates-collection` |
+| 1.7 | N | `MKCOL` on existing collection | 405 | `1.7-mkcol-existing-405` |

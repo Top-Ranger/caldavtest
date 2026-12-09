@@ -256,6 +256,25 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.7-mkcol-existing-405", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-7")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					for i, p := range []string{col, col + "/"} {
+						resp, err := t.Fixtures.Request(ctx, "MKCOL", p, nil, nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 405 {
+							t.Errorf("variant %d (%q): status: got %d, want 405", i, p, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -56,3 +56,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.16 | N | `GET` with unsatisfiable `Range` | 416 | `1.16-get-range-unsatisfiable-416` |
 | 1.17 | P | `COPY` resource → destination; verify content and properties | 201 | `1.17-copy-resource` |
 | 1.18 | P | `COPY` collection with `Depth: infinity` | 201, full tree copied | `1.18-copy-collection-infinity` |
+| 1.19 | N | `COPY` with `Depth: 0` on collection copies only the collection, not children | 201, no children | `1.19-copy-collection-depth0` |

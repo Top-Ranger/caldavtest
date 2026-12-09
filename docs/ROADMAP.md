@@ -33,7 +33,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 1.19 | N | `COPY` with `Depth: 0` on collection copies only the collection, not children | 201, no children |
 | 1.20 | N | `COPY`/`MOVE` onto existing resource without `Overwrite: T` | 412 |
 | 1.21 | P | `COPY`/`MOVE` with `Overwrite: T` replaces destination | 204 |
 | 1.22 | N | `COPY`/`MOVE` to a destination in a different collection that doesn't exist | 409 |

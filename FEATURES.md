@@ -49,3 +49,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.9 | P | Extended `MKCOL` with body (if RFC 5689 advertised via successful response) sets properties | 201 | `1.9-extended-mkcol-sets-props` |
 | 1.10 | N | `MKCOL` under a non-collection parent | 409 | `1.10-mkcol-under-file-409` |
 | 1.11 | P | `PUT` creates resource; `GET` returns identical bytes and correct `Content-Type`/`ETag` | 201 then 200 | `1.11-put-get-identical` |
+| 1.12 | P | `PUT` overwriting existing resource | 204 (or 200) | `1.12-put-overwrite` |

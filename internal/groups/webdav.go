@@ -368,6 +368,33 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.12-put-overwrite", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-12")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "v1"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("v2-replaced"), map[string]string{"Content-Type": "text/plain; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 204)
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					if string(get.Body) != "v2-replaced" {
+						t.Errorf("after overwrite GET body = %q, want %q", get.Body, "v2-replaced")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

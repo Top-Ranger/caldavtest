@@ -794,6 +794,39 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.27-delete-collection-tree", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-27")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, col+"/a.txt", "a"); err != nil {
+						return err
+					}
+					if err := t.Fixtures.MKCOL(ctx, col+"/sub"); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, col+"/sub/b.txt", "b"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "DELETE", col, nil, map[string]string{"Depth": "infinity"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 204)
+					for _, p := range []string{col, col + "/a.txt", col + "/sub", col + "/sub/b.txt"} {
+						get, err := t.Fixtures.GET(ctx, p)
+						if err != nil {
+							return err
+						}
+						if get.Status != 404 {
+							t.Errorf("GET /%s after tree DELETE: status %d, want 404", p, get.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

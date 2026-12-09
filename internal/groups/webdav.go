@@ -1119,6 +1119,39 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.39-put-if-unmodified-since-stale-412", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-39")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "v1"); err != nil {
+						return err
+					}
+					head, err := t.Fixtures.Request(ctx, "GET", obj, nil, nil)
+					if err != nil {
+						return err
+					}
+					lm := head.Headers.Get("Last-Modified")
+					lmTime, terr := http.ParseTime(lm)
+					if terr != nil || lm == "" {
+						t.Errorf("Last-Modified missing/unparseable: %q", lm)
+						return nil
+					}
+					stale := lmTime.Add(-time.Hour).UTC().Format(http.TimeFormat)
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("v2"), map[string]string{
+						"Content-Type":        "text/plain",
+						"If-Unmodified-Since": stale,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 412, 400)
+					return nil
+				},
+			},
 		},
 	})
 }

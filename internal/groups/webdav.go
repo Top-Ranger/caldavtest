@@ -873,7 +873,13 @@ func registerWebDAV(r *harness.Runner) {
 						t.Errorf("GET response missing ETag")
 						return nil
 					}
-					for i, inm := range []string{etag, `W/` + strings.Trim(etag, `"`), "*"} {
+					weak := etag
+					if strings.HasPrefix(weak, `"`) {
+						weak = "W/" + weak
+					} else {
+						weak = `W/"` + weak + `"`
+					}
+					for i, inm := range []string{etag, weak, "*"} {
 						resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-None-Match": inm})
 						if err != nil {
 							return err

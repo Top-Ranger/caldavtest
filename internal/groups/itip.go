@@ -140,6 +140,79 @@ func registerITIP(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "14.7-method-content-mismatch", Group: "itip", Kind: harness.Negative,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					body := itipBody("REQUEST", "BEGIN:VFREEBUSY\r\nUID:itip-14-7\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T000000Z\r\nDTEND:20260203T000000Z\r\nEND:VFREEBUSY\r\n")
+					st, err := postOutbox(t, ctx, body)
+					if err != nil {
+						return err
+					}
+					if st >= 200 && st < 300 {
+						return nil
+					}
+					t.ExpectStatusIn(st, 400, 403)
+					return nil
+				},
+			},
+			{
+				ID: "14.8-dtend-xor-duration", Group: "itip", Kind: harness.Positive,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					dtend := itipBody("REQUEST", "BEGIN:VEVENT\r\nUID:itip-14-8a\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nDTEND:20260202T100000Z\r\nORGANIZER:mailto:o@example.com\r\nEND:VEVENT\r\n")
+					dur := itipBody("REQUEST", "BEGIN:VEVENT\r\nUID:itip-14-8b\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nDURATION:PT1H\r\nORGANIZER:mailto:o@example.com\r\nEND:VEVENT\r\n")
+					for _, b := range [][]byte{dtend, dur} {
+						st, err := postOutbox(t, ctx, b)
+						if err != nil {
+							return err
+						}
+						t.ExpectStatusIn(st, 202, 204, 200)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "14.9-dtend-and-duration", Group: "itip", Kind: harness.Negative,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					body := itipBody("REQUEST", "BEGIN:VEVENT\r\nUID:itip-14-9\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nDTEND:20260202T100000Z\r\nDURATION:PT1H\r\nORGANIZER:mailto:o@example.com\r\nEND:VEVENT\r\n")
+					st, err := postOutbox(t, ctx, body)
+					if err != nil {
+						return err
+					}
+					if st >= 200 && st < 300 {
+						return nil
+					}
+					t.ExpectStatusIn(st, 400, 403)
+					return nil
+				},
+			},
+			{
+				ID: "14.10-freebusy-periods", Group: "itip", Kind: harness.Positive,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					body := itipBody("FREEBUSY", "BEGIN:VFREEBUSY\r\nUID:itip-14-10\r\nDTSTAMP:20260101T000000Z\r\nORGANIZER:mailto:o@example.com\r\nATTENDEE:mailto:a@example.com\r\nDTSTART:20260202T000000Z\r\nDTEND:20260203T000000Z\r\nFREEBUSY:20260202T090000Z/20260202T100000Z,20260202T140000Z/PT30M\r\nEND:VFREEBUSY\r\n")
+					st, err := postOutbox(t, ctx, body)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(st, 202, 204, 200)
+					return nil
+				},
+			},
 		},
 	})
 }

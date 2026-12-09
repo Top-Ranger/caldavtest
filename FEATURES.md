@@ -185,3 +185,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.35 | N | `MOVE` event to address book collection | 403/409 | `5.35-move-event-to-addressbook` |
 | 5.36 | P | Multiple components (VEVENT+VTODO) in one calendar resource via `PUT` | 201 | `5.36-multi-component-resource` |
 | 5.37 | N | `PUT` resource with VEVENT but `method` mismatch / wrong charset | 415 | `5.37-put-wrong-charset-415` |
+| 5.38 | N | Two objects with same UID in one calendar (RFC 4791 recommends rejection) — server-dependent: must either reject 403 or behave deterministically | documented | `5.38-duplicate-uid` |

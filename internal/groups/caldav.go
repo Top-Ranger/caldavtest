@@ -1092,6 +1092,27 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.38-duplicate-uid", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-38", "VEVENT")
+					if err := t.Fixtures.PUT(ctx, cal+"/a.ics", "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/b.ics", testdata.MustGet("ical/valid/event.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(cal + "/b.ics")
+					}
+					if resp.Status != 403 && resp.Status < 200 || resp.Status >= 300 && resp.Status != 403 {
+						t.Errorf("duplicate UID: status %d, want 403 or 2xx (documented)", resp.Status)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

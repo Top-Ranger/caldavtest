@@ -434,3 +434,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 6.8 | P | `schedule-calendar-transp` (opaque/transparent) property on calendar | 207 | `6.8-schedule-calendar-transp` |
 | 6.9 | N | `POST` to outbox with `Originator`/`Recipient` missing required headers | 400/403 | `6.9-missing-originator-recipient` |
 | 6.10 | P | Inbox `calendar-query` with `comp-filter` on scheduling object resources | 207 | `6.10-inbox-calendar-query` |
+| 6.11 | P | `OPTIONS` on inbox/outbox advertises `Accept-Post: text/calendar; component=VEVENT...` | 200 | `6.11-outbox-accept-post` |

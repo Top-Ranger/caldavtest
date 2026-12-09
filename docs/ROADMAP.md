@@ -88,7 +88,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5a. Calendar collection discovery & creation
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.4 | N | `MKCALENDAR` where parent is not a calendar home | 403/409 |
 | 5.5 | N | `MKCALENDAR` on existing calendar path | 405 |
 | 5.6 | P | `supported-calendar-data` lists content types (text/calendar; charset, version 2.0) | 207 |
 | 5.7 | P | `supported-calendar-component-set` includes at least VEVENT for a basic calendar | 207 containing VEVENT |

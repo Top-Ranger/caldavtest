@@ -86,6 +86,23 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.4-mkcalendar-wrong-parent", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					home := strings.TrimPrefix(t.Feats.CalendarHome, "/")
+					plain := home + "/" + t.Fixtures.Path("plain-5-4")
+					if err := t.Fixtures.MKCOL(ctx, plain); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "MKCALENDAR", plain+"/cal", dav.MkcalendarBody("x", "VEVENT"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 403, 409, 400)
+					return nil
+				},
+			},
 		},
 	})
 }

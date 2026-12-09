@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"caldavtest/internal/dav"
 	"caldavtest/internal/harness"
 	"caldavtest/internal/testdata"
 )
@@ -96,6 +97,28 @@ func registerPayload(r *harness.Runner) {
 						return nil
 					}
 					t.ExpectStatusIn(resp.Status, 400, 403, 415)
+					return nil
+				},
+			},
+			{
+				ID: "10.5-orphan-recurrence-id", Group: "payload", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-10-5", "VEVENT")
+					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/orphan.ics", testdata.MustGet("ical/invalid/recurrence-id-no-master.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(cal + "/orphan.ics")
+					}
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryBody(
+						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter>`))
+					if err != nil {
+						t.Errorf("calendar-query after orphan RECURRENCE-ID failed: %v", err)
+						return nil
+					}
+					_ = ms
 					return nil
 				},
 			},

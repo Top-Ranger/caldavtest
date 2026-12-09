@@ -728,6 +728,27 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.30-query-expand-recurrence", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-30", "VEVENT")
+					obj := cal + "/rec.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/recurring.ics")); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:expand start="20260601T000000Z" end="20260610T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260601T000000Z" end="20260610T000000Z"/></C:comp-filter></C:comp-filter></C:filter></calendar-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					if n := strings.Count(string(resp.Body), "DTSTART"); n < 2 {
+						t.Errorf("expanded recurrence: only %d DTSTART occurrences, want >= 2", n)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -92,7 +92,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5b. CalDAV REPORTs
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.30 | P | `calendar-query` `expand`/`limit` on time-range with recurrence expansion (RFC 4791 §9.6.5) | 207, expanded instances |
 | 5.30a | P | `calendar-query` `filter` with `test="anyof"`/`"allof"` combining comp-filter and prop-filter | 207 |
 | 5.30b | P | `comp-filter` nesting: VEVENT containing VALARM is matched by nested `comp-filter` | 207 |
 | 5.30c | P | `prop-filter` on a property with nested `time-range` (e.g. inside VEVENT) | 207 |

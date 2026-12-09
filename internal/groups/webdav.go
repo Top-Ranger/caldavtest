@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -968,6 +969,30 @@ func registerWebDAV(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(resp.Status, 412)
+					return nil
+				},
+			},
+			{
+				ID: "1.34-put-prefer", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-34")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					for i, prefer := range []string{"return=minimal", "return=representation"} {
+						obj := col + "/f-" + strconv.Itoa(i) + ".txt"
+						resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("prefer test"), map[string]string{
+							"Content-Type": "text/plain",
+							"Prefer":       prefer,
+						})
+						if err != nil {
+							return err
+						}
+						if resp.Status < 200 || resp.Status >= 300 {
+							t.Errorf("Prefer %s (variant %d): status: got %d, want 2xx", prefer, i, resp.Status)
+						}
+						t.Fixtures.Track(obj)
+					}
 					return nil
 				},
 			},

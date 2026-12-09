@@ -37,7 +37,6 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.40 | P | `PROPFIND` for `supportedlock` (exclusive/shared write) and `lockdiscovery` on a locked resource | 207 |
 | 1.41 | N | `LOCK` cycle that would deadlock (lock A while holding lock needed by another request on B, then request B holding A) | 403/507 (RFC 4918 §6.6) |
 | 1.43 | N | `PUT` exceeding server storage quota → 507 Insufficient Storage | 507 |
-| 1.44 | P | `HEAD` on a resource returns headers identical to `GET`, no body | 200 |
 | 1.45 | N | `COPY`/`MOVE` with `Destination` header pointing to a different server/host | 502 |
 | 1.46 | P | RFC 5789 `PATCH` with an `application/xml` patch document (add/remove/set props) applies exactly the requested changes | 207 |
 | 1.47 | N | `PATCH` with unsupported patch document content type | 415 |

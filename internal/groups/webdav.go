@@ -1167,6 +1167,42 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.44-head-matches-get", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-44")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "head test"); err != nil {
+						return err
+					}
+					get, err := t.Fixtures.Request(ctx, "GET", obj, nil, nil)
+					if err != nil {
+						return err
+					}
+					head, err := t.Fixtures.Request(ctx, "HEAD", obj, nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(head.Status, 200)
+					if len(head.Body) != 0 {
+						t.Errorf("HEAD returned body of %d bytes, want none", len(head.Body))
+					}
+					for _, h := range []string{"Content-Type", "Content-Length", "ETag", "Last-Modified"} {
+						gv := get.Headers.Get(h)
+						hv := head.Headers.Get(h)
+						if gv != "" && hv == "" {
+							t.Errorf("HEAD missing %s present on GET (%q)", h, gv)
+						}
+						if gv != "" && hv != "" && gv != hv {
+							t.Errorf("HEAD %s = %q, GET = %q", h, hv, gv)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -41,6 +41,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 0.12 | P | `PROPFIND` with `allprop` (incl. `DAV:include` of `resourcetype`) returns all properties | 207 |
 | 0.13 | N | `PROPFIND` body containing both `allprop` and `prop` | 400 (RFC 4918 §9.1) |
 | 0.14 | N | `PROPFIND` with `propname` plus `allprop` | 400 |
+| 0.15 | P | `OPTIONS *` (asterisk-form, RFC 9110 §9.3.6 / RFC 4918 §9.1) returns server-wide capabilities, same `DAV`/`Allow` shape as `OPTIONS /` | 200 |
 
 ---
 
@@ -140,6 +141,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.16 | N | Principal without `DAV:write-acl` privilege attempts `ACL` method | 403 |
 | 3.17 | N | `REPORT` `DAV:need-privileges` on a request that would fail → 403 with `need-privileges` listing missing privileges | 403 + body |
 | 3.18 | P | `ACL REPORT` `DAV:acl` shows `inherited` ACEs from parent collections | 207 |
+| 3.19 | P | `CALDAV:read-free-busy` privilege (RFC 4791 §6.2): granted principal gets `free-busy-query` on the calendar, non-granted gets 403 | 207 vs 403 |
+| 3.20 | N | `read-free-busy` grant does not imply `read` — granted principal still cannot GET calendar objects | 403 |
 
 ## 4. DeltaV versioning (RFC 3253) — runs if `version-control`/`checkout`/`checkin` in `DAV`
 
@@ -426,7 +429,7 @@ detected is `SKIP`.
 ### 17a. Web UI over HTTP — runs if `GET /` (unauthenticated) returns `text/html`
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 17.1 | P | Unauthenticated `GET /` returns an HTML login page (200, `text/html`) | 200 + HTML |
+| 17.1 | P | Unauthenticated `GET /` returns an HTML login page directly (200, `text/html`) or redirects to it (302) | 200 + HTML or 302 |
 | 17.2 | P | Login form contains a CSRF token hidden field and posts to a same-origin URL | token present |
 | 17.3 | P | `POST` login with valid credentials sets a session cookie (`Set-Cookie`, `HttpOnly`, `SameSite`) and redirects (303) | 303 + cookie |
 | 17.4 | N | `POST` login with wrong password → 401/403, no session cookie | 401/403 |
@@ -469,19 +472,24 @@ DASL SEARCH (RFC 5323), iTIP payload rules (RFC 5546), jCal/xCard content
 negotiation (RFC 7265/6351), current-principal (RFC 5397), and Link headers
 (RFC 8288). Section 17 adds the operational surface (web UI login/CSRF/sessions,
 auth matrix, compression, TLS/HTTP2, rate limiting, CORS, smuggling probes) plus
-the RFC 5789 PATCH gap found in the core.
+the RFC 5789 PATCH gap found in the core. Final audit additions: `OPTIONS *`
+(0.15) and the `CALDAV:read-free-busy` privilege (3.19–3.20, RFC 4791 §6.2).
 
 ---
 
 ## Implementation plan (Go)
 
-1. **`internal/client`** — minimal WebDAV client: OPTIONS/PROPFIND/PROPPATCH/MKCOL/MKCALENDAR/PUT/GET/DELETE/COPY/MOVE/LOCK/UNLOCK/REPORT/ACL, auth (Basic/Digest/bearer), TLS flags.
-2. **`internal/discovery`** — feature detection from `DAV` header + principal PROPFIND; produces a `Features` struct gating test groups.
-3. **`internal/xmlutil`** — safe XML parsing (XXE-hardened), multistatus parsing, request builders.
+Matches the actual layout (see `docs/ARCHITECTURE.md`):
+
+1. **`internal/client`** — minimal WebDAV client: all methods incl. PATCH/ACL/LOCK, auth (Basic/Digest via `-auth`, bearer), cookie jar, TLS flags, per-request `NoRedirect`/`NoAuth`.
+2. **`internal/discovery`** — feature detection from `DAV` header, well-known, principal PROPFIND, home sets; produces the `Features` struct gating test groups.
+3. **`internal/dav`** — typed multistatus parsing (XXE-hardened), request builders for PROPFIND/REPORT/MKCALENDAR/LOCK/etc.
 4. **`internal/ical`, `internal/vcard`** — payload builders/validators for RFC 5545/6350/6764 fixtures.
-5. **`internal/harness`** — test runner: group gating, P/N tagging, fixtures with create/teardown, reporters (console, JUnit XML, JSON), `-run` filters.
-6. **`cmd/caldavtest`** — CLI entrypoint with flags/env config.
-7. **`tests/`** — one package per roadmap section above, table-driven.
+5. **`internal/harness`** — test runner: group gating (`Requires`/`RequiresFunc`), P/N kinds, per-case fixtures with verified teardown, assertion helpers.
+6. **`internal/fixtures`** + **`internal/testdata`** — namespaced fixture lifecycle, path guard, embedded golden payloads.
+7. **`internal/report`** — console/junit/json reporters, sanitized log file, loopback web UI, CLI progress bar.
+8. **`cmd/caldavtest`** — CLI entrypoint with flags/env config.
+9. **`internal/groups`** — one file per roadmap section above, registered via `groups.Register(runner)`.
 
 ## Milestones
 

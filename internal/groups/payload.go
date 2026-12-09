@@ -171,6 +171,27 @@ func registerPayload(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "10.8-vcard-missing-version-fn", Group: "payload", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-10-8")
+					for i, f := range []string{"vcard/invalid/missing-fn.vcf", "vcard/invalid/missing-version.vcf"} {
+						resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/"+strconv.Itoa(i)+".vcf", testdata.MustGet(f), map[string]string{"Content-Type": "text/vcard; charset=utf-8"})
+						if err != nil {
+							return err
+						}
+						if resp.Status >= 200 && resp.Status < 300 {
+							t.Fixtures.Track(ab + "/" + strconv.Itoa(i) + ".vcf")
+							continue
+						}
+						if resp.Status != 400 && resp.Status != 403 && resp.Status != 415 {
+							t.Errorf("fixture %s: status %d, want 400/403/415", f, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

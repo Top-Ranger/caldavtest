@@ -25,6 +25,10 @@ The suite validates servers against the WebDAV / CalDAV / CardDAV family of RFCs
 | RFC 5545 | Internet Calendaring and Scheduling (iCalendar) | Validation of calendar object data |
 | RFC 6350 / RFC 6764 | vCard 3.0 / vCard 4.0 | Validation of address book object data |
 | RFC 7953 | Calendar Availability (VAVAILABILITY) | Optional availability extension |
+| RFC 4331 | WebDAV Quota | Optional: quota-available-bytes / quota-used-bytes, 507 on overflow |
+| RFC 5842 | Binding Extensions to WebDAV | Optional: BIND/UNBIND multiple URIs per resource |
+| RFC 3648 | Ordered Collections | Optional: ORDERPATCH member ordering |
+| RFC 4437 | Redirect References | Optional: redirect reference resources |
 
 ## How it works
 

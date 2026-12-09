@@ -36,6 +36,11 @@ Legend: **P** = positive test, **N** = negative test.
 | 0.7 | N | `PROPFIND` with unknown/invalid `Depth` header value | 400 |
 | 0.8 | P | Unauthenticated request to a protected resource → 401 with `WWW-Authenticate` | 401 |
 | 0.9 | N | Wrong password → 401; malformed `Authorization` header → 401 | 401 |
+| 0.10 | P | `DAV` header advertises compliance classes (`1`, `2`, and `3` for locking; `calendar-access`/`addressbook` when applicable) and each token is spec-valid | 200, classes present |
+| 0.11 | P | `OPTIONS` on a calendar / addressbook collection still returns its feature token (`calendar-access` / `addressbook`) in `DAV` | 200 |
+| 0.12 | P | `PROPFIND` with `allprop` (incl. `DAV:include` of `resourcetype`) returns all properties | 207 |
+| 0.13 | N | `PROPFIND` body containing both `allprop` and `prop` | 400 (RFC 4918 §9.1) |
+| 0.14 | N | `PROPFIND` with `propname` plus `allprop` | 400 |
 
 ---
 
@@ -79,6 +84,15 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.34 | P | `Prefer: return=minimal` on PUT → 201/204 with empty body; `return=representation` → body present (RFC 7240) | per Prefer |
 | 1.35 | N | Unknown method (e.g. `FOOBAR`) → 405 with `Allow` | 405 |
 | 1.36 | N | `POST` to a resource that doesn't accept POST (no `Accept-Post`) | 405 |
+| 1.37 | P | `PUT` then `PROPFIND` shows correct live properties: `getcontenttype`, `getcontentlength`, `getcontentlanguage`, `getetag`, `displayname`, `source` | 207 with matching values |
+| 1.38 | P | `GET` with `If-Modified-Since` newer than `getlastmodified` → 304; older → 200 | 304/200 (RFC 7232) |
+| 1.39 | N | `PUT` with `If-Unmodified-Since` older than last modification → 412 | 412 |
+| 1.40 | P | `PROPFIND` for `supportedlock` (exclusive/shared write) and `lockdiscovery` on a locked resource | 207 |
+| 1.41 | N | `LOCK` cycle that would deadlock (lock A while holding lock needed by another request on B, then request B holding A) | 403/507 (RFC 4918 §6.6) |
+| 1.42 | P | `GET` on a collection returns 200 (listing) or 403/405 — server-defined, must be consistent and not an error | 200/403/405 |
+| 1.43 | N | `PUT` exceeding server storage quota → 507 Insufficient Storage | 507 |
+| 1.44 | P | `HEAD` on a resource returns headers identical to `GET`, no body | 200 |
+| 1.45 | N | `COPY`/`MOVE` with `Destination` header pointing to a different server/host | 502 |
 
 ## 2. Locking (RFC 4918 §6.3–6.6) — runs if `LOCK` in `Allow`
 
@@ -115,6 +129,12 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.10 | N | Grant only `read`, B attempts `PUT` | 403 |
 | 3.11 | N | `ACL` request with invalid XML | 400 |
 | 3.12 | P | `DAV:expand` multistatus expansion in ACL REPORT | 207 |
+| 3.13 | P | `PROPFIND` principal properties: `principal-URL`, `alternate-URI-set`, `group-member-set`, `resourcetype` = `principal` | 207 |
+| 3.14 | P | ACE ordering: `deny` ACE listed before `grant` ACE wins for that principal/privilege (RFC 3744 §5.1.1 evaluation order) | 403 despite later grant |
+| 3.15 | N | `ACL` setting an ACE with `inherited` element by a client | 403 |
+| 3.16 | N | Principal without `DAV:write-acl` privilege attempts `ACL` method | 403 |
+| 3.17 | N | `REPORT` `DAV:need-privileges` on a request that would fail → 403 with `need-privileges` listing missing privileges | 403 + body |
+| 3.18 | P | `ACL REPORT` `DAV:acl` shows `inherited` ACEs from parent collections | 207 |
 
 ## 4. DeltaV versioning (RFC 3253) — runs if `version-control`/`checkout`/`checkin` in `DAV`
 
@@ -142,7 +162,12 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.4 | N | `MKCALENDAR` where parent is not a calendar home | 403/409 |
 | 5.5 | N | `MKCALENDAR` on existing calendar path | 405 |
 | 5.6 | P | `supported-calendar-data` lists content types (text/calendar; charset, version 2.0) | 207 |
-| 5.7 | N | `supported-calendar-component-set` must include VEVENT for a basic calendar | 207 containing VEVENT |
+| 5.7 | P | `supported-calendar-component-set` includes at least VEVENT for a basic calendar | 207 containing VEVENT |
+| 5.7a | P | `calendar-user-address-set` on the principal lists mailto: URIs used for scheduling | 207 |
+| 5.7b | P | `MKCALENDAR` with request body setting `supported-calendar-component-set` (VEVENT+VTODO) and `displayname` | 201, props set |
+| 5.7c | N | `MKCALENDAR` body requesting a component type the server cannot support | 403 |
+| 5.7d | N | `PUT` event with DTSTART outside advertised `min-date-time`/`max-date-time` | 403 |
+| 5.7e | N | Recurring event whose expansion exceeds `max-instances` in a calendar-query | 403/507 per server |
 | 5.8 | P | `calendar-timezone` property returns valid VTIMEZONE iCalendar | 207 |
 | 5.9 | P | `min-date-time`/`max-date-time`/`max-resource-size`/`max-instances` advertised | 207 |
 | 5.10 | N | `PUT` calendar object with `Content-Type: text/plain` into calendar | 415 |
@@ -170,6 +195,13 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.28 | N | `REPORT` with unknown report type on calendar | 400/403 |
 | 5.29 | N | `REPORT calendar-query` with malformed XML | 400 |
 | 5.30 | P | `calendar-query` `expand`/`limit` on time-range with recurrence expansion (RFC 4791 §9.6.5) | 207, expanded instances |
+| 5.30a | P | `calendar-query` `filter` with `test="anyof"`/`"allof"` combining comp-filter and prop-filter | 207 |
+| 5.30b | P | `comp-filter` nesting: VEVENT containing VALARM is matched by nested `comp-filter` | 207 |
+| 5.30c | P | `prop-filter` on a property with nested `time-range` (e.g. inside VEVENT) | 207 |
+| 5.30d | N | `calendar-query` `filter` with both `comp-filter` and `prop-filter` at the same level | 400 |
+| 5.30e | P | `POST` to a calendar collection with `text/calendar` body (advertised via `Accept-Post`) adds a member with server-assigned href | 201 + Location |
+| 5.30f | N | `POST` to a calendar collection when `Accept-Post` does not allow `text/calendar` | 405/415 |
+| 5.30g | P | `free-busy-query` result `VFREEBUSY` `FBTYPE` reflects event transparency (BUSY vs BUSY-TENTATIVE vs BUSY-UNAVAILABLE) | 207 |
 
 ### 5c. Calendar object lifecycle
 | # | Type | Test | Expected |
@@ -197,6 +229,13 @@ Legend: **P** = positive test, **N** = negative test.
 | 6.8 | P | `schedule-calendar-transp` (opaque/transparent) property on calendar | 207 |
 | 6.9 | N | `POST` to outbox with `Originator`/`Recipient` missing required headers | 400/403 |
 | 6.10 | P | Inbox `calendar-query` with `comp-filter` on scheduling object resources | 207 |
+| 6.11 | P | `OPTIONS` on inbox/outbox advertises `Accept-Post: text/calendar; component=VEVENT...` | 200 |
+| 6.12 | P | POST valid iTIP REQUEST, then REPLY, then CANCEL to outbox — each accepted per `schedule-agent` negotiation | 202/204 |
+| 6.13 | N | POST iTIP COUNTER with `method=REQUEST` mismatch / invalid iTIP structure per RFC 6047 | 400/403 |
+| 6.14 | P | POST VFREEBUSY request to outbox; response free/busy matches `free-busy-query` | 202/207 |
+| 6.15 | N | POST to inbox with `Schedule-Reply` semantics that cannot be honored (`Schedule-Force-Send` abuse) | 403 |
+| 6.16 | P | Scheduling object resource stored in inbox is a valid calendar resource (GET returns iCalendar, has ETag) | 200 |
+| 6.17 | N | `POST` to inbox without `Originator` header | 400 |
 
 ## 7. Calendar Proxy (RFC 6638 §3–4 / proxy) — runs if `calendar-proxy` in `DAV`
 
@@ -223,6 +262,9 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.9 | N | `PUT` vCard version not in supported-address-data (e.g. 4.0 when only 3.0) | 415 |
 | 8.10 | P | `GET` vCard returns exact bytes | 200 |
 | 8.11 | P | `address-data` property returns vCard | 207 |
+| 8.11a | P | `addressbook-description` property on address book collection (set via MKCOL body, readable via PROPFIND) | 201/207 |
+| 8.11b | N | `PUT` vCard exceeding address book `max-resource-size` | 413/403 |
+| 8.11c | P | `PUT` vCard 4.0 with binary property (PHOTO) round-trips byte-identical | 201/200 |
 
 ### 8b. CardDAV REPORTs
 | # | Type | Test | Expected |
@@ -258,6 +300,9 @@ Legend: **P** = positive test, **N** = negative test.
 | 9.6 | N | `sync-collection` with malformed XML | 400 |
 | 9.7 | P | Sync on calendar/addressbook collections includes calendar-data/address-data changes | 207 |
 | 9.8 | N | Sync-token from another collection used here | 400/410 |
+| 9.9 | P | `PROPFIND` for `DAV:sync-token` property on a collection returns the current token (usable for sync-collection) | 207 |
+| 9.10 | N | `sync-collection` with `Depth: infinity` explicitly on a collection | 400 (only Depth 0/1 semantics per RFC 6578) |
+| 9.11 | P | Sync after deleting a member reports it with 404 status in multistatus | 207 |
 
 ## 10. iCalendar / vCard payload validation (RFC 5545 / RFC 6350 / RFC 6764)
 
@@ -273,6 +318,11 @@ Legend: **P** = positive test, **N** = negative test.
 | 10.8 | N | vCard missing VERSION or FN | 400/403 |
 | 10.9 | N | vCard with invalid EMAIL/PROP value type | 400/403 |
 | 10.10 | N | Oversized resource beyond `max-resource-size` | 413/403 |
+| 10.11 | N | iCalendar/vCard payload with bare LF line endings instead of CRLF (RFC 5545 §3.1 / RFC 6350 §3.3) | 400/403 |
+| 10.12 | N | iCalendar content line exceeding 75 octets without folding | 400/403 or folded on ingest (documented) |
+| 10.13 | P | VALARM nested inside VEVENT round-trips; invalid component nesting (VALARM at top level) | 201 vs 400/403 |
+| 10.14 | N | iCalendar with duplicate UID within one resource / conflicting DTSTART vs RECURRENCE-ID | 400/403 or deterministic |
+| 10.15 | P | iCalendar with VTIMEZONE referenced by DTSTART;TZOID round-trips | 207 |
 
 ## 11. Cross-feature / robustness
 
@@ -288,6 +338,37 @@ Legend: **P** = positive test, **N** = negative test.
 | 11.8 | P | HEAD request on calendar object | 200 with headers, no body |
 | 11.9 | N | Request with conflicting `Content-Length` and `Transfer-Encoding: chunked` | 400 |
 | 11.10 | P | Well-known URIs (`/.well-known/caldav`, `/.well-known/carddav`) redirect/resolve to homes | 301/302/207 |
+
+---
+
+## 12. Optional WebDAV extensions — each runs only if advertised in `DAV` / `Allow`
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 12.1 | P | RFC 4331 quota: `PROPFIND` `quota-available-bytes` / `quota-used-bytes` present and non-negative | 207 (if `quota` in DAV) |
+| 12.2 | N | `PUT` exceeding `quota-available-bytes` → 507 | 507 |
+| 12.3 | P | RFC 5842 bindings: `BIND` creates a second URI for one resource; both GETs return identical content | 201 (if `bind` in DAV) |
+| 12.4 | P | `UNBIND` removes one binding; other still works | 200/204 |
+| 12.5 | N | `BIND` creating a loop / binding into own descendant | 403/409 |
+| 12.6 | P | RFC 3648 `ORDERPATCH` sets `DAV:ordering` (custom) on collection; `PROPFIND` shows member order | 200/207 (if `ordered-collections` in DAV) |
+| 12.7 | N | `ORDERPATCH` with member href not in collection | 409 |
+| 12.8 | P | RFC 4437 redirect reference: `MKCOL` with `DAV:redirectref` creates reference resource | 201 (if `redirectrefs` in DAV) |
+| 12.9 | P | RFC 7953 VAVAILABILITY: `VAVAILABILITY` component in calendar, `calendar-availability` property | 207 (if advertised) |
+
+---
+
+## Coverage review note
+
+This roadmap was cross-checked against RFC 4918, 4791, 6352, 6638, 6578, 3744, 3253,
+5689, 7232, 7240, 5545, 6350/6764, 7953 plus optional extensions (4331, 5842, 3648,
+4437). Gaps found in the first draft and fixed here: DAV compliance classes, `allprop`
+conflicts, live-property round-trips, `If-Modified-Since`/`If-Unmodified-Since`,
+`supportedlock`/`lockdiscovery`, lock deadlock, 507 quota, ACE precedence and
+`need-privileges`, `calendar-user-address-set`, MKCALENDAR body semantics,
+min/max-date-time enforcement, comp/prop filter nesting, POST add-member,
+iTIP method matrix, `Accept-Post` on inbox/outbox, `addressbook-description`,
+sync-token as PROPFIND property, CRLF/folding payload rules, and optional extension
+groups.
 
 ---
 

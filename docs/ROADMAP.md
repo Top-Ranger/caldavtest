@@ -75,7 +75,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 6.20 | P | `schedule-default-calendar-URL` property on the principal (default calendar for scheduling) | 207 |
 
 ## 7. Calendar Proxy (RFC 6638 §3–4 / proxy) — runs if `calendar-proxy` in `DAV`
 

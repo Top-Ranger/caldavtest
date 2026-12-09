@@ -414,6 +414,40 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.16-multiget-non-addressbook-href", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-16")
+					plain := davCol(t, "plain-8-16")
+					if err := t.Fixtures.MKCOL(ctx, plain); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, plain+"/f.txt", "not a card"); err != nil {
+						return err
+					}
+					ms, resp, err := t.Fixtures.REPORT(ctx, ab, dav.MultigetBody("address-data", []string{"/" + plain + "/f.txt"}))
+					if err != nil {
+						if resp != nil && (resp.Status == 403 || resp.Status == 404) {
+							return nil
+						}
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + plain + "/f.txt")
+					hasErr := false
+					if r != nil {
+						for _, ps := range r.Propstats {
+							if strings.Contains(ps.Status, "404") || strings.Contains(ps.Status, "403") {
+								hasErr = true
+							}
+						}
+					}
+					if !hasErr {
+						t.Errorf("multiget of non-addressbook href: no 404/403 propstat")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

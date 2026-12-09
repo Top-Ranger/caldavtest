@@ -154,7 +154,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 12.6 | P | RFC 3648 `ORDERPATCH` sets `DAV:ordering` (custom) on collection; `PROPFIND` shows member order | 200/207 (if `ordered-collections` in DAV) |
 | 12.7 | N | `ORDERPATCH` with member href not in collection | 409 |
 | 12.8 | P | RFC 4437 redirect reference: `MKCOL` with `DAV:redirectref` creates reference resource | 201 (if `redirectrefs` in DAV) |
 | 12.9 | P | RFC 7953 VAVAILABILITY: `VAVAILABILITY` component in calendar, `calendar-availability` property | 207 (if advertised) |

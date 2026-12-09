@@ -154,6 +154,100 @@ func registerExtensions(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "12.6-orderpatch-custom-ordering", Group: "extensions", Kind: harness.Positive,
+				Requires: []string{"ordered-collections"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasOrdered },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-12-6")
+					if err := putText(ctx, t, col+"/a.txt", "a"); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, col+"/b.txt", "b"); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><D:orderpatch xmlns:D="DAV:" xmlns:Oc="http://example.com/ns/custom"><D:ordering-type><Oc:custom/></D:ordering-type><D:order-member><D:href>/` + col + `/b.txt</D:href><D:position><D:first/></D:position></D:order-member></D:orderpatch>`)
+					resp, err := t.Fixtures.Request(ctx, "ORDERPATCH", col, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 200 && resp.Status != 207 {
+						t.ExpectStatusIn(resp.Status, 200, 207)
+						return nil
+					}
+					ms, resp2, err := t.Fixtures.Propfind(ctx, col, "1", false, "<D:ordering-type/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp2)
+					r := ms.FindHrefSuffix("/" + col)
+					if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().InnerXML, "ordering") {
+						t.Errorf("PROPFIND after ORDERPATCH does not show ordering-type")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "12.7-orderpatch-unknown-member", Group: "extensions", Kind: harness.Negative,
+				Requires: []string{"ordered-collections"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasOrdered },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-12-7")
+					body := []byte(`<?xml version="1.0"?><D:orderpatch xmlns:D="DAV:"><D:order-member><D:href>/` + col + `/no-such-member.txt</D:href><D:position><D:first/></D:position></D:order-member></D:orderpatch>`)
+					resp, err := t.Fixtures.Request(ctx, "ORDERPATCH", col, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 409, 400, 403)
+					return nil
+				},
+			},
+			{
+				ID: "12.8-mkcol-redirectref", Group: "extensions", Kind: harness.Positive,
+				Requires: []string{"redirectrefs"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasRedirectRefs },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-12-8")
+					target := davCol(t, "col-12-8-target")
+					if err := t.Fixtures.MKCOL(ctx, target); err != nil {
+						return err
+					}
+					ref := col + "/ref"
+					body := []byte(`<?xml version="1.0"?><D:mkcol xmlns:D="DAV:"><D:set><D:prop><D:resourcetype><D:redirectref/></D:resourcetype><D:redirectref><D:href>/` + target + `</D:href></D:redirectref></D:prop></D:set></D:mkcol>`)
+					resp, err := t.Fixtures.Request(ctx, "MKCOL", ref, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 201 && resp.Status != 200 {
+						t.ExpectStatusIn(resp.Status, 201, 200)
+						return nil
+					}
+					ms, resp2, err := t.Fixtures.Propfind(ctx, ref, "0", false, "<D:resourcetype/>", "<D:redirectref/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp2)
+					r := ms.FindHrefSuffix("/" + ref)
+					if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().InnerXML, "redirectref") {
+						t.Errorf("reference resource lacks redirectref resourcetype")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "12.9-vaailability-property", Group: "extensions", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-12-9", "VAVAILABILITY", "VEVENT")
+					ms, resp, err := t.Fixtures.Propfind(ctx, cal, "0", false, `<C:calendar-availability xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					r := ms.FindHrefSuffix("/" + cal)
+					if r == nil || r.Prop() == nil {
+						t.Errorf("calendar-availability not returned for %s", cal)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

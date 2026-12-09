@@ -275,6 +275,24 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.8-mkcol-with-body", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-8")
+					body := []byte(`<?xml version="1.0"?><mkcol xmlns="DAV:"><set><prop><displayname>ext-mkcol</displayname></prop></set></mkcol>`)
+					resp, err := t.Fixtures.Request(ctx, "MKCOL", col, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 415 && resp.Status != 201 {
+						t.Errorf("status: got %d, want 415 (no extended MKCOL) or 201 (RFC 5689 supported)", resp.Status)
+					}
+					if resp.Status == 201 {
+						t.Fixtures.Track(col)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -1345,6 +1345,42 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.56-error-xml-body", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-56")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "v1"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("v2"), map[string]string{
+						"Content-Type": "text/plain",
+						"If-Match":     `"no-such-etag"`,
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status != 412 {
+						t.Errorf("status: got %d, want 412", resp.Status)
+						return nil
+					}
+					trimmed := strings.TrimSpace(string(resp.Body))
+					if !strings.HasPrefix(trimmed, "<") {
+						t.Errorf("412 body is not XML: %q", truncate(trimmed, 120))
+					}
+					return nil
+				},
+			},
 		},
 	})
+}
+
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n] + "..."
+	}
+	return s
 }

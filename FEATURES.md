@@ -84,3 +84,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.53 | P | `PROPFIND Depth: 1` on a plain (non-collection) resource returns only that resource | 207, single response | `1.53-propfind-depth1-on-resource` |
 | 1.54 | P | All 207 multistatus responses carry `Content-Type: application/xml` (or `text/xml`) | header check | `1.54-multistatus-content-type` |
 | 1.55 | N | `If` header with malformed condition (unbalanced parens / unknown tag) | 400 | `1.55-malformed-if-header-400` |
+| 1.56 | P | 4xx responses on precondition failure (e.g. 423 locked PUT) include an XML error body with the matching precondition element (RFC 4918 §10 error marshalling) | XML body present | `1.56-error-xml-body` |

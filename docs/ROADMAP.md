@@ -27,7 +27,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 0.13 | N | `PROPFIND` body containing both `allprop` and `prop` | 400 (RFC 4918 §9.1) |
 | 0.14 | N | `PROPFIND` with `propname` plus `allprop` | 400 |
 | 0.15 | P | `OPTIONS *` (asterisk-form, RFC 9110 §9.3.6 / RFC 4918 §9.1) returns server-wide capabilities, same `DAV`/`Allow` shape as `OPTIONS /` | 200 |
 | 0.16 | P | `PROPFIND` with empty body is treated as `allprop` (RFC 4918 §9.1) | 207 |

@@ -11,6 +11,7 @@ type Empty struct{}
 type Multistatus struct {
 	XMLName   xml.Name   `xml:"multistatus"`
 	Responses []Response `xml:"response"`
+	SyncToken string     `xml:"sync-token"`
 }
 
 type Response struct {

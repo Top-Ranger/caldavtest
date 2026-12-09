@@ -306,3 +306,9 @@ Legend: **P** = positive test, **N** = negative test.
 | 15.3 | P | RFC 6351 xCard: `Accept: application/vcard+xml` (or `application/xml`) returns well-formed xCard | 200 (if supported) | `15.3-xcard-get` |
 | 15.4 | N | `Accept` with only unsupported media types on a calendar resource | 406 | `15.4-accept-unsupported-media-type` |
 | 15.5 | N | `PUT` with `Content-Type: application/calendar+json` when server only advertises `text/calendar` | 415 | `15.5-put-jcal-unsupported` |
+
+## 9. Collection synchronization (RFC 6578) — runs if `sync-collection` in `DAV`
+
+| # | Type | Test | Expected | Case ID |
+|---|---|---|---|---|
+| 9.1 | P | Initial `REPORT sync-collection` with empty `sync-token` returns all members + new sync-token | 207 | `9.1-initial-sync-collection` |

@@ -22,4 +22,5 @@ func Register(r *harness.Runner) {
 	registerRobustness(r)
 	registerHTTP(r)
 	registerNegotiation(r)
+	registerSync(r)
 }

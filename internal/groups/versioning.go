@@ -52,6 +52,50 @@ func registerVersioning(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "4.2-checkout-put-checkin-version-tree", Group: "versioning", Kind: harness.Positive,
+				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-4-2")
+					obj := col + "/v.txt"
+					if err := putText(ctx, t, obj, "v1"); err != nil {
+						return err
+					}
+					if resp, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil); err != nil {
+						return err
+					} else if resp.Status < 200 || resp.Status >= 300 {
+						t.ExpectStatusIn(resp.Status, 200, 201)
+						return nil
+					}
+					if resp, err := t.Fixtures.Request(ctx, "CHECKOUT", obj, nil, nil); err != nil {
+						return err
+					} else if resp.Status < 200 || resp.Status >= 300 {
+						t.ExpectStatusIn(resp.Status, 200, 204)
+						return nil
+					}
+					if err := putText(ctx, t, obj, "v2"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "CHECKIN", obj, nil, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status < 200 || resp.Status >= 300 {
+						t.ExpectStatusIn(resp.Status, 200, 201)
+						return nil
+					}
+					body := []byte(`<?xml version="1.0"?><D:version-tree xmlns:D="DAV:"><D:prop><D:getetag/><D:resourcetype/></D:prop></D:version-tree>`)
+					ms, resp2, err := t.Fixtures.REPORT(ctx, obj, body)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp2)
+					if len(ms.Responses) == 0 {
+						t.Errorf("version-tree REPORT returned no versions for %s", obj)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

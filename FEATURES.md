@@ -330,3 +330,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
 | 4.1 | P | `VERSION-CONTROL` on a resource; `PROPFIND` shows `version-controlled` / `checked-in` | 207 | `4.1-version-control-resourcetype` |
+| 4.2 | P | `CHECKOUT` → `PUT` new content → `CHECKIN` creates new version; `REPORT version-tree` lists versions | 200/201 | `4.2-checkout-put-checkin-version-tree` |

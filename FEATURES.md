@@ -279,3 +279,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 11.5 | N | Path traversal attempt (`../`) in URL path | 400/403/404 | `11.5-path-traversal` |
 | 11.7 | N | `Content-Type` with unsupported charset on calendar PUT | 415 | `11.7-unsupported-charset` |
 | 11.9 | N | Request with conflicting `Content-Length` and `Transfer-Encoding: chunked` | 400 | `11.9-conflicting-content-length-and-chunked` |
+| 11.4 | P | Unicode (UTF-8) display names, event summaries with emoji round-trip | 207 | `11.4-unicode-roundtrip` |

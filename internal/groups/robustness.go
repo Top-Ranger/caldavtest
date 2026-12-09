@@ -197,6 +197,38 @@ func registerRobustness(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "11.4-unicode-roundtrip", Group: "robustness", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					name := "Café ☕ Ünïcodé 🎉"
+					path := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, "cal-11-4"), "/")
+					if err := t.Fixtures.MKCALENDAR(ctx, path, name, "VEVENT"); err != nil {
+						return err
+					}
+					ms, resp, err := t.Fixtures.Propfind(ctx, path, "0", false, "<D:displayname/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					if r := ms.FindHrefSuffix("/" + path); r == nil || r.Prop() == nil {
+						t.Errorf("calendar collection not listed in PROPFIND")
+					} else {
+						t.ExpectBodyContainsFolded([]byte(r.Prop().InnerXML), name)
+					}
+					obj := path + "/uni.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(icalEvent("uni-11-4", "20260202T090000Z", "20260202T100000Z", "Sync 🎉 café"))); err != nil {
+						return err
+					}
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					t.ExpectBodyContainsFolded(get.Body, "SUMMARY:Sync 🎉 café")
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -210,6 +210,65 @@ func registerScheduling(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "6.9-missing-originator-recipient", Group: "scheduling", Kind: harness.Negative,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "POST", outbox(t), itipRequest("itip-6-9"), map[string]string{
+						"Content-Type": "text/calendar; charset=utf-8",
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403)
+					return nil
+				},
+			},
+			{
+				ID: "6.10-inbox-calendar-query", Group: "scheduling", Kind: harness.Positive,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleInboxURL == "" {
+						return nil
+					}
+					_, resp, err := t.Fixtures.REPORT(ctx, strings.TrimPrefix(t.Feats.ScheduleInboxURL, "/"), []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:filter><C:comp-filter name="VCALENDAR"/></C:filter></C:calendar-query>`))
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					return nil
+				},
+			},
+			{
+				ID: "6.11-outbox-accept-post", Group: "scheduling", Kind: harness.Positive,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					resp, err := t.Fixtures.Options(ctx, outbox(t))
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 204)
+					ap := resp.Headers.Get("Accept-Post")
+					if resp.Headers.Get("Allow") != "" && !strings.Contains(strings.ToUpper(resp.Headers.Get("Allow")), "POST") {
+						return nil
+					}
+					if ap == "" {
+						t.Errorf("OPTIONS on outbox missing Accept-Post")
+					} else if !strings.Contains(ap, "text/calendar") {
+						t.Errorf("Accept-Post %q lacks text/calendar", ap)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

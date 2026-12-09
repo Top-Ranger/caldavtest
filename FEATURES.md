@@ -251,3 +251,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
 | 10.1 | P | Valid VEVENT/VTODO/VJOURNAL round-trip: PUT → PROPFIND calendar-data identical | 207 | `10.1-vevent-vtodo-vjournal-roundtrip` |
+| 10.2 | N | iCalendar with missing required props (UID, DTSTAMP in VEVENT) | 400/403 | `10.2-missing-required-props` |

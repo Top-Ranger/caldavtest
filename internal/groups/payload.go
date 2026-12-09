@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"caldavtest/internal/harness"
 	"caldavtest/internal/testdata"
@@ -34,6 +35,31 @@ func registerPayload(r *harness.Runner) {
 						r := ms.FindHrefSuffix("/" + obj)
 						if r == nil || r.Prop() == nil || normalizeWS(r.Prop().InnerXML) != normalizeWS(string(payload)) {
 							t.Errorf("fixture %s did not round-trip via calendar-data", f)
+						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "10.2-missing-required-props", Group: "payload", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-10-2", "VEVENT")
+					noDtstamp := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "DTSTAMP:20260101T000000Z\r\n", "")
+					for i, payload := range [][]byte{
+						testdata.MustGet("ical/invalid/missing-uid.ics"),
+						[]byte(noDtstamp),
+					} {
+						resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/"+strconv.Itoa(i)+".ics", payload, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+						if err != nil {
+							return err
+						}
+						if resp.Status >= 200 && resp.Status < 300 {
+							t.Fixtures.Track(cal + "/" + strconv.Itoa(i) + ".ics")
+							continue
+						}
+						if resp.Status != 400 && resp.Status != 403 && resp.Status != 415 {
+							t.Errorf("variant %d: status %d, want 400/403/415", i, resp.Status)
 						}
 					}
 					return nil

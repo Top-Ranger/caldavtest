@@ -1296,6 +1296,28 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.54-multistatus-content-type", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-54")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, col+"/f.txt", "data"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "PROPFIND", col, propfindProps("<D:resourcetype/>"), map[string]string{"Depth": "1"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					ct := resp.Headers.Get("Content-Type")
+					if !strings.Contains(ct, "xml") {
+						t.Errorf("207 Content-Type = %q, want application/xml or text/xml", ct)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

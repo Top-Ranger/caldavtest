@@ -842,6 +842,46 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.30-get-if-none-match-304", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-30")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "etag me"); err != nil {
+						return err
+					}
+					head, err := t.Fixtures.Request(ctx, "GET", obj, nil, nil)
+					if err != nil {
+						return err
+					}
+					etag := head.Headers.Get("ETag")
+					if etag == "" {
+						t.Errorf("GET response missing ETag")
+						return nil
+					}
+					for i, inm := range []string{etag, `W/` + strings.Trim(etag, `"`), "*"} {
+						resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-None-Match": inm})
+						if err != nil {
+							return err
+						}
+						if inm == "*" {
+							continue
+						}
+						if resp.Status != 304 {
+							t.Errorf("If-None-Match %q (variant %d): status: got %d, want 304", inm, i, resp.Status)
+						}
+					}
+					resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-None-Match": `"deadbeef-not-the-etag"`})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 200)
+					return nil
+				},
+			},
 		},
 	})
 }

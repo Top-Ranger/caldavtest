@@ -322,6 +322,39 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.12-addressbook-query-prop-filter", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-12")
+					obj := ab + "/alice.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					filters := []string{
+						`<C:prop-filter name="FN"><C:text-match>Alice</C:text-match></C:prop-filter>`,
+						`<C:prop-filter name="EMAIL"><C:is-defined/></C:prop-filter>`,
+						`<C:prop-filter name="EMAIL"><C:param-filter name="TYPE"><C:text-match>work</C:text-match></C:param-filter></C:prop-filter>`,
+					}
+					for i, f := range filters {
+						ms, _, err := t.Fixtures.REPORT(ctx, ab, dav.AddressbookQueryBody(f))
+						if err != nil {
+							return err
+						}
+						if ms.FindHrefSuffix("/"+obj) == nil {
+							t.Errorf("filter variant %d did not match alice.vcf", i)
+						}
+					}
+					ms, _, err := t.Fixtures.REPORT(ctx, ab, dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match>ZZZ-No-Match</C:text-match></C:prop-filter>`))
+					if err != nil {
+						return err
+					}
+					if ms.FindHrefSuffix("/"+obj) != nil {
+						t.Errorf("non-matching text-match returned alice.vcf")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

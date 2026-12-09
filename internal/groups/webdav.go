@@ -497,6 +497,37 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.17-copy-resource", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-17")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					src := col + "/src.txt"
+					dst := col + "/dst.txt"
+					if err := putText(ctx, t, src, "copy me"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "COPY", src, nil, map[string]string{
+						"Destination": t.Client.Base() + "/" + dst,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 201, 204)
+					t.Fixtures.Track(dst)
+					get, err := t.Fixtures.GET(ctx, dst)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					if string(get.Body) != "copy me" {
+						t.Errorf("copied body = %q, want %q", get.Body, "copy me")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

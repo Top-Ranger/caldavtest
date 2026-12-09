@@ -186,6 +186,10 @@ func (c *Client) Credentials() (user, pass string) {
 	return c.user, c.pass
 }
 
+func (c *Client) Base() string {
+	return c.base
+}
+
 func (c *Client) Log() []LoggedExchange {
 	out := make([]LoggedExchange, len(c.log))
 	copy(out, c.log)

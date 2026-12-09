@@ -140,7 +140,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 8b. CardDAV REPORTs
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 8.17 | N | `addressbook-query` with `limit` exceeded → 507 or partial | 207/507 |
 | 8.18 | N | `REPORT` unknown type on addressbook | 400/403 |
 | 8.19 | P | `addressbook-query` with `filter` matching subset returns only matching cards | 207 |
 

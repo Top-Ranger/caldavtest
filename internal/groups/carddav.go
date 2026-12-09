@@ -448,6 +448,26 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.17-query-limit-exceeded", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-17")
+					for i := 0; i < 3; i++ {
+						card := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "card-1@caldavtest.local", "card-8-17-"+strconv.Itoa(i)+"@caldavtest.local")
+						if err := t.Fixtures.PUT(ctx, ab+"/"+strconv.Itoa(i)+".vcf", "text/vcard; charset=utf-8; version=4.0", []byte(card)); err != nil {
+							return err
+						}
+					}
+					body := []byte(`<?xml version="1.0"?><addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop><C:filter test="anyof"><C:prop-filter name="FN"><C:is-defined/></C:prop-filter></C:filter><D:limit><D:nresults>1</D:nresults></D:limit></addressbook-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 207, 507)
+					return nil
+				},
+			},
 		},
 	})
 }

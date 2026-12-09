@@ -312,3 +312,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
 | 9.1 | P | Initial `REPORT sync-collection` with empty `sync-token` returns all members + new sync-token | 207 | `9.1-initial-sync-collection` |
+| 9.2 | P | After adding/modifying/deleting objects, sync with old token returns only changes with correct `status` (200/404 per member) | 207 | `9.2-incremental-sync-changes` |

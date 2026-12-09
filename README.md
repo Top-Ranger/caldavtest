@@ -29,6 +29,12 @@ The suite validates servers against the WebDAV / CalDAV / CardDAV family of RFCs
 | RFC 5842 | Binding Extensions to WebDAV | Optional: BIND/UNBIND multiple URIs per resource |
 | RFC 3648 | Ordered Collections | Optional: ORDERPATCH member ordering |
 | RFC 4437 | Redirect References | Optional: redirect reference resources |
+| RFC 5397 | WebDAV Current Principal Extension | `current-user-principal` discovery on any resource |
+| RFC 5323 | WebDAV SEARCH (DASL) | `basicsearch` REPORT, query grammars, ordering, limits |
+| RFC 5546 | iCalendar Transport-Independent Interoperability (iTIP) | Per-method required properties of scheduling messages |
+| RFC 7265 | jCal (JSON iCalendar) | `application/calendar+json` content negotiation |
+| RFC 6351 | xCard (XML vCard) | XML vCard content negotiation |
+| RFC 8288 | Web Linking | `Link` header syntax on responses |
 
 ## How it works
 

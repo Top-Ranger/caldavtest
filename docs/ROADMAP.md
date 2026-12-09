@@ -357,6 +357,61 @@ Legend: **P** = positive test, **N** = negative test.
 
 ---
 
+## 13. WebDAV SEARCH / DASL (RFC 5323) — runs if a DASL grammar token (e.g. `DAV:basicsearch`) appears in the `DAV` header
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 13.1 | P | `PROPFIND` for `DAV:supported-query-grammar-set` and `DAV:query-grammar` on searchable collections | 207 |
+| 13.2 | P | `REPORT` `DAV:basicsearch` with `DAV:eq` on `displayname` → only matching resources | 207 |
+| 13.3 | P | `DAV:and` / `DAV:or` / `DAV:not` combinations of `DAV:eq`/`DAV:gt`/`DAV:lt`/`DAV:lte`/`DAV:gte` on `getlastmodified`, `getcontentlength` | 207, correct result set |
+| 13.4 | P | `DAV:like` (SQL LIKE with `%`/`_`) and `DAV:contains` on string dead properties | 207 |
+| 13.5 | P | `DAV:is-defined` on an optional property | 207 |
+| 13.6 | P | `DAV:order-by` with `ascending`/`descending` and `caseless="yes"` | 207, ordered hrefs |
+| 13.7 | P | `DAV:limit` (max results) in search → partial results, 507 when truncated | 207/507 |
+| 13.8 | P | `DAV:select` limiting returned properties (`DAV:prop` vs `DAV:allprop`) | 207 |
+| 13.9 | N | `REPORT` with an unsupported grammar (not in supported-query-grammar-set) | 400/403/422 |
+| 13.10 | N | `basicsearch` with malformed `where` (unknown operator, unbalanced and/or) | 400 |
+| 13.11 | N | `basicsearch` `select` requesting a property on a resource type that doesn't have it | 404 propstat / 207 |
+| 13.12 | N | `REPORT` search on a non-collection resource | 403/409 |
+| 13.13 | P | Search on a calendar collection combining DASL `where` with results usable by `calendar-multiget` hrefs | 207 |
+
+## 14. iTIP scheduling payload conformance (RFC 5546) — runs with section 6 (scheduling advertised)
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 14.1 | P | `REQUEST` with all required props (UID, DTSTAMP, ORGANIZER, DTSTART, SUMMARY optional per method) accepted | 202/204 |
+| 14.2 | N | `REQUEST` missing ORGANIZER or UID | 400/403 |
+| 14.3 | P | `REPLY` with UID, DTSTAMP, ATTENDEE, and `partstat` accepted | 202/204 |
+| 14.4 | N | `REPLY` missing ATTENDEE | 400/403 |
+| 14.5 | P | `CANCEL` with UID, DTSTAMP, ORGANIZER; `PUBLISH` without attendees — each per RFC 5546 method table | 202/204 |
+| 14.6 | N | `COUNTER`/`DECLINECOUNTER` with invalid `cou nter` semantics (missing DTSTAMP/UID) | 400/403 |
+| 14.7 | N | iTIP message whose `method` property disagrees with the HTTP-level scheduling method | 400/403 |
+| 14.8 | P | `VEVENT` in scheduling message carries `DTEND` or `DURATION` (not both) | 202/204 vs 400 |
+| 14.9 | N | iTIP with both `DTEND` and `DURATION` | 400/403 |
+| 14.10 | P | `FREEBUSY` iTIP with `FREEBUSY` periods accepted to outbox | 202 |
+
+## 15. Content-negotiation data formats — run only if the server accepts the format (probe via `Accept` / `supported-calendar-data` / `supported-address-data`)
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 15.1 | P | RFC 7265 jCal: `GET`/`REPORT` calendar-data with `Accept: application/calendar+json` returns valid jCal (array form, `["vcalendar",…]`) | 200/207 (if supported) |
+| 15.2 | N | jCal response must round-trip to the same iCalendar when converted back | equal semantic content |
+| 15.3 | P | RFC 6351 xCard: `Accept: application/vcard+xml` (or `application/xml`) returns well-formed xCard | 200 (if supported) |
+| 15.4 | N | `Accept` with only unsupported media types on a calendar resource | 406 |
+| 15.5 | N | `PUT` with `Content-Type: application/calendar+json` when server only advertises `text/calendar` | 415 |
+
+## 16. HTTP-level RFC behaviors (always runs)
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 16.1 | P | RFC 5397: `current-user-principal` available via PROPFIND on any protected resource, not only the root | 207 |
+| 16.2 | P | RFC 8288: responses that carry links include well-formed `Link` headers (`<uri>; rel="..."`) where applicable | valid Link header |
+| 16.3 | N | `Link` header with malformed syntax (missing `<>` or rel) — server must not crash; response still valid | valid response |
+| 16.4 | P | RFC 9110: error responses (4xx/5xx) include a human-readable body and correct `Content-Type` | per status |
+| 16.5 | N | Request with `Expect: 100-continue` and invalid body → 417 or 400, connection handled safely | 400/417 |
+
+---
+
 ## Coverage review note
 
 This roadmap was cross-checked against RFC 4918, 4791, 6352, 6638, 6578, 3744, 3253,
@@ -368,7 +423,10 @@ conflicts, live-property round-trips, `If-Modified-Since`/`If-Unmodified-Since`,
 min/max-date-time enforcement, comp/prop filter nesting, POST add-member,
 iTIP method matrix, `Accept-Post` on inbox/outbox, `addressbook-description`,
 sync-token as PROPFIND property, CRLF/folding payload rules, and optional extension
-groups.
+groups. Sections 13–16 add RFC-defined features outside the conformance core:
+DASL SEARCH (RFC 5323), iTIP payload rules (RFC 5546), jCal/xCard content
+negotiation (RFC 7265/6351), current-principal (RFC 5397), and Link headers
+(RFC 8288).
 
 ---
 

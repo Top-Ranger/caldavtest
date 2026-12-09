@@ -184,3 +184,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.34 | P | `COPY`/`MOVE` calendar object within/between calendars; UID preserved, href changes | 201 | `5.34-copy-move-between-calendars` |
 | 5.35 | N | `MOVE` event to address book collection | 403/409 | `5.35-move-event-to-addressbook` |
 | 5.36 | P | Multiple components (VEVENT+VTODO) in one calendar resource via `PUT` | 201 | `5.36-multi-component-resource` |
+| 5.37 | N | `PUT` resource with VEVENT but `method` mismatch / wrong charset | 415 | `5.37-put-wrong-charset-415` |

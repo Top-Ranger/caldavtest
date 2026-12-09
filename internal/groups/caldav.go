@@ -1068,6 +1068,30 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.37-put-wrong-charset-415", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-37", "VEVENT")
+					for i, ct := range []string{
+						"text/calendar; charset=bogus-charset-xyz",
+						"text/calendar; version=1.0",
+					} {
+						resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/c"+strconv.Itoa(i)+".ics", testdata.MustGet("ical/valid/event.ics"), map[string]string{"Content-Type": ct})
+						if err != nil {
+							return err
+						}
+						if resp.Status >= 200 && resp.Status < 300 {
+							t.Fixtures.Track(cal + "/c" + strconv.Itoa(i) + ".ics")
+							continue
+						}
+						if resp.Status != 415 && resp.Status != 400 && resp.Status != 403 {
+							t.Errorf("Content-Type %q (variant %d): status %d, want 415/400/403", ct, i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -96,7 +96,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5c. Calendar object lifecycle
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.37 | N | `PUT` resource with VEVENT but `method` mismatch / wrong charset | 415 |
 | 5.38 | N | Two objects with same UID in one calendar (RFC 4791 recommends rejection) — server-dependent: must either reject 403 or behave deterministically | documented |
 | 5.39 | N | `calendar-query` REPORT on a plain (non-calendar) collection | 403/409 |
 | 5.40 | N | `free-busy-query` with `time-range` start > end | 400 |

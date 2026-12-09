@@ -678,6 +678,22 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.27-free-busy-on-plain-collection", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					plain := davCol(t, "plain-5-27")
+					if err := t.Fixtures.MKCOL(ctx, plain); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "REPORT", plain, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 403, 409, 400)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -188,7 +188,6 @@ detected is `SKIP`.
 ### 17b. Transport, sessions & edge behavior — always probed, cheap
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 17.21 | P | Session cookie carries the `Secure` flag when the server is reached over HTTPS | Secure present |
 
 ---
 

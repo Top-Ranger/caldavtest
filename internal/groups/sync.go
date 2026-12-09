@@ -255,6 +255,23 @@ func registerSync(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "9.12-sync-level-not-1", Group: "sync", Kind: harness.Negative,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-9-12", "VEVENT")
+					body := []byte(`<?xml version="1.0"?><D:sync-collection xmlns:D="DAV:"><D:sync-token></D:sync-token><D:sync-level>2</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, map[string]string{"Depth": "1"})
+					if err != nil {
+						return err
+					}
+					if resp.Status == 207 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

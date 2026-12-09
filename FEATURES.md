@@ -21,3 +21,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 0.4 | P | Discover `calendar-home-set` and `addressbook-home-set` (may be empty href lists if server has none — then CalDAV/CardDAV groups skip) | 207 | `0.4-discover-home-sets` |
 | 0.5 | N | `PROPFIND` with `Depth: infinity` | 400/403 (RFC 4918 §9.1 forbids Depth: infinity on PROPFIND) | `0.5-propfind-depth-infinity` |
 | 0.6 | N | `PROPFIND` with invalid XML body | 400 | `0.6-propfind-invalid-xml` |
+| 0.7 | N | `PROPFIND` with unknown/invalid `Depth` header value | 400 | `0.7-propfind-invalid-depth` |

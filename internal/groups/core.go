@@ -160,6 +160,21 @@ func registerCore(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "0.7-propfind-invalid-depth", Group: "discovery", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					for i, depth := range []string{"2", "banana", "INFINITY ", "-1"} {
+						resp, err := t.Client.Do(ctx, propfindReq("/", depth, propfindProps("<D:resourcetype/>")))
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 {
+							t.Errorf("depth %q (variant %d): status: got %d, want 400", depth, i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

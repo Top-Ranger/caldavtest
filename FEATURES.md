@@ -451,3 +451,4 @@ Legend: **P** = positive test, **N** = negative test.
 |---|---|---|---|---|
 | 14.1 | P | `REQUEST` with all required props (UID, DTSTAMP, ORGANIZER, DTSTART, SUMMARY optional per method) accepted | 202/204 | `14.1-request-full-props` |
 | 14.2 | N | `REQUEST` missing ORGANIZER or UID | 400/403 | `14.2-request-missing-organizer-uid` |
+| 14.3 | P | `REPLY` with UID, DTSTAMP, ATTENDEE, and `partstat` accepted | 202/204 | `14.3-reply-with-partstat` |

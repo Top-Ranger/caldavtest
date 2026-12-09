@@ -269,4 +269,9 @@ Legend: **P** = positive test, **N** = negative test.
 | 10.17 | P | Recurrence with RRULE + RDATE + EXDATE round-trips; `expand` shows exactly the expected instances | 207 | `10.17-rrule-rdate-exdate-expand` |
 | 10.18 | N | iCalendar with malformed `DURATION` value (not ISO-8601 duration) | 400/403 | `10.18-malformed-duration` |
 | 10.19 | N | Content line with invalid property-name characters | 400/403 | `10.19-invalid-prop-name` |
-| 11.1 | N | XXE attempt in PROPFIND/REPORT XML body (external entity) — must not resolve | 400, no leak |
+## 11. Cross-feature / robustness
+
+| # | Type | Test | Expected | Case ID |
+|---|---|---|---|---|
+| 11.1 | N | XXE attempt in PROPFIND/REPORT XML body (external entity) — must not resolve | 400, no leak | `11.1-xxe-external-entity` |
+| 11.2 | N | Billion-laughs entity expansion in XML body | 400, no hang | `11.2-billion-laughs-entity-expansion` |

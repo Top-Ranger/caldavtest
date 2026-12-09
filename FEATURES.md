@@ -417,3 +417,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 17.17 | P | CORS: preflight `OPTIONS` with `Origin` returns sane `Access-Control-*` or no CORS headers — recorded, no crash | valid response | `17.17-cors-preflight` |
 | 17.18 | N | `Server`/`X-Powered-By` version disclosure on errors — recorded as informational finding, not failure | recorded | `17.18-version-disclosure-recorded` |
 | 17.19 | P | Well-known endpoints `/.well-known/caldav` and `/.well-known/carddav` resolve (redirect or direct) per RFC 6764 §6 / RFC 4791 | 301/302/207 | `17.19-well-known-rfc6764` |
+| 17.20 | N | Request smuggling probes: conflicting `Content-Length` values, `Transfer-Encoding` + `Content-Length` → rejected | 400 | `17.20-request-smuggling-dual-cl` |

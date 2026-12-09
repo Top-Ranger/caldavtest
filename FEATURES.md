@@ -302,3 +302,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
 | 15.1 | P | RFC 7265 jCal: `GET`/`REPORT` calendar-data with `Accept: application/calendar+json` returns valid jCal (array form, `["vcalendar",…]`) | 200/207 (if supported) | `15.1-jcal-get` |
+| 15.2 | N | jCal response must round-trip to the same iCalendar when converted back | equal semantic content | `15.2-jcal-roundtrip` |

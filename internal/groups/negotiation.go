@@ -50,6 +50,75 @@ func registerNegotiation(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "15.2-jcal-roundtrip", Group: "negotiation", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: jcalRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-15-2", "VEVENT")
+					obj := cal + "/r.ics"
+					src := testdata.MustGet("ical/valid/event.ics")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", src); err != nil {
+						return err
+					}
+					resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: obj,
+						Headers: map[string]string{"Accept": "application/calendar+json"}})
+					if err != nil {
+						return err
+					}
+					if resp.Status != 200 && resp.Status != 207 {
+						t.ExpectStatusIn(resp.Status, 200, 207)
+						return nil
+					}
+					var arr []any
+					if err := json.Unmarshal(resp.Body, &arr); err != nil {
+						t.Errorf("jCal body not valid JSON: %v", err)
+						return nil
+					}
+					props := jcalProps(arr)
+					uid, ok := props["uid"]
+					if !ok || !strings.Contains(string(src), "UID:"+uid) {
+						t.Errorf("jCal UID %q does not match source iCalendar", uid)
+					}
+					summary, ok := props["summary"]
+					if !ok || !strings.Contains(string(src), "SUMMARY:"+summary) {
+						t.Errorf("jCal SUMMARY %q does not match source iCalendar", summary)
+					}
+					return nil
+				},
+			},
 		},
 	})
+}
+
+// jcalProps flattens a jCal component tree into a lowercase prop-name →
+// value map (values of type text only).
+func jcalProps(comp []any) map[string]string {
+	out := map[string]string{}
+	var walk func(c []any)
+	walk = func(c []any) {
+		if len(c) < 3 {
+			return
+		}
+		props, ok := c[2].([]any)
+		if !ok {
+			return
+		}
+		for _, p := range props {
+			pa, ok := p.([]any)
+			if !ok || len(pa) < 4 {
+				continue
+			}
+			name, _ := pa[0].(string)
+			val, _ := pa[3].(string)
+			out[strings.ToLower(name)] = val
+		}
+		comps, _ := c[3].([]any)
+		for _, sub := range comps {
+			if sa, ok := sub.([]any); ok {
+				walk(sa)
+			}
+		}
+	}
+	walk(comp)
+	return out
 }

@@ -316,3 +316,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 9.3 | N | Sync with invalid/garbage sync-token | 400/410 (Gone) | `9.3-garbage-sync-token` |
 | 9.4 | P | `sync-collection` with `limit` returns partial + token for continuation | 207 | `9.4-sync-collection-limit` |
 | 9.5 | N | `sync-collection` on non-collection resource | 403/409 | `9.5-sync-on-non-collection` |
+| 9.6 | N | `sync-collection` with malformed XML | 400 | `9.6-sync-malformed-xml` |

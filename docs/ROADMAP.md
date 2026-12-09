@@ -149,7 +149,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 9.6 | N | `sync-collection` with malformed XML | 400 |
 | 9.7 | P | Sync on calendar/addressbook collections includes calendar-data/address-data changes | 207 |
 | 9.8 | N | Sync-token from another collection used here | 400/410 |
 | 9.9 | P | `PROPFIND` for `DAV:sync-token` property on a collection returns the current token (usable for sync-collection) | 207 |

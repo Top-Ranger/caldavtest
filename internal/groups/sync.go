@@ -133,6 +133,19 @@ func registerSync(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "9.6-sync-malformed-xml", Group: "sync", Kind: harness.Negative,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-9-6", "VEVENT")
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, []byte("<sync-collection><unclosed"), map[string]string{"Depth": "1"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 422)
+					return nil
+				},
+			},
 		},
 	})
 }

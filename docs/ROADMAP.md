@@ -92,7 +92,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5b. CalDAV REPORTs
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.30e | P | `POST` to a calendar collection with `text/calendar` body (advertised via `Accept-Post`) adds a member with server-assigned href | 201 + Location |
 | 5.30f | N | `POST` to a calendar collection when `Accept-Post` does not allow `text/calendar` | 405/415 |
 | 5.30g | P | `free-busy-query` result `VFREEBUSY` `FBTYPE` reflects event transparency (BUSY vs BUSY-TENTATIVE vs BUSY-UNAVAILABLE) | 207 |
 

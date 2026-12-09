@@ -838,6 +838,34 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.30e-post-add-member", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-30e", "VEVENT")
+					opt, err := t.Fixtures.Options(ctx, cal)
+					if err != nil {
+						return err
+					}
+					if !strings.Contains(opt.Headers.Get("Accept-Post"), "text/calendar") {
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "POST", cal, testdata.MustGet("ical/valid/event.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					if resp.Status == 201 {
+						t.ExpectHeaderPresent(resp.Headers, "Location")
+						loc := resp.Headers.Get("Location")
+						if loc != "" {
+							path := strings.TrimPrefix(loc, t.Client.Base())
+							t.Fixtures.Track(strings.TrimPrefix(path, "/"))
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -362,3 +362,4 @@ Legend: **P** = positive test, **N** = negative test.
 |---|---|---|---|---|
 | 13.1 | P | `PROPFIND` for `DAV:supported-query-grammar-set` and `DAV:query-grammar` on searchable collections | 207 | `13.1-supported-query-grammar-set` |
 | 13.2 | P | `REPORT` `DAV:basicsearch` with `DAV:eq` on `displayname` → only matching resources | 207 | `13.2-basicsearch-eq-displayname` |
+| 13.3 | P | `DAV:and` / `DAV:or` / `DAV:not` combinations of `DAV:eq`/`DAV:gt`/`DAV:lt`/`DAV:lte`/`DAV:gte` on `getlastmodified`, `getcontentlength` | 207, correct result set | `13.3-basicsearch-boolean-and-range` |

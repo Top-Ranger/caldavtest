@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
@@ -87,6 +88,34 @@ func registerDASL(r *harness.Runner) {
 					t.ExpectMultistatus(resp)
 					if len(ms.Responses) == 0 {
 						t.Errorf("basicsearch eq displayname returned no results")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "13.3-basicsearch-boolean-and-range", Group: "dasl", Kind: harness.Positive,
+				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-13-3")
+					if err := putText(ctx, t, col+"/small.txt", "x"); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, col+"/big.txt", strings.Repeat("y", 100)); err != nil {
+						return err
+					}
+					where := `<D:and><D:gt><D:prop><D:getcontentlength/></D:prop><D:literal>10</D:literal></D:gt>` +
+						`<D:or><D:eq><D:prop><D:displayname/></D:prop><D:literal>col-13-3</D:literal></D:eq>` +
+						`<D:lt><D:prop><D:getcontentlength/></D:prop><D:literal>50</D:literal></D:lt></D:or>` +
+						`<D:not><D:is-defined><D:prop><D:getcontentlanguage/></D:prop></D:is-defined></D:not></D:and>`
+					ms, resp, err := daslReport(ctx, t, col, basicsearchBody(col, where, "", 0))
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					for i := range ms.Responses {
+						if !strings.HasSuffix(ms.Responses[i].Href, "/big.txt") && !strings.HasSuffix(ms.Responses[i].Href, "/col-13-3") {
+							t.Errorf("unexpected result href %s for range/boolean query", ms.Responses[i].Href)
+						}
 					}
 					return nil
 				},

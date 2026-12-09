@@ -412,3 +412,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 17.12 | P | HTTP/2 via ALPN when TLS is used (h2 negotiated) — optional; record version in report | h2 or h1.1 (recorded) | `17.12-http2-alpn` |
 | 17.13 | P | TLS certificate valid for the host (unless `-insecure`); minimum TLS 1.2 | valid cert | `17.13-tls-cert-valid` |
 | 17.14 | N | TLS below 1.2 (if server accepts) is recorded as a finding | recorded | `17.14-tls-below-1-2-recorded` |
+| 17.15 | P | `OPTIONS` advertises `Accept-Post` where POST is supported (inbox/outbox, calendar) with explicit content types | header present | `17.15-accept-post-header` |

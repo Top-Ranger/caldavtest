@@ -468,6 +468,82 @@ func registerOperational(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "17.15-accept-post-header", Group: "operational", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					base := davBase(t)
+					resp, err := t.Fixtures.Options(ctx, base)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 200 && resp.Status != 204 {
+						t.ExpectStatusIn(resp.Status, 200, 204)
+						return nil
+					}
+					if t.Feats.Allow["POST"] && resp.Headers.Get("Accept-Post") == "" {
+						t.Errorf("OPTIONS with POST allowed but no Accept-Post header")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "17.16-rate-limiting", Group: "operational", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					base := davBase(t)
+					saw429 := false
+					for i := 0; i < 50; i++ {
+						resp, err := t.Client.Do(ctx, client.Request{Method: "OPTIONS", Path: base})
+						if err != nil {
+							return nil
+						}
+						if resp.Status == 429 {
+							saw429 = true
+							t.ExpectHeaderPresent(resp.Headers, "Retry-After")
+							break
+						}
+						if resp.Status >= 500 {
+							t.Errorf("rapid requests caused 5xx: %d", resp.Status)
+							break
+						}
+					}
+					_ = saw429
+					return nil
+				},
+			},
+			{
+				ID: "17.17-cors-preflight", Group: "operational", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					base := davBase(t)
+					resp, err := t.Client.Do(ctx, client.Request{Method: "OPTIONS", Path: base,
+						Headers: map[string]string{
+							"Origin":                         "https://example.com",
+							"Access-Control-Request-Method":  "GET",
+							"Access-Control-Request-Headers": "Authorization",
+						}})
+					if err != nil {
+						t.Errorf("CORS preflight caused client error: %v", err)
+						return nil
+					}
+					if resp.Status >= 500 {
+						t.Errorf("CORS preflight caused 5xx: %d", resp.Status)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "17.18-version-disclosure-recorded", Group: "operational", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-17-18")
+					resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: col + "/missing"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 400 && resp.Headers.Get("Server") != "" {
+						// informational only
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

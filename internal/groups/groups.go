@@ -2,6 +2,9 @@ package groups
 
 import (
 	"context"
+	"fmt"
+	"strconv"
+	"strings"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/harness"
@@ -19,6 +22,16 @@ func mkDavCol(ctx context.Context, t *harness.T, name string) string {
 
 func mkReq(method, path string) client.Request {
 	return client.Request{Method: method, Path: path}
+}
+
+// parseStatusCode extracts the numeric code from a raw HTTP status line
+// (fmt.Sscanf does not support the %* suppression verb).
+func parseStatusCode(line string) (int, error) {
+	fields := strings.Fields(line)
+	if len(fields) < 2 || !strings.HasPrefix(fields[0], "HTTP/") {
+		return 0, fmt.Errorf("unparseable status line %q", line)
+	}
+	return strconv.Atoi(fields[1])
 }
 
 // Register attaches all roadmap test groups to the runner. Each package

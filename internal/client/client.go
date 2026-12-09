@@ -185,7 +185,9 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 		ctx = context.WithValue(ctx, noRedirectKey, true)
 	}
 	url := req.Path
-	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
+	if url == "*" {
+		url = c.base + "/"
+	} else if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
 		url = c.base + url
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, req.Method, url, bytes.NewReader(req.Body))

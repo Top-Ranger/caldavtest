@@ -442,6 +442,39 @@ func registerPayload(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "10.17-rrule-rdate-exdate-expand", Group: "payload", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-10-17", "VEVENT")
+					obj := cal + "/rrule.ics"
+					vevent := ical.Component("VEVENT", []ical.Property{
+						{Name: "UID", Value: "rrule@caldavtest.local"},
+						{Name: "DTSTAMP", Value: "20260101T000000Z"},
+						{Name: "DTSTART", Value: "20260601T100000Z"},
+						{Name: "DTEND", Value: "20260601T110000Z"},
+						{Name: "RRULE", Value: "FREQ=DAILY;COUNT=5"},
+						{Name: "RDATE", Value: "20260610T100000Z"},
+						{Name: "EXDATE", Value: "20260603T100000Z"},
+					})
+					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
+					lines = append(lines, strings.Split(string(vevent), "\r\n")...)
+					lines = append(lines, "END:VCALENDAR")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", ical.Serialize(lines)); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:expand start="20260601T000000Z" end="20260615T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260601T000000Z" end="20260615T000000Z"/></C:comp-filter></C:comp-filter></C:filter></calendar-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					if n := strings.Count(string(resp.Body), "DTSTART"); n != 6 {
+						t.Errorf("expand: %d DTSTART, want exactly 6 (5 RRULE - 1 EXDATE + 1 RDATE)", n)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

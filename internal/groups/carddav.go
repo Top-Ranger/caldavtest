@@ -610,6 +610,29 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.24-move-card-into-calendar", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook", "calendar-access"},
+				RequiresFunc: func(f *discovery.Features) bool {
+					return abRequired(f) && calRequired(f)
+				},
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-24")
+					cal := mkCal(ctx, t, "cal-8-24", "VEVENT")
+					obj := ab + "/card.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "MOVE", obj, nil, map[string]string{
+						"Destination": t.Client.Base() + "/" + cal + "/card.vcf",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 403, 409, 400, 415)
+					return nil
+				},
+			},
 		},
 	})
 }

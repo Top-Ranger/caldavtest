@@ -92,7 +92,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5b. CalDAV REPORTs
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.23 | P | `calendar-multiget` with multiple hrefs returns all objects with calendar-data | 207 |
 | 5.24 | N | `calendar-multiget` with href of non-calendar resource | 404 propstat / 403 |
 | 5.25 | N | `calendar-multiget` with empty href list | 400 |
 | 5.26 | P | `free-busy-query` for a time range returns VFREEBUSY with correct BUSY periods | 207 |

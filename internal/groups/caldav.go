@@ -583,6 +583,29 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.23-calendar-multiget", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-23", "VEVENT")
+					objs := []string{cal + "/a.ics", cal + "/b.ics"}
+					for i, n := range []string{"a", "b"} {
+						evt := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "valid-event-1", "mg-"+n)
+						if err := t.Fixtures.PUT(ctx, objs[i], "text/calendar; charset=utf-8", []byte(evt)); err != nil {
+							return err
+						}
+					}
+					hrefs := []string{"/" + objs[0], "/" + objs[1]}
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.MultigetBody("calendar-data", hrefs))
+					if err != nil {
+						return err
+					}
+					for _, h := range hrefs {
+						t.ExpectHref(ms, h)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

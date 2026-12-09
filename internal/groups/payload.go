@@ -209,6 +209,38 @@ func registerPayload(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "10.10-oversized-resource", Group: "payload", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-10-10", "VEVENT")
+					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false, "<D:max-resource-size/>")
+					if err != nil {
+						return err
+					}
+					size := int64(8 << 20)
+					if r := ms.FindHrefSuffix("/" + cal); r != nil && r.Prop() != nil && r.Prop().MaxResourceSize > 0 && r.Prop().MaxResourceSize < size {
+						size = r.Prop().MaxResourceSize + 1
+					}
+					body := make([]byte, size)
+					prefix := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:big@caldavtest.local\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260601T100000Z\r\nDTEND:20260601T110000Z\r\nDESCRIPTION:"
+					copy(body, []byte(prefix))
+					for i := len(prefix); i < int(size)-16; i++ {
+						body[i] = 'x'
+					}
+					copy(body[int(size)-16:], []byte("\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"))
+					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/big.ics", body, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(cal + "/big.ics")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 413, 403, 507)
+					return nil
+				},
+			},
 		},
 	})
 }

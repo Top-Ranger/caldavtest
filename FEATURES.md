@@ -259,3 +259,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 10.7 | P | Valid vCard 3.0 and 4.0 round-trip | 207 | `10.7-vcard-30-40-roundtrip` |
 | 10.8 | N | vCard missing VERSION or FN | 400/403 | `10.8-vcard-missing-version-fn` |
 | 10.9 | N | vCard with invalid EMAIL/PROP value type | 400/403 | `10.9-vcard-invalid-email` |
+| 10.10 | N | Oversized resource beyond `max-resource-size` | 413/403 | `10.10-oversized-resource` |

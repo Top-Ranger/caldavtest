@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"caldavtest/internal/dav"
 	"caldavtest/internal/harness"
 )
 
@@ -113,6 +114,54 @@ func registerWebDAV(r *harness.Runner) {
 					}
 					if !has404 {
 						t.Errorf("no 404 propstat for unknown property")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "1.3-proppatch-dead-property-roundtrip", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-3")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					dead := `<X:color xmlns:X="urn:caldavtest:test">blue</X:color>`
+					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", obj, dav.PropPatchSetBody(dead), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					getBody := propfindProps(`<X:color xmlns:X="urn:caldavtest:test"/>`)
+					resp, err = t.Fixtures.Request(ctx, "PROPFIND", obj, getBody, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					ms := t.ExpectMultistatus(resp)
+					if ms != nil {
+						r := ms.FindHrefSuffix("/" + obj)
+						if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().InnerXML, "blue") {
+							t.Errorf("dead property did not round-trip (want value blue)")
+						}
+					}
+					resp, err = t.Fixtures.Request(ctx, "PROPPATCH", obj, dav.PropPatchRemoveBody(`<X:color xmlns:X="urn:caldavtest:test"/>`), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					resp, err = t.Fixtures.Request(ctx, "PROPFIND", obj, getBody, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					ms = t.ExpectMultistatus(resp)
+					if ms != nil {
+						r := ms.FindHrefSuffix("/" + obj)
+						if r != nil && r.Prop() != nil && strings.Contains(r.Prop().InnerXML, "blue") {
+							t.Errorf("dead property still present after remove")
+						}
 					}
 					return nil
 				},

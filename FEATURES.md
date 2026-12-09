@@ -463,3 +463,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.9 | P | Grant `DAV:read` to user B; B can now GET/PROPFIND | 200/207 | `3.9-grant-read-to-userB` |
 | 3.10 | N | Grant only `read`, B attempts `PUT` | 403 | `3.10-read-grant-denies-write` |
 | 3.5 | N | `ACL` with `protected` ACE modification by non-privileged user | 403 | `3.5-nonprivileged-protected-ace` |
+| 3.16 | N | Principal without `DAV:write-acl` privilege attempts `ACL` method | 403 | `3.16-userB-without-write-acl` |

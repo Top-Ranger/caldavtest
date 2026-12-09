@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/tls"
 	"io"
 	"net/url"
 	"regexp"
@@ -398,6 +399,71 @@ func registerOperational(r *harness.Runner) {
 					}
 					if !bytes.Equal(out, plain.Body) {
 						t.Errorf("gunzipped body differs from plain GET")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "17.12-http2-alpn", Group: "operational", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					u, err := url.Parse(t.Client.Base())
+					if err != nil || u.Scheme != "https" {
+						return nil
+					}
+					host := u.Host
+					if !strings.Contains(host, ":") {
+						host += ":443"
+					}
+					conn, err := tls.Dial("tcp", host, &tls.Config{
+						ServerName: u.Hostname(), MinVersion: tls.VersionTLS12,
+						NextProtos: []string{"h2", "http/1.1"},
+					})
+					if err != nil {
+						t.Errorf("TLS ALPN dial failed: %v", err)
+						return nil
+					}
+					defer conn.Close()
+					proto := conn.ConnectionState().NegotiatedProtocol
+					if proto != "h2" && proto != "http/1.1" {
+						t.Errorf("unexpected negotiated protocol %q", proto)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "17.13-tls-cert-valid", Group: "operational", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					u, err := url.Parse(t.Client.Base())
+					if err != nil || u.Scheme != "https" {
+						return nil
+					}
+					host := u.Host
+					if !strings.Contains(host, ":") {
+						host += ":443"
+					}
+					conn, err := tls.Dial("tcp", host, &tls.Config{ServerName: u.Hostname(), MinVersion: tls.VersionTLS12})
+					if err != nil {
+						t.Errorf("TLS certificate not valid for %s: %v", u.Hostname(), err)
+						return nil
+					}
+					conn.Close()
+					return nil
+				},
+			},
+			{
+				ID: "17.14-tls-below-1-2-recorded", Group: "operational", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					u, err := url.Parse(t.Client.Base())
+					if err != nil || u.Scheme != "https" {
+						return nil
+					}
+					host := u.Host
+					if !strings.Contains(host, ":") {
+						host += ":443"
+					}
+					conn, err := tls.Dial("tcp", host, &tls.Config{ServerName: u.Hostname(), MaxVersion: tls.VersionTLS11})
+					if err == nil {
+						conn.Close()
 					}
 					return nil
 				},

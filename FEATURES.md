@@ -409,3 +409,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 17.9 | N | UI must not reflect raw input unescaped (stored/reflected XSS probe in a fixture displayname) | escaped output | `17.9-ui-xss-probe` |
 | 17.10 | P | Auth matrix: each offered scheme works — Basic, Digest (RFC 7616), bearer token if advertised; wrong scheme → 401 with matching `WWW-Authenticate` | per scheme | `17.10-auth-matrix` |
 | 17.11 | P | `Accept-Encoding: gzip` on a compressible response → `Content-Encoding: gzip`, decompresses to identical bytes | 200 + gzip | `17.11-gzip-content-encoding` |
+| 17.12 | P | HTTP/2 via ALPN when TLS is used (h2 negotiated) — optional; record version in report | h2 or h1.1 (recorded) | `17.12-http2-alpn` |

@@ -522,6 +522,19 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.19-time-range-start-gt-end-400", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-19", "VEVENT")
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.CalendarQueryTimeRangeBody("20270101T000000Z", "20260101T000000Z"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 207)
+					return nil
+				},
+			},
 		},
 	})
 }

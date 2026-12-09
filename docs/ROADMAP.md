@@ -132,7 +132,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 14.6 | N | `COUNTER`/`DECLINECOUNTER` with invalid `cou nter` semantics (missing DTSTAMP/UID) | 400/403 |
 | 14.7 | N | iTIP message whose `method` property disagrees with the HTTP-level scheduling method | 400/403 |
 | 14.8 | P | `VEVENT` in scheduling message carries `DTEND` or `DURATION` (not both) | 202/204 vs 400 |
 | 14.9 | N | iTIP with both `DTEND` and `DURATION` | 400/403 |

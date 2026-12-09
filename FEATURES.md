@@ -454,3 +454,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 14.3 | P | `REPLY` with UID, DTSTAMP, ATTENDEE, and `partstat` accepted | 202/204 | `14.3-reply-with-partstat` |
 | 14.4 | N | `REPLY` missing ATTENDEE | 400/403 | `14.4-reply-missing-attendee` |
 | 14.5 | P | `CANCEL` with UID, DTSTAMP, ORGANIZER; `PUBLISH` without attendees — each per RFC 5546 method table | 202/204 | `14.5-cancel-and-publish` |
+| 14.6 | N | `COUNTER`/`DECLINECOUNTER` with invalid `cou nter` semantics (missing DTSTAMP/UID) | 400/403 | `14.6-counter-missing-props` |

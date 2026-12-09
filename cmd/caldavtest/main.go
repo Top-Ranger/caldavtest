@@ -19,6 +19,14 @@ func main() {
 	os.Exit(run())
 }
 
+func isTerminal(f *os.File) bool {
+	st, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return st.Mode()&os.ModeCharDevice != 0
+}
+
 func run() int {
 	cfg, err := config.Load(os.Args[1:])
 	if err != nil {
@@ -40,12 +48,14 @@ func run() int {
 	}
 
 	results := &harness.Results{}
+	bar := report.NewBar(os.Stderr, isTerminal(os.Stderr), results.Total)
 	runner := harness.New(harness.Options{
 		Client:   cl,
 		Features: feats,
 		Parallel: cfg.Parallel,
 		Timeout:  cfg.Timeout,
 		Results:  results,
+		OnResult: bar.Add,
 	})
 
 	var ui *report.WebUI
@@ -59,6 +69,7 @@ func run() int {
 	}
 
 	runner.Run(ctx)
+	bar.Finish()
 
 	if cfg.LogFile != "" {
 		if err := report.WriteLogFile(cfg.LogFile, results, feats, cfg, cl.Log()); err != nil {

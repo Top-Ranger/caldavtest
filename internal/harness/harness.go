@@ -58,14 +58,38 @@ type Result struct {
 }
 
 type Results struct {
-	Items []Result
-	mu    sync.Mutex
+	Items    []Result
+	mu       sync.Mutex
+	total    int
+	onResult func(Result)
 }
 
 func (r *Results) add(res Result) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.Items = append(r.Items, res)
+	cb := r.onResult
+	r.mu.Unlock()
+	if cb != nil {
+		cb(res)
+	}
+}
+
+func (r *Results) SetTotal(n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.total = n
+}
+
+func (r *Results) Total() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.total
+}
+
+func (r *Results) SetOnResult(cb func(Result)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.onResult = cb
 }
 
 func (r *Results) Snapshot() []Result {
@@ -91,6 +115,7 @@ type Options struct {
 	Parallel int
 	Timeout  time.Duration
 	Results  *Results
+	OnResult func(Result)
 }
 
 type Runner struct {
@@ -121,6 +146,12 @@ func (r *Runner) Run(ctx context.Context) *Results {
 	if results == nil {
 		results = &Results{}
 	}
+	results.SetOnResult(r.opts.OnResult)
+	total := 0
+	for _, g := range r.groups {
+		total += len(g.Cases)
+	}
+	results.SetTotal(total)
 	sem := make(chan struct{}, r.opts.Parallel)
 	var wg sync.WaitGroup
 	for _, g := range r.groups {

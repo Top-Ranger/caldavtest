@@ -120,3 +120,12 @@ Legend: **P** = positive test, **N** = negative test.
 | 2.15 | N | `LOCK` with `Depth: 1` (only 0 or infinity allowed, RFC 4918 §6.3.1) | 400 | `2.15-lock-depth1-400` |
 | 2.16 | N | `UNLOCK` on a resource that was never locked | 400/409 | `2.16-unlock-never-locked` |
 | 2.17 | P | Lock refresh with `Timeout: Infinite` → accepted, or 400 with documented behavior | 200 or 400 (recorded) | `2.17-lock-refresh-infinite` |
+
+---
+
+## 5. CalDAV core (RFC 4791) — runs if `calendar-access` in `DAV` and `calendar-home-set` found
+
+### 5a. Calendar collection discovery & creation
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 5.1 | P | `PROPFIND` on calendar-home-set lists calendar collections with `resourcetype` = `calendar` | 207 | `5.1-propfind-home-lists-calendars` |

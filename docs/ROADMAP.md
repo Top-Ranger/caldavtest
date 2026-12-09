@@ -88,7 +88,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5a. Calendar collection discovery & creation
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.1 | P | `PROPFIND` on calendar-home-set lists calendar collections with `resourcetype` = `calendar` | 207 |
 | 5.2 | P | `MKCALENDAR` creates calendar; `resourcetype` includes `calendar`; `supported-calendar-component-set` present | 201 |
 | 5.3 | N | `MKCALENDAR` with invalid XML body | 400 |
 | 5.4 | N | `MKCALENDAR` where parent is not a calendar home | 403/409 |

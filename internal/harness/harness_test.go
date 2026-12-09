@@ -1,0 +1,145 @@
+package harness
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"caldavtest/internal/discovery"
+)
+
+func testFeatures() *discovery.Features {
+	return &discovery.Features{
+		DAVTokens: map[string]bool{"calendar-access": true},
+		Allow:     map[string]bool{},
+	}
+}
+
+func TestRunStatusesAndGating(t *testing.T) {
+	results := &Results{}
+	var mu sync.Mutex
+	var got []Result
+	r := New(Options{
+		Features: testFeatures(),
+		Parallel: 2,
+		Results:  results,
+		OnResult: func(res Result) {
+			mu.Lock()
+			defer mu.Unlock()
+			got = append(got, res)
+		},
+	})
+	mk := func(id string, delay time.Duration, fail bool) Case {
+		return Case{ID: id, Group: "demo", Kind: Positive, Run: func(ctx context.Context, tt *T) error {
+			time.Sleep(delay)
+			if fail {
+				tt.Errorf("expected failure in %s", id)
+			}
+			return nil
+		}}
+	}
+	r.Register(Group{Name: "demo", Cases: []Case{
+		mk("a", 20*time.Millisecond, false),
+		mk("b", 10*time.Millisecond, false),
+		mk("c", 15*time.Millisecond, true),
+		{ID: "d", Group: "demo", Kind: Positive, Requires: []string{"addressbook"}, Run: mk("d", 0, false).Run},
+	}})
+	r.Run(context.Background())
+
+	if results.Total() != 4 {
+		t.Fatalf("Total = %d, want 4", results.Total())
+	}
+	if len(results.Snapshot()) != 4 {
+		t.Fatalf("items = %d, want 4", len(results.Snapshot()))
+	}
+	if len(got) != 4 {
+		t.Fatalf("OnResult called %d times, want 4", len(got))
+	}
+	if !results.HasFailures() {
+		t.Fatal("HasFailures = false, want true (case c fails)")
+	}
+	byID := map[string]Status{}
+	for _, res := range results.Snapshot() {
+		byID[res.Case.ID] = res.Status
+	}
+	want := map[string]Status{"a": StatusPass, "b": StatusPass, "c": StatusFail, "d": StatusSkip}
+	for id, w := range want {
+		if byID[id] != w {
+			t.Errorf("case %s status = %s, want %s", id, byID[id], w)
+		}
+	}
+}
+
+func TestRunErrorAndPanic(t *testing.T) {
+	results := &Results{}
+	r := New(Options{Features: testFeatures(), Parallel: 1, Results: results})
+	r.Register(Group{Name: "g", Cases: []Case{
+		{ID: "err", Group: "g", Run: func(ctx context.Context, tt *T) error {
+			return errors.New("transport exploded")
+		}},
+		{ID: "panic", Group: "g", Run: func(ctx context.Context, tt *T) error {
+			panic("kaboom")
+		}},
+	}})
+	r.Run(context.Background())
+	byID := map[string]Result{}
+	for _, res := range results.Snapshot() {
+		byID[res.Case.ID] = res
+	}
+	if byID["err"].Status != StatusError {
+		t.Errorf("err case status = %s, want ERROR", byID["err"].Status)
+	}
+	if byID["panic"].Status != StatusError {
+		t.Errorf("panic case status = %s, want ERROR", byID["panic"].Status)
+	}
+	if byID["panic"].Detail == "" {
+		t.Error("panic case detail is empty")
+	}
+	if !results.HasFailures() {
+		t.Fatal("HasFailures = false, want true")
+	}
+}
+
+func TestRequiresFuncGating(t *testing.T) {
+	results := &Results{}
+	feats := testFeatures()
+	feats.ScheduleInboxURL = "/dav/alice/inbox/"
+	r := New(Options{Features: feats, Results: results})
+	r.Register(Group{Name: "g", Cases: []Case{
+		{
+			ID: "sched", Group: "g",
+			RequiresFunc: func(f *discovery.Features) bool { return f.ScheduleInboxURL != "" },
+			Run:          func(ctx context.Context, tt *T) error { return nil },
+		},
+		{
+			ID: "nosched", Group: "g",
+			RequiresFunc: func(f *discovery.Features) bool { return f.ScheduleInboxURL == "" },
+			Run:          func(ctx context.Context, tt *T) error { return nil },
+		},
+	}})
+	r.Run(context.Background())
+	byID := map[string]Status{}
+	for _, res := range results.Snapshot() {
+		byID[res.Case.ID] = res.Status
+	}
+	if byID["sched"] != StatusPass {
+		t.Errorf("sched = %s, want PASS", byID["sched"])
+	}
+	if byID["nosched"] != StatusSkip {
+		t.Errorf("nosched = %s, want SKIP", byID["nosched"])
+	}
+}
+
+func TestNoFailuresWhenAllPass(t *testing.T) {
+	results := &Results{}
+	r := New(Options{Features: testFeatures(), Results: results})
+	r.Register(Group{Name: "g", Cases: []Case{
+		{ID: "ok", Group: "g", Run: func(ctx context.Context, tt *T) error { return nil }},
+	}})
+	r.Run(context.Background())
+	if results.HasFailures() {
+		t.Fatal("HasFailures = true, want false")
+	}
+}

@@ -1,0 +1,6 @@
+BEGIN:VCARD
+VERSION:3.0
+UID:card-2@caldavtest.local
+FN:Bob Example
+N:Example;Bob;;;
+END:VCARD

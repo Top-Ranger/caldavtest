@@ -1,0 +1,229 @@
+package client
+
+import (
+	"bytes"
+	"context"
+	"crypto/md5"
+	"crypto/rand"
+	"crypto/tls"
+	"encoding/base64"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"strings"
+	"time"
+
+	"caldavtest/internal/config"
+)
+
+type Request struct {
+	Method     string
+	Path       string
+	Body       []byte
+	Headers    map[string]string
+	NoRedirect bool
+	NoAuth     bool
+}
+
+type Response struct {
+	Status  int
+	Headers http.Header
+	Body    []byte
+}
+
+type LoggedExchange struct {
+	Request  Request
+	Response Response
+}
+
+type ctxKey string
+
+const noRedirectKey ctxKey = "no-redirect"
+
+type Client struct {
+	base    string
+	http    *http.Client
+	user    string
+	pass    string
+	scheme  string
+	log     []LoggedExchange
+	retries int
+}
+
+func New(cfg config.ClientConfig) (*Client, error) {
+	if cfg.Server == "" {
+		return nil, fmt.Errorf("server URL is empty")
+	}
+	scheme := cfg.Auth
+	if scheme == "" {
+		scheme = "auto"
+	}
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return nil, err
+	}
+	tr := &http.Transport{
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: cfg.Insecure},
+	}
+	c := &Client{
+		base:    strings.TrimRight(cfg.Server, "/"),
+		user:    cfg.User,
+		pass:    cfg.Password,
+		scheme:  scheme,
+		retries: 3,
+	}
+	c.http = &http.Client{
+		Transport: tr,
+		Timeout:   cfg.Timeout,
+		Jar:       jar,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if req.Context().Value(noRedirectKey) == true {
+				return http.ErrUseLastResponse
+			}
+			if len(via) >= 10 {
+				return fmt.Errorf("too many redirects")
+			}
+			return nil
+		},
+	}
+	return c, nil
+}
+
+func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
+	var lastErr error
+	for attempt := 0; attempt <= c.retries; attempt++ {
+		resp, err := c.doOnce(ctx, req)
+		if err == nil && resp.Status < 500 && resp.Status != 401 {
+			c.log = append(c.log, LoggedExchange{Request: req, Response: *resp})
+			return resp, nil
+		}
+		if err != nil {
+			lastErr = err
+		} else {
+			lastErr = fmt.Errorf("status %d", resp.Status)
+			if resp.Status == 401 {
+				c.log = append(c.log, LoggedExchange{Request: req, Response: *resp})
+				return resp, nil
+			}
+		}
+		if attempt < c.retries {
+			time.Sleep(time.Duration(attempt+1) * 500 * time.Millisecond)
+		}
+	}
+	return nil, lastErr
+}
+
+func (c *Client) doOnce(ctx context.Context, req Request) (*Response, error) {
+	resp, err := c.send(ctx, req, "")
+	if err != nil {
+		return nil, err
+	}
+	if resp.Status == 401 && (c.scheme == "digest" || c.scheme == "auto") {
+		challenge := resp.Headers.Get("WWW-Authenticate")
+		if strings.HasPrefix(strings.ToLower(challenge), "digest") {
+			if hdr := digestAuthorization(req.Method, req.Path, c.user, c.pass, challenge); hdr != "" {
+				resp2, err2 := c.send(ctx, req, hdr)
+				if err2 == nil {
+					return resp2, nil
+				}
+			}
+		}
+	}
+	return resp, nil
+}
+
+func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Response, error) {
+	if req.NoRedirect {
+		ctx = context.WithValue(ctx, noRedirectKey, true)
+	}
+	url := c.base + req.Path
+	httpReq, err := http.NewRequestWithContext(ctx, req.Method, url, bytes.NewReader(req.Body))
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range req.Headers {
+		httpReq.Header.Set(k, v)
+	}
+	if req.Body != nil && httpReq.Header.Get("Content-Type") == "" {
+		httpReq.Header.Set("Content-Type", "application/xml; charset=utf-8")
+	}
+	if req.NoAuth {
+		// send no Authorization header at all
+	} else if authHeader != "" {
+		httpReq.Header.Set("Authorization", authHeader)
+	} else {
+		authHeader = "Basic " + base64.StdEncoding.EncodeToString([]byte(c.user+":"+c.pass))
+		httpReq.Header.Set("Authorization", authHeader)
+	}
+	httpResp, err := c.http.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer httpResp.Body.Close()
+	body, err := io.ReadAll(httpResp.Body)
+	if err != nil {
+		return nil, err
+	}
+	return &Response{Status: httpResp.StatusCode, Headers: httpResp.Header, Body: body}, nil
+}
+
+func (c *Client) Log() []LoggedExchange {
+	out := make([]LoggedExchange, len(c.log))
+	copy(out, c.log)
+	return out
+}
+
+func md5hex(s string) string {
+	sum := md5.Sum([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+func parseChallenge(challenge string) map[string]string {
+	params := map[string]string{}
+	challenge = strings.TrimPrefix(strings.ToLower(challenge[:6])+challenge[6:], "digest ")
+	for _, part := range strings.Split(challenge, ",") {
+		kv := strings.SplitN(strings.TrimSpace(part), "=", 2)
+		if len(kv) == 2 {
+			params[strings.ToLower(strings.TrimSpace(kv[0]))] = strings.Trim(strings.TrimSpace(kv[1]), `"`)
+		}
+	}
+	return params
+}
+
+func digestAuthorization(method, uri, user, pass, challenge string) string {
+	p := parseChallenge(challenge)
+	realm, nonce := p["realm"], p["nonce"]
+	if realm == "" || nonce == "" {
+		return ""
+	}
+	ha1 := md5hex(user + ":" + realm + ":" + pass)
+	ha2 := md5hex(method + ":" + uri)
+	qop := ""
+	for _, q := range strings.Split(p["qop"], ",") {
+		if strings.TrimSpace(q) == "auth" {
+			qop = "auth"
+		}
+	}
+	cnonceBytes := make([]byte, 8)
+	rand.Read(cnonceBytes)
+	cnonce := hex.EncodeToString(cnonceBytes)
+	nc := "00000001"
+	var response string
+	if qop == "auth" {
+		response = md5hex(ha1 + ":" + nonce + ":" + nc + ":" + cnonce + ":" + qop + ":" + ha2)
+	} else {
+		response = md5hex(ha1 + ":" + nonce + ":" + ha2)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, `Digest username="%s", realm="%s", nonce="%s", uri="%s", response="%s"`, user, realm, nonce, uri, response)
+	if qop == "auth" {
+		fmt.Fprintf(&b, `, qop=%s, nc=%s, cnonce="%s"`, qop, nc, cnonce)
+	}
+	if p["opaque"] != "" {
+		fmt.Fprintf(&b, `, opaque="%s"`, p["opaque"])
+	}
+	b.WriteString(", algorithm=MD5")
+	return b.String()
+}

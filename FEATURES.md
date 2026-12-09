@@ -294,3 +294,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 16.1 | P | RFC 5397: `current-user-principal` available via PROPFIND on any protected resource, not only the root | 207 | `16.1-current-user-principal-on-any-resource` |
 | 16.2 | P | RFC 8288: responses that carry links include well-formed `Link` headers (`<uri>; rel="..."`) where applicable | valid Link header | `16.2-well-formed-link-headers` |
 | 16.3 | N | `Link` header with malformed syntax (missing `<>` or rel) — server must not crash; response still valid | valid response | `16.3-malformed-link-request-header` |
+| 16.4 | P | RFC 9110: error responses (4xx/5xx) include a human-readable body and correct `Content-Type` | per status | `16.4-error-responses-have-body-and-content-type` |

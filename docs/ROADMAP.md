@@ -239,7 +239,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 16.4 | P | RFC 9110: error responses (4xx/5xx) include a human-readable body and correct `Content-Type` | per status |
 | 16.5 | N | Request with `Expect: 100-continue` and invalid body → 417 or 400, connection handled safely | 400/417 |
 
 ---

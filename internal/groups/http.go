@@ -94,6 +94,64 @@ func registerHTTP(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "16.4-error-responses-have-body-and-content-type", Group: "http-level", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					base := davCol(t, "col-16-4")
+					get, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: base + "/no-such-object"})
+					if err != nil {
+						return err
+					}
+					if get.Status == 404 || get.Status == 403 {
+						if len(get.Body) == 0 {
+							t.Errorf("GET 404/403 on missing object returned empty body")
+						}
+						if ct := get.Headers.Get("Content-Type"); ct == "" {
+							t.Errorf("error response %d missing Content-Type", get.Status)
+						}
+					} else {
+						t.ExpectStatusIn(get.Status, 404, 403)
+					}
+					bad, err := t.Fixtures.Request(ctx, "PROPFIND", base, []byte("<not-xml"), map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					if bad.Status >= 400 && bad.Status < 600 {
+						if len(bad.Body) == 0 {
+							t.Errorf("PROPFIND error %d returned empty body", bad.Status)
+						}
+						if ct := bad.Headers.Get("Content-Type"); ct == "" {
+							t.Errorf("error response %d missing Content-Type", bad.Status)
+						}
+					} else {
+						t.ExpectStatusIn(bad.Status, 400, 422)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "16.5-expect-100-continue-invalid-body", Group: "http-level", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-16-5")
+					resp, err := t.Client.Do(ctx, client.Request{
+						Method: "PUT", Path: col + "/x.bin", Body: []byte("not valid for anything"),
+						Headers: map[string]string{
+							"Content-Type": "application/octet-stream",
+							"Expect":       "100-continue",
+						},
+					})
+					if err != nil {
+						// connection handled safely (reset/closed) is acceptable
+						return nil
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(col + "/x.bin")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 400, 417)
+					return nil
+				},
+			},
 		},
 	})
 }

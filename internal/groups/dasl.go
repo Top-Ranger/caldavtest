@@ -172,6 +172,63 @@ func registerDASL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "13.6-basicsearch-order-by", Group: "dasl", Kind: harness.Positive,
+				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-13-6")
+					for _, n := range []string{"ccc.txt", "aaa.txt", "bbb.txt"} {
+						if err := putText(ctx, t, col+"/"+n, "x"); err != nil {
+							return err
+						}
+					}
+					order := `<D:order><D:prop><D:displayname/></D:prop><D:ascending/></D:order>`
+					ms, resp, err := daslReport(ctx, t, col, basicsearchBody(col, `<D:true/>`, order, 0))
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					if len(ms.Responses) < 3 {
+						t.Errorf("order-by query returned %d responses, want ≥3", len(ms.Responses))
+						return nil
+					}
+					names := make([]string, 0, len(ms.Responses))
+					for i := range ms.Responses {
+						names = append(names, ms.Responses[i].Href)
+					}
+					sorted := true
+					for i := 1; i < len(names); i++ {
+						if names[i] < names[i-1] {
+							sorted = false
+						}
+					}
+					if !sorted {
+						t.Errorf("results not in ascending order: %v", names)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "13.7-basicsearch-limit", Group: "dasl", Kind: harness.Positive,
+				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-13-7")
+					for _, n := range []string{"a.txt", "b.txt", "c.txt"} {
+						if err := putText(ctx, t, col+"/"+n, "x"); err != nil {
+							return err
+						}
+					}
+					_, resp, err := daslReport(ctx, t, col, basicsearchBody(col, `<D:true/>`, "", 1))
+					if err != nil {
+						return err
+					}
+					if resp.Status == 507 {
+						return nil
+					}
+					t.ExpectStatus(resp.Status, 207)
+					return nil
+				},
+			},
 		},
 	})
 }

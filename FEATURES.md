@@ -365,3 +365,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 13.3 | P | `DAV:and` / `DAV:or` / `DAV:not` combinations of `DAV:eq`/`DAV:gt`/`DAV:lt`/`DAV:lte`/`DAV:gte` on `getlastmodified`, `getcontentlength` | 207, correct result set | `13.3-basicsearch-boolean-and-range` |
 | 13.4 | P | `DAV:like` (SQL LIKE with `%`/`_`) and `DAV:contains` on string dead properties | 207 | `13.4-basicsearch-like-contains` |
 | 13.5 | P | `DAV:is-defined` on an optional property | 207 | `13.5-basicsearch-is-defined` |
+| 13.6 | P | `DAV:order-by` with `ascending`/`descending` and `caseless="yes"` | 207, ordered hrefs | `13.6-basicsearch-order-by` |

@@ -85,6 +85,33 @@ func registerCore(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "0.3-propfind-principal", Group: "discovery", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					principal := t.Feats.CurrentPrincipal
+					if principal == "" {
+						principal = "/"
+					}
+					resp, err := t.Client.Do(ctx, propfindReq(principal, "0", propfindProps("<D:current-user-principal/>")))
+					if err != nil {
+						return err
+					}
+					ms := t.ExpectMultistatus(resp)
+					if ms == nil {
+						return nil
+					}
+					if len(ms.Responses) == 0 {
+						t.Errorf("multistatus has no responses")
+						return nil
+					}
+					for _, r := range ms.Responses {
+						if r.Href == "" {
+							t.Errorf("response missing href")
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -17,3 +17,4 @@ Legend: **P** = positive test, **N** = negative test.
 |---|------|------|----------|---------|
 | 0.1 | P | `OPTIONS /` returns `DAV`, `Allow`, and `Public`/`MS-Author-Via` headers; `DAV` tokens are well-formed | 200, valid headers | `0.1-options-dav-header` |
 | 0.2 | N | `OPTIONS` on a non-existent path | 404 | `0.2-options-missing-path-404` |
+| 0.3 | P | `PROPFIND Depth: 0` on current-user-principal resolves via `current-user-principal` from an unauthenticated/`.well-known` or authenticated root | 207 with `href` | `0.3-propfind-principal` |

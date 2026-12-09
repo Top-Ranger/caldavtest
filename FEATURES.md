@@ -441,3 +441,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 6.15 | N | POST to inbox with `Schedule-Reply` semantics that cannot be honored (`Schedule-Force-Send` abuse) | 403 | `6.15-schedule-force-send-abuse` |
 | 6.16 | P | Scheduling object resource stored in inbox is a valid calendar resource (GET returns iCalendar, has ETag) | 200 | `6.16-inbox-object-valid-icalendar` |
 | 6.17 | N | `POST` to inbox without `Originator` header | 400 | `6.17-post-inbox-no-originator` |
+| 6.18 | N | `POST` to outbox with `text/calendar` body lacking the `METHOD` property | 400 | `6.18-outbox-body-no-method` |

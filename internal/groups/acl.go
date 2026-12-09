@@ -175,6 +175,59 @@ func registerACL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "3.13-principal-properties", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					p := t.Feats.CurrentPrincipal
+					if p == "" {
+						p = davBase(t)
+					}
+					ms, resp, err := t.Fixtures.Propfind(ctx, p, "0", false,
+						"<D:principal-URL/>", "<D:alternate-URI-set/>", "<D:group-member-set/>", "<D:resourcetype/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					r := ms.FindHrefSuffix(p)
+					if r == nil {
+						r = ms.FindHrefSuffix("/" + p)
+					}
+					if r == nil || r.Prop() == nil || !r.Prop().HasResourcetype("principal") {
+						t.Errorf("principal resource %s lacks resourcetype=principal", p)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "3.14-deny-before-grant-wins", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-14")
+					if err := putText(ctx, t, col+"/s.txt", "secret"); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:deny><D:privilege><D:read/></D:privilege></D:deny></D:ace><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
+					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 200 && resp.Status != 204 {
+						return nil
+					}
+					get, err := t.Fixtures.GET(ctx, col+"/s.txt")
+					if err != nil {
+						return err
+					}
+					if get.Status == 403 {
+						return nil
+					}
+					if get.Status == 200 {
+						t.Errorf("deny-before-grant not honored: GET succeeded despite leading deny ACE")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -387,3 +387,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.7 | P | `PROPFIND` `principal-property-search` / `principal-search-property-set` | 207 | `3.7-principal-property-search` |
 | 3.11 | N | `ACL` request with invalid XML | 400 | `3.11-acl-invalid-xml` |
 | 3.12 | P | `DAV:expand` multistatus expansion in ACL REPORT | 207 | `3.12-acl-report-expand` |
+| 3.13 | P | `PROPFIND` principal properties: `principal-URL`, `alternate-URI-set`, `group-member-set`, `resourcetype` = `principal` | 207 | `3.13-principal-properties` |

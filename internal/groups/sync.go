@@ -116,6 +116,23 @@ func registerSync(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "9.5-sync-on-non-collection", Group: "sync", Kind: harness.Negative,
+				Requires: []string{"sync-collection", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return syncRequired(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-9-5", "VEVENT")
+					obj := cal + "/x.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(icalEvent("sync-9-5", "20260202T090000Z", "20260202T100000Z", "X"))); err != nil {
+						return err
+					}
+					_, resp, err := syncReport(ctx, t, obj, dav.SyncCollectionBody("", 0))
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 403, 409)
+					return nil
+				},
+			},
 		},
 	})
 }

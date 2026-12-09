@@ -149,7 +149,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 9.5 | N | `sync-collection` on non-collection resource | 403/409 |
 | 9.6 | N | `sync-collection` with malformed XML | 400 |
 | 9.7 | P | Sync on calendar/addressbook collections includes calendar-data/address-data changes | 207 |
 | 9.8 | N | Sync-token from another collection used here | 400/410 |

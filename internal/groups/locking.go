@@ -379,6 +379,28 @@ func registerLocking(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "2.16-unlock-never-locked", Group: "locking", Kind: harness.Negative,
+				RequiresFunc: lockRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-2-16")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "UNLOCK", obj, nil, map[string]string{
+						"Lock-Token": "<opaquelocktoken:11111111-2222-3333-4444-555555555555>",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 409, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -38,7 +38,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 2.16 | N | `UNLOCK` on a resource that was never locked | 400/409 |
 | 2.17 | P | Lock refresh with `Timeout: Infinite` → accepted, or 400 with documented behavior | 200 or 400 (recorded) |
 
 ## 3. ACL (RFC 3744) — runs if `acl` in `DAV`

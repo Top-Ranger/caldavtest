@@ -132,7 +132,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 14.9 | N | iTIP with both `DTEND` and `DURATION` | 400/403 |
 | 14.10 | P | `FREEBUSY` iTIP with `FREEBUSY` periods accepted to outbox | 202 |
 
 ## 15. Content-negotiation data formats — run only if the server accepts the format (probe via `Accept` / `supported-calendar-data` / `supported-address-data`)

@@ -194,6 +194,23 @@ func registerSync(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "9.9-propfind-sync-token", Group: "sync", Kind: harness.Positive,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-9-9", "VEVENT")
+					ms, resp, err := t.Fixtures.Propfind(ctx, cal, "0", false, "<D:sync-token/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					r := ms.FindHrefSuffix("/" + cal)
+					if r == nil || r.Prop() == nil || r.Prop().SyncToken == "" {
+						t.Errorf("PROPFIND sync-token on %s empty or missing", cal)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

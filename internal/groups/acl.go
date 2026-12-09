@@ -402,6 +402,37 @@ func registerACL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "3.10-read-grant-denies-write", Group: "acl", Kind: harness.Negative,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-10")
+					if err := putText(ctx, t, col+"/ro.txt", "ro"); err != nil {
+						return err
+					}
+					pb := userBPrincipal(ctx, t)
+					if pb == "" {
+						return nil
+					}
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>` + pb + `</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
+					if resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil); err != nil {
+						return err
+					} else if resp.Status != 200 && resp.Status != 204 {
+						return nil
+					}
+					bPut, err := t.Client2.Do(ctx, client.Request{Method: "PUT", Path: col + "/ro.txt", Body: []byte("hacked"),
+						Headers: map[string]string{"Content-Type": "text/plain; charset=utf-8"}})
+					if err != nil {
+						return err
+					}
+					if bPut.Status >= 200 && bPut.Status < 300 {
+						t.Fixtures.Track(col + "/ro.txt")
+						t.Errorf("user B PUT succeeded with only read grant")
+					}
+					t.ExpectStatusIn(bPut.Status, 403, 401)
+					return nil
+				},
+			},
 		},
 	})
 }

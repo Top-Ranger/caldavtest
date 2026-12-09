@@ -26,4 +26,5 @@ func Register(r *harness.Runner) {
 	registerVersioning(r)
 	registerExtensions(r)
 	registerDASL(r)
+	registerACL(r)
 }

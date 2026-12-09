@@ -374,3 +374,9 @@ Legend: **P** = positive test, **N** = negative test.
 | 13.12 | N | `REPORT` search on a non-collection resource | 403/409 | `13.12-search-on-non-collection` |
 | 13.13 | P | Search on a calendar collection combining DASL `where` with results usable by `calendar-multiget` hrefs | 207 | `13.13-search-then-multiget` |
 | 13.14 | N | `basicsearch` `DAV:literal` containing quotes / SQL metacharacters — no 5xx, no error leak | 207 or 400 | `13.14-basicsearch-literal-metachars` |
+
+## 3. ACL (RFC 3744) — runs if `acl` in `DAV`
+
+| # | Type | Test | Expected | Case ID |
+|---|---|---|---|---|
+| 3.1 | P | `PROPFIND` for `supported-privilege-set`, `current-user-privilege-set`, `acl`, `acl-restrictions`, `owner`, `principal-collection-set` | 207 with properties | `3.1-acl-properties` |

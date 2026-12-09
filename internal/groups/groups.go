@@ -23,4 +23,5 @@ func Register(r *harness.Runner) {
 	registerHTTP(r)
 	registerNegotiation(r)
 	registerSync(r)
+	registerVersioning(r)
 }

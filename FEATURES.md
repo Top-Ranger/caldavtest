@@ -324,3 +324,9 @@ Legend: **P** = positive test, **N** = negative test.
 | 9.11 | P | Sync after deleting a member reports it with 404 status in multistatus | 207 | `9.11-sync-deleted-member-404` |
 | 9.12 | N | `sync-collection` with `sync-level` other than 1 | 400 | `9.12-sync-level-not-1` |
 | 9.13 | N | Sync with an expired/invalidated old sync-token → 410 Gone (server must eventually require full resync) | 410 | `9.13-expired-sync-token` |
+
+## 4. DeltaV versioning (RFC 3253) — runs if `version-control`/`checkout`/`checkin` in `DAV`
+
+| # | Type | Test | Expected | Case ID |
+|---|---|---|---|---|
+| 4.1 | P | `VERSION-CONTROL` on a resource; `PROPFIND` shows `version-controlled` / `checked-in` | 207 | `4.1-version-control-resourcetype` |

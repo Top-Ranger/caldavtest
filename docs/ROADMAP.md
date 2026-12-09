@@ -167,7 +167,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 10.18 | N | iCalendar with malformed `DURATION` value (not ISO-8601 duration) | 400/403 |
 | 10.19 | N | Content line with invalid property-name characters | 400/403 |
 
 ## 11. Cross-feature / robustness

@@ -267,3 +267,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 10.15 | P | iCalendar with VTIMEZONE referenced by DTSTART;TZOID round-trips | 207 | `10.15-vtimezone-tzoid-roundtrip` |
 | 10.16 | P | All-day event (`DTSTART;VALUE=DATE`) round-trips; time-range query boundary includes/excludes correctly | 207 | `10.16-all-day-event` |
 | 10.17 | P | Recurrence with RRULE + RDATE + EXDATE round-trips; `expand` shows exactly the expected instances | 207 | `10.17-rrule-rdate-exdate-expand` |
+| 10.18 | N | iCalendar with malformed `DURATION` value (not ISO-8601 duration) | 400/403 | `10.18-malformed-duration` |

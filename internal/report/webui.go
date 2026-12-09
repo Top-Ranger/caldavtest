@@ -141,10 +141,38 @@ func (ui *WebUI) handleLogo(w http.ResponseWriter, r *http.Request) {
 	w.Write(assets.Logo())
 }
 
+type resultJSON struct {
+	ID       string `json:"id"`
+	Group    string `json:"group"`
+	Kind     string `json:"kind"`
+	Status   string `json:"status"`
+	Detail   string `json:"detail,omitempty"`
+	Duration string `json:"duration"`
+}
+
+func toResultJSON(items []harness.Result) []resultJSON {
+	out := make([]resultJSON, 0, len(items))
+	for _, it := range items {
+		kind := "P"
+		if it.Case.Kind == harness.Negative {
+			kind = "N"
+		}
+		out = append(out, resultJSON{
+			ID:       it.Case.ID,
+			Group:    it.Case.Group,
+			Kind:     kind,
+			Status:   string(it.Status),
+			Detail:   it.Detail,
+			Duration: it.Duration.Round(time.Millisecond).String(),
+		})
+	}
+	return out
+}
+
 func (ui *WebUI) handleJSON(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
-		"results":  ui.results.Snapshot(),
+		"results":  toResultJSON(ui.results.Snapshot()),
 		"features": ui.feats,
 		"progress": ui.progress(),
 		"time":     time.Now().UTC(),

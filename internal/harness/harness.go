@@ -152,7 +152,11 @@ func (r *Runner) Run(ctx context.Context) *Results {
 		total += len(g.Cases)
 	}
 	results.SetTotal(total)
-	sem := make(chan struct{}, r.opts.Parallel)
+	parallel := r.opts.Parallel
+	if parallel < 1 {
+		parallel = 1
+	}
+	sem := make(chan struct{}, parallel)
 	var wg sync.WaitGroup
 	for _, g := range r.groups {
 		for _, c := range g.Cases {

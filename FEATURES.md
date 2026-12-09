@@ -39,3 +39,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
 | 1.1 | P | `PROPFIND Depth:1` on a collection lists children with `resourcetype`, `getcontentlength`, `getlastmodified` | 207 multistatus | `1.1-propfind-depth1-children` |
+| 1.2 | P | `PROPFIND` with `prop` body requesting dead+live properties; unknown property → 404 propstat inside 207 | 207 | `1.2-propfind-unknown-prop-404-propstat` |

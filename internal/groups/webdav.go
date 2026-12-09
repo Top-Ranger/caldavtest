@@ -68,6 +68,55 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.2-propfind-unknown-prop-404-propstat", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-2")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					body := propfindProps("<D:getcontentlength/>", `<X:unknownprop xmlns:X="urn:caldavtest:unknown"/>`)
+					resp, err := t.Fixtures.Request(ctx, "PROPFIND", obj, body, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					ms := t.ExpectMultistatus(resp)
+					if ms == nil {
+						return nil
+					}
+					r := ms.FindHrefSuffix("/" + obj)
+					if r == nil {
+						t.Errorf("multistatus missing href /%s", obj)
+						return nil
+					}
+					var has200, has404 bool
+					for _, ps := range r.Propstats {
+						if strings.Contains(ps.Status, "200") {
+							has200 = true
+							if !strings.Contains(ps.Prop.InnerXML, "getcontentlength") {
+								t.Errorf("200 propstat missing getcontentlength")
+							}
+						}
+						if strings.Contains(ps.Status, "404") {
+							has404 = true
+							if !strings.Contains(ps.Prop.InnerXML, "unknownprop") {
+								t.Errorf("404 propstat missing unknownprop")
+							}
+						}
+					}
+					if !has200 {
+						t.Errorf("no 200 propstat for known property")
+					}
+					if !has404 {
+						t.Errorf("no 404 propstat for unknown property")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

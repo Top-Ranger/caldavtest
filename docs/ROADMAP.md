@@ -72,7 +72,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 7.2 | P | Proxy user granted read; proxy performs calendar-query on owner's calendar | 207 |
 | 7.3 | N | Non-proxy user attempts owner's calendar write | 403 |
 | 7.4 | N | `PROPFIND` `calendar-proxy` props on non-principal | 403/404 propstat |
 

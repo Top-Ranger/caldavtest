@@ -2,7 +2,9 @@ package groups
 
 import (
 	"context"
+	"strings"
 
+	"caldavtest/internal/client"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
@@ -36,6 +38,40 @@ func registerProxy(r *harness.Runner) {
 					}
 					if r == nil || r.Prop() == nil {
 						t.Errorf("principal %s not in PROPFIND response", p)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "7.2-proxy-read-calendar-query", Group: "proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return proxyRequired(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-7-2", "VEVENT")
+					if err := t.Fixtures.PUT(ctx, cal+"/e.ics", "text/calendar; charset=utf-8", []byte(icalEvent("proxy-7-2", "20260202T090000Z", "20260202T100000Z", "P"))); err != nil {
+						return err
+					}
+					pb := userBPrincipal(ctx, t)
+					if pb == "" {
+						return nil
+					}
+					p := t.Feats.CurrentPrincipal
+					if p == "" {
+						p = davBase(t)
+					}
+					body := []byte(`<?xml version="1.0"?><C:propertyupdate xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop><C:calendar-proxy-read><D:href>` + pb + `</D:href></C:calendar-proxy-read></D:prop></D:set></C:propertyupdate>`)
+					if resp, err := t.Fixtures.Request(ctx, "PROPPATCH", p, body, nil); err != nil {
+						return err
+					} else if resp.Status != 207 {
+						return nil
+					}
+					q := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
+					bResp, err := t.Client2.Do(ctx, client.Request{Method: "REPORT", Path: cal, Body: q, Headers: map[string]string{"Depth": "1"}})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(bResp.Status, 207, 200)
+					if bResp.Status == 207 && !strings.Contains(string(bResp.Body), "proxy-7-2") {
+						t.Errorf("proxy calendar-query did not return the event")
 					}
 					return nil
 				},

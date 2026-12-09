@@ -473,3 +473,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
 | 7.1 | P | `calendar-proxy-read`/`calendar-proxy-write` properties on principal | 207 | `7.1-proxy-properties-on-principal` |
+| 7.2 | P | Proxy user granted read; proxy performs calendar-query on owner's calendar | 207 | `7.2-proxy-read-calendar-query` |

@@ -882,6 +882,38 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.31-put-if-none-match-star", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-31")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					existing := col + "/exists.txt"
+					if err := putText(ctx, t, existing, "v1"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", existing, []byte("v2"), map[string]string{
+						"Content-Type":  "text/plain",
+						"If-None-Match": "*",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 412)
+					fresh := col + "/fresh.txt"
+					resp2, err := t.Fixtures.Request(ctx, "PUT", fresh, []byte("new"), map[string]string{
+						"Content-Type":  "text/plain",
+						"If-None-Match": "*",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp2.Status, 200, 201, 204)
+					t.Fixtures.Track(fresh)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -69,10 +69,20 @@ func (r *Run) Created() []string {
 	return out
 }
 
+func normalizePath(p string) string {
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	for strings.Contains(p, "//") {
+		p = strings.ReplaceAll(p, "//", "/")
+	}
+	return p
+}
+
 func (r *Run) checkAllowed(path string) error {
-	clean := "/" + path
+	clean := normalizePath(path)
 	for _, p := range r.allowed {
-		if strings.HasPrefix(clean, p) {
+		if strings.HasPrefix(clean, normalizePath(p)) {
 			return nil
 		}
 	}

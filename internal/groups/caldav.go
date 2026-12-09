@@ -430,6 +430,28 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.15-propfind-calendar-data", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-15", "VEVENT")
+					obj := cal + "/event.ics"
+					payload := testdata.MustGet("ical/valid/event.ics")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", payload); err != nil {
+						return err
+					}
+					ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false,
+						`<C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + obj)
+					if r == nil || r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "UID:valid-event-1@caldavtest.local") {
+						t.Errorf("calendar-data property missing UID")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

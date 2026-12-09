@@ -42,7 +42,6 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.48 | N | `PATCH` with malformed patch XML | 400 |
 | 1.49 | P | `MOVE` collection with `Depth: infinity` moves the whole tree | 201 |
 | 1.50 | N | `PATCH` on a locked resource without lock token | 423 |
-| 1.51 | N | `COPY`/`MOVE` without `Destination` header | 400 |
 | 1.52 | N | `COPY`/`MOVE` with malformed / non-absolute `Destination` URI | 400 |
 | 1.53 | P | `PROPFIND Depth: 1` on a plain (non-collection) resource returns only that resource | 207, single response |
 | 1.54 | P | All 207 multistatus responses carry `Content-Type: application/xml` (or `text/xml`) | header check |

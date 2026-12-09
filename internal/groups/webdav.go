@@ -1228,6 +1228,29 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.51-copy-move-no-destination-400", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-51")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					src := col + "/f.txt"
+					if err := putText(ctx, t, src, "data"); err != nil {
+						return err
+					}
+					for i, method := range []string{"COPY", "MOVE"} {
+						resp, err := t.Fixtures.Request(ctx, method, src, nil, nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 {
+							t.Errorf("%s without Destination (variant %d): status: got %d, want 400", method, i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

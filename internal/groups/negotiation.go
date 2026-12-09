@@ -86,6 +86,30 @@ func registerNegotiation(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "15.3-xcard-get", Group: "negotiation", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: xcardRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-15-3")
+					obj := ab + "/x.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: obj,
+						Headers: map[string]string{"Accept": "application/vcard+xml"}})
+					if err != nil {
+						return err
+					}
+					if resp.Status != 200 {
+						t.ExpectStatus(resp.Status, 200)
+						return nil
+					}
+					if !strings.Contains(string(resp.Body), "vcard") {
+						t.Errorf("xCard response not well-formed vCard XML: %.80s", resp.Body)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

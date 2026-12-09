@@ -167,7 +167,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 10.9 | N | vCard with invalid EMAIL/PROP value type | 400/403 |
 | 10.10 | N | Oversized resource beyond `max-resource-size` | 413/403 |
 | 10.11 | N | iCalendar/vCard payload with bare LF line endings instead of CRLF (RFC 5545 §3.1 / RFC 6350 §3.3) | 400/403 |
 | 10.12 | N | iCalendar content line exceeding 75 octets without folding | 400/403 or folded on ingest (documented) |

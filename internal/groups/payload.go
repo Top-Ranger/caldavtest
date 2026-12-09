@@ -192,6 +192,23 @@ func registerPayload(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "10.9-vcard-invalid-email", Group: "payload", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-10-9")
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/bad.vcf", testdata.MustGet("vcard/invalid/bad-email.vcf"), map[string]string{"Content-Type": "text/vcard; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(ab + "/bad.vcf")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403, 415)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -42,6 +42,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 0.13 | N | `PROPFIND` body containing both `allprop` and `prop` | 400 (RFC 4918 §9.1) |
 | 0.14 | N | `PROPFIND` with `propname` plus `allprop` | 400 |
 | 0.15 | P | `OPTIONS *` (asterisk-form, RFC 9110 §9.3.6 / RFC 4918 §9.1) returns server-wide capabilities, same `DAV`/`Allow` shape as `OPTIONS /` | 200 |
+| 0.16 | P | `PROPFIND` with empty body is treated as `allprop` (RFC 4918 §9.1) | 207 |
 
 ---
 
@@ -99,6 +100,12 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.48 | N | `PATCH` with malformed patch XML | 400 |
 | 1.49 | P | `MOVE` collection with `Depth: infinity` moves the whole tree | 201 |
 | 1.50 | N | `PATCH` on a locked resource without lock token | 423 |
+| 1.51 | N | `COPY`/`MOVE` without `Destination` header | 400 |
+| 1.52 | N | `COPY`/`MOVE` with malformed / non-absolute `Destination` URI | 400 |
+| 1.53 | P | `PROPFIND Depth: 1` on a plain (non-collection) resource returns only that resource | 207, single response |
+| 1.54 | P | All 207 multistatus responses carry `Content-Type: application/xml` (or `text/xml`) | header check |
+| 1.55 | N | `If` header with malformed condition (unbalanced parens / unknown tag) | 400 |
+| 1.56 | P | 4xx responses on precondition failure (e.g. 423 locked PUT) include an XML error body with the matching precondition element (RFC 4918 §10 error marshalling) | XML body present |
 
 ## 2. Locking (RFC 4918 §6.3–6.6) — runs if `LOCK` in `Allow`
 
@@ -118,6 +125,9 @@ Legend: **P** = positive test, **N** = negative test.
 | 2.12 | P | Lock refresh extends timeout | 200 |
 | 2.13 | P | Lock on collection with `Depth: infinity` locks members (verify via child PUT → 423) | 201 |
 | 2.14 | N | `LOCK` with `Depth: 0` does not lock children | child PUT succeeds |
+| 2.15 | N | `LOCK` with `Depth: 1` (only 0 or infinity allowed, RFC 4918 §6.3.1) | 400 |
+| 2.16 | N | `UNLOCK` on a resource that was never locked | 400/409 |
+| 2.17 | P | Lock refresh with `Timeout: Infinite` → accepted, or 400 with documented behavior | 200 or 400 (recorded) |
 
 ## 3. ACL (RFC 3744) — runs if `acl` in `DAV`
 
@@ -143,6 +153,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.18 | P | `ACL REPORT` `DAV:acl` shows `inherited` ACEs from parent collections | 207 |
 | 3.19 | P | `CALDAV:read-free-busy` privilege (RFC 4791 §6.2): granted principal gets `free-busy-query` on the calendar, non-granted gets 403 | 207 vs 403 |
 | 3.20 | N | `read-free-busy` grant does not imply `read` — granted principal still cannot GET calendar objects | 403 |
+| 3.21 | P | ACE with pseudo-principals `DAV:all` / `DAV:authenticated` applies as expected (e.g. `all` grants unauthenticated read if server allows) | per grant |
 
 ## 4. DeltaV versioning (RFC 3253) — runs if `version-control`/`checkout`/`checkin` in `DAV`
 
@@ -222,6 +233,10 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.36 | P | Multiple components (VEVENT+VTODO) in one calendar resource via `PUT` | 201 |
 | 5.37 | N | `PUT` resource with VEVENT but `method` mismatch / wrong charset | 415 |
 | 5.38 | N | Two objects with same UID in one calendar (RFC 4791 recommends rejection) — server-dependent: must either reject 403 or behave deterministically | documented |
+| 5.39 | N | `calendar-query` REPORT on a plain (non-calendar) collection | 403/409 |
+| 5.40 | N | `free-busy-query` with `time-range` start > end | 400 |
+| 5.41 | P | `calendar-query` with `calendar-data` `limit` attribute (partial component retrieval) | 207 |
+| 5.42 | N | `PUT` with `text/calendar; version=1.0` (version not in supported-calendar-data) | 415 |
 
 ## 6. CalDAV scheduling (RFC 6638) — runs if `schedule-inbox-URL`/`schedule-outbox-URL` advertised
 
@@ -244,6 +259,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 6.15 | N | POST to inbox with `Schedule-Reply` semantics that cannot be honored (`Schedule-Force-Send` abuse) | 403 |
 | 6.16 | P | Scheduling object resource stored in inbox is a valid calendar resource (GET returns iCalendar, has ETag) | 200 |
 | 6.17 | N | `POST` to inbox without `Originator` header | 400 |
+| 6.18 | N | `POST` to outbox with `text/calendar` body lacking the `METHOD` property | 400 |
+| 6.19 | P | With `schedule-agent: client`, POST to outbox is accepted (202) but causes no scheduling side effects (no event created in any calendar) | 202, no side effect |
 
 ## 7. Calendar Proxy (RFC 6638 §3–4 / proxy) — runs if `calendar-proxy` in `DAV`
 
@@ -295,6 +312,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.23 | P | `COPY`/`MOVE` card between address books; UID preserved | 201 |
 | 8.24 | N | `MOVE` card into calendar collection | 403/409 |
 | 8.25 | N | Two cards same UID in one address book — deterministic behavior (reject or allow) | documented |
+| 8.26 | N | `addressbook-query` REPORT on a plain (non-addressbook) collection | 403/409 |
+| 8.27 | N | `addressbook-multiget` with empty href list | 400 |
 
 ## 9. Collection synchronization (RFC 6578) — runs if `sync-collection` in `DAV`
 
@@ -311,6 +330,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 9.9 | P | `PROPFIND` for `DAV:sync-token` property on a collection returns the current token (usable for sync-collection) | 207 |
 | 9.10 | N | `sync-collection` with `Depth: infinity` explicitly on a collection | 400 (only Depth 0/1 semantics per RFC 6578) |
 | 9.11 | P | Sync after deleting a member reports it with 404 status in multistatus | 207 |
+| 9.12 | N | `sync-collection` with `sync-level` other than 1 | 400 |
+| 9.13 | N | Sync with an expired/invalidated old sync-token → 410 Gone (server must eventually require full resync) | 410 |
 
 ## 10. iCalendar / vCard payload validation (RFC 5545 / RFC 6350 / RFC 6764)
 
@@ -331,6 +352,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 10.13 | P | VALARM nested inside VEVENT round-trips; invalid component nesting (VALARM at top level) | 201 vs 400/403 |
 | 10.14 | N | iCalendar with duplicate UID within one resource / conflicting DTSTART vs RECURRENCE-ID | 400/403 or deterministic |
 | 10.15 | P | iCalendar with VTIMEZONE referenced by DTSTART;TZOID round-trips | 207 |
+| 10.16 | P | All-day event (`DTSTART;VALUE=DATE`) round-trips; time-range query boundary includes/excludes correctly | 207 |
+| 10.17 | P | Recurrence with RRULE + RDATE + EXDATE round-trips; `expand` shows exactly the expected instances | 207 |
 
 ## 11. Cross-feature / robustness
 
@@ -346,6 +369,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 11.8 | P | HEAD request on calendar object | 200 with headers, no body |
 | 11.9 | N | Request with conflicting `Content-Length` and `Transfer-Encoding: chunked` | 400 |
 | 11.10 | P | Well-known URIs (`/.well-known/caldav`, `/.well-known/carddav`) redirect/resolve to homes | 301/302/207 |
+| 11.11 | N | Header/response injection: `PROPPATCH` a property value containing CRLF → rejected (400/403) and never reflected raw in later responses | 400/403, no raw CRLF |
+| 11.12 | P | `PROPFIND` Depth: 1 on a collection containing a calendar object lists the object href (mixed content) | 207 |
 
 ---
 
@@ -382,6 +407,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 13.11 | N | `basicsearch` `select` requesting a property on a resource type that doesn't have it | 404 propstat / 207 |
 | 13.12 | N | `REPORT` search on a non-collection resource | 403/409 |
 | 13.13 | P | Search on a calendar collection combining DASL `where` with results usable by `calendar-multiget` hrefs | 207 |
+| 13.14 | N | `basicsearch` `DAV:literal` containing quotes / SQL metacharacters — no 5xx, no error leak | 207 or 400 |
 
 ## 14. iTIP scheduling payload conformance (RFC 5546) — runs with section 6 (scheduling advertised)
 
@@ -453,6 +479,7 @@ detected is `SKIP`.
 | 17.18 | N | `Server`/`X-Powered-By` version disclosure on errors — recorded as informational finding, not failure | recorded |
 | 17.19 | P | Well-known endpoints `/.well-known/caldav` and `/.well-known/carddav` resolve (redirect or direct) per RFC 6764 §6 / RFC 4791 | 301/302/207 |
 | 17.20 | N | Request smuggling probes: conflicting `Content-Length` values, `Transfer-Encoding` + `Content-Length` → rejected | 400 |
+| 17.21 | P | Session cookie carries the `Secure` flag when the server is reached over HTTPS | Secure present |
 
 ---
 
@@ -473,7 +500,18 @@ negotiation (RFC 7265/6351), current-principal (RFC 5397), and Link headers
 (RFC 8288). Section 17 adds the operational surface (web UI login/CSRF/sessions,
 auth matrix, compression, TLS/HTTP2, rate limiting, CORS, smuggling probes) plus
 the RFC 5789 PATCH gap found in the core. Final audit additions: `OPTIONS *`
-(0.15) and the `CALDAV:read-free-busy` privilege (3.19–3.20, RFC 4791 §6.2).
+(0.15), empty-body PROPFIND as allprop (0.16), `CALDAV:read-free-busy`
+privilege (3.19–3.20), pseudo-principal ACEs (3.21), missing/malformed
+`Destination` (1.51–1.52), PROPFIND Depth:1 on a resource (1.53), 207
+content-type (1.54), malformed `If` (1.55), XML error bodies (1.56),
+LOCK Depth:1/UNLOCK-unlocked/Timeout:Infinite (2.15–2.17), calendar-query
+and free-busy-query negatives on wrong collection type / bad time-range
+(5.39–5.40), partial calendar-data (5.41), unsupported version param
+(5.42), missing METHOD in scheduling POST (6.18), schedule-agent=client
+side-effect check (6.19), addressbook-query/multiget negatives (8.26–8.27),
+sync-level and expired-token 410 (9.12–9.13), all-day and RDATE/EXDATE
+payloads (10.16–10.17), CRLF injection and mixed listing (11.11–11.12),
+DASL literal metacharacters (13.14), Secure cookie flag (17.21).
 
 ---
 

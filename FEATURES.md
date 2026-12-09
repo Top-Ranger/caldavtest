@@ -458,3 +458,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 14.7 | N | iTIP message whose `method` property disagrees with the HTTP-level scheduling method | 400/403 | `14.7-method-content-mismatch` |
 | 14.8 | P | `VEVENT` in scheduling message carries `DTEND` or `DURATION` (not both) | 202/204 vs 400 | `14.8-dtend-xor-duration` |
 | 14.9 | N | iTIP with both `DTEND` and `DURATION` | 400/403 | `14.9-dtend-and-duration` |
+| 14.10 | P | `FREEBUSY` iTIP with `FREEBUSY` periods accepted to outbox | 202 | `14.10-freebusy-periods` |

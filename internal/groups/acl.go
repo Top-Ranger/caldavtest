@@ -516,7 +516,7 @@ func registerACL(r *harness.Runner) {
 					} else if resp.Status != 200 && resp.Status != 204 {
 						return nil
 					}
-					fbBody := []byte(`<?xml version="1.0"?><C:free-busy-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:time-range start="20260202T000000Z" end="20260203T000000Z"/></C:free-busy-query>`)
+					fbBody := []byte(`<?xml version="1.0"?><C:free-busy-query xmlns:C="urn:ietf:params:xml:ns:caldav"><C:time-range start="20260202T000000Z" end="20260203T000000Z"/></C:free-busy-query>`)
 					bFB, err := t.Client2.Do(ctx, client.Request{Method: "REPORT", Path: cal, Body: fbBody, Headers: map[string]string{"Depth": "1"}})
 					if err != nil {
 						return err

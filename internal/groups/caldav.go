@@ -284,7 +284,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, cal+"/rec.ics", "text/calendar; charset=utf-8", []byte(big)); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:expand start="20260101T000000Z" end="20300101T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260101T000000Z" end="20300101T000000Z"/></C:comp-filter></C:comp-filter></C:filter></calendar-query>`)
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:expand start="20260101T000000Z" end="20300101T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260101T000000Z" end="20300101T000000Z"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
 					if err != nil {
 						return err
@@ -574,7 +574,7 @@ func registerCalDAV(r *harness.Runner) {
 							return err
 						}
 					}
-					body := []byte(`<?xml version="1.0"?><calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter><D:limit><D:nresults>1</D:nresults></D:limit></calendar-query>`)
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter><D:limit><D:nresults>1</D:nresults></D:limit></calendar-query>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
 					if err != nil {
 						return err
@@ -662,18 +662,14 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><free-busy-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data/></D:prop><C:time-range start="20260601T000000Z" end="20260602T000000Z"/></free-busy-query>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
 					if err != nil {
 						return err
 					}
-					if resp.Status != 207 {
-						t.Errorf("status: got %d, want 207", resp.Status)
-						return nil
-					}
+					t.ExpectStatus(resp.Status, 200)
 					folded := normalizeWS(string(resp.Body))
-					if !strings.Contains(folded, "FREEBUSY") || !strings.Contains(folded, "BUSY") {
-						t.Errorf("free-busy response missing FREEBUSY/BUSY")
+					if !strings.Contains(folded, "BEGIN:VFREEBUSY") || !strings.Contains(folded, "FREEBUSY:") {
+						t.Errorf("free-busy response missing VFREEBUSY/FREEBUSY")
 					}
 					return nil
 				},
@@ -715,7 +711,7 @@ func registerCalDAV(r *harness.Runner) {
 					cal := mkCal(ctx, t, "cal-5-29", "VEVENT")
 					for i, body := range [][]byte{
 						[]byte("not xml"),
-						[]byte(`<?xml version="1.0"?><calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><C:filter><C:comp-filter name="VCALENDAR"></calendar-query>`),
+						[]byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><C:filter><C:comp-filter name="VCALENDAR"></calendar-query>`),
 					} {
 						resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
 						if err != nil {
@@ -737,7 +733,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/recurring.ics")); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:expand start="20260601T000000Z" end="20260610T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260601T000000Z" end="20260610T000000Z"/></C:comp-filter></C:comp-filter></C:filter></calendar-query>`)
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:expand start="20260601T000000Z" end="20260610T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260601T000000Z" end="20260610T000000Z"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
 					if err != nil {
 						return err
@@ -896,15 +892,14 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><free-busy-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data/></D:prop><C:time-range start="20260601T000000Z" end="20260602T000000Z"/></free-busy-query>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 207)
+					t.ExpectStatus(resp.Status, 200)
 					folded := normalizeWS(string(resp.Body))
-					if strings.Contains(folded, "FREEBUSY") && strings.Contains(folded, "BUSY") && !strings.Contains(folded, "TRANSPARENT") {
-						t.Errorf("transparent event reported as BUSY in free-busy")
+					if strings.Contains(folded, "FREEBUSY:") {
+						t.Errorf("transparent event reported as busy in free-busy")
 					}
 					return nil
 				},
@@ -1107,7 +1102,7 @@ func registerCalDAV(r *harness.Runner) {
 					if resp.Status >= 200 && resp.Status < 300 {
 						t.Fixtures.Track(cal + "/b.ics")
 					}
-					if resp.Status != 403 && resp.Status < 200 || resp.Status >= 300 && resp.Status != 403 {
+					if resp.Status != 403 && !(resp.Status >= 200 && resp.Status < 300) {
 						t.Errorf("duplicate UID: status %d, want 403 or 2xx (documented)", resp.Status)
 					}
 					return nil
@@ -1139,7 +1134,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 207)
+					t.ExpectStatusIn(resp.Status, 400, 200)
 					return nil
 				},
 			},
@@ -1152,7 +1147,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data limit="1"/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></calendar-query>`)
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data limit="1"/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
 					if err != nil {
 						return err
@@ -1222,7 +1217,7 @@ func registerCalDAV(r *harness.Runner) {
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					home := strings.TrimPrefix(t.Feats.CalendarHome, "/")
-					body := []byte(`<?xml version="1.0"?><mkcalendar xmlns:D="DAV:"><set><prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></set></mkcalendar>`)
+					body := []byte(`<?xml version="1.0"?><C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:set></C:mkcalendar>`)
 					resp, err := t.Fixtures.Request(ctx, "MKCALENDAR", home+"/"+t.Fixtures.Path("nocaltype-5-45"), body, nil)
 					if err != nil {
 						return err

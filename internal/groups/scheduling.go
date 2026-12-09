@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
@@ -153,15 +154,17 @@ func registerScheduling(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, cal+"/e.ics", "text/calendar; charset=utf-8", []byte(icalEvent("fb-6-6", "20260202T090000Z", "20260202T100000Z", "Busy"))); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><C:free-busy-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:time-range start="20260202T000000Z" end="20260203T000000Z"/></C:free-busy-query>`)
-					ms, resp, err := t.Fixtures.REPORT(ctx, cal, body)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260202T000000Z", "20260203T000000Z"), nil)
 					if err != nil {
 						return err
 					}
-					t.ExpectMultistatus(resp)
-					r := ms.FindHrefSuffix("/" + cal + "/e.ics")
-					if r == nil {
-						t.Errorf("free-busy-query did not include event href")
+					t.ExpectStatus(resp.Status, 200)
+					folded := normalizeWS(string(resp.Body))
+					if !strings.Contains(folded, "BEGIN:VFREEBUSY") {
+						t.Errorf("free-busy-query response missing VFREEBUSY")
+					}
+					if !strings.Contains(folded, "FREEBUSY:") || !strings.Contains(folded, "20260202T090000Z") {
+						t.Errorf("free-busy-query did not reflect busy event 09:00-10:00")
 					}
 					return nil
 				},

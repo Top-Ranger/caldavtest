@@ -229,3 +229,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.17 | N | `addressbook-query` with `limit` exceeded → 507 or partial | 207/507 | `8.17-query-limit-exceeded` |
 | 8.18 | N | `REPORT` unknown type on addressbook | 400/403 | `8.18-unknown-report-400` |
 | 8.19 | P | `addressbook-query` with `filter` matching subset returns only matching cards | 207 | `8.19-query-filter-subset` |
+
+### 8c. Address book object lifecycle
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 8.20 | P | `PUT`/`GET`/conditional `PUT` with ETags | 201/200/204/412 | `8.20-put-get-conditional-put` |

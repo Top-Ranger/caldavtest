@@ -508,6 +508,45 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.20-put-get-conditional-put", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-20")
+					obj := ab + "/card.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					etag := get.Headers.Get("ETag")
+					if etag == "" {
+						t.Errorf("GET missing ETag")
+						return nil
+					}
+					updated := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "Alice Example", "Alice Updated")
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte(updated), map[string]string{
+						"Content-Type": "text/vcard; charset=utf-8; version=4.0",
+						"If-Match":     etag,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 204)
+					resp2, err := t.Fixtures.Request(ctx, "PUT", obj, []byte(updated), map[string]string{
+						"Content-Type": "text/vcard; charset=utf-8; version=4.0",
+						"If-Match":     `"stale-etag"`,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp2.Status, 412)
+					return nil
+				},
+			},
 		},
 	})
 }

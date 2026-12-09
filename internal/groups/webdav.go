@@ -442,6 +442,38 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.15-get-range-206", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-15")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					content := "0123456789abcdef"
+					if err := putText(ctx, t, obj, content); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"Range": "bytes=2-5"})
+					if err != nil {
+						return err
+					}
+					if resp.Status != 206 && resp.Status != 200 {
+						t.Errorf("status: got %d, want 206 (or 200 if ranges unsupported)", resp.Status)
+						return nil
+					}
+					if resp.Status == 206 {
+						if string(resp.Body) != content[2:6] {
+							t.Errorf("range body = %q, want %q", resp.Body, content[2:6])
+						}
+						cr := resp.Headers.Get("Content-Range")
+						if !strings.Contains(cr, "bytes 2-5/16") {
+							t.Errorf("Content-Range = %q, want it to contain %q", cr, "bytes 2-5/16")
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

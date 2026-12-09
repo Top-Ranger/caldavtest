@@ -52,3 +52,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.12 | P | `PUT` overwriting existing resource | 204 (or 200) | `1.12-put-overwrite` |
 | 1.13 | N | `PUT` to a path whose parent collection does not exist | 409 | `1.13-put-missing-parent-409` |
 | 1.14 | N | `PUT` with `Content-Length` mismatch / truncated body | 400 | `1.14-put-content-length-mismatch` |
+| 1.15 | P | `GET` with `Range` header | 206 with correct `Content-Range` | `1.15-get-range-206` |

@@ -1496,6 +1496,45 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.49-move-collection-tree", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					src := davCol(t, "col-1-49-src")
+					if err := t.Fixtures.MKCOL(ctx, src); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, src+"/a.txt", "a"); err != nil {
+						return err
+					}
+					if err := t.Fixtures.MKCOL(ctx, src+"/sub"); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, src+"/sub/b.txt", "b"); err != nil {
+						return err
+					}
+					dst := davCol(t, "col-1-49-dst")
+					resp, err := t.Fixtures.Request(ctx, "MOVE", src, nil, map[string]string{
+						"Destination": t.Client.Base() + "/" + dst,
+						"Depth":       "infinity",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 201, 204)
+					t.Fixtures.Track(dst)
+					srcGet, err := t.Fixtures.GET(ctx, src+"/sub/b.txt")
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(srcGet.Status, 404)
+					dstGet, err := t.Fixtures.GET(ctx, dst+"/sub/b.txt")
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(dstGet.Status, 200)
+					return nil
+				},
+			},
 		},
 	})
 }

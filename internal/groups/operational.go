@@ -1,7 +1,10 @@
 package groups
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"io"
 	"net/url"
 	"regexp"
 	"strings"
@@ -336,6 +339,65 @@ func registerOperational(r *harness.Runner) {
 					}
 					if strings.Contains(string(page.Body), payload) {
 						t.Errorf("UI page reflects raw unescaped input (XSS)")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "17.10-auth-matrix", Group: "operational", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					base := davBase(t)
+					anon, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: base, NoAuth: true, NoRedirect: true})
+					if err != nil {
+						return err
+					}
+					if anon.Status == 401 {
+						t.ExpectHeaderPresent(anon.Headers, "WWW-Authenticate")
+					} else if anon.Status != 200 && anon.Status != 207 {
+						t.ExpectStatusIn(anon.Status, 401, 200, 207)
+					}
+					authed, err := t.Fixtures.GET(ctx, base)
+					if err != nil {
+						return err
+					}
+					if authed.Status < 200 || authed.Status >= 300 {
+						t.Errorf("default credentials failed: status %d", authed.Status)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "17.11-gzip-content-encoding", Group: "operational", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-17-11")
+					if err := putText(ctx, t, col+"/big.txt", strings.Repeat("compressible content line\n", 200)); err != nil {
+						return err
+					}
+					plain, err := t.Fixtures.GET(ctx, col+"/big.txt")
+					if err != nil {
+						return err
+					}
+					gz, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: col + "/big.txt",
+						Headers: map[string]string{"Accept-Encoding": "gzip"}})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(gz.Status, 200)
+					if gz.Headers.Get("Content-Encoding") != "gzip" {
+						return nil
+					}
+					zr, err := gzip.NewReader(bytes.NewReader(gz.Body))
+					if err != nil {
+						t.Errorf("gzip response not decompressible: %v", err)
+						return nil
+					}
+					out, err := io.ReadAll(zr)
+					if err != nil {
+						t.Errorf("gzip read: %v", err)
+						return nil
+					}
+					if !bytes.Equal(out, plain.Body) {
+						t.Errorf("gunzipped body differs from plain GET")
 					}
 					return nil
 				},

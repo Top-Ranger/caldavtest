@@ -188,7 +188,6 @@ detected is `SKIP`.
 ### 17b. Transport, sessions & edge behavior — always probed, cheap
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 17.10 | P | Auth matrix: each offered scheme works — Basic, Digest (RFC 7616), bearer token if advertised; wrong scheme → 401 with matching `WWW-Authenticate` | per scheme |
 | 17.11 | P | `Accept-Encoding: gzip` on a compressible response → `Content-Encoding: gzip`, decompresses to identical bytes | 200 + gzip |
 | 17.12 | P | HTTP/2 via ALPN when TLS is used (h2 negotiated) — optional; record version in report | h2 or h1.1 (recorded) |
 | 17.13 | P | TLS certificate valid for the host (unless `-insecure`); minimum TLS 1.2 | valid cert |

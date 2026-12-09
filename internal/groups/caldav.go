@@ -1113,6 +1113,23 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.39-calendar-query-on-plain-collection", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					plain := davCol(t, "plain-5-39")
+					if err := t.Fixtures.MKCOL(ctx, plain); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "REPORT", plain, dav.CalendarQueryBody(
+						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter>`), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 403, 409, 400)
+					return nil
+				},
+			},
 		},
 	})
 }

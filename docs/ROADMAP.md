@@ -106,6 +106,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.54 | P | All 207 multistatus responses carry `Content-Type: application/xml` (or `text/xml`) | header check |
 | 1.55 | N | `If` header with malformed condition (unbalanced parens / unknown tag) | 400 |
 | 1.56 | P | 4xx responses on precondition failure (e.g. 423 locked PUT) include an XML error body with the matching precondition element (RFC 4918 §10 error marshalling) | XML body present |
+| 1.57 | P | Spot-check that every method advertised in `Allow` actually works (OPTIONS, GET, HEAD, PROPFIND, PROPPATCH, MKCOL, PUT, DELETE, COPY, MOVE, LOCK, UNLOCK, REPORT, POST where applicable) | no 501/405 on advertised methods |
+| 1.58 | N | `COPY`/`MOVE` with two conflicting `Destination` headers | 400 |
 
 ## 2. Locking (RFC 4918 §6.3–6.6) — runs if `LOCK` in `Allow`
 
@@ -153,7 +155,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.18 | P | `ACL REPORT` `DAV:acl` shows `inherited` ACEs from parent collections | 207 |
 | 3.19 | P | `CALDAV:read-free-busy` privilege (RFC 4791 §6.2): granted principal gets `free-busy-query` on the calendar, non-granted gets 403 | 207 vs 403 |
 | 3.20 | N | `read-free-busy` grant does not imply `read` — granted principal still cannot GET calendar objects | 403 |
-| 3.21 | P | ACE with pseudo-principals `DAV:all` / `DAV:authenticated` applies as expected (e.g. `all` grants unauthenticated read if server allows) | per grant |
+| 3.21 | P | ACE with pseudo-principals `DAV:all` / `DAV:authenticated` / `DAV:unauthenticated` applies as expected | per grant |
+| 3.22 | P | After granting `DAV:read` to user B, B's `current-user-privilege-set` includes `DAV:read` | 207, privilege listed |
 
 ## 4. DeltaV versioning (RFC 3253) — runs if `version-control`/`checkout`/`checkin` in `DAV`
 
@@ -169,6 +172,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 4.8 | N | `MKWORKSPACE` with invalid body | 400 |
 | 4.9 | N | `REPORT` with unknown report name | 400/403 |
 | 4.10 | P | `LABEL`/`DELETE` on versions per supported-report-set | per report set |
+| 4.11 | N | `REPORT version-tree` on a non-version-controlled resource | 403 |
+| 4.12 | N | `CHECKOUT` on a collection (only resources can be checked out) | 403 |
 
 ## 5. CalDAV core (RFC 4791) — runs if `calendar-access` in `DAV` and `calendar-home-set` found
 
@@ -237,6 +242,11 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.40 | N | `free-busy-query` with `time-range` start > end | 400 |
 | 5.41 | P | `calendar-query` with `calendar-data` `limit` attribute (partial component retrieval) | 207 |
 | 5.42 | N | `PUT` with `text/calendar; version=1.0` (version not in supported-calendar-data) | 415 |
+| 5.43 | N | `calendar-query` `filter` containing neither `comp-filter` nor `prop-filter` | 400 |
+| 5.44 | P | `time-range` on a VTODO without DTSTART matches on DUE (RFC 4791 §9.9) | 207 |
+| 5.45 | N | `MKCALENDAR` body whose `resourcetype` lacks `calendar` | 400 |
+| 5.46 | P | `calendar-timezone` settable via PROPPATCH and readable back via PROPFIND | 207 |
+| 5.47 | N | PROPPATCH attempting to change `supported-calendar-component-set` (protected property) | 403 propstat |
 
 ## 6. CalDAV scheduling (RFC 6638) — runs if `schedule-inbox-URL`/`schedule-outbox-URL` advertised
 
@@ -261,6 +271,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 6.17 | N | `POST` to inbox without `Originator` header | 400 |
 | 6.18 | N | `POST` to outbox with `text/calendar` body lacking the `METHOD` property | 400 |
 | 6.19 | P | With `schedule-agent: client`, POST to outbox is accepted (202) but causes no scheduling side effects (no event created in any calendar) | 202, no side effect |
+| 6.20 | P | `schedule-default-calendar-URL` property on the principal (default calendar for scheduling) | 207 |
 
 ## 7. Calendar Proxy (RFC 6638 §3–4 / proxy) — runs if `calendar-proxy` in `DAV`
 
@@ -314,6 +325,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.25 | N | Two cards same UID in one address book — deterministic behavior (reject or allow) | documented |
 | 8.26 | N | `addressbook-query` REPORT on a plain (non-addressbook) collection | 403/409 |
 | 8.27 | N | `addressbook-multiget` with empty href list | 400 |
+| 8.28 | N | `addressbook-query` `param-filter` on a property that takes no parameters | 400 or empty result (documented) |
+| 8.29 | N | vCard body `VERSION` disagrees with the `Content-Type` version parameter | 415/400 |
 
 ## 9. Collection synchronization (RFC 6578) — runs if `sync-collection` in `DAV`
 
@@ -354,6 +367,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 10.15 | P | iCalendar with VTIMEZONE referenced by DTSTART;TZOID round-trips | 207 |
 | 10.16 | P | All-day event (`DTSTART;VALUE=DATE`) round-trips; time-range query boundary includes/excludes correctly | 207 |
 | 10.17 | P | Recurrence with RRULE + RDATE + EXDATE round-trips; `expand` shows exactly the expected instances | 207 |
+| 10.18 | N | iCalendar with malformed `DURATION` value (not ISO-8601 duration) | 400/403 |
+| 10.19 | N | Content line with invalid property-name characters | 400/403 |
 
 ## 11. Cross-feature / robustness
 
@@ -371,6 +386,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 11.10 | P | Well-known URIs (`/.well-known/caldav`, `/.well-known/carddav`) redirect/resolve to homes | 301/302/207 |
 | 11.11 | N | Header/response injection: `PROPPATCH` a property value containing CRLF → rejected (400/403) and never reflected raw in later responses | 400/403, no raw CRLF |
 | 11.12 | P | `PROPFIND` Depth: 1 on a collection containing a calendar object lists the object href (mixed content) | 207 |
+| 11.13 | N | `/.well-known` redirect loop (A→B→A) — client stops after max redirects, no hang | ≤10 hops, then error |
 
 ---
 
@@ -511,7 +527,16 @@ and free-busy-query negatives on wrong collection type / bad time-range
 side-effect check (6.19), addressbook-query/multiget negatives (8.26–8.27),
 sync-level and expired-token 410 (9.12–9.13), all-day and RDATE/EXDATE
 payloads (10.16–10.17), CRLF injection and mixed listing (11.11–11.12),
-DASL literal metacharacters (13.14), Secure cookie flag (17.21).
+DASL literal metacharacters (13.14), Secure cookie flag (17.21). Third
+audit additions: Allow-vs-implemented method spot-check (1.57), duplicate
+Destination (1.58), current-user-privilege-set reflection (3.22),
+version-tree/CHECKOUT negatives (4.11–4.12), empty filter (5.43),
+VTODO DUE time-range semantics (5.44), MKCALENDAR resourcetype check
+(5.45), calendar-timezone PROPPATCH round-trip (5.46), protected
+component-set (5.47), schedule-default-calendar-URL (6.20), param-filter
+on parameterless property (8.28), VERSION mismatch body vs content-type
+(8.29), malformed DURATION and property-name (10.18–10.19), well-known
+redirect loop (11.13).
 
 ---
 

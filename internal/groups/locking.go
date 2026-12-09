@@ -208,6 +208,34 @@ func registerLocking(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "2.9-lock-malformed-body-400", Group: "locking", Kind: harness.Negative,
+				RequiresFunc: lockRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-2-9")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					for i, body := range [][]byte{
+						[]byte("not xml"),
+						[]byte(`<?xml version="1.0"?><lockinfo xmlns="DAV:"><locktype><write/></locktype></lockinfo>`),
+						[]byte(`<?xml version="1.0"?><lockinfo xmlns="DAV:"><lockscope><exclusive/></lockscope></lockinfo>`),
+					} {
+						resp, err := t.Fixtures.Request(ctx, "LOCK", obj, body, nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 {
+							t.Errorf("variant %d: status: got %d, want 400", i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

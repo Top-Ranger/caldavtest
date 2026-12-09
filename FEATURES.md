@@ -234,3 +234,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
 | 8.20 | P | `PUT`/`GET`/conditional `PUT` with ETags | 201/200/204/412 | `8.20-put-get-conditional-put` |
+| 8.21 | P | `DELETE` card → 204 | 204 | `8.21-delete-card-204` |

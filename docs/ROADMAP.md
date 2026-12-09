@@ -144,7 +144,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 8c. Address book object lifecycle
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 8.21 | P | `DELETE` card → 204 | 204 |
 | 8.22 | N | `DELETE` missing card | 404 |
 | 8.23 | P | `COPY`/`MOVE` card between address books; UID preserved | 201 |
 | 8.24 | N | `MOVE` card into calendar collection | 403/409 |

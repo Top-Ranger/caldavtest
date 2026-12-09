@@ -1033,6 +1033,41 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.36-multi-component-resource", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-36", "VEVENT", "VTODO")
+					obj := cal + "/multi.ics"
+					vevent := ical.Component("VEVENT", []ical.Property{
+						{Name: "UID", Value: "multi-1@caldavtest.local"},
+						{Name: "DTSTAMP", Value: "20260101T000000Z"},
+						{Name: "DTSTART", Value: "20260601T100000Z"},
+						{Name: "DTEND", Value: "20260601T110000Z"},
+					})
+					vtodo := ical.Component("VTODO", []ical.Property{
+						{Name: "UID", Value: "multi-1@caldavtest.local"},
+						{Name: "DTSTAMP", Value: "20260101T000000Z"},
+						{Name: "SUMMARY", Value: "task"},
+					})
+					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
+					lines = append(lines, strings.Split(string(vevent), "\r\n")...)
+					lines = append(lines, strings.Split(string(vtodo), "\r\n")...)
+					lines = append(lines, "END:VCALENDAR")
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, ical.Serialize(lines), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					t.Fixtures.Track(obj)
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectBodyContainsFolded(get.Body, "BEGIN:VTODO")
+					return nil
+				},
+			},
 		},
 	})
 }

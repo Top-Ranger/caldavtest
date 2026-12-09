@@ -321,6 +321,25 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.9-limit-properties", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-9", "VEVENT")
+					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false,
+						`<C:min-date-time xmlns:C="urn:ietf:params:xml:ns:caldav"/>`,
+						`<C:max-date-time xmlns:C="urn:ietf:params:xml:ns:caldav"/>`,
+						"<D:max-resource-size/>",
+						`<C:max-instances xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					if len(ms.Responses) == 0 {
+						t.Errorf("empty multistatus")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

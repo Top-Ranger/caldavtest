@@ -1,13 +1,57 @@
 package groups
 
 import (
+	"bufio"
 	"context"
+	"crypto/tls"
+	"fmt"
+	"net"
+	"net/url"
 	"strings"
+	"time"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/harness"
 	"caldavtest/internal/testdata"
 )
+
+// rawStatusLine sends a hand-crafted HTTP request over TCP/TLS and returns
+// the response status line. Used for probes net/http refuses to emit.
+func rawStatusLine(t *harness.T, raw []byte) (string, error) {
+	u, err := url.Parse(t.Client.Base())
+	if err != nil {
+		return "", err
+	}
+	host := u.Host
+	if !strings.Contains(host, ":") {
+		if u.Scheme == "https" {
+			host += ":443"
+		} else {
+			host += ":80"
+		}
+	}
+	conn, err := net.DialTimeout("tcp", host, 10*time.Second)
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close()
+	if u.Scheme == "https" {
+		tc := tls.Client(conn, &tls.Config{ServerName: u.Hostname(), MinVersion: tls.VersionTLS12})
+		if err := tc.Handshake(); err != nil {
+			return "", err
+		}
+		conn = tc
+	}
+	conn.SetDeadline(time.Now().Add(15 * time.Second))
+	if _, err := conn.Write(raw); err != nil {
+		return "", err
+	}
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
+}
 
 // registerRobustness wires roadmap section 11 (cross-feature / robustness).
 // Cases are added one roadmap test at a time.
@@ -130,6 +174,26 @@ func registerRobustness(r *harness.Runner) {
 						return nil
 					}
 					t.ExpectStatusIn(resp.Status, 415, 400, 403)
+					return nil
+				},
+			},
+			{
+				ID: "11.9-conflicting-content-length-and-chunked", Group: "robustness", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-11-9")
+					u, _ := url.Parse(t.Client.Base())
+					raw := fmt.Sprintf("PUT /%s/x.txt HTTP/1.1\r\nHost: %s\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nhello", col, u.Host)
+					line, err := rawStatusLine(t, []byte(raw))
+					if err != nil {
+						// connection closed/reset without a valid response is safe handling
+						return nil
+					}
+					var code int
+					if _, err := fmt.Sscanf(line, "HTTP/%*s %d", &code); err != nil {
+						t.Errorf("unparseable status line %q", line)
+						return nil
+					}
+					t.ExpectStatusIn(code, 400, 501)
 					return nil
 				},
 			},

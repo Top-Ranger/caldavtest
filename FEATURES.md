@@ -411,3 +411,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 17.11 | P | `Accept-Encoding: gzip` on a compressible response → `Content-Encoding: gzip`, decompresses to identical bytes | 200 + gzip | `17.11-gzip-content-encoding` |
 | 17.12 | P | HTTP/2 via ALPN when TLS is used (h2 negotiated) — optional; record version in report | h2 or h1.1 (recorded) | `17.12-http2-alpn` |
 | 17.13 | P | TLS certificate valid for the host (unless `-insecure`); minimum TLS 1.2 | valid cert | `17.13-tls-cert-valid` |
+| 17.14 | N | TLS below 1.2 (if server accepts) is recorded as a finding | recorded | `17.14-tls-below-1-2-recorded` |

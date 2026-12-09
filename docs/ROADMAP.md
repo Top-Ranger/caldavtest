@@ -188,7 +188,6 @@ detected is `SKIP`.
 ### 17b. Transport, sessions & edge behavior — always probed, cheap
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 17.14 | N | TLS below 1.2 (if server accepts) is recorded as a finding | recorded |
 | 17.15 | P | `OPTIONS` advertises `Accept-Post` where POST is supported (inbox/outbox, calendar) with explicit content types | header present |
 | 17.16 | N | Excessive rapid requests → 429 with `Retry-After` (rate limiting) or all 2xx (record behavior) | 429+Retry-After or 2xx |
 | 17.17 | P | CORS: preflight `OPTIONS` with `Origin` returns sane `Access-Control-*` or no CORS headers — recorded, no crash | valid response |

@@ -110,3 +110,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 2.5 | P | Shared lock alongside existing shared lock | 200 | `2.5-shared-with-shared` |
 | 2.6 | N | Exclusive lock while shared lock held → 423 | 423 | `2.6-exclusive-over-shared-423` |
 | 2.7 | P | `PUT` with `If: (<locktoken>)` on locked resource | 204 | `2.7-put-with-lock-token` |
+| 2.8 | N | `PUT` without lock token on locked resource | 423 | `2.8-put-without-token-locked-423` |

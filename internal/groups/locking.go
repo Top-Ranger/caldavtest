@@ -190,6 +190,24 @@ func registerLocking(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "2.8-put-without-token-locked-423", Group: "locking", Kind: harness.Negative,
+				RequiresFunc: lockRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					obj, _, err := lockFixture(ctx, t, "2-8", false)
+					if err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("no token"), map[string]string{
+						"Content-Type": "text/plain",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 423)
+					return nil
+				},
+			},
 		},
 	})
 }

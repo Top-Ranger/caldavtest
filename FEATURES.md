@@ -371,3 +371,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 13.9 | N | `REPORT` with an unsupported grammar (not in supported-query-grammar-set) | 400/403/422 | `13.9-unsupported-grammar` |
 | 13.10 | N | `basicsearch` with malformed `where` (unknown operator, unbalanced and/or) | 400 | `13.10-basicsearch-malformed-where` |
 | 13.11 | N | `basicsearch` `select` requesting a property on a resource type that doesn't have it | 404 propstat / 207 | `13.11-basicsearch-undefined-prop` |
+| 13.12 | N | `REPORT` search on a non-collection resource | 403/409 | `13.12-search-on-non-collection` |

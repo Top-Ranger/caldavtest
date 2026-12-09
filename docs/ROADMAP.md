@@ -161,7 +161,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 13.12 | N | `REPORT` search on a non-collection resource | 403/409 |
 | 13.13 | P | Search on a calendar collection combining DASL `where` with results usable by `calendar-multiget` hrefs | 207 |
 | 13.14 | N | `basicsearch` `DAV:literal` containing quotes / SQL metacharacters — no 5xx, no error leak | 207 or 400 |
 

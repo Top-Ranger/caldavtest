@@ -1217,6 +1217,20 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.45-mkcalendar-no-calendar-resourcetype-400", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					home := strings.TrimPrefix(t.Feats.CalendarHome, "/")
+					body := []byte(`<?xml version="1.0"?><mkcalendar xmlns:D="DAV:"><set><prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></set></mkcalendar>`)
+					resp, err := t.Fixtures.Request(ctx, "MKCALENDAR", home+"/"+t.Fixtures.Path("nocaltype-5-45"), body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

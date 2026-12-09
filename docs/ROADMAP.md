@@ -96,7 +96,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5c. Calendar object lifecycle
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.45 | N | `MKCALENDAR` body whose `resourcetype` lacks `calendar` | 400 |
 | 5.46 | P | `calendar-timezone` settable via PROPPATCH and readable back via PROPFIND | 207 |
 | 5.47 | N | PROPPATCH attempting to change `supported-calendar-component-set` (protected property) | 403 propstat |
 

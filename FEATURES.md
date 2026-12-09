@@ -192,3 +192,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.42 | N | `PUT` with `text/calendar; version=1.0` (version not in supported-calendar-data) | 415 | `5.42-put-version-1-0-415` |
 | 5.43 | N | `calendar-query` `filter` containing neither `comp-filter` nor `prop-filter` | 400 | `5.43-empty-filter-400` |
 | 5.44 | P | `time-range` on a VTODO without DTSTART matches on DUE (RFC 4791 §9.9) | 207 | `5.44-vtodo-due-time-range` |
+| 5.45 | N | `MKCALENDAR` body whose `resourcetype` lacks `calendar` | 400 | `5.45-mkcalendar-no-calendar-resourcetype-400` |

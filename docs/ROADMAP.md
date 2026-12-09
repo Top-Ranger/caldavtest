@@ -161,7 +161,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 13.7 | P | `DAV:limit` (max results) in search → partial results, 507 when truncated | 207/507 |
 | 13.8 | P | `DAV:select` limiting returned properties (`DAV:prop` vs `DAV:allprop`) | 207 |
 | 13.9 | N | `REPORT` with an unsupported grammar (not in supported-query-grammar-set) | 400/403/422 |
 | 13.10 | N | `basicsearch` with malformed `where` (unknown operator, unbalanced and/or) | 400 |

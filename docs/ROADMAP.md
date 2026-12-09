@@ -167,7 +167,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 10.11 | N | iCalendar/vCard payload with bare LF line endings instead of CRLF (RFC 5545 §3.1 / RFC 6350 §3.3) | 400/403 |
 | 10.12 | N | iCalendar content line exceeding 75 octets without folding | 400/403 or folded on ingest (documented) |
 | 10.13 | P | VALARM nested inside VEVENT round-trips; invalid component nesting (VALARM at top level) | 201 vs 400/403 |
 | 10.14 | N | iCalendar with duplicate UID within one resource / conflicting DTSTART vs RECURRENCE-ID | 400/403 or deterministic |

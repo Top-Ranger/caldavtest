@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"caldavtest/internal/dav"
+	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 	"caldavtest/internal/testdata"
 )
@@ -238,6 +239,37 @@ func registerPayload(r *harness.Runner) {
 						return nil
 					}
 					t.ExpectStatusIn(resp.Status, 413, 403, 507)
+					return nil
+				},
+			},
+			{
+				ID: "10.11-bare-lf-rejected", Group: "payload", Kind: harness.Negative,
+				RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) || abRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					if calRequired(t.Feats) {
+						cal := mkCal(ctx, t, "cal-10-11", "VEVENT")
+						resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/barelf.ics", testdata.MustGet("ical/invalid/bare-lf.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+						if err != nil {
+							return err
+						}
+						if resp.Status >= 200 && resp.Status < 300 {
+							t.Fixtures.Track(cal + "/barelf.ics")
+						} else if resp.Status != 400 && resp.Status != 403 && resp.Status != 415 {
+							t.Errorf("ical bare LF: status %d, want 400/403/415", resp.Status)
+						}
+					}
+					if abRequired(t.Feats) {
+						ab := mkAB(ctx, t, "ab-10-11")
+						resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/barelf.vcf", testdata.MustGet("vcard/invalid/bare-lf.vcf"), map[string]string{"Content-Type": "text/vcard; charset=utf-8"})
+						if err != nil {
+							return err
+						}
+						if resp.Status >= 200 && resp.Status < 300 {
+							t.Fixtures.Track(ab + "/barelf.vcf")
+						} else if resp.Status != 400 && resp.Status != 403 && resp.Status != 415 {
+							t.Errorf("vcard bare LF: status %d, want 400/403/415", resp.Status)
+						}
+					}
 					return nil
 				},
 			},

@@ -389,6 +389,31 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.15-addressbook-multiget", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-15")
+					hrefs := []string{}
+					for i, fn := range []string{"Alice", "Bob"} {
+						obj := ab + "/" + strconv.Itoa(i) + ".vcf"
+						card := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "Alice Example", fn)
+						card = strings.ReplaceAll(card, "card-1@caldavtest.local", "card-8-15-"+strconv.Itoa(i)+"@caldavtest.local")
+						if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", []byte(card)); err != nil {
+							return err
+						}
+						hrefs = append(hrefs, "/"+obj)
+					}
+					ms, _, err := t.Fixtures.REPORT(ctx, ab, dav.MultigetBody("address-data", hrefs))
+					if err != nil {
+						return err
+					}
+					for _, h := range hrefs {
+						t.ExpectHref(ms, h)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

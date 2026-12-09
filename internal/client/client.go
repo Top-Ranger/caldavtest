@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"strings"
+	"sync"
 	"time"
 
 	"caldavtest/internal/config"
@@ -55,6 +56,7 @@ type Client struct {
 	user    string
 	pass    string
 	scheme  string
+	mu      sync.Mutex
 	log     []LoggedExchange
 	retries int
 }
@@ -103,7 +105,9 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	for attempt := 0; attempt <= c.retries; attempt++ {
 		resp, err := c.doOnce(ctx, req)
 		if err == nil && resp.Status < 500 && resp.Status != 401 {
+			c.mu.Lock()
 			c.log = append(c.log, LoggedExchange{Request: req, Response: *resp})
+			c.mu.Unlock()
 			return resp, nil
 		}
 		if err != nil {
@@ -111,7 +115,9 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 		} else {
 			lastErr = fmt.Errorf("status %d", resp.Status)
 			if resp.Status == 401 {
+				c.mu.Lock()
 				c.log = append(c.log, LoggedExchange{Request: req, Response: *resp})
+				c.mu.Unlock()
 				return resp, nil
 			}
 		}

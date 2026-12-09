@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"caldavtest/internal/client"
@@ -268,6 +269,59 @@ func registerRobustness(r *harness.Runner) {
 					t.ExpectMultistatus(resp)
 					if ms.FindHrefSuffix("/"+obj) == nil {
 						t.Errorf("PROPFIND Depth:1 on %s did not list object %s", cal, obj)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "11.6-concurrent-if-match-put", Group: "robustness", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-11-6", "VEVENT")
+					obj := cal + "/race.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					etag := get.Headers.Get("ETag")
+					if etag == "" {
+						t.Errorf("GET missing ETag, cannot test If-Match")
+						return nil
+					}
+					const n = 8
+					statuses := make(chan int, n)
+					var wg sync.WaitGroup
+					for i := 0; i < n; i++ {
+						wg.Add(1)
+						go func(i int) {
+							defer wg.Done()
+							body := []byte(strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "Valid event", fmt.Sprintf("Racer %d", i)))
+							resp, err := t.Client.Do(ctx, client.Request{
+								Method: "PUT", Path: obj, Body: body,
+								Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8", "If-Match": etag},
+							})
+							if err != nil {
+								statuses <- -1
+								return
+							}
+							statuses <- resp.Status
+						}(i)
+					}
+					wg.Wait()
+					close(statuses)
+					ok, precondition := 0, 0
+					for s := range statuses {
+						if s >= 200 && s < 300 {
+							ok++
+						} else if s == 412 {
+							precondition++
+						}
+					}
+					if ok != 1 {
+						t.Errorf("concurrent If-Match PUTs: %d succeeded, want exactly 1 (412s: %d)", ok, precondition)
 					}
 					return nil
 				},

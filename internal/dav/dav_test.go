@@ -65,6 +65,35 @@ func TestPropfindBody(t *testing.T) {
 	}
 }
 
+func TestFindHrefSuffix(t *testing.T) {
+	ms, err := ParseMultistatus([]byte(sampleMultistatus))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ms.FindHrefSuffix("event1.ics") == nil {
+		t.Error("FindHrefSuffix did not match event1.ics")
+	}
+	if ms.FindHrefSuffix("nope.ics") != nil {
+		t.Error("FindHrefSuffix matched nonexistent suffix")
+	}
+}
+
+func TestParseCalendarData(t *testing.T) {
+	body := `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+<D:response><D:href>/cal/e.ics</D:href><D:propstat><D:prop>
+<C:calendar-data>BEGIN:VCALENDAR
+END:VCALENDAR</C:calendar-data>
+</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`
+	ms, err := ParseMultistatus([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := ms.Responses[0].Prop()
+	if p == nil || !strings.Contains(p.CalendarData, "BEGIN:VCALENDAR") {
+		t.Errorf("calendar-data not parsed: %+v", p)
+	}
+}
+
 func TestReportBodiesContainNamespaces(t *testing.T) {
 	cq := string(CalendarQueryBody(`<C:comp-filter name="VEVENT"/>`))
 	if !strings.Contains(cq, "urn:ietf:params:xml:ns:caldav") || !strings.Contains(cq, "comp-filter") {

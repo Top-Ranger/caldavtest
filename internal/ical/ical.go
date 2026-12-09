@@ -49,9 +49,13 @@ func Component(name string, props []Property) []byte {
 }
 
 func Event(uid string, start, end time.Time, summary string) []byte {
+	return EventAt(uid, start, end, summary, time.Now())
+}
+
+func EventAt(uid string, start, end time.Time, summary string, stamp time.Time) []byte {
 	vevent := Component("VEVENT", []Property{
 		{Name: "UID", Value: uid},
-		{Name: "DTSTAMP", Value: time.Now().UTC().Format("20060102T150405Z")},
+		{Name: "DTSTAMP", Value: stamp.UTC().Format("20060102T150405Z")},
 		{Name: "DTSTART", Value: start.UTC().Format("20060102T150405Z")},
 		{Name: "DTEND", Value: end.UTC().Format("20060102T150405Z")},
 		{Name: "SUMMARY", Value: summary},

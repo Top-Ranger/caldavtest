@@ -55,6 +55,21 @@ func (r *Run) Path(name string) string {
 	return r.Namespace + "/" + name
 }
 
+func JoinPath(parts ...string) string {
+	cleaned := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.Trim(p, "/")
+		if p != "" {
+			cleaned = append(cleaned, p)
+		}
+	}
+	return "/" + strings.Join(cleaned, "/")
+}
+
+func (r *Run) HomePath(home, name string) string {
+	return JoinPath(home, r.Path(name))
+}
+
 func (r *Run) register(href string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -154,6 +169,38 @@ func (r *Run) DELETE(ctx context.Context, path string) error {
 		return fmt.Errorf("fixtures: DELETE %s: status %d", path, resp.Status)
 	}
 	return nil
+}
+
+func (r *Run) Request(ctx context.Context, method, path string, body []byte, headers map[string]string) (*client.Response, error) {
+	return r.do(ctx, client.Request{Method: method, Path: "/" + path, Body: body, Headers: headers})
+}
+
+func (r *Run) Track(path string) {
+	r.register(strings.TrimPrefix(path, "/"))
+}
+
+func (r *Run) Propfind(ctx context.Context, path, depth string, allprop bool, props ...string) (*dav.Multistatus, *client.Response, error) {
+	resp, err := r.do(ctx, client.Request{
+		Method:  "PROPFIND",
+		Path:    "/" + path,
+		Body:    dav.PropfindBody(allprop, props...),
+		Headers: map[string]string{"Depth": depth},
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	if resp.Status != 207 {
+		return nil, resp, fmt.Errorf("fixtures: PROPFIND %s: status %d", path, resp.Status)
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil {
+		return nil, resp, err
+	}
+	return ms, resp, nil
+}
+
+func (r *Run) Options(ctx context.Context, path string) (*client.Response, error) {
+	return r.do(ctx, client.Request{Method: "OPTIONS", Path: "/" + path})
 }
 
 func (r *Run) REPORT(ctx context.Context, path string, body []byte) (*dav.Multistatus, *client.Response, error) {

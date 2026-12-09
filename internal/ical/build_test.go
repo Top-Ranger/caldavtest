@@ -30,6 +30,19 @@ func TestFold(t *testing.T) {
 	}
 }
 
+func TestEventAtDeterministic(t *testing.T) {
+	start := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
+	stamp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	a := EventAt("u@x", start, start.Add(time.Hour), "S", stamp)
+	b := EventAt("u@x", start, start.Add(time.Hour), "S", stamp)
+	if string(a) != string(b) {
+		t.Error("EventAt with fixed stamp not deterministic")
+	}
+	if !strings.Contains(string(a), "DTSTAMP:20260101T000000Z") {
+		t.Error("EventAt ignored stamp")
+	}
+}
+
 func TestTodoBuilder(t *testing.T) {
 	if err := Validate(Todo("t-1@caldavtest.local", "todo")); err != nil {
 		t.Fatalf("built todo invalid: %v", err)

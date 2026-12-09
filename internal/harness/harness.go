@@ -55,6 +55,15 @@ func (t *T) ExpectStatus(got, want int) {
 	}
 }
 
+func (t *T) ExpectStatusIn(got int, want ...int) {
+	for _, w := range want {
+		if got == w {
+			return
+		}
+	}
+	t.Errorf("status: got %d, want one of %v", got, want)
+}
+
 func (t *T) ExpectHeader(hdr map[string][]string, name, wantSubstr string) {
 	vals := hdr[name]
 	if len(vals) == 0 {

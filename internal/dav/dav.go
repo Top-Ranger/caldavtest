@@ -72,6 +72,8 @@ type Prop struct {
 	MaxDateTime                   string       `xml:"max-date-time"`
 	MaxInstances                  int64        `xml:"max-instances"`
 	CalendarTimezone              string       `xml:"calendar-timezone"`
+	CalendarData                  string       `xml:"calendar-data"`
+	AddressData                   string       `xml:"address-data"`
 	Owner                         Principal    `xml:"owner"`
 }
 
@@ -86,6 +88,15 @@ func ParseMultistatus(body []byte) (*Multistatus, error) {
 func (ms *Multistatus) Find(href string) *Response {
 	for i := range ms.Responses {
 		if ms.Responses[i].Href == href {
+			return &ms.Responses[i]
+		}
+	}
+	return nil
+}
+
+func (ms *Multistatus) FindHrefSuffix(suffix string) *Response {
+	for i := range ms.Responses {
+		if strings.HasSuffix(ms.Responses[i].Href, suffix) {
 			return &ms.Responses[i]
 		}
 	}

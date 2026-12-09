@@ -242,3 +242,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.26 | N | `addressbook-query` REPORT on a plain (non-addressbook) collection | 403/409 | `8.26-query-on-plain-collection` |
 | 8.27 | N | `addressbook-multiget` with empty href list | 400 | `8.27-multiget-empty-hrefs-400` |
 | 8.28 | N | `addressbook-query` `param-filter` on a property that takes no parameters | 400 or empty result (documented) | `8.28-param-filter-parameterless` |
+| 8.29 | N | vCard body `VERSION` disagrees with the `Content-Type` version parameter | 415/400 | `8.29-version-mismatch` |

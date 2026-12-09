@@ -144,7 +144,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 8c. Address book object lifecycle
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 8.29 | N | vCard body `VERSION` disagrees with the `Content-Type` version parameter | 415/400 |
 
 ## 9. Collection synchronization (RFC 6578) — runs if `sync-collection` in `DAV`
 

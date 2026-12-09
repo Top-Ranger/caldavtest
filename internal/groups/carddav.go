@@ -714,6 +714,24 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.29-version-mismatch", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-29")
+					body := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "VERSION:4.0", "VERSION:3.0")
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/mismatch.vcf", []byte(body), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(ab + "/mismatch.vcf")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 415, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

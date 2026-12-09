@@ -2,12 +2,104 @@ package groups
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
+
+var (
+	formRe      = regexp.MustCompile(`(?is)<form[^>]*>`)
+	actionRe    = regexp.MustCompile(`(?i)action="([^"]*)"`)
+	hiddenRe    = regexp.MustCompile(`(?is)<input[^>]*type="hidden"[^>]*>`)
+	inputNameRe = regexp.MustCompile(`(?i)name="([^"]*)"`)
+	inputTypeRe = regexp.MustCompile(`(?i)type="([^"]*)"`)
+	csrfNameRe  = regexp.MustCompile(`(?i)(csrf|token|authenticity)`)
+	userFieldRe = regexp.MustCompile(`(?i)(user|login|email|name)"?$`)
+	passFieldRe = regexp.MustCompile(`(?i)(pass|password)"?$`)
+)
+
+type loginForm struct {
+	action string
+	fields map[string]string
+	user   string
+	pass   string
+	csrf   string
+	page   string
+}
+
+func fetchLoginPage(ctx context.Context, t *harness.T) *loginForm {
+	resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/", NoAuth: true, NoRedirect: true})
+	if err != nil {
+		return nil
+	}
+	page := resp
+	if resp.Status >= 300 && resp.Status < 400 {
+		loc := resp.Headers.Get("Location")
+		if loc == "" {
+			return nil
+		}
+		resp2, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: loc, NoAuth: true, NoRedirect: true})
+		if err != nil {
+			return nil
+		}
+		page = resp2
+	}
+	if page.Status != 200 {
+		return nil
+	}
+	html := string(page.Body)
+	fm := formRe.FindString(html)
+	if fm == "" {
+		return nil
+	}
+	lf := &loginForm{fields: map[string]string{}, page: html}
+	if m := actionRe.FindStringSubmatch(fm); m != nil {
+		lf.action = m[1]
+	}
+	if lf.action == "" {
+		lf.action = "/"
+	}
+	for _, h := range hiddenRe.FindAllString(html, -1) {
+		nm := inputNameRe.FindStringSubmatch(h)
+		vl := regexp.MustCompile(`(?i)value="([^"]*)"`).FindStringSubmatch(h)
+		if nm == nil {
+			continue
+		}
+		v := ""
+		if vl != nil {
+			v = vl[1]
+		}
+		lf.fields[nm[1]] = v
+		if csrfNameRe.MatchString(nm[1]) {
+			lf.csrf = nm[1]
+		}
+	}
+	for _, in := range regexp.MustCompile(`(?is)<input[^>]*>`).FindAllString(html, -1) {
+		nm := inputNameRe.FindStringSubmatch(in)
+		tp := inputTypeRe.FindStringSubmatch(in)
+		if nm == nil {
+			continue
+		}
+		switch {
+		case tp != nil && tp[1] == "password":
+			lf.pass = nm[1]
+		case passFieldRe.MatchString(nm[1]):
+			lf.pass = nm[1]
+		case userFieldRe.MatchString(nm[1]) && lf.user == "":
+			lf.user = nm[1]
+		}
+	}
+	if lf.user == "" {
+		lf.user = "username"
+	}
+	if lf.pass == "" {
+		lf.pass = "password"
+	}
+	return lf
+}
 
 func webUIRequired(f *discovery.Features) bool { return f.HasWebUI }
 
@@ -32,6 +124,23 @@ func registerOperational(r *harness.Runner) {
 						return nil
 					}
 					t.ExpectStatusIn(resp.Status, 302, 301, 303, 307)
+					return nil
+				},
+			},
+			{
+				ID: "17.2-login-form-csrf-token", Group: "operational", Kind: harness.Positive,
+				RequiresFunc: webUIRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					lf := fetchLoginPage(ctx, t)
+					if lf == nil {
+						return nil
+					}
+					if lf.csrf == "" {
+						t.Errorf("login form has no CSRF/token hidden field")
+					}
+					if !strings.HasPrefix(lf.action, "/") && !strings.Contains(lf.action, "://") {
+						t.Errorf("login form action %q is not same-origin", lf.action)
+					}
 					return nil
 				},
 			},

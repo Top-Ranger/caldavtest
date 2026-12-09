@@ -399,3 +399,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
 | 17.1 | P | Unauthenticated `GET /` returns an HTML login page directly (200, `text/html`) or redirects to it (302) | 200 + HTML or 302 | `17.1-unauthenticated-root-login-page` |
+| 17.2 | P | Login form contains a CSRF token hidden field and posts to a same-origin URL | token present | `17.2-login-form-csrf-token` |

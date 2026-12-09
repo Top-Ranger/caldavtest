@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"encoding/base64"
 	"regexp"
 	"strings"
 
@@ -184,6 +185,40 @@ func registerCore(r *harness.Runner) {
 					}
 					t.ExpectStatus(resp.Status, 401)
 					t.ExpectHeaderPresent(resp.Headers, "WWW-Authenticate")
+					return nil
+				},
+			},
+			{
+				ID: "0.9-wrong-credentials-401", Group: "discovery", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					user, _ := t.Client.Credentials()
+					wrong := "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":caldavtest-definitely-wrong-password"))
+					resp, err := t.Client.Do(ctx, client.Request{
+						Method: "PROPFIND", Path: "/",
+						Body:    propfindProps("<D:resourcetype/>"),
+						Headers: map[string]string{"Depth": "0"},
+						RawAuth: wrong,
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status != 401 {
+						t.Errorf("wrong password: status: got %d, want 401", resp.Status)
+					}
+					for i, raw := range []string{"Basic !!!not-base64!!!", "Bearer", "Digest nonsense", `Basic "unclosed`} {
+						resp, err := t.Client.Do(ctx, client.Request{
+							Method: "PROPFIND", Path: "/",
+							Body:    propfindProps("<D:resourcetype/>"),
+							Headers: map[string]string{"Depth": "0"},
+							RawAuth: raw,
+						})
+						if err != nil {
+							return err
+						}
+						if resp.Status != 401 {
+							t.Errorf("malformed auth variant %d %q: status: got %d, want 401", i, raw, resp.Status)
+						}
+					}
 					return nil
 				},
 			},

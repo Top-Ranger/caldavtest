@@ -23,3 +23,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 0.6 | N | `PROPFIND` with invalid XML body | 400 | `0.6-propfind-invalid-xml` |
 | 0.7 | N | `PROPFIND` with unknown/invalid `Depth` header value | 400 | `0.7-propfind-invalid-depth` |
 | 0.8 | P | Unauthenticated request to a protected resource → 401 with `WWW-Authenticate` | 401 | `0.8-unauthenticated-401` |
+| 0.9 | N | Wrong password → 401; malformed `Authorization` header → 401 | 401 | `0.9-wrong-credentials-401` |

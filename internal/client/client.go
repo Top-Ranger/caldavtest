@@ -25,6 +25,7 @@ type Request struct {
 	Headers    map[string]string
 	NoRedirect bool
 	NoAuth     bool
+	RawAuth    string
 }
 
 type Response struct {
@@ -155,6 +156,8 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 	}
 	if req.NoAuth {
 		// send no Authorization header at all
+	} else if req.RawAuth != "" {
+		httpReq.Header.Set("Authorization", req.RawAuth)
 	} else if authHeader != "" {
 		httpReq.Header.Set("Authorization", authHeader)
 	} else {
@@ -171,6 +174,10 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 		return nil, err
 	}
 	return &Response{Status: httpResp.StatusCode, Headers: httpResp.Header, Body: body}, nil
+}
+
+func (c *Client) Credentials() (user, pass string) {
+	return c.user, c.pass
 }
 
 func (c *Client) Log() []LoggedExchange {

@@ -135,7 +135,7 @@ func registerExtensions(r *harness.Runner) {
 				ID: "12.5-bind-loop-rejected", Group: "extensions", Kind: harness.Negative,
 				Requires: []string{"bind"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasBind },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-12-5")
+					col := mkDavCol(ctx, t, "col-12-5")
 					sub := col + "/sub"
 					if err := t.Fixtures.MKCOL(ctx, sub); err != nil {
 						return err
@@ -204,7 +204,7 @@ func registerExtensions(r *harness.Runner) {
 				ID: "12.8-mkcol-redirectref", Group: "extensions", Kind: harness.Positive,
 				Requires: []string{"redirectrefs"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasRedirectRefs },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-12-8")
+					col := mkDavCol(ctx, t, "col-12-8")
 					target := davCol(t, "col-12-8-target")
 					if err := t.Fixtures.MKCOL(ctx, target); err != nil {
 						return err

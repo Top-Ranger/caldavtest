@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -128,6 +129,18 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	return nil, lastErr
 }
 
+func (c *Client) requestURI(path string) string {
+	u, err := url.Parse(c.base)
+	if err != nil {
+		return path
+	}
+	uri := strings.TrimSuffix(u.Path, "/") + path
+	if uri == "" {
+		uri = "/"
+	}
+	return uri
+}
+
 func (c *Client) doOnce(ctx context.Context, req Request) (*Response, error) {
 	resp, err := c.send(ctx, req, "")
 	if err != nil {
@@ -136,7 +149,7 @@ func (c *Client) doOnce(ctx context.Context, req Request) (*Response, error) {
 	if resp.Status == 401 && (c.scheme == "digest" || c.scheme == "auto") {
 		challenge := resp.Headers.Get("WWW-Authenticate")
 		if strings.HasPrefix(strings.ToLower(challenge), "digest") {
-			if hdr := digestAuthorization(req.Method, req.Path, c.user, c.pass, challenge); hdr != "" {
+			if hdr := digestAuthorization(req.Method, c.requestURI(req.Path), c.user, c.pass, challenge); hdr != "" {
 				resp2, err2 := c.send(ctx, req, hdr)
 				if err2 == nil {
 					return resp2, nil

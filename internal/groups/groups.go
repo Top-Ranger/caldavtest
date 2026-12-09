@@ -27,4 +27,5 @@ func Register(r *harness.Runner) {
 	registerExtensions(r)
 	registerDASL(r)
 	registerACL(r)
+	registerOperational(r)
 }

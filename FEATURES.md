@@ -393,3 +393,9 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.17 | N | `REPORT` `DAV:need-privileges` on a request that would fail → 403 with `need-privileges` listing missing privileges | 403 + body | `3.17-need-privileges-report` |
 | 3.18 | P | `ACL REPORT` `DAV:acl` shows `inherited` ACEs from parent collections | 207 | `3.18-inherited-aces-visible` |
 | 3.21 | P | ACE with pseudo-principals `DAV:all` / `DAV:authenticated` / `DAV:unauthenticated` applies as expected | per grant | `3.21-pseudo-principals` |
+
+## 17. Operational & practical HTTP surface (beyond the RFCs — each runs only if detected)
+
+| # | Type | Test | Expected | Case ID |
+|---|---|---|---|---|
+| 17.1 | P | Unauthenticated `GET /` returns an HTML login page directly (200, `text/html`) or redirects to it (302) | 200 + HTML or 302 | `17.1-unauthenticated-root-login-page` |

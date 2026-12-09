@@ -361,6 +361,24 @@ func registerLocking(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "2.15-lock-depth1-400", Group: "locking", Kind: harness.Negative,
+				RequiresFunc: lockRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-2-15")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "LOCK", col, dav.LockBody("caldavtest", 60), map[string]string{
+						"Depth": "1",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 400)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -117,3 +117,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 2.12 | P | Lock refresh extends timeout | 200 | `2.12-lock-refresh-extends` |
 | 2.13 | P | Lock on collection with `Depth: infinity` locks members (verify via child PUT → 423) | 201 | `2.13-lock-collection-infinity-locks-members` |
 | 2.14 | N | `LOCK` with `Depth: 0` does not lock children | child PUT succeeds | `2.14-lock-depth0-children-unlocked` |
+| 2.15 | N | `LOCK` with `Depth: 1` (only 0 or infinity allowed, RFC 4918 §6.3.1) | 400 | `2.15-lock-depth1-400` |

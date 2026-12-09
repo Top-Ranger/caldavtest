@@ -433,3 +433,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 6.7 | N | Scheduling message with invalid iTIP method (e.g. `PUBLISH` to inbox with bad semantics) | 403/400 | `6.7-invalid-itip-method-semantics` |
 | 6.8 | P | `schedule-calendar-transp` (opaque/transparent) property on calendar | 207 | `6.8-schedule-calendar-transp` |
 | 6.9 | N | `POST` to outbox with `Originator`/`Recipient` missing required headers | 400/403 | `6.9-missing-originator-recipient` |
+| 6.10 | P | Inbox `calendar-query` with `comp-filter` on scheduling object resources | 207 | `6.10-inbox-calendar-query` |

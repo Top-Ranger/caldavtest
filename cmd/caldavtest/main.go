@@ -11,6 +11,7 @@ import (
 	"caldavtest/internal/client"
 	"caldavtest/internal/config"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/groups"
 	"caldavtest/internal/harness"
 	"caldavtest/internal/report"
 )
@@ -70,6 +71,7 @@ func run() int {
 		fmt.Println("web UI (loopback only):", ui.URL())
 	}
 
+	groups.Register(runner)
 	runner.Run(ctx)
 	bar.Finish()
 

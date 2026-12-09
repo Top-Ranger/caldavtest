@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"caldavtest/internal/client"
@@ -23,12 +24,15 @@ type Run struct {
 	allowed   []string
 }
 
+var runCounter atomic.Uint64
+
 func NewRun(cl *client.Client, seed int64, allowedPrefixes []string) *Run {
 	if seed == 0 {
 		seed = time.Now().UnixNano()
 	}
 	rng := rand.New(rand.NewSource(seed))
-	id := fmt.Sprintf("run-%s-%06x", time.Now().UTC().Format("20060102T150405Z"), rng.Intn(1<<24))
+	n := runCounter.Add(1)
+	id := fmt.Sprintf("run-%s-%06x-%04x", time.Now().UTC().Format("20060102T150405Z"), rng.Intn(1<<24), n)
 	allowed := make([]string, 0, len(allowedPrefixes))
 	for _, p := range allowedPrefixes {
 		if !strings.HasPrefix(p, "/") {

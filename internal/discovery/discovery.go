@@ -158,6 +158,27 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 	if len(f.AddressbookHomeSet) > 0 {
 		f.AddressbookHome = f.AddressbookHomeSet[0]
 	}
+
+	if resp, err := cl.Do(ctx, client.Request{Method: "GET", Path: "/"}); err == nil {
+		if strings.Contains(resp.Headers.Get("Content-Type"), "text/html") {
+			f.HasWebUI = true
+		}
+	}
+	if f.CalendarHome != "" {
+		if resp, err := cl.Do(ctx, client.Request{Method: "GET", Path: f.CalendarHome, Headers: map[string]string{"Accept": "application/calendar+json"}}); err == nil {
+			if strings.Contains(resp.Headers.Get("Content-Type"), "calendar+json") {
+				f.SupportsJCal = true
+			}
+		}
+	}
+	if f.AddressbookHome != "" {
+		if resp, err := cl.Do(ctx, client.Request{Method: "GET", Path: f.AddressbookHome, Headers: map[string]string{"Accept": "application/vcard+xml, application/xml"}}); err == nil {
+			ct := resp.Headers.Get("Content-Type")
+			if strings.Contains(ct, "vcard+xml") || strings.Contains(ct, "xcard") {
+				f.SupportsXCard = true
+			}
+		}
+	}
 	return f, nil
 }
 

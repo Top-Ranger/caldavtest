@@ -70,6 +70,11 @@ func Load(args []string) (*Config, error) {
 			return nil, fmt.Errorf("-webui-addr: %w", err)
 		}
 	}
+	switch cfg.Client.Auth {
+	case "", "auto", "basic", "digest":
+	default:
+		return nil, fmt.Errorf("-auth must be auto, basic or digest, got %q", cfg.Client.Auth)
+	}
 	return cfg, nil
 }
 

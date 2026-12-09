@@ -1,0 +1,98 @@
+package discovery
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"caldavtest/internal/client"
+	"caldavtest/internal/config"
+)
+
+func fakeServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "OPTIONS":
+			w.Header().Set("DAV", "1, 2, 3, calendar-access, addressbook, sync-collection")
+			w.Header().Set("Allow", "OPTIONS, GET, PUT, PROPFIND, REPORT")
+			w.WriteHeader(200)
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/.well-known/"):
+			w.Header().Set("Location", "/dav/alice/")
+			w.WriteHeader(301)
+		case r.Method == "PROPFIND" && r.URL.Path == "/dav/alice/":
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(207)
+			w.Write([]byte(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:CR="urn:ietf:params:xml:ns:carddav">
+<D:response><D:href>/dav/alice/</D:href><D:propstat><D:prop>
+<D:current-user-principal><D:href>/dav/alice/</D:href></D:current-user-principal>
+<D:calendar-home-set><D:href>/dav/alice/calendars/</D:href></D:calendar-home-set>
+<CR:addressbook-home-set><D:href>/dav/alice/contacts/</D:href></CR:addressbook-home-set>
+<C:schedule-inbox-URL><D:href>/dav/alice/inbox/</D:href></C:schedule-inbox-URL>
+<C:schedule-outbox-URL><D:href>/dav/alice/outbox/</D:href></C:schedule-outbox-URL>
+</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`))
+		case r.Method == "PROPFIND" && r.URL.Path == "/dav/alice/calendars/":
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(207)
+			w.Write([]byte(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+<D:response><D:href>/dav/alice/calendars/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>
+<D:response><D:href>/dav/alice/calendars/personal/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype><D:displayname>Personal</D:displayname></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`))
+		case r.Method == "PROPFIND" && r.URL.Path == "/dav/alice/contacts/":
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(207)
+			w.Write([]byte(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:" xmlns:CR="urn:ietf:params:xml:ns:carddav">
+<D:response><D:href>/dav/alice/contacts/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>
+<D:response><D:href>/dav/alice/contacts/main/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/><CR:addressbook/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`))
+		default:
+			w.WriteHeader(404)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestDiscoverEndToEnd(t *testing.T) {
+	cl, err := client.New(config.ClientConfig{Server: fakeServer(t).URL, User: "alice", Password: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := Discover(context.Background(), cl, config.DiscoveryConfig{WellKnown: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.HasCalendar || !f.HasAddressbook || !f.HasSync {
+		t.Errorf("feature flags wrong: cal=%v ab=%v sync=%v", f.HasCalendar, f.HasAddressbook, f.HasSync)
+	}
+	if f.CurrentPrincipal != "/dav/alice/" {
+		t.Errorf("principal = %q", f.CurrentPrincipal)
+	}
+	if len(f.CalendarHomeSet) != 1 || f.CalendarHomeSet[0] != "/dav/alice/calendars/" {
+		t.Errorf("calendar home set = %v", f.CalendarHomeSet)
+	}
+	if f.ScheduleInboxURL != "/dav/alice/inbox/" || f.ScheduleOutboxURL != "/dav/alice/outbox/" {
+		t.Errorf("schedule urls = %q / %q", f.ScheduleInboxURL, f.ScheduleOutboxURL)
+	}
+	if len(f.CalendarCollections) != 1 || !f.CalendarCollections[0].IsCalendar {
+		t.Errorf("calendar collections = %+v", f.CalendarCollections)
+	}
+	if len(f.AddressbookCollections) != 1 || !f.AddressbookCollections[0].IsAddressbook {
+		t.Errorf("addressbook collections = %+v", f.AddressbookCollections)
+	}
+	paths := f.HomeSetPaths()
+	found := false
+	for _, p := range paths {
+		if p == "/dav/alice/inbox/" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("HomeSetPaths missing inbox: %v", paths)
+	}
+	if !f.Requires("calendar-access") || f.Requires("acl") {
+		t.Error("Requires() logic wrong")
+	}
+}

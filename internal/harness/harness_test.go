@@ -102,6 +102,36 @@ func TestRunErrorAndPanic(t *testing.T) {
 	}
 }
 
+func TestRequiresFuncGating(t *testing.T) {
+	results := &Results{}
+	feats := testFeatures()
+	feats.ScheduleInboxURL = "/dav/alice/inbox/"
+	r := New(Options{Features: feats, Results: results})
+	r.Register(Group{Name: "g", Cases: []Case{
+		{
+			ID: "sched", Group: "g",
+			RequiresFunc: func(f *discovery.Features) bool { return f.ScheduleInboxURL != "" },
+			Run:          func(ctx context.Context, tt *T) error { return nil },
+		},
+		{
+			ID: "nosched", Group: "g",
+			RequiresFunc: func(f *discovery.Features) bool { return f.ScheduleInboxURL == "" },
+			Run:          func(ctx context.Context, tt *T) error { return nil },
+		},
+	}})
+	r.Run(context.Background())
+	byID := map[string]Status{}
+	for _, res := range results.Snapshot() {
+		byID[res.Case.ID] = res.Status
+	}
+	if byID["sched"] != StatusPass {
+		t.Errorf("sched = %s, want PASS", byID["sched"])
+	}
+	if byID["nosched"] != StatusSkip {
+		t.Errorf("nosched = %s, want SKIP", byID["nosched"])
+	}
+}
+
 func TestNoFailuresWhenAllPass(t *testing.T) {
 	results := &Results{}
 	r := New(Options{Features: testFeatures(), Results: results})

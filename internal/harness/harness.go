@@ -30,11 +30,12 @@ const (
 )
 
 type Case struct {
-	ID       string
-	Group    string
-	Kind     Kind
-	Requires []string
-	Run      func(ctx context.Context, t *T) error
+	ID           string
+	Group        string
+	Kind         Kind
+	Requires     []string
+	RequiresFunc func(f *discovery.Features) bool
+	Run          func(ctx context.Context, t *T) error
 }
 
 type T struct {
@@ -208,7 +209,8 @@ func (r *Runner) Run(ctx context.Context) *Results {
 	var wg sync.WaitGroup
 	for _, g := range r.groups {
 		for _, c := range g.Cases {
-			if !r.opts.Features.Requires(c.Requires...) {
+			if !r.opts.Features.Requires(c.Requires...) ||
+				(c.RequiresFunc != nil && !c.RequiresFunc(r.opts.Features)) {
 				results.add(Result{Case: c, Status: StatusSkip, Detail: "not advertised"})
 				continue
 			}
@@ -241,7 +243,9 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 		fx := fixtures.NewRun(r.opts.Client, r.opts.Seed, r.opts.FixturePrefixes)
 		t.Fixtures = fx
 		defer func() {
-			if cerrs := fx.Cleanup(context.Background()); len(cerrs) > 0 {
+			cleanCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if cerrs := fx.Cleanup(cleanCtx); len(cerrs) > 0 {
 				if res.Status == StatusPass {
 					res.Status = StatusError
 				}

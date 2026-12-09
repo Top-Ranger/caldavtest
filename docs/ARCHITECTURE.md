@@ -30,9 +30,13 @@ internal/ical           iCalendar/iTIP model, parse+serialize, RFC 5545/5546
                         validation helpers (CRLF, folding, required props)
 internal/vcard          vCard 3.0/4.0 model, parse+serialize, RFC 6350/6764 checks
 internal/fixtures       Test-data management (see below)
-internal/harness        Runner: group registry, gating, P/N execution, fixtures
-                        lifecycle, result collection, panic recovery per test
-internal/report         Reporters: console, JUnit XML, JSON; sanitization of secrets
+internal/harness        Runner: group registry, gating (Requires/RequiresFunc),
+                        P/N execution, fixtures lifecycle, result collection,
+                        panic recovery per test, OnResult progress callback
+internal/groups         Roadmap sections as test groups; groups.Register(runner)
+internal/report         Reporters: console, JUnit XML, JSON; sanitized log file;
+                        loopback web UI; CLI progress bar; secret redaction
+internal/testdata       Embedded golden payloads (go:embed) under data/
 ```
 
 Data flow: `config -> client -> discovery -> harness -> (fixtures, dav/ical/vcard) -> report`.
@@ -78,21 +82,20 @@ Test data comes from three layers, chosen by what the test needs:
 
 ### 1. Static golden payloads (embedded)
 
-`testdata/` is embedded with `go:embed` and versioned in git:
+`internal/testdata/data/` is embedded with `go:embed` and versioned in git
+(accessed via `testdata.MustGet("ical/valid/event.ics")` etc.):
 
-- `testdata/ical/valid/*.ics` — valid VEVENT/VTODO/VJOURNAL, recurring events,
-  VTIMEZONE, VALARM, multi-component resources.
-- `testdata/ical/invalid/*.ics` — each file violates exactly one RFC 5545 rule
-  (bare LF, >75-octet unfolded line, missing UID/DTSTAMP, bad DATE-TIME, VALARM at
-  top level, DTEND+DURATION, …) so failures map to a known cause.
-- `testdata/vcard/valid|invalid/*.vcf` — vCard 3.0/4.0, binary PHOTO, one file per
-  RFC 6350/6764 violation.
-- `testdata/itip/*.ics` — iTIP REQUEST/REPLY/CANCEL/COUNTER/PUBLISH/FREEBUSY per
-  RFC 5546 method tables (valid and invalid variants).
-- `testdata/xml/*.xml` — PROPFIND/REPORT request bodies (calendar-query filters,
-  addressbook-query, sync-collection, basicsearch) including malformed variants.
+- `data/ical/valid/*.ics` — valid VEVENT/VTODO, recurring events.
+- `data/ical/invalid/*.ics` — each file violates exactly one RFC 5545 rule
+  (bare LF, >75-octet unfolded line, missing UID, DTEND+DURATION, …) so
+  failures map to a known cause.
+- `data/vcard/valid|invalid/*.vcf` — vCard 3.0/4.0, one file per RFC 6350/6764
+  violation.
+- `data/itip/valid|invalid/*.ics` — iTIP REQUEST per RFC 5546 method tables.
 
-Static payloads are immutable; tests never write into `testdata/`.
+Request-body XML (PROPFIND/REPORT filters) is built by `internal/dav` builders,
+not stored as files. Static payloads are immutable; tests never write into the
+embedded FS.
 
 ### 2. Generative fixtures (per run)
 
@@ -100,7 +103,8 @@ Anything that must be unique or server-assigned is generated with a **seeded**
 RNG (seed from `--seed`, random if unset; the seed is printed and stored in the
 report so any run is reproducible):
 
-- Run ID: `run-<UTC timestamp>-<random hex>`; every created collection/resource
+- Run ID: `run-<UTC timestamp>-<random hex>-<counter>` (the atomic counter makes
+  parallel per-case runs collision-free); every created collection/resource
   name embeds it, e.g. `caldavtest-<runid>-cal-basic/`, `event-<n>.ics`.
 - UID/DTSTAMP values for generated iCalendar: `UID: <uuid>@caldavtest.local`.
 - Random-but-seeded property values (summaries, emails) for search/filter tests.
@@ -179,8 +183,19 @@ declare fixtures -> build requests from golden/golden+generated data
 ## Build & layout
 
 ```
-cmd/caldavtest/main.go
-internal/{config,client,discovery,dav,ical,vcard,fixtures,harness,report}
-testdata/{ical,vcard,itip,xml}/{valid,invalid}
-go.mod (module caldavtest; stdlib + minimal deps only: golang.org/x/net for digest auth)
+cmd/caldavtest/            CLI entrypoint
+assets/                    logo.svg (embedded, served by the web UI)
+internal/
+  config/                  flags + env, validation (loopback-only web UI addr)
+  client/                  HTTP transport: Basic/Digest auth, cookie jar, retries,
+                           NoRedirect/NoAuth per request, exchange log
+  discovery/               OPTIONS/well-known/principal -> Features
+  dav/                     typed multistatus + request-body builders
+  ical/ vcard/             payload builders + validators
+  testdata/                embedded golden payloads under data/
+  fixtures/                per-run namespaced fixtures, path guard, verified cleanup
+  harness/                 runner, gating (Requires/RequiresFunc), P/N, assertions
+  groups/                  roadmap sections as test groups (groups.Register)
+  report/                  console/junit/json, log file, web UI, CLI progress bar
+go.mod                     module caldavtest; stdlib only (no external deps)
 ```

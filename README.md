@@ -5,79 +5,129 @@
 The logo is derived from the Go gopher, originally designed by [Renée French](https://reneefrench.blogspot.com/) and licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 A black-box conformance and interoperability test suite for **CalDAV** and **CardDAV**
-servers, written in Go. The suite requires only a running server instance and valid
-credentials; it performs no server-side changes beyond the fixtures it creates and
-cleans up.
+servers, written in Go. The suite needs only a running server and valid credentials;
+it never touches server internals, and it creates and cleans up all of its own test
+data, so runs are repeatable and non-destructive.
 
-## Scope
+## Documentation map
 
-The suite validates servers against the WebDAV / CalDAV / CardDAV family of RFCs:
+| Document | Contents |
+|----------|----------|
+| [docs/ROADMAP.md](docs/ROADMAP.md) | The complete test plan: 349 feature-gated positive/negative cases across 17 sections, sorted by advertised server features, each mapped to its RFC |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design of the tester: packages, discovery, execution model, fixture/test-data lifecycle, secrets handling |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to add a roadmap section or test case, run the suite, and open a PR |
+
+## RFC coverage
 
 | RFC | Title | Relevance |
 |-----|-------|-----------|
 | RFC 9110 | HTTP Semantics | Base HTTP method/status semantics used by WebDAV |
-| RFC 4918 | HTTP Extensions for Web Distributed Authoring and Versioning (WebDAV) | Core methods: OPTIONS, PROPFIND, PROPPATCH, MKCOL, COPY, MOVE, LOCK, UNLOCK, GET, PUT, DELETE |
-| RFC 7232 | Conditional Requests in HTTP | If-Match / If-None-Match / If-Modified-Since / If-Unmodified-Since precondition handling |
-| RFC 7240 | Prefer Header Field in WebDAV | `Prefer: return=minimal` / `return=representation` on PUT/POST/PATCH |
-| RFC 5689 | Extended MKCOL for WebDAV | Collection creation with a request body |
-| RFC 3744 | WebDAV Access Control Protocol (ACL) | Principals, privileges, ACL REPORT, ACEs |
-| RFC 3253 | Versioning Extensions to WebDAV (DeltaV) | VERSION-CONTROL, CHECKOUT/CHECKIN, MKWORKSPACE, version REPORTs (optional) |
-| RFC 4791 | Calendaring Extensions to WebDAV (CalDAV) | Calendar collections, MKCALENDAR, calendar-query / calendar-multiget / free-busy-query REPORTs |
-| RFC 6638 | Scheduling Extensions to CalDAV | Schedule in/outbox, iTIP scheduling messages, free/busy, schedule-agent negotiation |
-| RFC 6578 | Collection Synchronization for WebDAV | sync-collection REPORT with sync tokens |
-| RFC 6352 | CardDAV: vCard Extensions to WebDAV | Address book collections, addressbook-query / addressbook-multiget REPORTs |
-| RFC 5545 | Internet Calendaring and Scheduling (iCalendar) | Validation of calendar object data |
-| RFC 6350 / RFC 6764 | vCard 3.0 / vCard 4.0 | Validation of address book object data |
-| RFC 7953 | Calendar Availability (VAVAILABILITY) | Optional availability extension |
-| RFC 4331 | WebDAV Quota | Optional: quota-available-bytes / quota-used-bytes, 507 on overflow |
-| RFC 5842 | Binding Extensions to WebDAV | Optional: BIND/UNBIND multiple URIs per resource |
-| RFC 3648 | Ordered Collections | Optional: ORDERPATCH member ordering |
-| RFC 4437 | Redirect References | Optional: redirect reference resources |
-| RFC 5397 | WebDAV Current Principal Extension | `current-user-principal` discovery on any resource |
-| RFC 5323 | WebDAV SEARCH (DASL) | `basicsearch` REPORT, query grammars, ordering, limits |
-| RFC 5546 | iCalendar Transport-Independent Interoperability (iTIP) | Per-method required properties of scheduling messages |
-| RFC 7265 | jCal (JSON iCalendar) | `application/calendar+json` content negotiation |
-| RFC 6351 | xCard (XML vCard) | XML vCard content negotiation |
-| RFC 8288 | Web Linking | `Link` header syntax on responses |
+| RFC 4918 | WebDAV | Core methods: OPTIONS, PROPFIND, PROPPATCH, MKCOL, COPY, MOVE, LOCK, UNLOCK, GET, PUT, DELETE |
+| RFC 7232 | Conditional Requests in HTTP | If-Match / If-None-Match / If-Modified-Since / If-Unmodified-Since |
+| RFC 7240 | Prefer Header in WebDAV | `Prefer: return=minimal` / `return=representation` |
 | RFC 5789 | PATCH Method for HTTP | XML patch documents on resources |
-| RFC 7616 | HTTP Digest Access Authentication | Auth scheme matrix |
+| RFC 5689 | Extended MKCOL | Collection creation with a request body |
+| RFC 3744 | WebDAV ACL | Principals, privileges, ACEs, ACL REPORT, need-privileges |
+| RFC 3253 | DeltaV | VERSION-CONTROL, CHECKOUT/CHECKIN, MKWORKSPACE (optional) |
+| RFC 4791 | CalDAV | MKCALENDAR, calendar-query / multiget / free-busy-query, calendar properties |
+| RFC 6638 | CalDAV Scheduling | Schedule in/outbox, iTIP over HTTP, calendar proxy |
+| RFC 6578 | Collection Synchronization | sync-collection REPORT, sync tokens |
+| RFC 6352 | CardDAV | Address books, addressbook-query / multiget |
+| RFC 5545 | iCalendar | Calendar payload validation |
+| RFC 5546 | iTIP | Scheduling message payload rules per method |
+| RFC 6350 / RFC 6764 | vCard 3.0 / 4.0 | Address book payload validation |
+| RFC 7265 / RFC 6351 | jCal / xCard | JSON and XML content negotiation |
+| RFC 5397 | Current Principal Extension | `current-user-principal` discovery |
+| RFC 5323 | WebDAV SEARCH (DASL) | basicsearch REPORT (optional) |
+| RFC 5785 | Well-Known URIs | `/.well-known/caldav`, `/.well-known/carddav` |
+| RFC 8288 | Web Linking | `Link` headers |
+| RFC 7616 | HTTP Digest Auth | Auth scheme matrix |
+| RFC 4331 / 5842 / 3648 / 4437 / 7953 | Optional extensions | Quota, bindings, ordered collections, redirect refs, VAVAILABILITY |
 
-Beyond the RFCs, the roadmap also covers the practical HTTP surface of real
-servers (web UI login/CSRF/session handling, compression, TLS/HTTP2, rate
-limiting, CORS, request-smuggling probes) — see roadmap section 17, all
-gated on detection and reported as `SKIP` when absent.
+Beyond the RFCs, roadmap section 17 covers the practical HTTP surface of real servers
+(web UI login/CSRF/sessions, compression, TLS/HTTP2, rate limiting, CORS,
+request-smuggling probes) — detection-gated, reported as `SKIP` when absent.
 
 ## How it works
 
-1. **Discovery** — the suite starts with `OPTIONS` on the server root and reads the
-   `DAV` response header, plus `PROPFIND` on the current-user principal for
-   `calendar-home-set`, `addressbook-home-set`, schedule inbox/outbox URLs and
-   principal-collection-set. The advertised feature set drives which test groups run.
-2. **Feature-gated test groups** — every test group is tied to a server-advertised
-   capability (e.g. `calendar-access`, `addressbook`, `acl`, `sync-collection`,
-   `calendar-proxy`, `version-control`). Groups whose feature is not advertised are
-   skipped and reported as such, so the suite can run against any compliant subset.
-3. **Positive and negative tests** — each feature area contains positive tests
-   (happy-path behavior must succeed and return spec-mandated status codes and
-   properties) and negative tests (malformed requests, wrong content types, missing
-   preconditions, unauthorized access, invalid iCalendar/vCard payloads must be
-   rejected with the spec-mandated 4xx codes and must not corrupt state).
-4. **Fixtures** — each group creates its own collections/objects, exercises them, and
-   deletes them on teardown, so runs are repeatable and non-destructive.
-
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the full, feature-sorted test plan.
+1. **Discovery** — `OPTIONS` reads the `DAV` header; `/.well-known` is probed;
+   `current-user-principal` is resolved and queried for `calendar-home-set`,
+   `addressbook-home-set`, schedule inbox/outbox URLs, etc. The result is a
+   `Features` struct that gates every test group.
+2. **Feature-gated groups** — a group runs only if its feature is advertised
+   (`DAV` token or predicate); otherwise its cases report `SKIP (not advertised)`.
+3. **Positive and negative cases** — positives assert spec-mandated status codes and
+   properties; negatives assert malformed/unauthorized/invalid requests are rejected
+   with the spec-mandated 4xx codes without corrupting state.
+4. **Fixtures** — every case gets a per-run namespaced fixture set under the
+   discovered home sets, guarded by a client-side path allow-list, and torn down
+   with verification (404 checks) even on failure.
 
 ## Usage
 
 ```sh
+# build / run
+go build ./cmd/caldavtest
 go run ./cmd/caldavtest -server https://dav.example.com -user alice -pass secret
-go run ./cmd/caldavtest -server https://dav.example.com -user alice -pass secret -report junit -out report.xml
-# sanitized run log (requests/responses) to a file:
-go run ./cmd/caldavtest -server https://dav.example.com -user alice -pass secret -log-file run.log
-# live results web UI, loopback only (refuses non-loopback addresses):
-go run ./cmd/caldavtest -server https://dav.example.com -user alice -pass secret -webui -webui-addr 127.0.0.1:8080
+
+# machine-readable report for CI
+go run ./cmd/caldavtest -server ... -report junit -out report.xml
+
+# sanitized run log (all HTTP exchanges, credentials redacted)
+go run ./cmd/caldavtest -server ... -log-file run.log
+
+# live results web UI (loopback only; non-loopback bind is refused)
+go run ./cmd/caldavtest -server ... -webui -webui-addr 127.0.0.1:8080
 ```
 
-Configuration is via flags or environment variables (`CALDAVTEST_SERVER`,
-`CALDAVTEST_USER`, `CALDAVTEST_PASS`). TLS verification can be relaxed for lab
-servers with `-insecure`.
+All flags have env equivalents (`CALDAVTEST_SERVER`, `CALDAVTEST_USER`,
+`CALDAVTEST_PASS`, `CALDAVTEST_AUTH`):
+
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `-server` | — (required) | Server base URL |
+| `-user` / `-pass` | — (required) | Credentials |
+| `-auth` | `auto` | `auto`, `basic`, or `digest` (RFC 7616) |
+| `-insecure` | `false` | Skip TLS verification (lab servers only) |
+| `-req-timeout` | `30s` | Per-request timeout |
+| `-timeout` | `30m` | Global run timeout |
+| `-parallel` | `1` | Parallel test cases (fixture names are collision-free) |
+| `-seed` | random | RNG seed for generated fixtures (recorded in reports) |
+| `-report` / `-out` | `console` / stdout | `console`, `junit`, or `json` |
+| `-log-file` | — | Sanitized run log file |
+| `-webui` / `-webui-addr` | off / `127.0.0.1:8080` | Live web UI, loopback only |
+| `-well-known` | `true` | Probe `/.well-known` endpoints during discovery |
+
+Exit codes: `0` all pass/skip, `1` failures, `2` usage/config error.
+During a run, stderr shows a live progress bar (counts of pass/fail/skip/error);
+with `-webui` the same progress is a stacked bar in the browser, together with the
+per-case results table and `/results.json`.
+
+## Repository layout
+
+```
+cmd/caldavtest/         CLI entrypoint (flags -> discovery -> run -> report)
+assets/                 logo (embedded via go:embed, served by the web UI)
+internal/
+  config/               flags + env, validation (incl. loopback-only web UI)
+  client/               HTTP transport: Basic/Digest auth, cookie jar, retries,
+                        per-request NoRedirect/NoAuth, sanitized exchange log
+  discovery/            OPTIONS/well-known/principal PROPFIND -> Features
+  dav/                  typed multistatus model + all request-body builders
+  ical/ vcard/          payload builders + RFC 5545/6350/6764 validators
+  testdata/             embedded golden payloads (valid/invalid ics, vcf, iTIP)
+  fixtures/             per-run namespaced fixtures, path guard, verified cleanup
+  harness/              group/case runner, feature gating, P/N kinds, assertions
+  groups/               roadmap sections as test groups (registration point)
+  report/               console/junit/json, log file, web UI, CLI progress bar
+docs/                   ROADMAP.md (test plan), ARCHITECTURE.md (design)
+```
+
+## Development
+
+```sh
+go build ./... && go vet ./... && go test ./...   # all must pass
+gofmt -l .                                          # must print nothing
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to implement the next roadmap section.

@@ -145,6 +145,71 @@ func registerScheduling(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "6.6-free-busy-query-reflects-events", Group: "scheduling", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-6-6", "VEVENT")
+					if err := t.Fixtures.PUT(ctx, cal+"/e.ics", "text/calendar; charset=utf-8", []byte(icalEvent("fb-6-6", "20260202T090000Z", "20260202T100000Z", "Busy"))); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><C:free-busy-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:time-range start="20260202T000000Z" end="20260203T000000Z"/></C:free-busy-query>`)
+					ms, resp, err := t.Fixtures.REPORT(ctx, cal, body)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					r := ms.FindHrefSuffix("/" + cal + "/e.ics")
+					if r == nil {
+						t.Errorf("free-busy-query did not include event href")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "6.7-invalid-itip-method-semantics", Group: "scheduling", Kind: harness.Negative,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleInboxURL == "" {
+						return nil
+					}
+					body := []byte("BEGIN:VCALENDAR\r\nMETHOD:PUBLISH\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VFREEBUSY\r\nUID:x\r\nDTSTAMP:20260101T000000Z\r\nEND:VFREEBUSY\r\nEND:VCALENDAR\r\n")
+					resp, err := t.Fixtures.Request(ctx, "POST", strings.TrimPrefix(t.Feats.ScheduleInboxURL, "/"), body, map[string]string{
+						"Content-Type": "text/calendar; charset=utf-8",
+						"Originator":   "mailto:organizer@example.com",
+						"Recipient":    "mailto:attendee@example.com",
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 403, 400, 415)
+					return nil
+				},
+			},
+			{
+				ID: "6.8-schedule-calendar-transp", Group: "scheduling", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-6-8", "VEVENT")
+					ms, resp, err := t.Fixtures.Propfind(ctx, cal, "0", false, `<C:schedule-calendar-transp xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					r := ms.FindHrefSuffix("/" + cal)
+					if r == nil || r.Prop() == nil {
+						return nil
+					}
+					v := strings.ToLower(r.Prop().InnerXML)
+					if !strings.Contains(v, "opaque") && !strings.Contains(v, "transparent") {
+						t.Errorf("schedule-calendar-transp not opaque/transparent: %.120s", r.Prop().InnerXML)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

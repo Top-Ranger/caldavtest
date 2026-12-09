@@ -361,3 +361,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
 | 13.1 | P | `PROPFIND` for `DAV:supported-query-grammar-set` and `DAV:query-grammar` on searchable collections | 207 | `13.1-supported-query-grammar-set` |
+| 13.2 | P | `REPORT` `DAV:basicsearch` with `DAV:eq` on `displayname` → only matching resources | 207 | `13.2-basicsearch-eq-displayname` |

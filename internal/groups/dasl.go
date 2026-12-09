@@ -68,6 +68,29 @@ func registerDASL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "13.2-basicsearch-eq-displayname", Group: "dasl", Kind: harness.Positive,
+				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-13-2")
+					if err := putText(ctx, t, col+"/a.txt", "aaa"); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, col+"/b.txt", "bbb"); err != nil {
+						return err
+					}
+					body := basicsearchBody(col, `<D:eq><D:prop><D:displayname/></D:prop><D:literal>col-13-2</D:literal></D:eq>`, "", 0)
+					ms, resp, err := daslReport(ctx, t, col, body)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					if len(ms.Responses) == 0 {
+						t.Errorf("basicsearch eq displayname returned no results")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

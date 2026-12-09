@@ -161,7 +161,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 13.2 | P | `REPORT` `DAV:basicsearch` with `DAV:eq` on `displayname` → only matching resources | 207 |
 | 13.3 | P | `DAV:and` / `DAV:or` / `DAV:not` combinations of `DAV:eq`/`DAV:gt`/`DAV:lt`/`DAV:lte`/`DAV:gte` on `getlastmodified`, `getcontentlength` | 207, correct result set |
 | 13.4 | P | `DAV:like` (SQL LIKE with `%`/`_`) and `DAV:contains` on string dead properties | 207 |
 | 13.5 | P | `DAV:is-defined` on an optional property | 207 |

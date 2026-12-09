@@ -167,7 +167,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 10.1 | P | Valid VEVENT/VTODO/VJOURNAL round-trip: PUT → PROPFIND calendar-data identical | 207 |
 | 10.2 | N | iCalendar with missing required props (UID, DTSTAMP in VEVENT) | 400/403 |
 | 10.3 | N | iCalendar with invalid DATE-TIME (bad format) | 400/403 |
 | 10.4 | N | iCalendar with VALARM outside component / invalid nesting | 400/403 |

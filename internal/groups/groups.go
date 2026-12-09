@@ -18,4 +18,5 @@ func Register(r *harness.Runner) {
 	registerLocking(r)
 	registerCalDAV(r)
 	registerCardDAV(r)
+	registerPayload(r)
 }

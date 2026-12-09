@@ -243,3 +243,11 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.27 | N | `addressbook-multiget` with empty href list | 400 | `8.27-multiget-empty-hrefs-400` |
 | 8.28 | N | `addressbook-query` `param-filter` on a property that takes no parameters | 400 or empty result (documented) | `8.28-param-filter-parameterless` |
 | 8.29 | N | vCard body `VERSION` disagrees with the `Content-Type` version parameter | 415/400 | `8.29-version-mismatch` |
+
+---
+
+## 10. iCalendar / vCard payload validation (RFC 5545 / RFC 6350 / RFC 6764)
+
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 10.1 | P | Valid VEVENT/VTODO/VJOURNAL round-trip: PUT → PROPFIND calendar-data identical | 207 | `10.1-vevent-vtodo-vjournal-roundtrip` |

@@ -339,3 +339,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 4.8 | N | `MKWORKSPACE` with invalid body | 400 | `4.8-mkworkspace-invalid-body` |
 | 4.9 | N | `REPORT` with unknown report name | 400/403 | `4.9-unknown-report` |
 | 4.10 | P | `LABEL`/`DELETE` on versions per supported-report-set | per report set | `4.10-label-version` |
+| 4.11 | N | `REPORT version-tree` on a non-version-controlled resource | 403 | `4.11-version-tree-on-non-vc-resource` |

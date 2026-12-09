@@ -70,7 +70,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 4.11 | N | `REPORT version-tree` on a non-version-controlled resource | 403 |
 | 4.12 | N | `CHECKOUT` on a collection (only resources can be checked out) | 403 |
 
 ## 5. CalDAV core (RFC 4791) — runs if `calendar-access` in `DAV` and `calendar-home-set` found

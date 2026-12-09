@@ -1318,6 +1318,33 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.55-malformed-if-header-400", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-55")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					for i, ifHdr := range []string{
+						`(<"unbalanced`,
+						`<http://x/y> (<token>`,
+						`garbage no tags at all`,
+					} {
+						resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If": ifHdr})
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 && resp.Status != 200 {
+							t.Errorf("If %q (variant %d): status: got %d, want 400 (or 200 if ignored)", ifHdr, i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

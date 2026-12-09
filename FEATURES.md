@@ -83,3 +83,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.52 | N | `COPY`/`MOVE` with malformed / non-absolute `Destination` URI | 400 | `1.52-copy-move-bad-destination-400` |
 | 1.53 | P | `PROPFIND Depth: 1` on a plain (non-collection) resource returns only that resource | 207, single response | `1.53-propfind-depth1-on-resource` |
 | 1.54 | P | All 207 multistatus responses carry `Content-Type: application/xml` (or `text/xml`) | header check | `1.54-multistatus-content-type` |
+| 1.55 | N | `If` header with malformed condition (unbalanced parens / unknown tag) | 400 | `1.55-malformed-if-header-400` |

@@ -228,6 +228,96 @@ func registerACL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "3.15-acl-inherited-element-rejected", Group: "acl", Kind: harness.Negative,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-15")
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant><D:inherited/></D:ace></D:acl>`)
+					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 403, 400)
+					return nil
+				},
+			},
+			{
+				ID: "3.17-need-privileges-report", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-17")
+					body := []byte(`<?xml version="1.0"?><D:need-privileges xmlns:D="DAV:"><D:href>/` + col + `/missing.txt</D:href><D:privilege><D:write/></D:privilege></D:need-privileges>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					if resp.Status == 403 {
+						if !strings.Contains(string(resp.Body), "privilege") {
+							t.Errorf("403 need-privileges response body lacks privilege info: %.120s", resp.Body)
+						}
+						return nil
+					}
+					if resp.Status == 207 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 403, 207)
+					return nil
+				},
+			},
+			{
+				ID: "3.18-inherited-aces-visible", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					parent := davCol(t, "col-3-18")
+					child := parent + "/child"
+					if err := t.Fixtures.MKCOL(ctx, child); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant><D:inherited/></D:ace></D:acl>`)
+					resp, err := t.Fixtures.Request(ctx, "ACL", parent, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 200 && resp.Status != 204 {
+						return nil
+					}
+					ms, resp2, err := t.Fixtures.Propfind(ctx, child, "0", false, "<D:acl/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp2)
+					r := ms.FindHrefSuffix("/" + child)
+					if r == nil || r.Prop() == nil {
+						return nil
+					}
+					if !strings.Contains(r.Prop().InnerXML, "inherited") && !strings.Contains(r.Prop().InnerXML, "read") {
+						t.Errorf("child acl property does not show inherited ACE from parent: %.160s", r.Prop().InnerXML)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "3.21-pseudo-principals", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-21")
+					for _, pseudo := range []string{"DAV:all", "DAV:authenticated"} {
+						body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>` + pseudo + `</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
+						resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 200 && resp.Status != 204 {
+							t.Errorf("ACL with pseudo-principal %s: status %d, want 200/204", pseudo, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

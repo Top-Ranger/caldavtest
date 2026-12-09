@@ -47,7 +47,6 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.8 | N | Authenticated as user B, attempt `PROPFIND`/`GET` on user A's collection with no grant | 403 |
 | 3.9 | P | Grant `DAV:read` to user B; B can now GET/PROPFIND | 200/207 |
 | 3.10 | N | Grant only `read`, B attempts `PUT` | 403 |
-| 3.15 | N | `ACL` setting an ACE with `inherited` element by a client | 403 |
 | 3.16 | N | Principal without `DAV:write-acl` privilege attempts `ACL` method | 403 |
 | 3.17 | N | `REPORT` `DAV:need-privileges` on a request that would fail → 403 with `need-privileges` listing missing privileges | 403 + body |
 | 3.18 | P | `ACL REPORT` `DAV:acl` shows `inherited` ACEs from parent collections | 207 |

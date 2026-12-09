@@ -886,6 +886,29 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.30g-free-busy-fbtype", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-30g", "VEVENT")
+					obj := cal + "/transp.ics"
+					evt := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "SUMMARY:Valid event", "SUMMARY:Transp\r\nTRANSP:TRANSPARENT")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><free-busy-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data/></D:prop><C:time-range start="20260601T000000Z" end="20260602T000000Z"/></free-busy-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					folded := normalizeWS(string(resp.Body))
+					if strings.Contains(folded, "FREEBUSY") && strings.Contains(folded, "BUSY") && !strings.Contains(folded, "TRANSPARENT") {
+						t.Errorf("transparent event reported as BUSY in free-busy")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

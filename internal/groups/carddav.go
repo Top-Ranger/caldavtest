@@ -569,6 +569,19 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.22-delete-missing-card-404", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-22")
+					resp, err := t.Fixtures.Request(ctx, "DELETE", ab+"/no-such.vcf", nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 404)
+					return nil
+				},
+			},
 		},
 	})
 }

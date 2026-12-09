@@ -295,6 +295,32 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.8-calendar-timezone", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-8", "VEVENT")
+					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false,
+						`<C:calendar-timezone xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + cal)
+					if r == nil || r.Prop() == nil {
+						return nil
+					}
+					if strings.Contains(r.Prop().InnerXML, "VTIMEZONE") {
+						return nil
+					}
+					for _, ps := range r.Propstats {
+						if strings.Contains(ps.Status, "404") {
+							return nil
+						}
+					}
+					t.Errorf("calendar-timezone neither VTIMEZONE nor 404 propstat")
+					return nil
+				},
+			},
 		},
 	})
 }

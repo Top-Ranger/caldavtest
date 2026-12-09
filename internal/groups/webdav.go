@@ -1414,6 +1414,37 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.46-patch-xml", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-46")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					patch := []byte(`<?xml version="1.0"?><D:patch xmlns:D="DAV:" xmlns:X="urn:caldavtest:t"><D:set><D:prop><X:color>red</X:color></D:prop></D:set></D:patch>`)
+					resp, err := t.Fixtures.Request(ctx, "PATCH", obj, patch, map[string]string{"Content-Type": "application/xml; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					if resp.Status == 405 || resp.Status == 501 {
+						return nil
+					}
+					t.ExpectStatus(resp.Status, 207)
+					ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false, `<X:color xmlns:X="urn:caldavtest:t"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + obj)
+					if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().InnerXML, "red") {
+						t.Errorf("PATCH did not set property to red")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

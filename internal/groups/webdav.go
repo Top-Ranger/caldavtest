@@ -2,8 +2,11 @@ package groups
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"time"
 
+	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
 	"caldavtest/internal/harness"
 )
@@ -407,6 +410,35 @@ func registerWebDAV(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatusIn(resp.Status, 409, 403)
+					return nil
+				},
+			},
+			{
+				ID: "1.14-put-content-length-mismatch", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-14")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					shortCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+					defer cancel()
+					override := int64(999)
+					resp, err := t.Client.Do(shortCtx, client.Request{
+						Method: "PUT", Path: "/" + obj, Body: []byte("12345"),
+						Headers:               map[string]string{"Content-Type": "text/plain"},
+						ContentLengthOverride: &override,
+					})
+					if err != nil {
+						if errors.Is(err, context.DeadlineExceeded) {
+							return nil
+						}
+						return err
+					}
+					if resp.Status == 400 || resp.Status == 408 || resp.Status == 413 {
+						return nil
+					}
+					t.Errorf("status: got %d, want 400/408/413 (or request hang guarded by timeout)", resp.Status)
 					return nil
 				},
 			},

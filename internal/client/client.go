@@ -26,6 +26,9 @@ type Request struct {
 	NoRedirect bool
 	NoAuth     bool
 	RawAuth    string
+	// ContentLengthOverride, when non-nil, replaces the request
+	// Content-Length, allowing deliberate mismatch/truncation probes.
+	ContentLengthOverride *int64
 }
 
 type Response struct {
@@ -147,6 +150,9 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 	if req.Path == "*" {
 		httpReq.URL.Opaque = "*"
 		httpReq.URL.Path = ""
+	}
+	if req.ContentLengthOverride != nil {
+		httpReq.ContentLength = *req.ContentLengthOverride
 	}
 	for k, v := range req.Headers {
 		httpReq.Header.Set(k, v)

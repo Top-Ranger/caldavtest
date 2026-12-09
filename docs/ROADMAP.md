@@ -33,7 +33,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 1.14 | N | `PUT` with `Content-Length` mismatch / truncated body | 400 |
 | 1.15 | P | `GET` with `Range` header | 206 with correct `Content-Range` |
 | 1.16 | N | `GET` with unsatisfiable `Range` | 416 |
 | 1.17 | P | `COPY` resource → destination; verify content and properties | 201 |

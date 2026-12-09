@@ -428,3 +428,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 6.2 | P | `schedule-agent` property values (`server`, `client`, `none`) honored | 207 | `6.2-schedule-agent-property` |
 | 6.3 | P | POST valid iTIP REQUEST to outbox → scheduling processed, 202/204 | 202/204 | `6.3-post-itip-request-outbox` |
 | 6.4 | N | POST malformed iTIP to outbox | 400/415 | `6.4-post-malformed-itip` |
+| 6.5 | N | POST to inbox with `Content-Type: text/plain` | 415 | `6.5-post-text-plain-to-inbox` |

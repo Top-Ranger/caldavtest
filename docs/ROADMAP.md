@@ -75,7 +75,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 6.5 | N | POST to inbox with `Content-Type: text/plain` | 415 |
 | 6.6 | P | free/busy via `free-busy-query` reflects scheduled events | 207 |
 | 6.7 | N | Scheduling message with invalid iTIP method (e.g. `PUBLISH` to inbox with bad semantics) | 403/400 |
 | 6.8 | P | `schedule-calendar-transp` (opaque/transparent) property on calendar | 207 |

@@ -340,3 +340,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 4.9 | N | `REPORT` with unknown report name | 400/403 | `4.9-unknown-report` |
 | 4.10 | P | `LABEL`/`DELETE` on versions per supported-report-set | per report set | `4.10-label-version` |
 | 4.11 | N | `REPORT version-tree` on a non-version-controlled resource | 403 | `4.11-version-tree-on-non-vc-resource` |
+| 4.12 | N | `CHECKOUT` on a collection (only resources can be checked out) | 403 | `4.12-checkout-on-collection` |

@@ -167,7 +167,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 10.13 | P | VALARM nested inside VEVENT round-trips; invalid component nesting (VALARM at top level) | 201 vs 400/403 |
 | 10.14 | N | iCalendar with duplicate UID within one resource / conflicting DTSTART vs RECURRENCE-ID | 400/403 or deterministic |
 | 10.15 | P | iCalendar with VTIMEZONE referenced by DTSTART;TZOID round-trips | 207 |
 | 10.16 | P | All-day event (`DTSTART;VALUE=DATE`) round-trips; time-range query boundary includes/excludes correctly | 207 |

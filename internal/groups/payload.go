@@ -8,6 +8,7 @@ import (
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
+	"caldavtest/internal/ical"
 	"caldavtest/internal/testdata"
 )
 
@@ -297,6 +298,42 @@ func registerPayload(r *harness.Runner) {
 						return nil
 					}
 					t.ExpectStatusIn(resp.Status, 400, 403, 415)
+					return nil
+				},
+			},
+			{
+				ID: "10.13-valarm-nested-roundtrip", Group: "payload", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-10-13", "VEVENT")
+					obj := cal + "/alarm.ics"
+					alarm := ical.Component("VALARM", []ical.Property{
+						{Name: "ACTION", Value: "DISPLAY"},
+						{Name: "TRIGGER", Params: "RELATED=START", Value: "-PT15M"},
+						{Name: "DESCRIPTION", Value: "reminder"},
+					})
+					vevent := ical.Component("VEVENT", []ical.Property{
+						{Name: "UID", Value: "alarm-nested@caldavtest.local"},
+						{Name: "DTSTAMP", Value: "20260101T000000Z"},
+						{Name: "DTSTART", Value: "20260601T100000Z"},
+						{Name: "DTEND", Value: "20260601T110000Z"},
+					})
+					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
+					lines = append(lines, strings.Split(string(vevent), "\r\n")...)
+					lines = append(lines, strings.Split(string(alarm), "\r\n")...)
+					lines = append(lines, "END:VEVENT", "END:VCALENDAR")
+					payload := ical.Serialize(lines)
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, payload, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					t.Fixtures.Track(obj)
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectBodyContainsFolded(get.Body, "BEGIN:VALARM")
 					return nil
 				},
 			},

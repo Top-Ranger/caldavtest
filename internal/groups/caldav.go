@@ -369,6 +369,28 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.12-put-invalid-ical", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-12", "VEVENT")
+					files := testdata.List("ical/invalid")
+					if len(files) == 0 {
+						t.Errorf("no invalid ical fixtures found")
+						return nil
+					}
+					for i, f := range files {
+						resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/bad-"+strconv.Itoa(i)+".ics", testdata.MustGet(f), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 && resp.Status != 403 && resp.Status != 415 {
+							t.Errorf("fixture %s: status: got %d, want 400/403/415", f, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

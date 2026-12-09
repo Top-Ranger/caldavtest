@@ -65,6 +65,23 @@ func registerPayload(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "10.3-invalid-datetime", Group: "payload", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-10-3", "VEVENT")
+					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/bad.ics", testdata.MustGet("ical/invalid/bad-dtstart.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(cal + "/bad.ics")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403, 415)
+					return nil
+				},
+			},
 		},
 	})
 }

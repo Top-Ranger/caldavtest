@@ -60,3 +60,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.20 | N | `COPY`/`MOVE` onto existing resource without `Overwrite: T` | 412 | `1.20-copy-move-existing-no-overwrite-412` |
 | 1.21 | P | `COPY`/`MOVE` with `Overwrite: T` replaces destination | 204 | `1.21-copy-move-overwrite-t` |
 | 1.22 | N | `COPY`/`MOVE` to a destination in a different collection that doesn't exist | 409 | `1.22-copy-move-missing-dst-collection-409` |
+| 1.23 | N | `COPY` with `Overwrite: F` and existing destination | 412 | `1.23-copy-overwrite-f-existing-412` |

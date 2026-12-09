@@ -688,6 +688,32 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.23-copy-overwrite-f-existing-412", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-23")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					src := col + "/src.txt"
+					dst := col + "/dst.txt"
+					if err := putText(ctx, t, src, "src"); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, dst, "dst"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "COPY", src, nil, map[string]string{
+						"Destination": t.Client.Base() + "/" + dst,
+						"Overwrite":   "F",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 412)
+					return nil
+				},
+			},
 		},
 	})
 }

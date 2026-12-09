@@ -47,7 +47,6 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.8 | N | Authenticated as user B, attempt `PROPFIND`/`GET` on user A's collection with no grant | 403 |
 | 3.9 | P | Grant `DAV:read` to user B; B can now GET/PROPFIND | 200/207 |
 | 3.10 | N | Grant only `read`, B attempts `PUT` | 403 |
-| 3.12 | P | `DAV:expand` multistatus expansion in ACL REPORT | 207 |
 | 3.13 | P | `PROPFIND` principal properties: `principal-URL`, `alternate-URI-set`, `group-member-set`, `resourcetype` = `principal` | 207 |
 | 3.14 | P | ACE ordering: `deny` ACE listed before `grant` ACE wins for that principal/privilege (RFC 3744 §5.1.1 evaluation order) | 403 despite later grant |
 | 3.15 | N | `ACL` setting an ACE with `inherited` element by a client | 403 |

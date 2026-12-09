@@ -662,6 +662,32 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.22-copy-move-missing-dst-collection-409", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-22")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					src := col + "/src.txt"
+					if err := putText(ctx, t, src, "data"); err != nil {
+						return err
+					}
+					dst := col + "/no-such-col/dst.txt"
+					for i, method := range []string{"COPY", "MOVE"} {
+						resp, err := t.Fixtures.Request(ctx, method, src, nil, map[string]string{
+							"Destination": t.Client.Base() + "/" + dst,
+						})
+						if err != nil {
+							return err
+						}
+						if resp.Status != 409 {
+							t.Errorf("%s to missing collection (variant %d): status: got %d, want 409", method, i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

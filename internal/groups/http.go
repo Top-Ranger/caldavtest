@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"caldavtest/internal/client"
+	"caldavtest/internal/dav"
 	"caldavtest/internal/harness"
 )
 
@@ -66,6 +67,30 @@ func registerHTTP(r *harness.Runner) {
 						}
 					}
 					_ = checked
+					return nil
+				},
+			},
+			{
+				ID: "16.3-malformed-link-request-header", Group: "http-level", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					base := davCol(t, "col-16-3")
+					resp, err := t.Client.Do(ctx, client.Request{
+						Method: "PROPFIND", Path: base, Body: propfindProps("<D:displayname/>"),
+						Headers:    map[string]string{"Depth": "0"},
+						HeaderAdds: []string{"Link: no-brackets-and-no-rel", "Link: </broken"},
+					})
+					if err != nil {
+						t.Errorf("server failed on malformed Link request header: %v", err)
+						return nil
+					}
+					if resp.Status != 207 && resp.Status != 400 && resp.Status != 403 {
+						t.ExpectStatusIn(resp.Status, 207, 400, 403)
+					}
+					if resp.Status == 207 {
+						if _, perr := dav.ParseMultistatus(resp.Body); perr != nil {
+							t.Errorf("207 response body not a valid multistatus: %v", perr)
+						}
+					}
 					return nil
 				},
 			},

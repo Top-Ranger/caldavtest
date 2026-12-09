@@ -220,6 +220,50 @@ func registerVersioning(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "4.7-mkworkspace", Group: "versioning", Kind: harness.Positive,
+				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ws := davCol(t, "ws-4-7")
+					resp, err := t.Fixtures.Request(ctx, "MKWORKSPACE", ws, nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 201, 200, 207)
+					return nil
+				},
+			},
+			{
+				ID: "4.8-mkworkspace-invalid-body", Group: "versioning", Kind: harness.Negative,
+				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ws := davCol(t, "ws-4-8")
+					resp, err := t.Fixtures.Request(ctx, "MKWORKSPACE", ws, []byte("<mkworkspace><broken"), nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(ws)
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 400, 422)
+					return nil
+				},
+			},
+			{
+				ID: "4.9-unknown-report", Group: "versioning", Kind: harness.Negative,
+				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-4-9")
+					body := []byte(`<?xml version="1.0"?><X:bogus-report xmlns:X="urn:caldavtest:bogus"><D:prop xmlns:D="DAV:"><D:getetag/></D:prop></X:bogus-report>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

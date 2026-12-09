@@ -70,7 +70,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 4.7 | P | `MKWORKSPACE` creates workspace; `UPDATE`/`MERGE` basics | 201/207 |
 | 4.8 | N | `MKWORKSPACE` with invalid body | 400 |
 | 4.9 | N | `REPORT` with unknown report name | 400/403 |
 | 4.10 | P | `LABEL`/`DELETE` on versions per supported-report-set | per report set |

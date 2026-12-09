@@ -369,6 +369,26 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.14-malformed-test-attr-400", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-14")
+					for i, f := range []string{
+						`<C:prop-filter name="FN" test="bogus"><C:text-match>x</C:text-match></C:prop-filter>`,
+						`<C:prop-filter name="FN" test="anyof"></C:prop-filter>`,
+					} {
+						resp, err := t.Fixtures.Request(ctx, "REPORT", ab, dav.AddressbookQueryBody(f), nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 && resp.Status != 207 {
+							t.Errorf("variant %d: status %d, want 400 (or 207 if lenient)", i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -133,3 +133,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.3 | N | `MKCALENDAR` with invalid XML body | 400 | `5.3-mkcalendar-invalid-xml-400` |
 | 5.4 | N | `MKCALENDAR` where parent is not a calendar home | 403/409 | `5.4-mkcalendar-wrong-parent` |
 | 5.5 | N | `MKCALENDAR` on existing calendar path | 405 | `5.5-mkcalendar-existing-405` |
+| 5.6 | P | `supported-calendar-data` lists content types (text/calendar; charset, version 2.0) | 207 | `5.6-supported-calendar-data` |

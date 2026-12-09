@@ -914,6 +914,45 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.32-put-if-match", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-32")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "v1"); err != nil {
+						return err
+					}
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					etag := get.Headers.Get("ETag")
+					if etag == "" {
+						t.Errorf("missing ETag, cannot test If-Match")
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("v2"), map[string]string{
+						"Content-Type": "text/plain",
+						"If-Match":     etag,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 204)
+					resp2, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("v3"), map[string]string{
+						"Content-Type": "text/plain",
+						"If-Match":     `"stale-etag-0000"`,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp2.Status, 412)
+					return nil
+				},
+			},
 		},
 	})
 }

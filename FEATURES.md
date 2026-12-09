@@ -68,3 +68,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.28 | N | `DELETE` on non-existent resource | 404 | `1.28-delete-nonexistent-404` |
 | 1.30 | P | Conditional requests (RFC 7232): `GET` with `If-None-Match` matching ETag | 304 | `1.30-get-if-none-match-304` |
 | 1.31 | P | `PUT` with `If-None-Match: *` on existing resource | 412 | `1.31-put-if-none-match-star` |
+| 1.32 | P | `PUT` with `If-Match` matching ETag succeeds; stale ETag | 204 vs 412 | `1.32-put-if-match` |

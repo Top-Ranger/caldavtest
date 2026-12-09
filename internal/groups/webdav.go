@@ -827,6 +827,21 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.28-delete-nonexistent-404", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-28")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "DELETE", col+"/no-such.txt", nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 404)
+					return nil
+				},
+			},
 		},
 	})
 }

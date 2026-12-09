@@ -65,3 +65,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.25 | N | `MOVE` collection into its own child (loop) | 403/409 | `1.25-move-collection-into-own-child` |
 | 1.26 | P | `DELETE` resource → 204; subsequent GET → 404 | 204/404 | `1.26-delete-resource` |
 | 1.27 | P | `DELETE` collection with `Depth: infinity` removes tree | 204 | `1.27-delete-collection-tree` |
+| 1.28 | N | `DELETE` on non-existent resource | 404 | `1.28-delete-nonexistent-404` |

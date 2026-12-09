@@ -33,7 +33,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 1.28 | N | `DELETE` on non-existent resource | 404 |
 | 1.29 | N | `DELETE` on a locked resource without lock token | 423 |
 | 1.30 | P | Conditional requests (RFC 7232): `GET` with `If-None-Match` matching ETag | 304 |
 | 1.31 | P | `PUT` with `If-None-Match: *` on existing resource | 412 |

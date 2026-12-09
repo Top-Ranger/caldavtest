@@ -1274,6 +1274,28 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.53-propfind-depth1-on-resource", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-53")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					ms, _, err := t.Fixtures.Propfind(ctx, obj, "1", false, "<D:resourcetype/>")
+					if err != nil {
+						return err
+					}
+					if len(ms.Responses) != 1 {
+						t.Errorf("PROPFIND Depth:1 on resource returned %d responses, want 1", len(ms.Responses))
+					}
+					t.ExpectHref(ms, "/"+obj)
+					return nil
+				},
+			},
 		},
 	})
 }

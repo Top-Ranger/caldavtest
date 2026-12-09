@@ -81,3 +81,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.45 | N | `COPY`/`MOVE` with `Destination` header pointing to a different server/host | 502 | `1.45-copy-move-cross-host-502` |
 | 1.51 | N | `COPY`/`MOVE` without `Destination` header | 400 | `1.51-copy-move-no-destination-400` |
 | 1.52 | N | `COPY`/`MOVE` with malformed / non-absolute `Destination` URI | 400 | `1.52-copy-move-bad-destination-400` |
+| 1.53 | P | `PROPFIND Depth: 1` on a plain (non-collection) resource returns only that resource | 207, single response | `1.53-propfind-depth1-on-resource` |

@@ -281,3 +281,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 11.9 | N | Request with conflicting `Content-Length` and `Transfer-Encoding: chunked` | 400 | `11.9-conflicting-content-length-and-chunked` |
 | 11.4 | P | Unicode (UTF-8) display names, event summaries with emoji round-trip | 207 | `11.4-unicode-roundtrip` |
 | 11.8 | P | HEAD request on calendar object | 200 with headers, no body | `11.8-head-on-calendar-object` |
+| 11.12 | P | `PROPFIND` Depth: 1 on a collection containing a calendar object lists the object href (mixed content) | 207 | `11.12-propfind-depth1-mixed-content` |

@@ -252,6 +252,26 @@ func registerRobustness(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "11.12-propfind-depth1-mixed-content", Group: "robustness", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-11-12", "VEVENT")
+					obj := cal + "/m.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					ms, resp, err := t.Fixtures.Propfind(ctx, cal, "1", false, "<D:displayname/>", "<D:getetag/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					if ms.FindHrefSuffix("/"+obj) == nil {
+						t.Errorf("PROPFIND Depth:1 on %s did not list object %s", cal, obj)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

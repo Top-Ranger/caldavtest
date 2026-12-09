@@ -433,6 +433,71 @@ func registerACL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "3.5-nonprivileged-protected-ace", Group: "acl", Kind: harness.Negative,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-5")
+					pb := userBPrincipal(ctx, t)
+					if pb == "" {
+						return nil
+					}
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>` + pb + `</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant><D:protected/></D:ace></D:acl>`)
+					bACL, err := t.Client2.Do(ctx, client.Request{Method: "ACL", Path: col, Body: body})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(bACL.Status, 403, 401)
+					return nil
+				},
+			},
+			{
+				ID: "3.16-userB-without-write-acl", Group: "acl", Kind: harness.Negative,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-16")
+					pb := userBPrincipal(ctx, t)
+					if pb == "" {
+						return nil
+					}
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>` + pb + `</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
+					bACL, err := t.Client2.Do(ctx, client.Request{Method: "ACL", Path: col, Body: body})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(bACL.Status, 403, 401)
+					return nil
+				},
+			},
+			{
+				ID: "3.22-userB-privilege-set", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-22")
+					pb := userBPrincipal(ctx, t)
+					if pb == "" {
+						return nil
+					}
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>` + pb + `</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
+					if resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil); err != nil {
+						return err
+					} else if resp.Status != 200 && resp.Status != 204 {
+						return nil
+					}
+					resp, err := t.Client2.Do(ctx, client.Request{Method: "PROPFIND", Path: col, Body: propfindProps("<D:current-user-privilege-set/>"), Headers: map[string]string{"Depth": "0"}})
+					if err != nil {
+						return err
+					}
+					if resp.Status != 207 {
+						t.ExpectStatus(resp.Status, 207)
+						return nil
+					}
+					if !strings.Contains(string(resp.Body), "read") {
+						t.Errorf("user B current-user-privilege-set lacks read after grant")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

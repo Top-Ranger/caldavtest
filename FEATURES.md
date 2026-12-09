@@ -26,3 +26,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 0.9 | N | Wrong password → 401; malformed `Authorization` header → 401 | 401 | `0.9-wrong-credentials-401` |
 | 0.10 | P | `DAV` header advertises compliance classes (`1`, `2`, and `3` for locking; `calendar-access`/`addressbook` when applicable) and each token is spec-valid | 200, classes present | `0.10-dav-compliance-classes` |
 | 0.11 | P | `OPTIONS` on a calendar / addressbook collection still returns its feature token (`calendar-access` / `addressbook`) in `DAV` | 200 | `0.11-options-collection-feature-token` |
+| 0.12 | P | `PROPFIND` with `allprop` (incl. `DAV:include` of `resourcetype`) returns all properties | 207 | `0.12-propfind-allprop` |

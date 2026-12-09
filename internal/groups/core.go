@@ -283,6 +283,37 @@ func registerCore(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "0.12-propfind-allprop", Group: "discovery", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					bodies := [][]byte{
+						dav.PropfindBody(true),
+						[]byte(`<?xml version="1.0" encoding="utf-8"?><propfind xmlns="DAV:"><allprop/><include><resourcetype/><displayname/></include></propfind>`),
+					}
+					for i, body := range bodies {
+						resp, err := t.Client.Do(ctx, propfindReq("/", "0", body))
+						if err != nil {
+							return err
+						}
+						ms := t.ExpectMultistatus(resp)
+						if ms == nil {
+							continue
+						}
+						if i == 1 && len(ms.Responses) > 0 {
+							foundRT := false
+							for _, r := range ms.Responses {
+								if p := r.Prop(); p != nil && (p.Resourcetype.Collection != nil || p.Displayname != "" || p.InnerXML != "") {
+									foundRT = true
+								}
+							}
+							if !foundRT {
+								t.Errorf("allprop+include: no properties returned")
+							}
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

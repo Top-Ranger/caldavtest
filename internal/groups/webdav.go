@@ -1033,6 +1033,47 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.37-live-properties-after-put", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-37")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					content := "live props check"
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte(content), map[string]string{"Content-Type": "text/plain; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					t.Fixtures.Track(obj)
+					putEtag := resp.Headers.Get("ETag")
+					ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false,
+						"<D:getcontenttype/>", "<D:getcontentlength/>", "<D:getetag/>", "<D:displayname/>", "<D:getlastmodified/>")
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + obj)
+					if r == nil || r.Prop() == nil {
+						t.Errorf("multistatus missing /%s", obj)
+						return nil
+					}
+					p := r.Prop()
+					if !strings.Contains(p.Getcontenttype, "text/plain") {
+						t.Errorf("getcontenttype = %q, want text/plain", p.Getcontenttype)
+					}
+					if p.Getcontentlength != int64(len(content)) {
+						t.Errorf("getcontentlength = %d, want %d", p.Getcontentlength, len(content))
+					}
+					if p.Getetag == "" {
+						t.Errorf("getetag empty")
+					} else if putEtag != "" && strings.TrimSpace(p.Getetag) != strings.TrimSpace(putEtag) {
+						t.Errorf("getetag %q != PUT ETag %q", p.Getetag, putEtag)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

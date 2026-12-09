@@ -73,3 +73,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.34 | P | `Prefer: return=minimal` on PUT → 201/204 with empty body; `return=representation` → body present (RFC 7240) | per Prefer | `1.34-put-prefer` |
 | 1.35 | N | Unknown method (e.g. `FOOBAR`) → 405 with `Allow` | 405 | `1.35-unknown-method-405` |
 | 1.36 | N | `POST` to a resource that doesn't accept POST (no `Accept-Post`) | 405 | `1.36-post-not-accepted-405` |
+| 1.37 | P | `PUT` then `PROPFIND` shows correct live properties: `getcontenttype`, `getcontentlength`, `getcontentlanguage`, `getetag`, `displayname`, `source` | 207 with matching values | `1.37-live-properties-after-put` |

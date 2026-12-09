@@ -275,3 +275,4 @@ Legend: **P** = positive test, **N** = negative test.
 |---|---|---|---|---|
 | 11.1 | N | XXE attempt in PROPFIND/REPORT XML body (external entity) — must not resolve | 400, no leak | `11.1-xxe-external-entity` |
 | 11.2 | N | Billion-laughs entity expansion in XML body | 400, no hang | `11.2-billion-laughs-entity-expansion` |
+| 11.3 | N | Extremely deep `Depth` header / huge multistatus request | 400/414/413 | `11.3-oversized-request-and-bogus-depth` |

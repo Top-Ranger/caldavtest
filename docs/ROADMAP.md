@@ -172,7 +172,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 11.3 | N | Extremely deep `Depth` header / huge multistatus request | 400/414/413 |
 | 11.4 | P | Unicode (UTF-8) display names, event summaries with emoji round-trip | 207 |
 | 11.5 | N | Path traversal attempt (`../`) in URL path | 400/403/404 |
 | 11.6 | P | Concurrent PUTs to same resource with If-Match — exactly one wins | one 204, rest 412 |

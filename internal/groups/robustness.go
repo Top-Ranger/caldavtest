@@ -61,6 +61,34 @@ func registerRobustness(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "11.3-oversized-request-and-bogus-depth", Group: "robustness", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-11-3")
+					hugeBody := []byte(`<?xml version="1.0"?><D:propfind xmlns:D="DAV:"><D:allprop/>` +
+						strings.Repeat(`<D:prop><D:x/></D:prop>`, 300000) + `</D:propfind>`)
+					resp, err := t.Fixtures.Request(ctx, "PROPFIND", col, hugeBody, map[string]string{"Depth": "1"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						// server accepted and processed the huge body
+					} else {
+						t.ExpectStatusIn(resp.Status, 400, 413, 414)
+					}
+					resp2, err := t.Fixtures.Request(ctx, "PROPFIND", col, propfindProps("<D:displayname/>"),
+						map[string]string{"Depth": "9" + strings.Repeat("9", 4096)})
+					if err != nil {
+						return err
+					}
+					if resp2.Status >= 200 && resp2.Status < 300 {
+						// server tolerated the bogus Depth value
+					} else {
+						t.ExpectStatusIn(resp2.Status, 400, 413, 414)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

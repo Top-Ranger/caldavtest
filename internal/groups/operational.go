@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/tls"
+	"fmt"
 	"io"
 	"net/url"
 	"regexp"
@@ -540,6 +541,68 @@ func registerOperational(r *harness.Runner) {
 					}
 					if resp.Status >= 400 && resp.Headers.Get("Server") != "" {
 						// informational only
+					}
+					return nil
+				},
+			},
+			{
+				ID: "17.19-well-known-rfc6764", Group: "operational", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ok := false
+					for _, wk := range []string{"/.well-known/caldav", "/.well-known/carddav"} {
+						resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: wk, NoRedirect: true})
+						if err != nil {
+							continue
+						}
+						switch resp.Status {
+						case 301, 302, 303, 307, 308, 200, 207:
+							ok = true
+						}
+					}
+					if !ok {
+						t.Errorf("no well-known endpoint resolved (301/302/207)")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "17.20-request-smuggling-dual-cl", Group: "operational", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-17-20")
+					u, _ := url.Parse(t.Client.Base())
+					raw := fmt.Sprintf("POST /%s/smug.txt HTTP/1.1\r\nHost: %s\r\nContent-Length: 5\r\nContent-Length: 10\r\nConnection: close\r\n\r\nhello", col, u.Host)
+					line, err := rawStatusLine(t, []byte(raw))
+					if err != nil {
+						return nil
+					}
+					var code int
+					if _, err := fmt.Sscanf(line, "HTTP/%*s %d", &code); err != nil {
+						t.Errorf("unparseable status line %q", line)
+						return nil
+					}
+					t.ExpectStatusIn(code, 400, 501)
+					return nil
+				},
+			},
+			{
+				ID: "17.21-secure-cookie-flag", Group: "operational", Kind: harness.Positive,
+				RequiresFunc: webUIRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					u, err := url.Parse(t.Client.Base())
+					if err != nil || u.Scheme != "https" {
+						return nil
+					}
+					lf := fetchLoginPage(ctx, t)
+					if lf == nil {
+						return nil
+					}
+					user, pass := t.Client.Credentials()
+					resp := postLogin(ctx, t, lf, user, pass, true)
+					if resp == nil || resp.Headers.Get("Set-Cookie") == "" {
+						return nil
+					}
+					if !strings.Contains(strings.ToLower(resp.Headers.Get("Set-Cookie")), "secure") {
+						t.Errorf("session cookie over HTTPS missing Secure flag")
 					}
 					return nil
 				},

@@ -252,6 +252,39 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.11b-put-oversized-vcard", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-11b")
+					ms, _, err := t.Fixtures.Propfind(ctx, ab, "0", false, "<D:max-resource-size/>")
+					if err != nil {
+						return err
+					}
+					size := int64(8 << 20)
+					r := ms.FindHrefSuffix("/" + ab)
+					if r != nil && r.Prop() != nil && r.Prop().MaxResourceSize > 0 && r.Prop().MaxResourceSize < size {
+						size = r.Prop().MaxResourceSize + 1
+					}
+					card := make([]byte, size)
+					prefix := "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Big\r\nUID:big@caldavtest.local\r\nNOTE:"
+					copy(card, []byte(prefix))
+					for i := len(prefix); i < int(size)-10; i++ {
+						card[i] = 'x'
+					}
+					copy(card[int(size)-10:], []byte("\r\nEND:VCARD\r\n"))
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/big.vcf", card, map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(ab + "/big.vcf")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 413, 403, 507)
+					return nil
+				},
+			},
 		},
 	})
 }

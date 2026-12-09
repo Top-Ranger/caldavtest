@@ -323,3 +323,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 9.10 | N | `sync-collection` with `Depth: infinity` explicitly on a collection | 400 (only Depth 0/1 semantics per RFC 6578) | `9.10-sync-depth-infinity` |
 | 9.11 | P | Sync after deleting a member reports it with 404 status in multistatus | 207 | `9.11-sync-deleted-member-404` |
 | 9.12 | N | `sync-collection` with `sync-level` other than 1 | 400 | `9.12-sync-level-not-1` |
+| 9.13 | N | Sync with an expired/invalidated old sync-token → 410 Gone (server must eventually require full resync) | 410 | `9.13-expired-sync-token` |

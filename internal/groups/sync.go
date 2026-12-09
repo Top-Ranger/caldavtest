@@ -272,6 +272,19 @@ func registerSync(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "9.13-expired-sync-token", Group: "sync", Kind: harness.Negative,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-9-13", "VEVENT")
+					_, resp, err := syncReport(ctx, t, cal, dav.SyncCollectionBody("http://caldavtest.invalid/expired/0", 0))
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 410)
+					return nil
+				},
+			},
 		},
 	})
 }

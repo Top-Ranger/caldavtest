@@ -112,6 +112,23 @@ func registerCore(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "0.4-discover-home-sets", Group: "discovery", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					principal := t.Feats.CurrentPrincipal
+					if principal == "" {
+						principal = "/"
+					}
+					resp, err := t.Client.Do(ctx, propfindReq(principal, "0", propfindProps(
+						"<D:calendar-home-set/>", "<D:addressbook-home-set/>",
+					)))
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					return nil
+				},
+			},
 		},
 	})
 }

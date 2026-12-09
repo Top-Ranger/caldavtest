@@ -1,0 +1,73 @@
+package groups
+
+import (
+	"context"
+	"fmt"
+
+	"caldavtest/internal/client"
+	"caldavtest/internal/dav"
+	"caldavtest/internal/discovery"
+	"caldavtest/internal/harness"
+)
+
+func daslRequired(f *discovery.Features) bool { return f.HasDASL }
+
+func basicsearchBody(scope, where, orderby string, limit int) []byte {
+	limitXML := ""
+	if limit > 0 {
+		limitXML = fmt.Sprintf(`<D:limit><D:nresults>%d</D:nresults></D:limit>`, limit)
+	}
+	orderXML := ""
+	if orderby != "" {
+		orderXML = `<D:orderby>` + orderby + `</D:orderby>`
+	}
+	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
+		`<D:basicsearch xmlns:D="DAV:">` +
+		`<D:select><D:prop><D:displayname/><D:getcontentlength/><D:getlastmodified/><D:resourcetype/></D:prop></D:select>` +
+		`<D:from><D:scope><D:href>/` + scope + `</D:href></D:scope></D:from>` +
+		`<D:where>` + where + `</D:where>` + orderXML + limitXML +
+		`</D:basicsearch>`)
+}
+
+func daslReport(ctx context.Context, t *harness.T, path string, body []byte) (*dav.Multistatus, *client.Response, error) {
+	resp, err := t.Fixtures.Request(ctx, "REPORT", path, body, map[string]string{"Depth": "1"})
+	if err != nil {
+		return nil, nil, err
+	}
+	if resp.Status != 207 {
+		return nil, resp, nil
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil {
+		return nil, resp, err
+	}
+	return ms, resp, nil
+}
+
+// registerDASL wires roadmap section 13 (WebDAV SEARCH / DASL, RFC 5323).
+// Cases are added one roadmap test at a time.
+func registerDASL(r *harness.Runner) {
+	r.Register(harness.Group{
+		Name: "dasl",
+		Cases: []harness.Case{
+			{
+				ID: "13.1-supported-query-grammar-set", Group: "dasl", Kind: harness.Positive,
+				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-13-1")
+					ms, resp, err := t.Fixtures.Propfind(ctx, col, "0", false,
+						"<D:supported-query-grammar-set/>", "<D:supported-query-grammar/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					r := ms.FindHrefSuffix("/" + col)
+					if r == nil || r.Prop() == nil {
+						t.Errorf("collection %s not in PROPFIND response", col)
+					}
+					return nil
+				},
+			},
+		},
+	})
+}

@@ -340,6 +340,19 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.10-put-text-plain-415", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-10", "VEVENT")
+					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/x.txt", []byte("plain"), map[string]string{"Content-Type": "text/plain"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 415, 403, 400)
+					return nil
+				},
+			},
 		},
 	})
 }

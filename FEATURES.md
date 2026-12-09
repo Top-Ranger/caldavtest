@@ -405,3 +405,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 17.5 | N | `POST` login without the CSRF token → 403 | 403 | `17.5-login-without-csrf` |
 | 17.6 | P | Authenticated `GET` of a UI page returns 200; session cookie required (request without it → redirect to login) | 200 / 303 | `17.6-ui-page-requires-session` |
 | 17.7 | P | Logout invalidates the session; reuse of the old cookie → redirected to login | 303 then 303/401 | `17.7-logout-invalidates-session` |
+| 17.8 | N | Session fixation: cookie value issued pre-login must change after login | cookie rotates | `17.8-session-cookie-rotates` |

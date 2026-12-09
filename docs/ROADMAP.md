@@ -88,7 +88,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5a. Calendar collection discovery & creation
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.14 | P | `GET` calendar object returns exact bytes | 200 |
 | 5.15 | P | `calendar-data` property in PROPFIND returns the iCalendar | 207 |
 | 5.16 | N | `PROPFIND` requesting `calendar-data` with invalid `calendar-data` XML element (bad time-range) | 400 |
 

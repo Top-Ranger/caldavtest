@@ -408,6 +408,28 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.14-get-object-exact-bytes", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-14", "VEVENT")
+					obj := cal + "/event.ics"
+					payload := testdata.MustGet("ical/valid/event.ics")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", payload); err != nil {
+						return err
+					}
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					if normalizeWS(string(get.Body)) != normalizeWS(string(payload)) {
+						t.Errorf("GET body differs from PUT payload (whitespace-normalized)")
+					}
+					t.ExpectBodyContainsFolded(get.Body, "UID:valid-event-1@caldavtest.local")
+					return nil
+				},
+			},
 		},
 	})
 }

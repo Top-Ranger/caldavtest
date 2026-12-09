@@ -1,0 +1,310 @@
+# CalDAV / CardDAV Test Roadmap
+
+Black-box test plan for CalDAV/CardDAV servers. All tests are driven by the features
+the server **advertises**:
+
+- `OPTIONS` on the root and on collections → `DAV` header tokens
+  (`calendar-access`, `addressbook`, `acl`, `version-control`, `checkout`, `checkin`,
+  `unlock`, `calendar-proxy`, `sync-collection`, …), `Allow` header, `Accept-Post`.
+- `PROPFIND` on the current-user principal → `current-user-principal`,
+  `calendar-home-set`, `addressbook-home-set`, `schedule-inbox-URL`,
+  `schedule-outbox-URL`, `principal-collection-set`,
+  `supported-principal-collection-set`, `acl-restrictions`.
+- `PROPFIND` on collections → `resourcetype` (calendar / addressbook / inbox / outbox),
+  `supported-calendar-component-set`, `supported-calendar-data`,
+  `supported-address-data`, `max-resource-size`, `min-date-time`, `max-date-time`,
+  `calendar-timezone`, `sync-token` support.
+
+A test group **runs only if its feature is advertised**; otherwise it is reported as
+`SKIP (not advertised)`. Every group contains positive (P) and negative (N) cases.
+"Expected" status codes refer to RFC 4918/4791/6352 unless noted.
+
+Legend: **P** = positive test, **N** = negative test.
+
+---
+
+## 0. Discovery & bootstrap (always runs)
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 0.1 | P | `OPTIONS /` returns `DAV`, `Allow`, and `Public`/`MS-Author-Via` headers; `DAV` tokens are well-formed | 200, valid headers |
+| 0.2 | N | `OPTIONS` on a non-existent path | 404 |
+| 0.3 | P | `PROPFIND Depth: 0` on current-user-principal resolves via `current-user-principal` from an unauthenticated/`.well-known` or authenticated root | 207 with `href` |
+| 0.4 | P | Discover `calendar-home-set` and `addressbook-home-set` (may be empty href lists if server has none — then CalDAV/CardDAV groups skip) | 207 |
+| 0.5 | N | `PROPFIND` with `Depth: infinity` | 400/403 (RFC 4918 §9.1 forbids Depth: infinity on PROPFIND) |
+| 0.6 | N | `PROPFIND` with invalid XML body | 400 |
+| 0.7 | N | `PROPFIND` with unknown/invalid `Depth` header value | 400 |
+| 0.8 | P | Unauthenticated request to a protected resource → 401 with `WWW-Authenticate` | 401 |
+| 0.9 | N | Wrong password → 401; malformed `Authorization` header → 401 | 401 |
+
+---
+
+## 1. Core WebDAV (RFC 4918) — runs when server is a WebDAV server (always)
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 1.1 | P | `PROPFIND Depth:1` on a collection lists children with `resourcetype`, `getcontentlength`, `getlastmodified` | 207 multistatus |
+| 1.2 | P | `PROPFIND` with `prop` body requesting dead+live properties; unknown property → 404 propstat inside 207 | 207 |
+| 1.3 | P | `PROPPATCH` set then get a dead property; remove it | 207, property round-trips |
+| 1.4 | N | `PROPPATCH` on a protected property (e.g. `getcontentlength`) | 403/409 propstat |
+| 1.5 | N | `PROPPATCH` with malformed XML / empty body | 400 |
+| 1.6 | P | `MKCOL` creates collection; `PROPFIND` shows `collection` resourcetype | 201 |
+| 1.7 | N | `MKCOL` on existing collection | 405 |
+| 1.8 | N | `MKCOL` with request body on server without extended MKCOL (RFC 5689) | 415 |
+| 1.9 | P | Extended `MKCOL` with body (if RFC 5689 advertised via successful response) sets properties | 201 |
+| 1.10 | N | `MKCOL` under a non-collection parent | 409 |
+| 1.11 | P | `PUT` creates resource; `GET` returns identical bytes and correct `Content-Type`/`ETag` | 201 then 200 |
+| 1.12 | P | `PUT` overwriting existing resource | 204 (or 200) |
+| 1.13 | N | `PUT` to a path whose parent collection does not exist | 409 |
+| 1.14 | N | `PUT` with `Content-Length` mismatch / truncated body | 400 |
+| 1.15 | P | `GET` with `Range` header | 206 with correct `Content-Range` |
+| 1.16 | N | `GET` with unsatisfiable `Range` | 416 |
+| 1.17 | P | `COPY` resource → destination; verify content and properties | 201 |
+| 1.18 | P | `COPY` collection with `Depth: infinity` | 201, full tree copied |
+| 1.19 | N | `COPY` with `Depth: 0` on collection copies only the collection, not children | 201, no children |
+| 1.20 | N | `COPY`/`MOVE` onto existing resource without `Overwrite: T` | 412 |
+| 1.21 | P | `COPY`/`MOVE` with `Overwrite: T` replaces destination | 204 |
+| 1.22 | N | `COPY`/`MOVE` to a destination in a different collection that doesn't exist | 409 |
+| 1.23 | N | `COPY` with `Overwrite: F` and existing destination | 412 |
+| 1.24 | P | `MOVE` resource → destination; source gone (404 on GET) | 201 |
+| 1.25 | N | `MOVE` collection into its own child (loop) | 403/409 |
+| 1.26 | P | `DELETE` resource → 204; subsequent GET → 404 | 204/404 |
+| 1.27 | P | `DELETE` collection with `Depth: infinity` removes tree | 204 |
+| 1.28 | N | `DELETE` on non-existent resource | 404 |
+| 1.29 | N | `DELETE` on a locked resource without lock token | 423 |
+| 1.30 | P | Conditional requests (RFC 7232): `GET` with `If-None-Match` matching ETag | 304 |
+| 1.31 | P | `PUT` with `If-None-Match: *` on existing resource | 412 |
+| 1.32 | P | `PUT` with `If-Match` matching ETag succeeds; stale ETag | 204 vs 412 |
+| 1.33 | N | `If-Match: *` on non-existent resource | 412 |
+| 1.34 | P | `Prefer: return=minimal` on PUT → 201/204 with empty body; `return=representation` → body present (RFC 7240) | per Prefer |
+| 1.35 | N | Unknown method (e.g. `FOOBAR`) → 405 with `Allow` | 405 |
+| 1.36 | N | `POST` to a resource that doesn't accept POST (no `Accept-Post`) | 405 |
+
+## 2. Locking (RFC 4918 §6.3–6.6) — runs if `LOCK` in `Allow`
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 2.1 | P | `LOCK` exclusive write lock on unlocked resource → 200/201 with `locktoken` and `lockdiscovery` | lock token returned |
+| 2.2 | P | `UNLOCK` with correct token → 204 | 204 |
+| 2.3 | N | `UNLOCK` with wrong/missing token | 403/409/423 |
+| 2.4 | N | Second exclusive `LOCK` while locked → 423 | 423 |
+| 2.5 | P | Shared lock alongside existing shared lock | 200 |
+| 2.6 | N | Exclusive lock while shared lock held → 423 | 423 |
+| 2.7 | P | `PUT` with `If: (<locktoken>)` on locked resource | 204 |
+| 2.8 | N | `PUT` without lock token on locked resource | 423 |
+| 2.9 | N | `LOCK` with malformed XML body (missing locktype/lockscope) | 400 |
+| 2.10 | P | `LOCK` with `Timeout: Second-60` returns matching timeout in lockdiscovery | 200 |
+| 2.11 | N | Refresh `LOCK` (empty body, `If` token) with invalid token | 412 |
+| 2.12 | P | Lock refresh extends timeout | 200 |
+| 2.13 | P | Lock on collection with `Depth: infinity` locks members (verify via child PUT → 423) | 201 |
+| 2.14 | N | `LOCK` with `Depth: 0` does not lock children | child PUT succeeds |
+
+## 3. ACL (RFC 3744) — runs if `acl` in `DAV`
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 3.1 | P | `PROPFIND` for `supported-privilege-set`, `current-user-privilege-set`, `acl`, `acl-restrictions`, `owner`, `principal-collection-set` | 207 with properties |
+| 3.2 | P | `ACL` method sets ACE granting another principal `read`; verify via `acl` property | 200 |
+| 3.3 | N | `ACL` with ACE referencing unknown principal | 403/409 |
+| 3.4 | N | `ACL` with malformed privilege (not in supported-privilege-set) | 400/403 |
+| 3.5 | N | `ACL` with `protected` ACE modification by non-privileged user | 403 |
+| 3.6 | P | `ACL REPORT` (DAV:acl-principal-prop-set etc. via `DAV:expand`) returns principals/privileges | 207 |
+| 3.7 | P | `PROPFIND` `principal-property-search` / `principal-search-property-set` | 207 |
+| 3.8 | N | Authenticated as user B, attempt `PROPFIND`/`GET` on user A's collection with no grant | 403 |
+| 3.9 | P | Grant `DAV:read` to user B; B can now GET/PROPFIND | 200/207 |
+| 3.10 | N | Grant only `read`, B attempts `PUT` | 403 |
+| 3.11 | N | `ACL` request with invalid XML | 400 |
+| 3.12 | P | `DAV:expand` multistatus expansion in ACL REPORT | 207 |
+
+## 4. DeltaV versioning (RFC 3253) — runs if `version-control`/`checkout`/`checkin` in `DAV`
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 4.1 | P | `VERSION-CONTROL` on a resource; `PROPFIND` shows `version-controlled` / `checked-in` | 207 |
+| 4.2 | P | `CHECKOUT` → `PUT` new content → `CHECKIN` creates new version; `REPORT version-tree` lists versions | 200/201 |
+| 4.3 | N | `PUT` on checked-out resource without being the locker | 423/409 |
+| 4.4 | P | `REPORT` with `DAV:version-tree`, `DAV:expand-property`, `DAV:version-controlled-configuration`... use defined REPORTs (`version-tree`, `version-controlled-configuration` is a resource) | 207 |
+| 4.5 | N | `CHECKIN` on non-checked-out resource | 409 |
+| 4.6 | N | `UNCHECKOUT` discards changes; content reverts | 200 |
+| 4.7 | P | `MKWORKSPACE` creates workspace; `UPDATE`/`MERGE` basics | 201/207 |
+| 4.8 | N | `MKWORKSPACE` with invalid body | 400 |
+| 4.9 | N | `REPORT` with unknown report name | 400/403 |
+| 4.10 | P | `LABEL`/`DELETE` on versions per supported-report-set | per report set |
+
+## 5. CalDAV core (RFC 4791) — runs if `calendar-access` in `DAV` and `calendar-home-set` found
+
+### 5a. Calendar collection discovery & creation
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 5.1 | P | `PROPFIND` on calendar-home-set lists calendar collections with `resourcetype` = `calendar` | 207 |
+| 5.2 | P | `MKCALENDAR` creates calendar; `resourcetype` includes `calendar`; `supported-calendar-component-set` present | 201 |
+| 5.3 | N | `MKCALENDAR` with invalid XML body | 400 |
+| 5.4 | N | `MKCALENDAR` where parent is not a calendar home | 403/409 |
+| 5.5 | N | `MKCALENDAR` on existing calendar path | 405 |
+| 5.6 | P | `supported-calendar-data` lists content types (text/calendar; charset, version 2.0) | 207 |
+| 5.7 | N | `supported-calendar-component-set` must include VEVENT for a basic calendar | 207 containing VEVENT |
+| 5.8 | P | `calendar-timezone` property returns valid VTIMEZONE iCalendar | 207 |
+| 5.9 | P | `min-date-time`/`max-date-time`/`max-resource-size`/`max-instances` advertised | 207 |
+| 5.10 | N | `PUT` calendar object with `Content-Type: text/plain` into calendar | 415 |
+| 5.11 | P | `PUT` valid VEVENT `text/calendar; charset=utf-8` → 201 with ETag | 201 |
+| 5.12 | N | `PUT` invalid iCalendar (RFC 5545 violation, e.g. missing DTSTAMP/UID, bad date format) | 400/403/415 |
+| 5.13 | N | `PUT` VTODO into calendar supporting only VEVENT (per supported-calendar-component-set) | 403/415 |
+| 5.14 | P | `GET` calendar object returns exact bytes | 200 |
+| 5.15 | P | `calendar-data` property in PROPFIND returns the iCalendar | 207 |
+| 5.16 | N | `PROPFIND` requesting `calendar-data` with invalid `calendar-data` XML element (bad time-range) | 400 |
+
+### 5b. CalDAV REPORTs
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 5.17 | P | `REPORT calendar-query` with `comp-filter` VEVENT, no time-range → all VEVENTs | 207 multistatus with hrefs+calendar-data |
+| 5.18 | P | `calendar-query` with `time-range` start/end filters correctly (boundary events included/excluded per RFC 4791 §9.9 overlap rules) | 207 |
+| 5.19 | N | `calendar-query` with `time-range` where start > end | 400 |
+| 5.20 | N | `calendar-query` with `prop-filter` referencing unknown property | 400 |
+| 5.21 | N | `calendar-query` with `comp-filter` for component not in supported set (e.g. VFREEBUSY) | 400 |
+| 5.22 | P | `calendar-query` with `limit`/`sort` (DAV:limit, calendar-sort) — partial results + 507 handling | 207/507 |
+| 5.23 | P | `calendar-multiget` with multiple hrefs returns all objects with calendar-data | 207 |
+| 5.24 | N | `calendar-multiget` with href of non-calendar resource | 404 propstat / 403 |
+| 5.25 | N | `calendar-multiget` with empty href list | 400 |
+| 5.26 | P | `free-busy-query` for a time range returns VFREEBUSY with correct BUSY periods | 207 |
+| 5.27 | N | `free-busy-query` on non-calendar collection | 403/409 |
+| 5.28 | N | `REPORT` with unknown report type on calendar | 400/403 |
+| 5.29 | N | `REPORT calendar-query` with malformed XML | 400 |
+| 5.30 | P | `calendar-query` `expand`/`limit` on time-range with recurrence expansion (RFC 4791 §9.6.5) | 207, expanded instances |
+
+### 5c. Calendar object lifecycle
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 5.31 | P | `PUT` new event, `GET` with ETag, conditional `PUT` with `If-Match` | 201/200/204 |
+| 5.32 | P | `DELETE` calendar object → 204 | 204 |
+| 5.33 | N | `DELETE` non-existent object | 404 |
+| 5.34 | P | `COPY`/`MOVE` calendar object within/between calendars; UID preserved, href changes | 201 |
+| 5.35 | N | `MOVE` event to address book collection | 403/409 |
+| 5.36 | P | Multiple components (VEVENT+VTODO) in one calendar resource via `PUT` | 201 |
+| 5.37 | N | `PUT` resource with VEVENT but `method` mismatch / wrong charset | 415 |
+| 5.38 | N | Two objects with same UID in one calendar (RFC 4791 recommends rejection) — server-dependent: must either reject 403 or behave deterministically | documented |
+
+## 6. CalDAV scheduling (RFC 6638) — runs if `schedule-inbox-URL`/`schedule-outbox-URL` advertised
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 6.1 | P | `PROPFIND` inbox/outbox shows resourcetype `schedule-inbox`/`schedule-outbox` | 207 |
+| 6.2 | P | `schedule-agent` property values (`server`, `client`, `none`) honored | 207 |
+| 6.3 | P | POST valid iTIP REQUEST to outbox → scheduling processed, 202/204 | 202/204 |
+| 6.4 | N | POST malformed iTIP to outbox | 400/415 |
+| 6.5 | N | POST to inbox with `Content-Type: text/plain` | 415 |
+| 6.6 | P | free/busy via `free-busy-query` reflects scheduled events | 207 |
+| 6.7 | N | Scheduling message with invalid iTIP method (e.g. `PUBLISH` to inbox with bad semantics) | 403/400 |
+| 6.8 | P | `schedule-calendar-transp` (opaque/transparent) property on calendar | 207 |
+| 6.9 | N | `POST` to outbox with `Originator`/`Recipient` missing required headers | 400/403 |
+| 6.10 | P | Inbox `calendar-query` with `comp-filter` on scheduling object resources | 207 |
+
+## 7. Calendar Proxy (RFC 6638 §3–4 / proxy) — runs if `calendar-proxy` in `DAV`
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 7.1 | P | `calendar-proxy-read`/`calendar-proxy-write` properties on principal | 207 |
+| 7.2 | P | Proxy user granted read; proxy performs calendar-query on owner's calendar | 207 |
+| 7.3 | N | Non-proxy user attempts owner's calendar write | 403 |
+| 7.4 | N | `PROPFIND` `calendar-proxy` props on non-principal | 403/404 propstat |
+
+## 8. CardDAV (RFC 6352) — runs if `addressbook` in `DAV` and `addressbook-home-set` found
+
+### 8a. Address book discovery & creation
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 8.1 | P | `PROPFIND` addressbook-home-set lists collections with resourcetype `addressbook` | 207 |
+| 8.2 | P | Create address book via `MKCOL` with resourcetype body (RFC 6352 §5.1) | 201 |
+| 8.3 | N | `MKCOL` addressbook with malformed XML | 400 |
+| 8.4 | N | `MKCOL` addressbook on existing path | 405 |
+| 8.5 | P | `supported-address-data` lists `text/vcard` version 3.0/4.0 (RFC 6350/6764) | 207 |
+| 8.6 | N | `PUT` vCard with `Content-Type: text/plain` | 415 |
+| 8.7 | P | `PUT` valid vCard 4.0 (`text/vcard; charset=utf-8; version=4.0`) | 201 |
+| 8.8 | N | `PUT` malformed vCard (missing FN/VERSION per RFC 6764) | 400/403/415 |
+| 8.9 | N | `PUT` vCard version not in supported-address-data (e.g. 4.0 when only 3.0) | 415 |
+| 8.10 | P | `GET` vCard returns exact bytes | 200 |
+| 8.11 | P | `address-data` property returns vCard | 207 |
+
+### 8b. CardDAV REPORTs
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 8.12 | P | `addressbook-query` with `prop-filter` on `FN`/`EMAIL` matches correctly (text match, `is-not-defined`, `param-filter`) | 207 |
+| 8.13 | N | `addressbook-query` with `prop-filter` on unknown property | 400 |
+| 8.14 | N | `addressbook-query` with `test="anyof"/"allof"` malformed | 400 |
+| 8.15 | P | `addressbook-multiget` with hrefs returns address-data | 207 |
+| 8.16 | N | `addressbook-multiget` with non-addressbook href | 403/404 propstat |
+| 8.17 | N | `addressbook-query` with `limit` exceeded → 507 or partial | 207/507 |
+| 8.18 | N | `REPORT` unknown type on addressbook | 400/403 |
+| 8.19 | P | `addressbook-query` with `filter` matching subset returns only matching cards | 207 |
+
+### 8c. Address book object lifecycle
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 8.20 | P | `PUT`/`GET`/conditional `PUT` with ETags | 201/200/204/412 |
+| 8.21 | P | `DELETE` card → 204 | 204 |
+| 8.22 | N | `DELETE` missing card | 404 |
+| 8.23 | P | `COPY`/`MOVE` card between address books; UID preserved | 201 |
+| 8.24 | N | `MOVE` card into calendar collection | 403/409 |
+| 8.25 | N | Two cards same UID in one address book — deterministic behavior (reject or allow) | documented |
+
+## 9. Collection synchronization (RFC 6578) — runs if `sync-collection` in `DAV`
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 9.1 | P | Initial `REPORT sync-collection` with empty `sync-token` returns all members + new sync-token | 207 |
+| 9.2 | P | After adding/modifying/deleting objects, sync with old token returns only changes with correct `status` (200/404 per member) | 207 |
+| 9.3 | N | Sync with invalid/garbage sync-token | 400/410 (Gone) |
+| 9.4 | P | `sync-collection` with `limit` returns partial + token for continuation | 207 |
+| 9.5 | N | `sync-collection` on non-collection resource | 403/409 |
+| 9.6 | N | `sync-collection` with malformed XML | 400 |
+| 9.7 | P | Sync on calendar/addressbook collections includes calendar-data/address-data changes | 207 |
+| 9.8 | N | Sync-token from another collection used here | 400/410 |
+
+## 10. iCalendar / vCard payload validation (RFC 5545 / RFC 6350 / RFC 6764)
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 10.1 | P | Valid VEVENT/VTODO/VJOURNAL round-trip: PUT → PROPFIND calendar-data identical | 207 |
+| 10.2 | N | iCalendar with missing required props (UID, DTSTAMP in VEVENT) | 400/403 |
+| 10.3 | N | iCalendar with invalid DATE-TIME (bad format) | 400/403 |
+| 10.4 | N | iCalendar with VALARM outside component / invalid nesting | 400/403 |
+| 10.5 | N | iCalendar with RECURRENCE-ID without matching master | server-defined; must not corrupt | documented |
+| 10.6 | P | Recurring event expansion via calendar-query expand | 207 |
+| 10.7 | P | Valid vCard 3.0 and 4.0 round-trip | 207 |
+| 10.8 | N | vCard missing VERSION or FN | 400/403 |
+| 10.9 | N | vCard with invalid EMAIL/PROP value type | 400/403 |
+| 10.10 | N | Oversized resource beyond `max-resource-size` | 413/403 |
+
+## 11. Cross-feature / robustness
+
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 11.1 | N | XXE attempt in PROPFIND/REPORT XML body (external entity) — must not resolve | 400, no leak |
+| 11.2 | N | Billion-laughs entity expansion in XML body | 400, no hang |
+| 11.3 | N | Extremely deep `Depth` header / huge multistatus request | 400/414/413 |
+| 11.4 | P | Unicode (UTF-8) display names, event summaries with emoji round-trip | 207 |
+| 11.5 | N | Path traversal attempt (`../`) in URL path | 400/403/404 |
+| 11.6 | P | Concurrent PUTs to same resource with If-Match — exactly one wins | one 204, rest 412 |
+| 11.7 | N | `Content-Type` with unsupported charset on calendar PUT | 415 |
+| 11.8 | P | HEAD request on calendar object | 200 with headers, no body |
+| 11.9 | N | Request with conflicting `Content-Length` and `Transfer-Encoding: chunked` | 400 |
+| 11.10 | P | Well-known URIs (`/.well-known/caldav`, `/.well-known/carddav`) redirect/resolve to homes | 301/302/207 |
+
+---
+
+## Implementation plan (Go)
+
+1. **`internal/client`** — minimal WebDAV client: OPTIONS/PROPFIND/PROPPATCH/MKCOL/MKCALENDAR/PUT/GET/DELETE/COPY/MOVE/LOCK/UNLOCK/REPORT/ACL, auth (Basic/Digest/bearer), TLS flags.
+2. **`internal/discovery`** — feature detection from `DAV` header + principal PROPFIND; produces a `Features` struct gating test groups.
+3. **`internal/xmlutil`** — safe XML parsing (XXE-hardened), multistatus parsing, request builders.
+4. **`internal/ical`, `internal/vcard`** — payload builders/validators for RFC 5545/6350/6764 fixtures.
+5. **`internal/harness`** — test runner: group gating, P/N tagging, fixtures with create/teardown, reporters (console, JUnit XML, JSON), `-run` filters.
+6. **`cmd/caldavtest`** — CLI entrypoint with flags/env config.
+7. **`tests/`** — one package per roadmap section above, table-driven.
+
+## Milestones
+
+- **M1**: client + discovery + core WebDAV group (sections 0–2) green against a reference server (e.g. Radicale).
+- **M2**: CalDAV core (section 5) + payload validation (section 10).
+- **M3**: CardDAV (section 8) + sync-collection (section 9).
+- **M4**: ACL (section 3), DeltaV (section 4), scheduling/proxy (sections 6–7).
+- **M5**: robustness (section 11), JUnit reporter, CI matrix across multiple server implementations.

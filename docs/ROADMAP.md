@@ -33,7 +33,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 1.16 | N | `GET` with unsatisfiable `Range` | 416 |
 | 1.17 | P | `COPY` resource → destination; verify content and properties | 201 |
 | 1.18 | P | `COPY` collection with `Depth: infinity` | 201, full tree copied |
 | 1.19 | N | `COPY` with `Depth: 0` on collection copies only the collection, not children | 201, no children |

@@ -474,6 +474,29 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.16-get-range-unsatisfiable-416", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-16")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "0123456789abcdef"); err != nil {
+						return err
+					}
+					for i, rng := range []string{"bytes=100-200", "bytes=16-"} {
+						resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"Range": rng})
+						if err != nil {
+							return err
+						}
+						if resp.Status != 416 && resp.Status != 200 {
+							t.Errorf("range %q (variant %d): status: got %d, want 416 (or 200 if ranges unsupported)", rng, i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

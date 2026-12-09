@@ -770,6 +770,30 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.26-delete-resource", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-26")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "bye"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "DELETE", obj, nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 204)
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 404)
+					return nil
+				},
+			},
 		},
 	})
 }

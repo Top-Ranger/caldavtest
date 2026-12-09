@@ -63,3 +63,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.23 | N | `COPY` with `Overwrite: F` and existing destination | 412 | `1.23-copy-overwrite-f-existing-412` |
 | 1.24 | P | `MOVE` resource → destination; source gone (404 on GET) | 201 | `1.24-move-resource` |
 | 1.25 | N | `MOVE` collection into its own child (loop) | 403/409 | `1.25-move-collection-into-own-child` |
+| 1.26 | P | `DELETE` resource → 204; subsequent GET → 404 | 204/404 | `1.26-delete-resource` |

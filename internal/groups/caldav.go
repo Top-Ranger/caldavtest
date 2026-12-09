@@ -1231,6 +1231,33 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.46-calendar-timezone-proppatch", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-46", "VEVENT")
+					tz := `BEGIN:VTIMEZONE\r\nTZID:TestZone\r\nBEGIN:STANDARD\r\nDTSTART:19701101T020000\r\nTZOFFSETFROM:+0000\r\nTZOFFSETTO:+0000\r\nTZNAME:TEST\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n`
+					tz = strings.ReplaceAll(tz, `\r\n`, "\r\n")
+					body := dav.PropPatchSetBody(`<C:calendar-timezone xmlns:C="urn:ietf:params:xml:ns:caldav">` + tz + `</C:calendar-timezone>`)
+					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 207 {
+						t.Errorf("PROPPATCH calendar-timezone: status %d, want 207", resp.Status)
+						return nil
+					}
+					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false, `<C:calendar-timezone xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + cal)
+					if r == nil || r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "TestZone") {
+						t.Errorf("calendar-timezone not readable back after PROPPATCH")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -96,7 +96,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5c. Calendar object lifecycle
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.46 | P | `calendar-timezone` settable via PROPPATCH and readable back via PROPFIND | 207 |
 | 5.47 | N | PROPPATCH attempting to change `supported-calendar-component-set` (protected property) | 403 propstat |
 
 ## 6. CalDAV scheduling (RFC 6638) — runs if `schedule-inbox-URL`/`schedule-outbox-URL` advertised

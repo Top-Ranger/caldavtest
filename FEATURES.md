@@ -145,3 +145,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.10 | N | `PUT` calendar object with `Content-Type: text/plain` into calendar | 415 | `5.10-put-text-plain-415` |
 | 5.11 | P | `PUT` valid VEVENT `text/calendar; charset=utf-8` → 201 with ETag | 201 | `5.11-put-valid-event-201` |
 | 5.12 | N | `PUT` invalid iCalendar (RFC 5545 violation, e.g. missing DTSTAMP/UID, bad date format) | 400/403/415 | `5.12-put-invalid-ical` |
+| 5.13 | N | `PUT` VTODO into calendar supporting only VEVENT (per supported-calendar-component-set) | 403/415 | `5.13-put-vtodo-vevent-only-403` |

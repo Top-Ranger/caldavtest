@@ -391,6 +391,23 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.13-put-vtodo-vevent-only-403", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-13", "VEVENT")
+					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/todo.ics", testdata.MustGet("ical/valid/todo.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(cal + "/todo.ics")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 403, 415, 400)
+					return nil
+				},
+			},
 		},
 	})
 }

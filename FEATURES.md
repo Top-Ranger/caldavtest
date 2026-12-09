@@ -157,3 +157,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.18 | P | `calendar-query` with `time-range` start/end filters correctly (boundary events included/excluded per RFC 4791 §9.9 overlap rules) | 207 | `5.18-calendar-query-time-range` |
 | 5.19 | N | `calendar-query` with `time-range` where start > end | 400 | `5.19-time-range-start-gt-end-400` |
 | 5.20 | N | `calendar-query` with `prop-filter` referencing unknown property | 400 | `5.20-prop-filter-unknown-400` |
+| 5.21 | N | `calendar-query` with `comp-filter` for component not in supported set (e.g. VFREEBUSY) | 400 | `5.21-comp-filter-unsupported-400` |

@@ -16,7 +16,12 @@ type ClientConfig struct {
 	Auth     string
 	Insecure bool
 	Timeout  time.Duration
+	// Optional second account for multi-user tests (ACL grants, proxy).
+	User2     string
+	Password2 string
 }
+
+func (c ClientConfig) HasSecondUser() bool { return c.User2 != "" && c.Password2 != "" }
 
 type DiscoveryConfig struct {
 	WellKnown bool
@@ -44,6 +49,8 @@ func Load(args []string) (*Config, error) {
 	fs.StringVar(&cfg.Client.Auth, "auth", envOr("CALDAVTEST_AUTH", "auto"), "auth scheme: auto, basic, digest")
 	fs.BoolVar(&cfg.Client.Insecure, "insecure", false, "skip TLS verification")
 	fs.DurationVar(&cfg.Client.Timeout, "req-timeout", 30*time.Second, "per-request timeout")
+	fs.StringVar(&cfg.Client.User2, "user2", envOr("CALDAVTEST_USER2", ""), "second username for multi-user tests (optional)")
+	fs.StringVar(&cfg.Client.Password2, "pass2", envOr("CALDAVTEST_PASS2", ""), "second password for multi-user tests (optional)")
 	fs.BoolVar(&cfg.Discovery.WellKnown, "well-known", true, "probe /.well-known endpoints")
 	fs.IntVar(&cfg.Parallel, "parallel", 1, "parallel test groups")
 	fs.DurationVar(&cfg.Timeout, "timeout", 30*time.Minute, "global run timeout")

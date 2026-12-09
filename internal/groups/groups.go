@@ -14,4 +14,21 @@ func mkReq(method, path string) client.Request {
 // its groups here as they are implemented.
 func Register(r *harness.Runner) {
 	registerCore(r)
+	registerWebDAV(r)
+	registerLocking(r)
+	registerCalDAV(r)
+	registerCardDAV(r)
+	registerPayload(r)
+	registerRobustness(r)
+	registerHTTP(r)
+	registerNegotiation(r)
+	registerSync(r)
+	registerVersioning(r)
+	registerExtensions(r)
+	registerDASL(r)
+	registerACL(r)
+	registerOperational(r)
+	registerScheduling(r)
+	registerITIP(r)
+	registerProxy(r)
 }

@@ -1,0 +1,737 @@
+package groups
+
+import (
+	"context"
+	"strconv"
+	"strings"
+
+	"caldavtest/internal/dav"
+	"caldavtest/internal/discovery"
+	"caldavtest/internal/harness"
+	"caldavtest/internal/testdata"
+)
+
+func abRequired(f *discovery.Features) bool {
+	return f.HasAddressbook && f.AddressbookHome != ""
+}
+
+func mkAB(ctx context.Context, t *harness.T, name string) string {
+	path := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.AddressbookHome, name), "/")
+	resp, err := t.Fixtures.Request(ctx, "MKCOL", path, dav.MkcolAddressbookBody(""), nil)
+	if err != nil {
+		panic(err)
+	}
+	if resp.Status != 201 {
+		panic("MKCOL addressbook: status " + strconv.Itoa(resp.Status))
+	}
+	t.Fixtures.Track(path)
+	return path
+}
+
+// registerCardDAV wires roadmap section 8 (CardDAV, RFC 6352). Cases are
+// added one roadmap test at a time.
+func registerCardDAV(r *harness.Runner) {
+	r.Register(harness.Group{
+		Name: "carddav",
+		Cases: []harness.Case{
+			{
+				ID: "8.1-propfind-home-lists-addressbooks", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-1")
+					ms, _, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(t.Feats.AddressbookHome, "/"), "1", false, "<D:resourcetype/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectResourcetype(ms, "/"+ab, "addressbook")
+					return nil
+				},
+			},
+			{
+				ID: "8.2-mkcol-addressbook-201", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					home := strings.TrimPrefix(t.Feats.AddressbookHome, "/")
+					ab := home + "/" + t.Fixtures.Path("ab-8-2")
+					resp, err := t.Fixtures.Request(ctx, "MKCOL", ab, dav.MkcolAddressbookBody(""), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 201)
+					t.Fixtures.Track(ab)
+					ms, _, err := t.Fixtures.Propfind(ctx, ab, "0", false, "<D:resourcetype/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectResourcetype(ms, "/"+ab, "addressbook")
+					return nil
+				},
+			},
+			{
+				ID: "8.3-mkcol-addressbook-malformed-400", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					home := strings.TrimPrefix(t.Feats.AddressbookHome, "/")
+					for i, body := range [][]byte{
+						[]byte("not xml"),
+						[]byte(`<?xml version="1.0"?><mkcol xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><set><prop><resourcetype><C:addressbook/></set></mkcol>`),
+					} {
+						resp, err := t.Fixtures.Request(ctx, "MKCOL", home+"/"+t.Fixtures.Path("bad-8-3-"+strconv.Itoa(i)), body, nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 {
+							t.Errorf("variant %d: status: got %d, want 400", i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "8.4-mkcol-addressbook-existing-405", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-4")
+					resp, err := t.Fixtures.Request(ctx, "MKCOL", ab, dav.MkcolAddressbookBody(""), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 405, 403)
+					return nil
+				},
+			},
+			{
+				ID: "8.5-supported-address-data", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-5")
+					ms, _, err := t.Fixtures.Propfind(ctx, ab, "0", false,
+						`<C:supported-address-data xmlns:C="urn:ietf:params:xml:ns:carddav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + ab)
+					if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().InnerXML, "text/vcard") {
+						t.Errorf("supported-address-data does not list text/vcard")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "8.6-put-text-plain-415", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-6")
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/x.txt", []byte("plain"), map[string]string{"Content-Type": "text/plain"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 415, 403, 400)
+					return nil
+				},
+			},
+			{
+				ID: "8.7-put-valid-vcard40-201", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-7")
+					obj := ab + "/card.vcf"
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, testdata.MustGet("vcard/valid/vcard40.vcf"), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					t.Fixtures.Track(obj)
+					return nil
+				},
+			},
+			{
+				ID: "8.8-put-malformed-vcard", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-8")
+					files := testdata.List("vcard/invalid")
+					if len(files) == 0 {
+						t.Errorf("no invalid vcard fixtures")
+						return nil
+					}
+					for i, f := range files {
+						resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/bad-"+strconv.Itoa(i)+".vcf", testdata.MustGet(f), map[string]string{"Content-Type": "text/vcard; charset=utf-8"})
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 && resp.Status != 403 && resp.Status != 415 {
+							t.Errorf("fixture %s: status %d, want 400/403/415", f, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "8.9-put-unsupported-vcard-version-415", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-9")
+					body := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "VERSION:4.0", "VERSION:2.1")
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/old.vcf", []byte(body), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=2.1"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(ab + "/old.vcf")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 415, 400, 403)
+					return nil
+				},
+			},
+			{
+				ID: "8.10-get-vcard-exact-bytes", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-10")
+					obj := ab + "/card.vcf"
+					payload := testdata.MustGet("vcard/valid/vcard40.vcf")
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", payload); err != nil {
+						return err
+					}
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					if normalizeWS(string(get.Body)) != normalizeWS(string(payload)) {
+						t.Errorf("GET body differs from PUT payload (whitespace-normalized)")
+					}
+					t.ExpectBodyContainsFolded(get.Body, "FN:Alice Example")
+					return nil
+				},
+			},
+			{
+				ID: "8.11-propfind-address-data", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-11")
+					obj := ab + "/card.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false,
+						`<C:address-data xmlns:C="urn:ietf:params:xml:ns:carddav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + obj)
+					if r == nil || r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "FN:Alice Example") {
+						t.Errorf("address-data property missing FN")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "8.11a-addressbook-description", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					home := strings.TrimPrefix(t.Feats.AddressbookHome, "/")
+					ab := home + "/" + t.Fixtures.Path("ab-8-11a")
+					resp, err := t.Fixtures.Request(ctx, "MKCOL", ab, dav.MkcolAddressbookBody("my test addressbook"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 201)
+					t.Fixtures.Track(ab)
+					ms, _, err := t.Fixtures.Propfind(ctx, ab, "0", false,
+						`<C:addressbook-description xmlns:C="urn:ietf:params:xml:ns:carddav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + ab)
+					if r == nil || r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "my test addressbook") {
+						t.Errorf("addressbook-description not readable back")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "8.11b-put-oversized-vcard", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-11b")
+					ms, _, err := t.Fixtures.Propfind(ctx, ab, "0", false, "<D:max-resource-size/>")
+					if err != nil {
+						return err
+					}
+					size := int64(8 << 20)
+					r := ms.FindHrefSuffix("/" + ab)
+					if r != nil && r.Prop() != nil && r.Prop().MaxResourceSize > 0 && r.Prop().MaxResourceSize < size {
+						size = r.Prop().MaxResourceSize + 1
+					}
+					card := make([]byte, size)
+					prefix := "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Big\r\nUID:big@caldavtest.local\r\nNOTE:"
+					copy(card, []byte(prefix))
+					for i := len(prefix); i < int(size)-10; i++ {
+						card[i] = 'x'
+					}
+					copy(card[int(size)-10:], []byte("\r\nEND:VCARD\r\n"))
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/big.vcf", card, map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(ab + "/big.vcf")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 413, 403, 507)
+					return nil
+				},
+			},
+			{
+				ID: "8.11c-photo-binary-roundtrip", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-11c")
+					obj := ab + "/photo.vcf"
+					photoB64 := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+					lines := []string{
+						"BEGIN:VCARD",
+						"VERSION:4.0",
+						"UID:photo-1@caldavtest.local",
+						"FN:Photo User",
+						"PHOTO;ENCODING=b;TYPE=PNG:" + photoB64,
+						"END:VCARD",
+					}
+					var payload []byte
+					for _, l := range lines {
+						payload = append(payload, []byte(l+"\r\n")...)
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, payload, map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					t.Fixtures.Track(obj)
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					if normalizeWS(string(get.Body)) != normalizeWS(string(payload)) {
+						t.Errorf("PHOTO vCard did not round-trip byte-identical (whitespace-normalized)")
+					}
+					t.ExpectBodyContainsFolded(get.Body, photoB64)
+					return nil
+				},
+			},
+			{
+				ID: "8.12-addressbook-query-prop-filter", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-12")
+					obj := ab + "/alice.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					filters := []string{
+						`<C:prop-filter name="FN"><C:text-match>Alice</C:text-match></C:prop-filter>`,
+						`<C:prop-filter name="EMAIL"><C:is-defined/></C:prop-filter>`,
+						`<C:prop-filter name="EMAIL"><C:param-filter name="TYPE"><C:text-match>work</C:text-match></C:param-filter></C:prop-filter>`,
+					}
+					for i, f := range filters {
+						ms, _, err := t.Fixtures.REPORT(ctx, ab, dav.AddressbookQueryBody(f))
+						if err != nil {
+							return err
+						}
+						if ms.FindHrefSuffix("/"+obj) == nil {
+							t.Errorf("filter variant %d did not match alice.vcf", i)
+						}
+					}
+					ms, _, err := t.Fixtures.REPORT(ctx, ab, dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match>ZZZ-No-Match</C:text-match></C:prop-filter>`))
+					if err != nil {
+						return err
+					}
+					if ms.FindHrefSuffix("/"+obj) != nil {
+						t.Errorf("non-matching text-match returned alice.vcf")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "8.13-prop-filter-unknown-400", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-13")
+					body := dav.AddressbookQueryBody(`<C:prop-filter name="X-NOSUCH"><C:text-match>x</C:text-match></C:prop-filter>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 207)
+					return nil
+				},
+			},
+			{
+				ID: "8.14-malformed-test-attr-400", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-14")
+					for i, f := range []string{
+						`<C:prop-filter name="FN" test="bogus"><C:text-match>x</C:text-match></C:prop-filter>`,
+						`<C:prop-filter name="FN" test="anyof"></C:prop-filter>`,
+					} {
+						resp, err := t.Fixtures.Request(ctx, "REPORT", ab, dav.AddressbookQueryBody(f), nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 && resp.Status != 207 {
+							t.Errorf("variant %d: status %d, want 400 (or 207 if lenient)", i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "8.15-addressbook-multiget", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-15")
+					hrefs := []string{}
+					for i, fn := range []string{"Alice", "Bob"} {
+						obj := ab + "/" + strconv.Itoa(i) + ".vcf"
+						card := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "Alice Example", fn)
+						card = strings.ReplaceAll(card, "card-1@caldavtest.local", "card-8-15-"+strconv.Itoa(i)+"@caldavtest.local")
+						if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", []byte(card)); err != nil {
+							return err
+						}
+						hrefs = append(hrefs, "/"+obj)
+					}
+					ms, _, err := t.Fixtures.REPORT(ctx, ab, dav.MultigetBody("address-data", hrefs))
+					if err != nil {
+						return err
+					}
+					for _, h := range hrefs {
+						t.ExpectHref(ms, h)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "8.16-multiget-non-addressbook-href", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-16")
+					plain := davCol(t, "plain-8-16")
+					if err := t.Fixtures.MKCOL(ctx, plain); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, plain+"/f.txt", "not a card"); err != nil {
+						return err
+					}
+					ms, resp, err := t.Fixtures.REPORT(ctx, ab, dav.MultigetBody("address-data", []string{"/" + plain + "/f.txt"}))
+					if err != nil {
+						if resp != nil && (resp.Status == 403 || resp.Status == 404) {
+							return nil
+						}
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + plain + "/f.txt")
+					hasErr := false
+					if r != nil {
+						for _, ps := range r.Propstats {
+							if strings.Contains(ps.Status, "404") || strings.Contains(ps.Status, "403") {
+								hasErr = true
+							}
+						}
+					}
+					if !hasErr {
+						t.Errorf("multiget of non-addressbook href: no 404/403 propstat")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "8.17-query-limit-exceeded", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-17")
+					for i := 0; i < 3; i++ {
+						card := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "card-1@caldavtest.local", "card-8-17-"+strconv.Itoa(i)+"@caldavtest.local")
+						if err := t.Fixtures.PUT(ctx, ab+"/"+strconv.Itoa(i)+".vcf", "text/vcard; charset=utf-8; version=4.0", []byte(card)); err != nil {
+							return err
+						}
+					}
+					body := []byte(`<?xml version="1.0"?><addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop><C:filter test="anyof"><C:prop-filter name="FN"><C:is-defined/></C:prop-filter></C:filter><D:limit><D:nresults>1</D:nresults></D:limit></addressbook-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 207, 507)
+					return nil
+				},
+			},
+			{
+				ID: "8.18-unknown-report-400", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-18")
+					body := []byte(`<?xml version="1.0"?><X:bogus xmlns:X="urn:caldavtest:bogus"/>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403)
+					return nil
+				},
+			},
+			{
+				ID: "8.19-query-filter-subset", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-19")
+					alice := ab + "/alice.vcf"
+					bob := ab + "/bob.vcf"
+					if err := t.Fixtures.PUT(ctx, alice, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					bobCard := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "Alice Example", "Bob Example")
+					bobCard = strings.ReplaceAll(bobCard, "card-1@caldavtest.local", "card-8-19-bob@caldavtest.local")
+					if err := t.Fixtures.PUT(ctx, bob, "text/vcard; charset=utf-8; version=4.0", []byte(bobCard)); err != nil {
+						return err
+					}
+					ms, _, err := t.Fixtures.REPORT(ctx, ab, dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match>Alice</C:text-match></C:prop-filter>`))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+alice)
+					if ms.FindHrefSuffix("/"+bob) != nil {
+						t.Errorf("subset query returned non-matching bob.vcf")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "8.20-put-get-conditional-put", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-20")
+					obj := ab + "/card.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					etag := get.Headers.Get("ETag")
+					if etag == "" {
+						t.Errorf("GET missing ETag")
+						return nil
+					}
+					updated := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "Alice Example", "Alice Updated")
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte(updated), map[string]string{
+						"Content-Type": "text/vcard; charset=utf-8; version=4.0",
+						"If-Match":     etag,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 204)
+					resp2, err := t.Fixtures.Request(ctx, "PUT", obj, []byte(updated), map[string]string{
+						"Content-Type": "text/vcard; charset=utf-8; version=4.0",
+						"If-Match":     `"stale-etag"`,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp2.Status, 412)
+					return nil
+				},
+			},
+			{
+				ID: "8.21-delete-card-204", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-21")
+					obj := ab + "/card.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "DELETE", obj, nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 204)
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 404)
+					return nil
+				},
+			},
+			{
+				ID: "8.22-delete-missing-card-404", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-22")
+					resp, err := t.Fixtures.Request(ctx, "DELETE", ab+"/no-such.vcf", nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 404)
+					return nil
+				},
+			},
+			{
+				ID: "8.23-copy-move-between-addressbooks", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					src := mkAB(ctx, t, "ab-8-23-src")
+					dst := mkAB(ctx, t, "ab-8-23-dst")
+					obj := src + "/card.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					dstObj := dst + "/card.vcf"
+					resp, err := t.Fixtures.Request(ctx, "COPY", obj, nil, map[string]string{
+						"Destination": t.Client.Base() + "/" + dstObj,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					t.Fixtures.Track(dstObj)
+					get, err := t.Fixtures.GET(ctx, dstObj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					t.ExpectBodyContainsFolded(get.Body, "UID:card-1@caldavtest.local")
+					return nil
+				},
+			},
+			{
+				ID: "8.24-move-card-into-calendar", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook", "calendar-access"},
+				RequiresFunc: func(f *discovery.Features) bool {
+					return abRequired(f) && calRequired(f)
+				},
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-24")
+					cal := mkCal(ctx, t, "cal-8-24", "VEVENT")
+					obj := ab + "/card.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "MOVE", obj, nil, map[string]string{
+						"Destination": t.Client.Base() + "/" + cal + "/card.vcf",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 403, 409, 400, 415)
+					return nil
+				},
+			},
+			{
+				ID: "8.25-duplicate-uid", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-25")
+					if err := t.Fixtures.PUT(ctx, ab+"/a.vcf", "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/b.vcf", testdata.MustGet("vcard/valid/vcard40.vcf"), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(ab + "/b.vcf")
+					} else if resp.Status != 403 {
+						t.Errorf("duplicate UID: status %d, want 403 or 2xx (documented)", resp.Status)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "8.26-query-on-plain-collection", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					plain := davCol(t, "plain-8-26")
+					if err := t.Fixtures.MKCOL(ctx, plain); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "REPORT", plain, dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:is-defined/></C:prop-filter>`), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 403, 409, 400)
+					return nil
+				},
+			},
+			{
+				ID: "8.27-multiget-empty-hrefs-400", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-27")
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, dav.MultigetBody("address-data", nil), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 207)
+					return nil
+				},
+			},
+			{
+				ID: "8.28-param-filter-parameterless", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-28")
+					obj := ab + "/alice.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					body := dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:param-filter name="TYPE"><C:text-match>work</C:text-match></C:param-filter></C:prop-filter>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 400 {
+						return nil
+					}
+					if resp.Status == 207 {
+						ms, perr := dav.ParseMultistatus(resp.Body)
+						if perr != nil {
+							t.Errorf("parse: %v", perr)
+							return nil
+						}
+						if ms.FindHrefSuffix("/"+obj) != nil {
+							t.Errorf("param-filter on parameterless FN matched a card (want empty or 400)")
+						}
+						return nil
+					}
+					t.Errorf("status %d, want 400 or 207-empty", resp.Status)
+					return nil
+				},
+			},
+			{
+				ID: "8.29-version-mismatch", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-29")
+					body := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "VERSION:4.0", "VERSION:3.0")
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/mismatch.vcf", []byte(body), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(ab + "/mismatch.vcf")
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 415, 400, 403)
+					return nil
+				},
+			},
+		},
+	})
+}

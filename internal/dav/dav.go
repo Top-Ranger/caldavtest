@@ -11,6 +11,7 @@ type Empty struct{}
 type Multistatus struct {
 	XMLName   xml.Name   `xml:"multistatus"`
 	Responses []Response `xml:"response"`
+	SyncToken string     `xml:"sync-token"`
 }
 
 type Response struct {
@@ -165,6 +166,17 @@ func MkcalendarBody(displayname string, components ...string) []byte {
 		`</D:prop></D:set></mkcalendar>`)
 }
 
+func MkcolAddressbookBody(description string) []byte {
+	desc := ""
+	if description != "" {
+		desc = `<C:addressbook-description>` + xmlEscape(description) + `</C:addressbook-description>`
+	}
+	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
+		`<mkcol xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">` +
+		`<set><prop><resourcetype><collection/><C:addressbook/></resourcetype>` +
+		`<displayname>addrbook</displayname>` + desc + `</prop></set></mkcol>`)
+}
+
 func CalendarQueryBody(filter string) []byte {
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
 		`<calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` +
@@ -260,12 +272,20 @@ func PropPatchRemoveBody(props ...string) []byte {
 }
 
 func LockBody(owner string, timeout int) []byte {
+	return lockBody(owner, timeout, "exclusive")
+}
+
+func LockBodyShared(owner string, timeout int) []byte {
+	return lockBody(owner, timeout, "shared")
+}
+
+func lockBody(owner string, timeout int, scope string) []byte {
 	timeoutXML := ""
 	if timeout > 0 {
 		timeoutXML = fmt.Sprintf(`<D:timeout>Second-%d</D:timeout>`, timeout)
 	}
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
-		`<lockinfo xmlns="DAV:"><lockscope><exclusive/></lockscope><locktype><write/></locktype>` +
+		`<lockinfo xmlns="DAV:"><lockscope><` + scope + `/></lockscope><locktype><write/></locktype>` +
 		`<owner><href>` + xmlEscape(owner) + `</href></owner>` + timeoutXML + `</lockinfo>`)
 }
 

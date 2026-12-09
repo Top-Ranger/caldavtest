@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"strings"
+	"sync"
 	"time"
 
 	"caldavtest/internal/config"
@@ -25,6 +26,13 @@ type Request struct {
 	Headers    map[string]string
 	NoRedirect bool
 	NoAuth     bool
+	RawAuth    string
+	// ContentLengthOverride, when non-nil, replaces the request
+	// Content-Length, allowing deliberate mismatch/truncation probes.
+	ContentLengthOverride *int64
+	// HeaderAdds appends raw "Key: value" header lines (multiple values
+	// for the same key allowed) after the Headers map is applied.
+	HeaderAdds []string
 }
 
 type Response struct {
@@ -48,6 +56,7 @@ type Client struct {
 	user    string
 	pass    string
 	scheme  string
+	mu      sync.Mutex
 	log     []LoggedExchange
 	retries int
 }
@@ -96,7 +105,9 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	for attempt := 0; attempt <= c.retries; attempt++ {
 		resp, err := c.doOnce(ctx, req)
 		if err == nil && resp.Status < 500 && resp.Status != 401 {
+			c.mu.Lock()
 			c.log = append(c.log, LoggedExchange{Request: req, Response: *resp})
+			c.mu.Unlock()
 			return resp, nil
 		}
 		if err != nil {
@@ -104,7 +115,9 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 		} else {
 			lastErr = fmt.Errorf("status %d", resp.Status)
 			if resp.Status == 401 {
+				c.mu.Lock()
 				c.log = append(c.log, LoggedExchange{Request: req, Response: *resp})
+				c.mu.Unlock()
 				return resp, nil
 			}
 		}
@@ -143,14 +156,29 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 	if err != nil {
 		return nil, err
 	}
+	if req.Path == "*" {
+		httpReq.URL.Opaque = "*"
+		httpReq.URL.Path = ""
+	}
+	if req.ContentLengthOverride != nil {
+		httpReq.ContentLength = *req.ContentLengthOverride
+	}
 	for k, v := range req.Headers {
 		httpReq.Header.Set(k, v)
+	}
+	for _, line := range req.HeaderAdds {
+		kv := strings.SplitN(line, ":", 2)
+		if len(kv) == 2 {
+			httpReq.Header.Add(strings.TrimSpace(kv[0]), strings.TrimSpace(kv[1]))
+		}
 	}
 	if req.Body != nil && httpReq.Header.Get("Content-Type") == "" {
 		httpReq.Header.Set("Content-Type", "application/xml; charset=utf-8")
 	}
 	if req.NoAuth {
 		// send no Authorization header at all
+	} else if req.RawAuth != "" {
+		httpReq.Header.Set("Authorization", req.RawAuth)
 	} else if authHeader != "" {
 		httpReq.Header.Set("Authorization", authHeader)
 	} else {
@@ -167,6 +195,14 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 		return nil, err
 	}
 	return &Response{Status: httpResp.StatusCode, Headers: httpResp.Header, Body: body}, nil
+}
+
+func (c *Client) Credentials() (user, pass string) {
+	return c.user, c.pass
+}
+
+func (c *Client) Base() string {
+	return c.base
 }
 
 func (c *Client) Log() []LoggedExchange {

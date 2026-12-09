@@ -1,0 +1,6 @@
+BEGIN:VCARD
+VERSION:4.0
+FN:Bad Email
+UID:bademail@caldavtest.local
+EMAIL;TYPE=not a valid type:not-an-email
+END:VCARD

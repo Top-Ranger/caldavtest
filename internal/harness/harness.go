@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -40,6 +41,7 @@ type Case struct {
 
 type T struct {
 	Client   *client.Client
+	Client2  *client.Client
 	Feats    *discovery.Features
 	Fixtures *fixtures.Run
 	failures []string
@@ -82,6 +84,41 @@ func (t *T) ExpectBodyContains(body []byte, substr string) {
 	if !strings.Contains(string(body), substr) {
 		t.Errorf("body missing %q", substr)
 	}
+}
+
+func normalizeWS(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func (t *T) ExpectBodyContainsFolded(body []byte, substr string) {
+	if !strings.Contains(normalizeWS(string(body)), normalizeWS(substr)) {
+		t.Errorf("body missing %q (whitespace-normalized)", substr)
+	}
+}
+
+func (t *T) ExpectHeaderPresent(hdr map[string][]string, name string) {
+	if len(hdr[http.CanonicalHeaderKey(name)]) == 0 && len(hdr[name]) == 0 {
+		t.Errorf("header %s missing", name)
+	}
+}
+
+func (t *T) ExpectHeaderToken(hdr map[string][]string, name, token string) {
+	vals := hdr[http.CanonicalHeaderKey(name)]
+	if len(vals) == 0 {
+		vals = hdr[name]
+	}
+	if len(vals) == 0 {
+		t.Errorf("header %s missing", name)
+		return
+	}
+	for _, v := range vals {
+		for _, tok := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(tok), token) {
+				return
+			}
+		}
+	}
+	t.Errorf("header %s = %v, want token %q", name, vals, token)
 }
 
 func (t *T) ExpectMultistatus(resp *client.Response) *dav.Multistatus {
@@ -181,6 +218,7 @@ func (r *Results) HasFailures() bool {
 
 type Options struct {
 	Client          *client.Client
+	Client2         *client.Client
 	Features        *discovery.Features
 	Parallel        int
 	Timeout         time.Duration
@@ -261,7 +299,7 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 		}
 		res.Duration = time.Since(start)
 	}()
-	t := &T{Client: r.opts.Client, Feats: r.opts.Features}
+	t := &T{Client: r.opts.Client, Client2: r.opts.Client2, Feats: r.opts.Features}
 	if r.opts.FixturePrefixes != nil {
 		fx := fixtures.NewRun(r.opts.Client, r.opts.Seed, r.opts.FixturePrefixes)
 		t.Fixtures = fx

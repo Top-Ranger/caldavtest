@@ -874,10 +874,12 @@ func registerWebDAV(r *harness.Runner) {
 						return nil
 					}
 					weak := etag
-					if strings.HasPrefix(weak, `"`) {
-						weak = "W/" + weak
-					} else {
-						weak = `W/"` + weak + `"`
+					if !strings.HasPrefix(weak, "W/") {
+						if strings.HasPrefix(weak, `"`) {
+							weak = "W/" + weak
+						} else {
+							weak = `W/"` + weak + `"`
+						}
 					}
 					for i, inm := range []string{etag, weak, "*"} {
 						resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-None-Match": inm})

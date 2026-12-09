@@ -10,7 +10,10 @@ import (
 	"caldavtest/internal/harness"
 )
 
-var linkHeaderRe = regexp.MustCompile(`^<[^>]+>(\s*;\s*[A-Za-z-]+="[^"]*")*$`)
+// RFC 8288 link-value: "<" URI-Reference ">" *( ";" link-param ) where a
+// link-param is token [ "=" ( token / quoted-string ) ] — values may be
+// unquoted tokens (e.g. rel=alternate), not only quoted-strings.
+var linkHeaderRe = regexp.MustCompile(`^<[^>]+>(; *[!#$%&'*+\-.^_` + "`" + `|~0-9A-Za-z]+( *= *("[^"]*"|[^;]*))?)*$`)
 
 // registerHTTP wires roadmap section 16 (HTTP-level RFC behaviors). Cases
 // are added one roadmap test at a time.

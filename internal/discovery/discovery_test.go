@@ -96,3 +96,18 @@ func TestDiscoverEndToEnd(t *testing.T) {
 		t.Error("Requires() logic wrong")
 	}
 }
+
+func TestLocationToPath(t *testing.T) {
+	cases := map[string]string{
+		"/dav/alice/":                            "/dav/alice/",
+		"https://dav.example.com/dav/alice/":     "/dav/alice/",
+		"https://dav.example.com":                "/",
+		"https://dav.example.com/dav/alice/?x=1": "/dav/alice/",
+		"dav/alice/":                             "/dav/alice/",
+	}
+	for in, want := range cases {
+		if got := locationToPath(in); got != want {
+			t.Errorf("locationToPath(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

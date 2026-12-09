@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 
@@ -16,8 +17,12 @@ import (
 var tokenRe = regexp.MustCompile(`^[!#$%&'*+\-.^_` + "`" + `|~0-9A-Za-z]+$`)
 
 func davTokens(hdr map[string][]string) []string {
+	vals := hdr[http.CanonicalHeaderKey("DAV")]
+	if len(vals) == 0 {
+		vals = hdr["DAV"]
+	}
 	var toks []string
-	for _, v := range hdr["DAV"] {
+	for _, v := range vals {
 		for _, tok := range strings.Split(v, ",") {
 			if tok = strings.TrimSpace(tok); tok != "" {
 				toks = append(toks, tok)
@@ -166,7 +171,7 @@ func registerCore(r *harness.Runner) {
 			{
 				ID: "0.7-propfind-invalid-depth", Group: "discovery", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					for i, depth := range []string{"2", "banana", "INFINITY ", "-1"} {
+					for i, depth := range []string{"2", "banana", "1.5", "-1"} {
 						resp, err := t.Client.Do(ctx, propfindReq("/", depth, propfindProps("<D:resourcetype/>")))
 						if err != nil {
 							return err

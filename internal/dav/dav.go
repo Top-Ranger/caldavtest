@@ -160,7 +160,6 @@ func MkcalendarBody(displayname string, components ...string) []byte {
 	}
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
 		`<C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` +
-		`<C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` +
 		`<D:set><D:prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype>` +
 		`<D:displayname>` + xmlEscape(displayname) + `</D:displayname>` +
 		`<C:supported-calendar-component-set>` + comps + `</C:supported-calendar-component-set>` +

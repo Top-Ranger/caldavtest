@@ -194,7 +194,11 @@ func registerDASL(r *harness.Runner) {
 					}
 					names := make([]string, 0, len(ms.Responses))
 					for i := range ms.Responses {
-						names = append(names, ms.Responses[i].Href)
+						name := ms.Responses[i].Href
+						if p := ms.Responses[i].Prop(); p != nil && p.Displayname != "" {
+							name = p.Displayname
+						}
+						names = append(names, name)
 					}
 					sorted := true
 					for i := 1; i < len(names); i++ {
@@ -203,7 +207,7 @@ func registerDASL(r *harness.Runner) {
 						}
 					}
 					if !sorted {
-						t.Errorf("results not in ascending order: %v", names)
+						t.Errorf("results not in ascending displayname order: %v", names)
 					}
 					return nil
 				},

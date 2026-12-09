@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"caldavtest/internal/client"
@@ -183,6 +184,26 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 	return f, nil
 }
 
+// locationToPath converts a redirect Location header into a request path:
+// absolute URLs are reduced to their path, relative references are resolved
+// against the server root.
+func locationToPath(loc string) string {
+	u, err := url.Parse(loc)
+	if err != nil {
+		return ""
+	}
+	if u.IsAbs() {
+		if u.Path == "" {
+			return "/"
+		}
+		return u.EscapedPath()
+	}
+	if strings.HasPrefix(loc, "/") {
+		return loc
+	}
+	return "/" + loc
+}
+
 func probeWellKnown(ctx context.Context, cl *client.Client) string {
 	for _, wk := range []string{"/.well-known/caldav", "/.well-known/carddav"} {
 		resp, err := cl.Do(ctx, client.Request{Method: "GET", Path: wk, NoRedirect: true})
@@ -191,7 +212,9 @@ func probeWellKnown(ctx context.Context, cl *client.Client) string {
 		}
 		if resp.Status >= 300 && resp.Status < 400 {
 			if loc := resp.Headers.Get("Location"); loc != "" {
-				return loc
+				if p := locationToPath(loc); p != "" {
+					return p
+				}
 			}
 		}
 	}

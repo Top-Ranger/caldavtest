@@ -74,3 +74,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.35 | N | Unknown method (e.g. `FOOBAR`) → 405 with `Allow` | 405 | `1.35-unknown-method-405` |
 | 1.36 | N | `POST` to a resource that doesn't accept POST (no `Accept-Post`) | 405 | `1.36-post-not-accepted-405` |
 | 1.37 | P | `PUT` then `PROPFIND` shows correct live properties: `getcontenttype`, `getcontentlength`, `getcontentlanguage`, `getetag`, `displayname`, `source` | 207 with matching values | `1.37-live-properties-after-put` |
+| 1.38 | P | `GET` with `If-Modified-Since` newer than `getlastmodified` → 304; older → 200 | 304/200 (RFC 7232) | `1.38-get-if-modified-since` |

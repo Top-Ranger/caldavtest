@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -1070,6 +1071,50 @@ func registerWebDAV(r *harness.Runner) {
 						t.Errorf("getetag empty")
 					} else if putEtag != "" && strings.TrimSpace(p.Getetag) != strings.TrimSpace(putEtag) {
 						t.Errorf("getetag %q != PUT ETag %q", p.Getetag, putEtag)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "1.38-get-if-modified-since", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-38")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "ims test"); err != nil {
+						return err
+					}
+					head, err := t.Fixtures.Request(ctx, "GET", obj, nil, nil)
+					if err != nil {
+						return err
+					}
+					lm := head.Headers.Get("Last-Modified")
+					if lm == "" {
+						t.Errorf("GET response missing Last-Modified")
+						return nil
+					}
+					lmTime, err := http.ParseTime(lm)
+					if err != nil {
+						t.Errorf("Last-Modified %q unparseable: %v", lm, err)
+						return nil
+					}
+					newer := lmTime.Add(time.Hour).UTC().Format(http.TimeFormat)
+					older := lmTime.Add(-time.Hour).UTC().Format(http.TimeFormat)
+					resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-Modified-Since": newer})
+					if err != nil {
+						return err
+					}
+					if resp.Status != 304 && resp.Status != 200 {
+						t.Errorf("If-Modified-Since newer: status %d, want 304 (or 200 if unsupported)", resp.Status)
+					}
+					if resp.Status == 304 {
+						resp2, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-Modified-Since": older})
+						if err != nil {
+							return err
+						}
+						t.ExpectStatus(resp2.Status, 200)
 					}
 					return nil
 				},

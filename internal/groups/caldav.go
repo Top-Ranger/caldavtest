@@ -498,6 +498,30 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.18-calendar-query-time-range", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-18", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryTimeRangeBody("20260601T100000Z", "20260601T110000Z"))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+obj)
+					ms2, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryTimeRangeBody("20260602T000000Z", "20260603T000000Z"))
+					if err != nil {
+						return err
+					}
+					if ms2.FindHrefSuffix("/"+obj) != nil {
+						t.Errorf("time-range outside event returned the event")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

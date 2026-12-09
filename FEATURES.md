@@ -154,3 +154,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
 | 5.17 | P | `REPORT calendar-query` with `comp-filter` VEVENT, no time-range → all VEVENTs | 207 multistatus with hrefs+calendar-data | `5.17-calendar-query-all-vevents` |
+| 5.18 | P | `calendar-query` with `time-range` start/end filters correctly (boundary events included/excluded per RFC 4791 §9.9 overlap rules) | 207 | `5.18-calendar-query-time-range` |

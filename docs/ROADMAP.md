@@ -33,7 +33,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 1.13 | N | `PUT` to a path whose parent collection does not exist | 409 |
 | 1.14 | N | `PUT` with `Content-Length` mismatch / truncated body | 400 |
 | 1.15 | P | `GET` with `Range` header | 206 with correct `Content-Range` |
 | 1.16 | N | `GET` with unsatisfiable `Range` | 416 |

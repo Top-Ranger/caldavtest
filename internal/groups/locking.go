@@ -99,6 +99,30 @@ func registerLocking(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "2.3-unlock-wrong-token", Group: "locking", Kind: harness.Negative,
+				RequiresFunc: lockRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					obj, _, err := lockFixture(ctx, t, "2-3", false)
+					if err != nil {
+						return err
+					}
+					for i, hdr := range []map[string]string{
+						{"Lock-Token": "<opaquelocktoken:00000000-0000-0000-0000-000000000000>"},
+						nil,
+						{"Lock-Token": "garbage-not-a-token"},
+					} {
+						resp, err := t.Fixtures.Request(ctx, "UNLOCK", obj, nil, hdr)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 403 && resp.Status != 409 && resp.Status != 423 && resp.Status != 400 {
+							t.Errorf("UNLOCK variant %d: status: got %d, want 403/409/423/400", i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

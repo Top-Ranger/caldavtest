@@ -105,3 +105,4 @@ Legend: **P** = positive test, **N** = negative test.
 |---|------|------|----------|---------|
 | 2.1 | P | `LOCK` exclusive write lock on unlocked resource → 200/201 with `locktoken` and `lockdiscovery` | lock token returned | `2.1-lock-exclusive` |
 | 2.2 | P | `UNLOCK` with correct token → 204 | 204 | `2.2-unlock-correct-token` |
+| 2.3 | N | `UNLOCK` with wrong/missing token | 403/409/423 | `2.3-unlock-wrong-token` |

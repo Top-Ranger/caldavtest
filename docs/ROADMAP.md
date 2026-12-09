@@ -136,7 +136,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 8a. Address book discovery & creation
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 8.11c | P | `PUT` vCard 4.0 with binary property (PHOTO) round-trips byte-identical | 201/200 |
 
 ### 8b. CardDAV REPORTs
 | # | Type | Test | Expected |

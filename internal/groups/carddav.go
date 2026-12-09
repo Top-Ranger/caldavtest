@@ -285,6 +285,43 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.11c-photo-binary-roundtrip", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-11c")
+					obj := ab + "/photo.vcf"
+					photoB64 := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+					lines := []string{
+						"BEGIN:VCARD",
+						"VERSION:4.0",
+						"UID:photo-1@caldavtest.local",
+						"FN:Photo User",
+						"PHOTO;ENCODING=b;TYPE=PNG:" + photoB64,
+						"END:VCARD",
+					}
+					var payload []byte
+					for _, l := range lines {
+						payload = append(payload, []byte(l+"\r\n")...)
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, payload, map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					t.Fixtures.Track(obj)
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					if normalizeWS(string(get.Body)) != normalizeWS(string(payload)) {
+						t.Errorf("PHOTO vCard did not round-trip byte-identical (whitespace-normalized)")
+					}
+					t.ExpectBodyContainsFolded(get.Body, photoB64)
+					return nil
+				},
+			},
 		},
 	})
 }

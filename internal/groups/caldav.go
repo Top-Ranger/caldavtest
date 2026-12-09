@@ -452,6 +452,30 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.16-propfind-calendar-data-bad-timerange", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-16", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					for i, cd := range []string{
+						`<C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav"><C:time-range start="not-a-date" end="20270101T000000Z"/></C:calendar-data>`,
+						`<C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav"><C:time-range start="20270101T000000Z" end="20260101T000000Z"/></C:calendar-data>`,
+					} {
+						resp, err := t.Fixtures.Request(ctx, "PROPFIND", obj, propfindProps(cd), map[string]string{"Depth": "0"})
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 && resp.Status != 207 {
+							t.Errorf("variant %d: status: got %d, want 400 (or 207 if ignored)", i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -88,7 +88,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5a. Calendar collection discovery & creation
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.16 | N | `PROPFIND` requesting `calendar-data` with invalid `calendar-data` XML element (bad time-range) | 400 |
 
 ### 5b. CalDAV REPORTs
 | # | Type | Test | Expected |

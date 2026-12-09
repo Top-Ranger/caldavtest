@@ -940,6 +940,28 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.32-delete-object-204", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-32", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "DELETE", obj, nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 204)
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 404)
+					return nil
+				},
+			},
 		},
 	})
 }

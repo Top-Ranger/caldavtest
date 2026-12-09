@@ -179,3 +179,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
 | 5.31 | P | `PUT` new event, `GET` with ETag, conditional `PUT` with `If-Match` | 201/200/204 | `5.31-put-get-conditional-put` |
+| 5.32 | P | `DELETE` calendar object → 204 | 204 | `5.32-delete-object-204` |

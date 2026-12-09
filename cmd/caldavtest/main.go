@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/config"
@@ -36,24 +39,54 @@ func run() int {
 		return 2
 	}
 
+	results := &harness.Results{}
 	runner := harness.New(harness.Options{
 		Client:   cl,
 		Features: feats,
 		Parallel: cfg.Parallel,
 		Timeout:  cfg.Timeout,
+		Results:  results,
 	})
-	results := runner.Run(ctx)
 
-	reporters := report.Reporters(cfg.Report, cfg.Out)
-	for _, r := range reporters {
+	var ui *report.WebUI
+	if cfg.WebUI {
+		ui = report.NewWebUI(cfg.WebUIAddr, results, feats)
+		if err := ui.Start(); err != nil {
+			fmt.Fprintln(os.Stderr, "webui:", err)
+			return 2
+		}
+		fmt.Println("web UI (loopback only):", ui.URL())
+	}
+
+	runner.Run(ctx)
+
+	if cfg.LogFile != "" {
+		if err := report.WriteLogFile(cfg.LogFile, results, feats, cfg, cl.Log()); err != nil {
+			fmt.Fprintln(os.Stderr, "log file:", err)
+			return 2
+		}
+	}
+
+	for _, r := range report.Reporters(cfg.Report, cfg.Out) {
 		if err := r.Write(results, feats, cfg); err != nil {
 			fmt.Fprintln(os.Stderr, "report:", err)
 			return 2
 		}
 	}
 
+	code := 0
 	if results.HasFailures() {
-		return 1
+		code = 1
 	}
-	return 0
+
+	if ui != nil {
+		sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		fmt.Println("run finished; web UI stays up until Ctrl+C")
+		<-sigCtx.Done()
+		shutCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		ui.Shutdown(shutCtx)
+	}
+	return code
 }

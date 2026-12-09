@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"time"
 )
@@ -28,6 +29,9 @@ type Config struct {
 	Seed      int64
 	Report    string
 	Out       string
+	LogFile   string
+	WebUI     bool
+	WebUIAddr string
 }
 
 func Load(args []string) (*Config, error) {
@@ -44,6 +48,9 @@ func Load(args []string) (*Config, error) {
 	fs.Int64Var(&cfg.Seed, "seed", 0, "RNG seed (0 = random)")
 	fs.StringVar(&cfg.Report, "report", "console", "reporter: console, junit, json")
 	fs.StringVar(&cfg.Out, "out", "", "report output file (default stdout)")
+	fs.StringVar(&cfg.LogFile, "log-file", "", "write a sanitized run log (requests/responses) to this file")
+	fs.BoolVar(&cfg.WebUI, "webui", false, "serve a live results web UI (loopback only)")
+	fs.StringVar(&cfg.WebUIAddr, "webui-addr", "127.0.0.1:8080", "web UI listen address (must be loopback)")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
@@ -56,7 +63,30 @@ func Load(args []string) (*Config, error) {
 	if cfg.Parallel < 1 {
 		return nil, fmt.Errorf("-parallel must be >= 1")
 	}
+	if cfg.WebUI {
+		if err := validateLoopbackAddr(cfg.WebUIAddr); err != nil {
+			return nil, fmt.Errorf("-webui-addr: %w", err)
+		}
+	}
 	return cfg, nil
+}
+
+func validateLoopbackAddr(addr string) error {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("invalid address %q: %w", addr, err)
+	}
+	if host == "localhost" {
+		return nil
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return fmt.Errorf("host %q is not an IP", host)
+	}
+	if !ip.IsLoopback() {
+		return fmt.Errorf("refusing to bind non-loopback address %q", host)
+	}
+	return nil
 }
 
 func envOr(key, fallback string) string {

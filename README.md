@@ -68,6 +68,10 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for the full, feature-sorted test plan.
 ```sh
 go run ./cmd/caldavtest -server https://dav.example.com -user alice -pass secret
 go run ./cmd/caldavtest -server https://dav.example.com -user alice -pass secret -report junit -out report.xml
+# sanitized run log (requests/responses) to a file:
+go run ./cmd/caldavtest -server https://dav.example.com -user alice -pass secret -log-file run.log
+# live results web UI, loopback only (refuses non-loopback addresses):
+go run ./cmd/caldavtest -server https://dav.example.com -user alice -pass secret -webui -webui-addr 127.0.0.1:8080
 ```
 
 Configuration is via flags or environment variables (`CALDAVTEST_SERVER`,

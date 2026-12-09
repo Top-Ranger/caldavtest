@@ -68,6 +68,14 @@ func (r *Results) add(res Result) {
 	r.Items = append(r.Items, res)
 }
 
+func (r *Results) Snapshot() []Result {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]Result, len(r.Items))
+	copy(out, r.Items)
+	return out
+}
+
 func (r *Results) HasFailures() bool {
 	for _, it := range r.Items {
 		if it.Status == StatusFail || it.Status == StatusError {
@@ -82,6 +90,7 @@ type Options struct {
 	Features *discovery.Features
 	Parallel int
 	Timeout  time.Duration
+	Results  *Results
 }
 
 type Runner struct {
@@ -108,7 +117,10 @@ func (r *Runner) Run(ctx context.Context) *Results {
 		ctx, cancel = context.WithTimeout(ctx, r.opts.Timeout)
 		defer cancel()
 	}
-	results := &Results{}
+	results := r.opts.Results
+	if results == nil {
+		results = &Results{}
+	}
 	sem := make(chan struct{}, r.opts.Parallel)
 	var wg sync.WaitGroup
 	for _, g := range r.groups {

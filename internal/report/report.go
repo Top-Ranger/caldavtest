@@ -56,6 +56,7 @@ func (c console) Write(results *harness.Results, feats *discovery.Features, cfg 
 		return err
 	}
 	defer closeFn()
+	fmt.Fprintf(w, "server: %s  features: %s\n\n", cfg.Client.Server, FormatFeatures(feats))
 	counts := map[harness.Status]int{}
 	for _, r := range results.Items {
 		counts[r.Status]++

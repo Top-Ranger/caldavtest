@@ -208,6 +208,23 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.7c-mkcalendar-unsupported-comp", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, "cal-5-7c"), "/")
+					resp, err := t.Fixtures.Request(ctx, "MKCALENDAR", cal, dav.MkcalendarBody("x", "VJOURNAL", "V FREEBUSY"), nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 201 {
+						t.Fixtures.Track(cal)
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 403, 400, 415)
+					return nil
+				},
+			},
 		},
 	})
 }

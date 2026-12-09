@@ -204,3 +204,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
 | 8.1 | P | `PROPFIND` addressbook-home-set lists collections with resourcetype `addressbook` | 207 | `8.1-propfind-home-lists-addressbooks` |
+| 8.2 | P | Create address book via `MKCOL` with resourcetype body (RFC 6352 §5.1) | 201 | `8.2-mkcol-addressbook-201` |

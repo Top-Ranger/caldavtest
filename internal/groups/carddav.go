@@ -682,6 +682,38 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.28-param-filter-parameterless", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-28")
+					obj := ab + "/alice.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					body := dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:param-filter name="TYPE"><C:text-match>work</C:text-match></C:param-filter></C:prop-filter>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 400 {
+						return nil
+					}
+					if resp.Status == 207 {
+						ms, perr := dav.ParseMultistatus(resp.Body)
+						if perr != nil {
+							t.Errorf("parse: %v", perr)
+							return nil
+						}
+						if ms.FindHrefSuffix("/"+obj) != nil {
+							t.Errorf("param-filter on parameterless FN matched a card (want empty or 400)")
+						}
+						return nil
+					}
+					t.Errorf("status %d, want 400 or 207-empty", resp.Status)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -750,6 +750,26 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.25-move-collection-into-own-child", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-25")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					if err := t.Fixtures.MKCOL(ctx, col+"/child"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "MOVE", col, nil, map[string]string{
+						"Destination": t.Client.Base() + "/" + col + "/child/moved",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 403, 409, 400)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -33,7 +33,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 1.25 | N | `MOVE` collection into its own child (loop) | 403/409 |
 | 1.26 | P | `DELETE` resource → 204; subsequent GET → 404 | 204/404 |
 | 1.27 | P | `DELETE` collection with `Depth: infinity` removes tree | 204 |
 | 1.28 | N | `DELETE` on non-existent resource | 404 |

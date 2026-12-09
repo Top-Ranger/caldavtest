@@ -161,7 +161,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 13.14 | N | `basicsearch` `DAV:literal` containing quotes / SQL metacharacters — no 5xx, no error leak | 207 or 400 |
 
 ## 14. iTIP scheduling payload conformance (RFC 5546) — runs with section 6 (scheduling advertised)
 

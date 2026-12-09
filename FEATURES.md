@@ -373,3 +373,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 13.11 | N | `basicsearch` `select` requesting a property on a resource type that doesn't have it | 404 propstat / 207 | `13.11-basicsearch-undefined-prop` |
 | 13.12 | N | `REPORT` search on a non-collection resource | 403/409 | `13.12-search-on-non-collection` |
 | 13.13 | P | Search on a calendar collection combining DASL `where` with results usable by `calendar-multiget` hrefs | 207 | `13.13-search-then-multiget` |
+| 13.14 | N | `basicsearch` `DAV:literal` containing quotes / SQL metacharacters — no 5xx, no error leak | 207 or 400 | `13.14-basicsearch-literal-metachars` |

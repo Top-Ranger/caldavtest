@@ -348,3 +348,4 @@ Legend: **P** = positive test, **N** = negative test.
 |---|---|---|---|---|
 | 12.1 | P | RFC 4331 quota: `PROPFIND` `quota-available-bytes` / `quota-used-bytes` present and non-negative | 207 (if `quota` in DAV) | `12.1-quota-properties` |
 | 12.2 | N | `PUT` exceeding `quota-available-bytes` → 507 | 507 | `12.2-put-exceeding-quota` |
+| 12.3 | P | RFC 5842 bindings: `BIND` creates a second URI for one resource; both GETs return identical content | 201 (if `bind` in DAV) | `12.3-bind-second-uri` |

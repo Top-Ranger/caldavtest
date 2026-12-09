@@ -61,6 +61,40 @@ func registerExtensions(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "12.3-bind-second-uri", Group: "extensions", Kind: harness.Positive,
+				Requires: []string{"bind"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasBind },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-12-3")
+					obj := col + "/orig.txt"
+					if err := putText(ctx, t, obj, "bound-content"); err != nil {
+						return err
+					}
+					bind := col + "/alias.txt"
+					body := []byte(`<?xml version="1.0"?><D:bind xmlns:D="DAV:"><D:segment>alias.txt</D:segment><D:href>/` + obj + `</D:href></D:bind>`)
+					resp, err := t.Fixtures.Request(ctx, "BIND", col, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 201 && resp.Status != 200 {
+						t.ExpectStatusIn(resp.Status, 201, 200)
+						return nil
+					}
+					g1, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					g2, err := t.Fixtures.GET(ctx, bind)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(g2.Status, 200)
+					if string(g1.Body) != string(g2.Body) {
+						t.Errorf("BINDed URI content differs: %q vs %q", g1.Body, g2.Body)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

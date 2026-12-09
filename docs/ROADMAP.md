@@ -44,7 +44,6 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected |
 |---|------|------|----------|
 | 3.5 | N | `ACL` with `protected` ACE modification by non-privileged user | 403 |
-| 3.6 | P | `ACL REPORT` (DAV:acl-principal-prop-set etc. via `DAV:expand`) returns principals/privileges | 207 |
 | 3.7 | P | `PROPFIND` `principal-property-search` / `principal-search-property-set` | 207 |
 | 3.8 | N | Authenticated as user B, attempt `PROPFIND`/`GET` on user A's collection with no grant | 403 |
 | 3.9 | P | Grant `DAV:read` to user B; B can now GET/PROPFIND | 200/207 |

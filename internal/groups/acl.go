@@ -102,6 +102,46 @@ func registerACL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "3.6-acl-principal-prop-set-report", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					p := t.Feats.CurrentPrincipal
+					if p == "" {
+						p = davBase(t)
+					}
+					body := []byte(`<?xml version="1.0"?><D:acl-principal-prop-set xmlns:D="DAV:"><D:prop><D:displayname/><D:resourcetype/></D:prop></D:acl-principal-prop-set>`)
+					ms, resp, err := t.Fixtures.REPORT(ctx, p, body)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					if len(ms.Responses) == 0 {
+						t.Errorf("acl-principal-prop-set returned no principals")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "3.7-principal-property-search", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					p := t.Feats.CurrentPrincipal
+					if p == "" {
+						p = davBase(t)
+					}
+					ms, resp, err := t.Fixtures.Propfind(ctx, p, "0", false,
+						"<D:principal-property-search/>", "<D:principal-search-property-set/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					if ms.FindHrefSuffix(p) == nil && ms.FindHrefSuffix("/"+p) == nil {
+						t.Errorf("principal %s not in PROPFIND response", p)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

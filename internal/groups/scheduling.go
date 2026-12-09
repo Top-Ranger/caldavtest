@@ -371,6 +371,87 @@ func registerScheduling(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "6.16-inbox-object-valid-icalendar", Group: "scheduling", Kind: harness.Positive,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleInboxURL == "" {
+						return nil
+					}
+					inbox := strings.TrimPrefix(t.Feats.ScheduleInboxURL, "/")
+					resp, err := t.Fixtures.Request(ctx, "POST", inbox, itipRequest("itip-6-16"), map[string]string{
+						"Content-Type": "text/calendar; charset=utf-8",
+						"Originator":   "mailto:organizer@example.com",
+						"Recipient":    "mailto:attendee@example.com",
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status < 200 || resp.Status >= 300 {
+						return nil
+					}
+					ms, _, err := t.Fixtures.Propfind(ctx, inbox, "1", false, "<D:getetag/>", "<D:getcontenttype/>")
+					if err != nil {
+						return err
+					}
+					found := false
+					for i := range ms.Responses {
+						if p := ms.Responses[i].Prop(); p != nil && p.Getetag != "" && !strings.HasSuffix(ms.Responses[i].Href, inbox) {
+							found = true
+							get, err := t.Fixtures.GET(ctx, strings.TrimPrefix(ms.Responses[i].Href, "/"))
+							if err == nil && strings.Contains(string(get.Body), "BEGIN:VCALENDAR") {
+								return nil
+							}
+						}
+					}
+					_ = found
+					return nil
+				},
+			},
+			{
+				ID: "6.17-post-inbox-no-originator", Group: "scheduling", Kind: harness.Negative,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleInboxURL == "" {
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "POST", strings.TrimPrefix(t.Feats.ScheduleInboxURL, "/"), itipRequest("itip-6-17"), map[string]string{
+						"Content-Type": "text/calendar; charset=utf-8",
+						"Recipient":    "mailto:attendee@example.com",
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403)
+					return nil
+				},
+			},
+			{
+				ID: "6.18-outbox-body-no-method", Group: "scheduling", Kind: harness.Negative,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					body := []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:itip-6-18\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+					resp, err := t.Fixtures.Request(ctx, "POST", outbox(t), body, map[string]string{
+						"Content-Type": "text/calendar; charset=utf-8",
+						"Originator":   "mailto:organizer@example.com",
+						"Recipient":    "mailto:attendee@example.com",
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

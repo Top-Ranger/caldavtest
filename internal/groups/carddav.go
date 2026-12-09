@@ -228,6 +228,30 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.11a-addressbook-description", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					home := strings.TrimPrefix(t.Feats.AddressbookHome, "/")
+					ab := home + "/" + t.Fixtures.Path("ab-8-11a")
+					resp, err := t.Fixtures.Request(ctx, "MKCOL", ab, dav.MkcolAddressbookBody("my test addressbook"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 201)
+					t.Fixtures.Track(ab)
+					ms, _, err := t.Fixtures.Propfind(ctx, ab, "0", false,
+						`<C:addressbook-description xmlns:C="urn:ietf:params:xml:ns:carddav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + ab)
+					if r == nil || r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "my test addressbook") {
+						t.Errorf("addressbook-description not readable back")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -189,3 +189,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.39 | N | `calendar-query` REPORT on a plain (non-calendar) collection | 403/409 | `5.39-calendar-query-on-plain-collection` |
 | 5.40 | N | `free-busy-query` with `time-range` start > end | 400 | `5.40-free-busy-start-gt-end-400` |
 | 5.41 | P | `calendar-query` with `calendar-data` `limit` attribute (partial component retrieval) | 207 | `5.41-calendar-data-limit-attr` |
+| 5.42 | N | `PUT` with `text/calendar; version=1.0` (version not in supported-calendar-data) | 415 | `5.42-put-version-1-0-415` |

@@ -1604,6 +1604,36 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.58-copy-move-duplicate-destination-400", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-58")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					src := col + "/f.txt"
+					if err := putText(ctx, t, src, "data"); err != nil {
+						return err
+					}
+					for i, method := range []string{"COPY", "MOVE"} {
+						resp, err := t.Client.Do(ctx, client.Request{
+							Method: method,
+							Path:   "/" + src,
+							HeaderAdds: []string{
+								"Destination: " + t.Client.Base() + "/" + col + "/dst1.txt",
+								"Destination: " + t.Client.Base() + "/" + col + "/dst2.txt",
+							},
+						})
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 {
+							t.Errorf("%s duplicate Destination (variant %d): status: got %d, want 400", method, i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

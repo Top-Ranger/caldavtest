@@ -419,3 +419,9 @@ Legend: **P** = positive test, **N** = negative test.
 | 17.19 | P | Well-known endpoints `/.well-known/caldav` and `/.well-known/carddav` resolve (redirect or direct) per RFC 6764 §6 / RFC 4791 | 301/302/207 | `17.19-well-known-rfc6764` |
 | 17.20 | N | Request smuggling probes: conflicting `Content-Length` values, `Transfer-Encoding` + `Content-Length` → rejected | 400 | `17.20-request-smuggling-dual-cl` |
 | 17.21 | P | Session cookie carries the `Secure` flag when the server is reached over HTTPS | Secure present | `17.21-secure-cookie-flag` |
+
+## 6. CalDAV scheduling (RFC 6638) — runs if `schedule-inbox-URL`/`schedule-outbox-URL` advertised
+
+| # | Type | Test | Expected | Case ID |
+|---|---|---|---|---|
+| 6.1 | P | `PROPFIND` inbox/outbox shows resourcetype `schedule-inbox`/`schedule-outbox` | 207 | `6.1-inbox-outbox-resourcetype` |

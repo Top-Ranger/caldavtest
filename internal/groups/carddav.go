@@ -145,6 +145,28 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.8-put-malformed-vcard", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-8")
+					files := testdata.List("vcard/invalid")
+					if len(files) == 0 {
+						t.Errorf("no invalid vcard fixtures")
+						return nil
+					}
+					for i, f := range files {
+						resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/bad-"+strconv.Itoa(i)+".vcf", testdata.MustGet(f), map[string]string{"Content-Type": "text/vcard; charset=utf-8"})
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 && resp.Status != 403 && resp.Status != 415 {
+							t.Errorf("fixture %s: status %d, want 400/403/415", f, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

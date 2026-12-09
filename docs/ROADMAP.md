@@ -48,7 +48,6 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.9 | P | Grant `DAV:read` to user B; B can now GET/PROPFIND | 200/207 |
 | 3.10 | N | Grant only `read`, B attempts `PUT` | 403 |
 | 3.16 | N | Principal without `DAV:write-acl` privilege attempts `ACL` method | 403 |
-| 3.18 | P | `ACL REPORT` `DAV:acl` shows `inherited` ACEs from parent collections | 207 |
 | 3.19 | P | `CALDAV:read-free-busy` privilege (RFC 4791 §6.2): granted principal gets `free-busy-query` on the calendar, non-granted gets 403 | 207 vs 403 |
 | 3.20 | N | `read-free-busy` grant does not imply `read` — granted principal still cannot GET calendar objects | 403 |
 | 3.21 | P | ACE with pseudo-principals `DAV:all` / `DAV:authenticated` / `DAV:unauthenticated` applies as expected | per grant |

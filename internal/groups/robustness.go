@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"caldavtest/internal/client"
 	"caldavtest/internal/harness"
 )
 
@@ -85,6 +86,30 @@ func registerRobustness(r *harness.Runner) {
 						// server tolerated the bogus Depth value
 					} else {
 						t.ExpectStatusIn(resp2.Status, 400, 413, 414)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "11.5-path-traversal", Group: "robustness", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-11-5")
+					for _, p := range []string{
+						col + "/../../../../etc/passwd",
+						col + "/%2e%2e/%2e%2e/%2e%2e/etc/passwd",
+						col + "/..%2f..%2f..%2fetc/passwd",
+					} {
+						resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: p})
+						if err != nil {
+							continue
+						}
+						if resp.Status >= 200 && resp.Status < 300 {
+							if strings.Contains(string(resp.Body), "root:") {
+								t.Errorf("path traversal %q leaked /etc/passwd", p)
+							}
+							continue
+						}
+						t.ExpectStatusIn(resp.Status, 400, 403, 404)
 					}
 					return nil
 				},

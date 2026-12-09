@@ -293,6 +293,31 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.9-extended-mkcol-sets-props", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-9")
+					body := []byte(`<?xml version="1.0"?><mkcol xmlns="DAV:"><set><prop><displayname>ext-mkcol-1-9</displayname></prop></set></mkcol>`)
+					resp, err := t.Fixtures.Request(ctx, "MKCOL", col, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 415 {
+						return nil
+					}
+					t.ExpectStatus(resp.Status, 201)
+					t.Fixtures.Track(col)
+					ms, _, err := t.Fixtures.Propfind(ctx, col, "0", false, "<D:displayname/>")
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + col)
+					if r == nil || r.Prop() == nil || strings.TrimSpace(r.Prop().Displayname) != "ext-mkcol-1-9" {
+						t.Errorf("displayname not set by extended MKCOL")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

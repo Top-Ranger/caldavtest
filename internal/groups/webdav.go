@@ -1014,6 +1014,25 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.36-post-not-accepted-405", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-36")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "POST", obj, []byte("x"), map[string]string{"Content-Type": "text/plain"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 405, 403, 415)
+					return nil
+				},
+			},
 		},
 	})
 }

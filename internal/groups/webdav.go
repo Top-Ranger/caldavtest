@@ -598,7 +598,7 @@ func registerWebDAV(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "1.20-copy-move-existing-no-overwrite-412", Group: "webdav-core", Kind: harness.Negative,
+				ID: "1.20-copy-move-default-overwrite-t", Group: "webdav-core", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-1-20")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
@@ -619,16 +619,23 @@ func registerWebDAV(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
-						if resp.Status != 412 {
-							t.Errorf("%s without Overwrite (variant %d): status: got %d, want 412", method, i, resp.Status)
+						if resp.Status != 200 && resp.Status != 201 && resp.Status != 204 {
+							t.Errorf("%s without Overwrite (variant %d): status: got %d, want 2xx (default Overwrite: T)", method, i, resp.Status)
+							return nil
 						}
-					}
-					get, err := t.Fixtures.GET(ctx, dst)
-					if err != nil {
-						return err
-					}
-					if string(get.Body) != "dst-original" {
-						t.Errorf("destination modified despite missing Overwrite: T: %q", get.Body)
+						get, err := t.Fixtures.GET(ctx, dst)
+						if err != nil {
+							return err
+						}
+						if string(get.Body) != "src" {
+							t.Errorf("%s without Overwrite: destination = %q, want %q (default Overwrite: T)", method, get.Body, "src")
+						}
+						if method == "MOVE" {
+							break
+						}
+						if err := putText(ctx, t, dst, "dst-original"); err != nil {
+							return err
+						}
 					}
 					return nil
 				},

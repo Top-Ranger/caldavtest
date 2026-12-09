@@ -20,7 +20,7 @@ func registerExtensions(r *harness.Runner) {
 				ID: "12.1-quota-properties", Group: "extensions", Kind: harness.Positive,
 				Requires: []string{"quota"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasQuota },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-12-1")
+					col := mkDavCol(ctx, t, "col-12-1")
 					ms, resp, err := t.Fixtures.Propfind(ctx, col, "0", false, "<D:quota-available-bytes/>", "<D:quota-used-bytes/>")
 					if err != nil {
 						return err
@@ -42,7 +42,7 @@ func registerExtensions(r *harness.Runner) {
 				ID: "12.2-put-exceeding-quota", Group: "extensions", Kind: harness.Negative,
 				Requires: []string{"quota"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasQuota },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-12-2")
+					col := mkDavCol(ctx, t, "col-12-2")
 					avail := quotaAvailBytes(ctx, t, col)
 					size := int64(1 << 20)
 					if avail >= 0 && avail < 8<<20 {
@@ -65,7 +65,7 @@ func registerExtensions(r *harness.Runner) {
 				ID: "12.3-bind-second-uri", Group: "extensions", Kind: harness.Positive,
 				Requires: []string{"bind"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasBind },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-12-3")
+					col := mkDavCol(ctx, t, "col-12-3")
 					obj := col + "/orig.txt"
 					if err := putText(ctx, t, obj, "bound-content"); err != nil {
 						return err
@@ -99,7 +99,7 @@ func registerExtensions(r *harness.Runner) {
 				ID: "12.4-unbind-keeps-original", Group: "extensions", Kind: harness.Positive,
 				Requires: []string{"bind"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasBind },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-12-4")
+					col := mkDavCol(ctx, t, "col-12-4")
 					obj := col + "/orig.txt"
 					if err := putText(ctx, t, obj, "keepme"); err != nil {
 						return err
@@ -158,7 +158,7 @@ func registerExtensions(r *harness.Runner) {
 				ID: "12.6-orderpatch-custom-ordering", Group: "extensions", Kind: harness.Positive,
 				Requires: []string{"ordered-collections"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasOrdered },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-12-6")
+					col := mkDavCol(ctx, t, "col-12-6")
 					if err := putText(ctx, t, col+"/a.txt", "a"); err != nil {
 						return err
 					}
@@ -190,7 +190,7 @@ func registerExtensions(r *harness.Runner) {
 				ID: "12.7-orderpatch-unknown-member", Group: "extensions", Kind: harness.Negative,
 				Requires: []string{"ordered-collections"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasOrdered },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-12-7")
+					col := mkDavCol(ctx, t, "col-12-7")
 					body := []byte(`<?xml version="1.0"?><D:orderpatch xmlns:D="DAV:"><D:order-member><D:href>/` + col + `/no-such-member.txt</D:href><D:position><D:first/></D:position></D:order-member></D:orderpatch>`)
 					resp, err := t.Fixtures.Request(ctx, "ORDERPATCH", col, body, nil)
 					if err != nil {

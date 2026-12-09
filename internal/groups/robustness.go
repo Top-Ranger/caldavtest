@@ -63,7 +63,7 @@ func registerRobustness(r *harness.Runner) {
 			{
 				ID: "11.1-xxe-external-entity", Group: "robustness", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-11-1")
+					col := mkDavCol(ctx, t, "col-11-1")
 					xxe := `<?xml version="1.0" encoding="UTF-8"?>` + "\r\n" +
 						`<!DOCTYPE D:propfind [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>` + "\r\n" +
 						`<D:propfind xmlns:D="DAV:"><D:prop><D:displayname>&xxe;</D:displayname></D:prop></D:propfind>`
@@ -83,7 +83,7 @@ func registerRobustness(r *harness.Runner) {
 			{
 				ID: "11.2-billion-laughs-entity-expansion", Group: "robustness", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-11-2")
+					col := mkDavCol(ctx, t, "col-11-2")
 					var sb strings.Builder
 					sb.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\r\n")
 					sb.WriteString("<!DOCTYPE D:propfind [\r\n")
@@ -111,7 +111,7 @@ func registerRobustness(r *harness.Runner) {
 			{
 				ID: "11.3-oversized-request-and-bogus-depth", Group: "robustness", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-11-3")
+					col := mkDavCol(ctx, t, "col-11-3")
 					hugeBody := []byte(`<?xml version="1.0"?><D:propfind xmlns:D="DAV:"><D:allprop/>` +
 						strings.Repeat(`<D:prop><D:x/></D:prop>`, 300000) + `</D:propfind>`)
 					resp, err := t.Fixtures.Request(ctx, "PROPFIND", col, hugeBody, map[string]string{"Depth": "1"})
@@ -358,7 +358,7 @@ func registerRobustness(r *harness.Runner) {
 			{
 				ID: "11.11-crlf-property-injection", Group: "robustness", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-11-11")
+					col := mkDavCol(ctx, t, "col-11-11")
 					inj := "inj\r\nX-Injected: yes"
 					body := []byte(`<?xml version="1.0"?><D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:displayname>` + inj + `</D:displayname></D:prop></D:set></D:propertyupdate>`)
 					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", col, body, nil)

@@ -22,7 +22,7 @@ func registerVersioning(r *harness.Runner) {
 				ID: "4.1-version-control-resourcetype", Group: "versioning", Kind: harness.Positive,
 				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-4-1")
+					col := mkDavCol(ctx, t, "col-4-1")
 					obj := col + "/v.txt"
 					if err := putText(ctx, t, obj, "v1"); err != nil {
 						return err
@@ -56,7 +56,7 @@ func registerVersioning(r *harness.Runner) {
 				ID: "4.2-checkout-put-checkin-version-tree", Group: "versioning", Kind: harness.Positive,
 				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-4-2")
+					col := mkDavCol(ctx, t, "col-4-2")
 					obj := col + "/v.txt"
 					if err := putText(ctx, t, obj, "v1"); err != nil {
 						return err
@@ -100,7 +100,7 @@ func registerVersioning(r *harness.Runner) {
 				ID: "4.3-put-on-checked-out-stale-precondition", Group: "versioning", Kind: harness.Negative,
 				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-4-3")
+					col := mkDavCol(ctx, t, "col-4-3")
 					obj := col + "/v.txt"
 					if err := putText(ctx, t, obj, "v1"); err != nil {
 						return err
@@ -135,7 +135,7 @@ func registerVersioning(r *harness.Runner) {
 				ID: "4.4-version-tree-expand-property", Group: "versioning", Kind: harness.Positive,
 				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-4-4")
+					col := mkDavCol(ctx, t, "col-4-4")
 					obj := col + "/v.txt"
 					if err := putText(ctx, t, obj, "v1"); err != nil {
 						return err
@@ -161,7 +161,7 @@ func registerVersioning(r *harness.Runner) {
 				ID: "4.5-checkin-not-checked-out", Group: "versioning", Kind: harness.Negative,
 				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-4-5")
+					col := mkDavCol(ctx, t, "col-4-5")
 					obj := col + "/v.txt"
 					if err := putText(ctx, t, obj, "v1"); err != nil {
 						return err
@@ -183,7 +183,7 @@ func registerVersioning(r *harness.Runner) {
 				ID: "4.6-uncheckout-reverts", Group: "versioning", Kind: harness.Positive,
 				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-4-6")
+					col := mkDavCol(ctx, t, "col-4-6")
 					obj := col + "/v.txt"
 					if err := putText(ctx, t, obj, "original"); err != nil {
 						return err
@@ -254,7 +254,7 @@ func registerVersioning(r *harness.Runner) {
 				ID: "4.9-unknown-report", Group: "versioning", Kind: harness.Negative,
 				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-4-9")
+					col := mkDavCol(ctx, t, "col-4-9")
 					body := []byte(`<?xml version="1.0"?><X:bogus-report xmlns:X="urn:caldavtest:bogus"><D:prop xmlns:D="DAV:"><D:getetag/></D:prop></X:bogus-report>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "0"})
 					if err != nil {
@@ -268,7 +268,7 @@ func registerVersioning(r *harness.Runner) {
 				ID: "4.10-label-version", Group: "versioning", Kind: harness.Positive,
 				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-4-10")
+					col := mkDavCol(ctx, t, "col-4-10")
 					obj := col + "/v.txt"
 					if err := putText(ctx, t, obj, "v1"); err != nil {
 						return err
@@ -305,7 +305,7 @@ func registerVersioning(r *harness.Runner) {
 				ID: "4.11-version-tree-on-non-vc-resource", Group: "versioning", Kind: harness.Negative,
 				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-4-11")
+					col := mkDavCol(ctx, t, "col-4-11")
 					obj := col + "/plain.txt"
 					if err := putText(ctx, t, obj, "plain"); err != nil {
 						return err
@@ -323,7 +323,7 @@ func registerVersioning(r *harness.Runner) {
 				ID: "4.12-checkout-on-collection", Group: "versioning", Kind: harness.Negative,
 				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-4-12")
+					col := mkDavCol(ctx, t, "col-4-12")
 					resp, err := t.Fixtures.Request(ctx, "CHECKOUT", col, nil, nil)
 					if err != nil {
 						return err

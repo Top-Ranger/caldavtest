@@ -582,6 +582,34 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.23-copy-move-between-addressbooks", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					src := mkAB(ctx, t, "ab-8-23-src")
+					dst := mkAB(ctx, t, "ab-8-23-dst")
+					obj := src + "/card.vcf"
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+						return err
+					}
+					dstObj := dst + "/card.vcf"
+					resp, err := t.Fixtures.Request(ctx, "COPY", obj, nil, map[string]string{
+						"Destination": t.Client.Base() + "/" + dstObj,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					t.Fixtures.Track(dstObj)
+					get, err := t.Fixtures.GET(ctx, dstObj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					t.ExpectBodyContainsFolded(get.Body, "UID:card-1@caldavtest.local")
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -236,3 +236,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.20 | P | `PUT`/`GET`/conditional `PUT` with ETags | 201/200/204/412 | `8.20-put-get-conditional-put` |
 | 8.21 | P | `DELETE` card → 204 | 204 | `8.21-delete-card-204` |
 | 8.22 | N | `DELETE` missing card | 404 | `8.22-delete-missing-card-404` |
+| 8.23 | P | `COPY`/`MOVE` card between address books; UID preserved | 201 | `8.23-copy-move-between-addressbooks` |

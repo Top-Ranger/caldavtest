@@ -96,7 +96,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5c. Calendar object lifecycle
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.40 | N | `free-busy-query` with `time-range` start > end | 400 |
 | 5.41 | P | `calendar-query` with `calendar-data` `limit` attribute (partial component retrieval) | 207 |
 | 5.42 | N | `PUT` with `text/calendar; version=1.0` (version not in supported-calendar-data) | 415 |
 | 5.43 | N | `calendar-query` `filter` containing neither `comp-filter` nor `prop-filter` | 400 |

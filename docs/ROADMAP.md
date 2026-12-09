@@ -239,7 +239,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 16.5 | N | Request with `Expect: 100-continue` and invalid body → 417 or 400, connection handled safely | 400/417 |
 
 ---
 

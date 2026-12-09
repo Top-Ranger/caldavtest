@@ -92,7 +92,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5b. CalDAV REPORTs
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.20 | N | `calendar-query` with `prop-filter` referencing unknown property | 400 |
 | 5.21 | N | `calendar-query` with `comp-filter` for component not in supported set (e.g. VFREEBUSY) | 400 |
 | 5.22 | P | `calendar-query` with `limit`/`sort` (DAV:limit, calendar-sort) — partial results + 507 handling | 207/507 |
 | 5.23 | P | `calendar-multiget` with multiple hrefs returns all objects with calendar-data | 207 |

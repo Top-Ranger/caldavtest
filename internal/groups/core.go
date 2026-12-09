@@ -129,6 +129,17 @@ func registerCore(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "0.5-propfind-depth-infinity", Group: "discovery", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					resp, err := t.Client.Do(ctx, propfindReq("/", "infinity", propfindProps("<D:resourcetype/>")))
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

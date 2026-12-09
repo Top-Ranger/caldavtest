@@ -27,7 +27,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 0.5 | N | `PROPFIND` with `Depth: infinity` | 400/403 (RFC 4918 §9.1 forbids Depth: infinity on PROPFIND) |
 | 0.6 | N | `PROPFIND` with invalid XML body | 400 |
 | 0.7 | N | `PROPFIND` with unknown/invalid `Depth` header value | 400 |
 | 0.8 | P | Unauthenticated request to a protected resource → 401 with `WWW-Authenticate` | 401 |

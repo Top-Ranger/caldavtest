@@ -19,3 +19,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 0.2 | N | `OPTIONS` on a non-existent path | 404 | `0.2-options-missing-path-404` |
 | 0.3 | P | `PROPFIND Depth: 0` on current-user-principal resolves via `current-user-principal` from an unauthenticated/`.well-known` or authenticated root | 207 with `href` | `0.3-propfind-principal` |
 | 0.4 | P | Discover `calendar-home-set` and `addressbook-home-set` (may be empty href lists if server has none — then CalDAV/CardDAV groups skip) | 207 | `0.4-discover-home-sets` |
+| 0.5 | N | `PROPFIND` with `Depth: infinity` | 400/403 (RFC 4918 §9.1 forbids Depth: infinity on PROPFIND) | `0.5-propfind-depth-infinity` |

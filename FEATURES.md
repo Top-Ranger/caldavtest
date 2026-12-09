@@ -55,3 +55,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.15 | P | `GET` with `Range` header | 206 with correct `Content-Range` | `1.15-get-range-206` |
 | 1.16 | N | `GET` with unsatisfiable `Range` | 416 | `1.16-get-range-unsatisfiable-416` |
 | 1.17 | P | `COPY` resource → destination; verify content and properties | 201 | `1.17-copy-resource` |
+| 1.18 | P | `COPY` collection with `Depth: infinity` | 201, full tree copied | `1.18-copy-collection-infinity` |

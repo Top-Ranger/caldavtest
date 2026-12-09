@@ -528,6 +528,41 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.18-copy-collection-infinity", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					src := davCol(t, "col-1-18-src")
+					if err := t.Fixtures.MKCOL(ctx, src); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, src+"/a.txt", "aaa"); err != nil {
+						return err
+					}
+					if err := t.Fixtures.MKCOL(ctx, src+"/sub"); err != nil {
+						return err
+					}
+					if err := putText(ctx, t, src+"/sub/b.txt", "bbb"); err != nil {
+						return err
+					}
+					dst := davCol(t, "col-1-18-dst")
+					resp, err := t.Fixtures.Request(ctx, "COPY", src, nil, map[string]string{
+						"Destination": t.Client.Base() + "/" + dst,
+						"Depth":       "infinity",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 201, 204)
+					t.Fixtures.Track(dst)
+					ms, _, err := t.Fixtures.Propfind(ctx, dst, "1", false, "<D:resourcetype/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+dst+"/a.txt")
+					t.ExpectHref(ms, "/"+dst+"/sub/b.txt")
+					return nil
+				},
+			},
 		},
 	})
 }

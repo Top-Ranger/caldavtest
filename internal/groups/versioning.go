@@ -264,6 +264,74 @@ func registerVersioning(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "4.10-label-version", Group: "versioning", Kind: harness.Positive,
+				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-4-10")
+					obj := col + "/v.txt"
+					if err := putText(ctx, t, obj, "v1"); err != nil {
+						return err
+					}
+					if resp, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil); err != nil {
+						return err
+					} else if resp.Status < 200 || resp.Status >= 300 {
+						return nil
+					}
+					vtBody := []byte(`<?xml version="1.0"?><D:version-tree xmlns:D="DAV:"><D:prop><D:version-name/></D:prop></D:version-tree>`)
+					ms, _, err := t.Fixtures.REPORT(ctx, obj, vtBody)
+					if err != nil {
+						return err
+					}
+					if len(ms.Responses) == 0 {
+						t.Errorf("version-tree returned no versions to label")
+						return nil
+					}
+					verHref := ms.Responses[0].Href
+					verPath := strings.TrimPrefix(verHref, "/")
+					labelBody := []byte(`<?xml version="1.0"?><D:label xmlns:D="DAV:"><D:label-name>test-label-4-10</D:label-name></D:label>`)
+					resp, err := t.Fixtures.Request(ctx, "LABEL", verPath, labelBody, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 405 || resp.Status == 501 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 207)
+					return nil
+				},
+			},
+			{
+				ID: "4.11-version-tree-on-non-vc-resource", Group: "versioning", Kind: harness.Negative,
+				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-4-11")
+					obj := col + "/plain.txt"
+					if err := putText(ctx, t, obj, "plain"); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><D:version-tree xmlns:D="DAV:"><D:prop><D:getetag/></D:prop></D:version-tree>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", obj, body, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 403, 400, 409)
+					return nil
+				},
+			},
+			{
+				ID: "4.12-checkout-on-collection", Group: "versioning", Kind: harness.Negative,
+				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-4-12")
+					resp, err := t.Fixtures.Request(ctx, "CHECKOUT", col, nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 403, 400, 409)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -70,7 +70,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 4.10 | P | `LABEL`/`DELETE` on versions per supported-report-set | per report set |
 | 4.11 | N | `REPORT version-tree` on a non-version-controlled resource | 403 |
 | 4.12 | N | `CHECKOUT` on a collection (only resources can be checked out) | 403 |
 

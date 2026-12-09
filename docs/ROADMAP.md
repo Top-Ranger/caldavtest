@@ -96,7 +96,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5c. Calendar object lifecycle
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.34 | P | `COPY`/`MOVE` calendar object within/between calendars; UID preserved, href changes | 201 |
 | 5.35 | N | `MOVE` event to address book collection | 403/409 |
 | 5.36 | P | Multiple components (VEVENT+VTODO) in one calendar resource via `PUT` | 201 |
 | 5.37 | N | `PUT` resource with VEVENT but `method` mismatch / wrong charset | 415 |

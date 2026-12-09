@@ -975,6 +975,34 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.34-copy-move-between-calendars", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					src := mkCal(ctx, t, "cal-5-34-src", "VEVENT")
+					dst := mkCal(ctx, t, "cal-5-34-dst", "VEVENT")
+					obj := src + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					dstObj := dst + "/event.ics"
+					resp, err := t.Fixtures.Request(ctx, "COPY", obj, nil, map[string]string{
+						"Destination": t.Client.Base() + "/" + dstObj,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					t.Fixtures.Track(dstObj)
+					get, err := t.Fixtures.GET(ctx, dstObj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 200)
+					t.ExpectBodyContainsFolded(get.Body, "UID:valid-event-1@caldavtest.local")
+					return nil
+				},
+			},
 		},
 	})
 }

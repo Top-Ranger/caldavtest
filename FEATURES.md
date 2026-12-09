@@ -90,3 +90,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.47 | N | `PATCH` with unsupported patch document content type | 415 | `1.47-patch-unsupported-content-type-415` |
 | 1.48 | N | `PATCH` with malformed patch XML | 400 | `1.48-patch-malformed-xml-400` |
 | 1.49 | P | `MOVE` collection with `Depth: infinity` moves the whole tree | 201 | `1.49-move-collection-tree` |
+| 1.29 | N | `DELETE` on a locked resource without lock token | 423 | `1.29-delete-locked-423` |

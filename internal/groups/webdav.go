@@ -10,6 +10,7 @@ import (
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
+	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
 
@@ -1532,6 +1533,34 @@ func registerWebDAV(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(dstGet.Status, 200)
+					return nil
+				},
+			},
+			{
+				ID: "1.29-delete-locked-423", Group: "webdav-core", Kind: harness.Negative,
+				RequiresFunc: func(f *discovery.Features) bool { return f.Allow["LOCK"] },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-29")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "locked"); err != nil {
+						return err
+					}
+					lockResp, err := t.Fixtures.Request(ctx, "LOCK", obj, dav.LockBody("caldavtest", 120), nil)
+					if err != nil {
+						return err
+					}
+					if lockResp.Status != 200 && lockResp.Status != 201 {
+						t.Errorf("LOCK status %d, want 200/201", lockResp.Status)
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "DELETE", obj, nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 423)
 					return nil
 				},
 			},

@@ -470,8 +470,8 @@ func registerPayload(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(resp.Status, 207)
-					if n := strings.Count(string(resp.Body), "DTSTART"); n != 6 {
-						t.Errorf("expand: %d DTSTART, want exactly 6 (5 RRULE - 1 EXDATE + 1 RDATE)", n)
+					if n := strings.Count(string(resp.Body), "DTSTART"); n != 5 {
+						t.Errorf("expand: %d DTSTART, want exactly 5 (5 RRULE - 1 EXDATE + 1 RDATE)", n)
 					}
 					return nil
 				},

@@ -93,6 +93,11 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.43 | N | `PUT` exceeding server storage quota → 507 Insufficient Storage | 507 |
 | 1.44 | P | `HEAD` on a resource returns headers identical to `GET`, no body | 200 |
 | 1.45 | N | `COPY`/`MOVE` with `Destination` header pointing to a different server/host | 502 |
+| 1.46 | P | RFC 5789 `PATCH` with an `application/xml` patch document (add/remove/set props) applies exactly the requested changes | 207 |
+| 1.47 | N | `PATCH` with unsupported patch document content type | 415 |
+| 1.48 | N | `PATCH` with malformed patch XML | 400 |
+| 1.49 | P | `MOVE` collection with `Depth: infinity` moves the whole tree | 201 |
+| 1.50 | N | `PATCH` on a locked resource without lock token | 423 |
 
 ## 2. Locking (RFC 4918 §6.3–6.6) — runs if `LOCK` in `Allow`
 
@@ -412,6 +417,42 @@ Legend: **P** = positive test, **N** = negative test.
 
 ---
 
+## 17. Operational & practical HTTP surface (beyond the RFCs — each runs only if detected)
+
+These are not CalDAV/CardDAV conformance items, but they are part of operating a
+real server and are common failure points. Detection is heuristic; anything not
+detected is `SKIP`.
+
+### 17a. Web UI over HTTP — runs if `GET /` (unauthenticated) returns `text/html`
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 17.1 | P | Unauthenticated `GET /` returns an HTML login page (200, `text/html`) | 200 + HTML |
+| 17.2 | P | Login form contains a CSRF token hidden field and posts to a same-origin URL | token present |
+| 17.3 | P | `POST` login with valid credentials sets a session cookie (`Set-Cookie`, `HttpOnly`, `SameSite`) and redirects (303) | 303 + cookie |
+| 17.4 | N | `POST` login with wrong password → 401/403, no session cookie | 401/403 |
+| 17.5 | N | `POST` login without the CSRF token → 403 | 403 |
+| 17.6 | P | Authenticated `GET` of a UI page returns 200; session cookie required (request without it → redirect to login) | 200 / 303 |
+| 17.7 | P | Logout invalidates the session; reuse of the old cookie → redirected to login | 303 then 303/401 |
+| 17.8 | N | Session fixation: cookie value issued pre-login must change after login | cookie rotates |
+| 17.9 | N | UI must not reflect raw input unescaped (stored/reflected XSS probe in a fixture displayname) | escaped output |
+
+### 17b. Transport, sessions & edge behavior — always probed, cheap
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 17.10 | P | Auth matrix: each offered scheme works — Basic, Digest (RFC 7616), bearer token if advertised; wrong scheme → 401 with matching `WWW-Authenticate` | per scheme |
+| 17.11 | P | `Accept-Encoding: gzip` on a compressible response → `Content-Encoding: gzip`, decompresses to identical bytes | 200 + gzip |
+| 17.12 | P | HTTP/2 via ALPN when TLS is used (h2 negotiated) — optional; record version in report | h2 or h1.1 (recorded) |
+| 17.13 | P | TLS certificate valid for the host (unless `-insecure`); minimum TLS 1.2 | valid cert |
+| 17.14 | N | TLS below 1.2 (if server accepts) is recorded as a finding | recorded |
+| 17.15 | P | `OPTIONS` advertises `Accept-Post` where POST is supported (inbox/outbox, calendar) with explicit content types | header present |
+| 17.16 | N | Excessive rapid requests → 429 with `Retry-After` (rate limiting) or all 2xx (record behavior) | 429+Retry-After or 2xx |
+| 17.17 | P | CORS: preflight `OPTIONS` with `Origin` returns sane `Access-Control-*` or no CORS headers — recorded, no crash | valid response |
+| 17.18 | N | `Server`/`X-Powered-By` version disclosure on errors — recorded as informational finding, not failure | recorded |
+| 17.19 | P | Well-known endpoints `/.well-known/caldav` and `/.well-known/carddav` resolve (redirect or direct) per RFC 6764 §6 / RFC 4791 | 301/302/207 |
+| 17.20 | N | Request smuggling probes: conflicting `Content-Length` values, `Transfer-Encoding` + `Content-Length` → rejected | 400 |
+
+---
+
 ## Coverage review note
 
 This roadmap was cross-checked against RFC 4918, 4791, 6352, 6638, 6578, 3744, 3253,
@@ -426,7 +467,9 @@ sync-token as PROPFIND property, CRLF/folding payload rules, and optional extens
 groups. Sections 13–16 add RFC-defined features outside the conformance core:
 DASL SEARCH (RFC 5323), iTIP payload rules (RFC 5546), jCal/xCard content
 negotiation (RFC 7265/6351), current-principal (RFC 5397), and Link headers
-(RFC 8288).
+(RFC 8288). Section 17 adds the operational surface (web UI login/CSRF/sessions,
+auth matrix, compression, TLS/HTTP2, rate limiting, CORS, smuggling probes) plus
+the RFC 5789 PATCH gap found in the core.
 
 ---
 

@@ -35,6 +35,13 @@ The suite validates servers against the WebDAV / CalDAV / CardDAV family of RFCs
 | RFC 7265 | jCal (JSON iCalendar) | `application/calendar+json` content negotiation |
 | RFC 6351 | xCard (XML vCard) | XML vCard content negotiation |
 | RFC 8288 | Web Linking | `Link` header syntax on responses |
+| RFC 5789 | PATCH Method for HTTP | XML patch documents on resources |
+| RFC 7616 | HTTP Digest Access Authentication | Auth scheme matrix |
+
+Beyond the RFCs, the roadmap also covers the practical HTTP surface of real
+servers (web UI login/CSRF/session handling, compression, TLS/HTTP2, rate
+limiting, CORS, request-smuggling probes) — see roadmap section 17, all
+gated on detection and reported as `SKIP` when absent.
 
 ## How it works
 

@@ -8,6 +8,7 @@ import (
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
+	"caldavtest/internal/testdata"
 )
 
 func abRequired(f *discovery.Features) bool {
@@ -126,6 +127,21 @@ func registerCardDAV(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatusIn(resp.Status, 415, 403, 400)
+					return nil
+				},
+			},
+			{
+				ID: "8.7-put-valid-vcard40-201", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-7")
+					obj := ab + "/card.vcf"
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, testdata.MustGet("vcard/valid/vcard40.vcf"), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					t.Fixtures.Track(obj)
 					return nil
 				},
 			},

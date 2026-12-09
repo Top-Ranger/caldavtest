@@ -78,6 +78,9 @@ go run ./cmd/caldavtest -server ... -log-file run.log
 
 # live results web UI (loopback only; non-loopback bind is refused)
 go run ./cmd/caldavtest -server ... -webui -webui-addr 127.0.0.1:8080
+
+# web UI only — configure everything in the browser, then tests start automatically
+go run ./cmd/caldavtest -webui
 ```
 
 All flags have env equivalents (`CALDAVTEST_SERVER`, `CALDAVTEST_USER`,
@@ -85,8 +88,8 @@ All flags have env equivalents (`CALDAVTEST_SERVER`, `CALDAVTEST_USER`,
 
 | Flag | Default | Meaning |
 |------|---------|---------|
-| `-server` | — (required) | Server base URL |
-| `-user` / `-pass` | — (required) | Credentials |
+| `-server` | — (required unless `-webui` without server) | Server base URL |
+| `-user` / `-pass` | — (required unless `-webui` without user) | Credentials |
 | `-auth` | `auto` | `auto`, `basic`, or `digest` (RFC 7616) |
 | `-insecure` | `false` | Skip TLS verification (lab servers only) |
 | `-req-timeout` | `30s` | Per-request timeout |
@@ -95,7 +98,7 @@ All flags have env equivalents (`CALDAVTEST_SERVER`, `CALDAVTEST_USER`,
 | `-seed` | random | RNG seed for generated fixtures (recorded in reports) |
 | `-report` / `-out` | `console` / stdout | `console`, `junit`, or `json` |
 | `-log-file` | — | Sanitized run log file |
-| `-webui` / `-webui-addr` | off / `127.0.0.1:8080` | Live web UI, loopback only |
+| `-webui` / `-webui-addr` | off / `127.0.0.1:8080` | Live web UI, loopback only. When started without `-server`/`-user`, the web UI opens a configuration form first; all settings can be entered there and the run starts on submit |
 | `-well-known` | `true` | Probe `/.well-known` endpoints during discovery |
 
 Exit codes: `0` all pass/skip, `1` failures, `2` usage/config error.

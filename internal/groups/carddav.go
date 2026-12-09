@@ -468,6 +468,20 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.18-unknown-report-400", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-18")
+					body := []byte(`<?xml version="1.0"?><X:bogus xmlns:X="urn:caldavtest:bogus"/>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -160,6 +160,23 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.7a-calendar-user-address-set", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					principal := t.Feats.CurrentPrincipal
+					if principal == "" {
+						principal = "/"
+					}
+					resp, err := t.Client.Do(ctx, propfindReq(principal, "0", propfindProps(
+						`<C:calendar-user-address-set xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)))
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					return nil
+				},
+			},
 		},
 	})
 }

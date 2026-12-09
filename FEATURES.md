@@ -135,3 +135,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.5 | N | `MKCALENDAR` on existing calendar path | 405 | `5.5-mkcalendar-existing-405` |
 | 5.6 | P | `supported-calendar-data` lists content types (text/calendar; charset, version 2.0) | 207 | `5.6-supported-calendar-data` |
 | 5.7 | P | `supported-calendar-component-set` includes at least VEVENT for a basic calendar | 207 containing VEVENT | `5.7-component-set-has-vevent` |
+| 5.7a | P | `calendar-user-address-set` on the principal lists mailto: URIs used for scheduling | 207 | `5.7a-calendar-user-address-set` |

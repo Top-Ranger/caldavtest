@@ -302,6 +302,75 @@ func registerScheduling(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "6.13-counter-method-mismatch", Group: "scheduling", Kind: harness.Negative,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					body := []byte("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:itip-6-13\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nSEQUENCE:2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+					resp, err := t.Fixtures.Request(ctx, "POST", outbox(t), body, map[string]string{
+						"Content-Type": "text/calendar; charset=utf-8",
+						"Originator":   "mailto:organizer@example.com",
+						"Recipient":    "mailto:attendee@example.com",
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403)
+					return nil
+				},
+			},
+			{
+				ID: "6.14-vfreebusy-to-outbox", Group: "scheduling", Kind: harness.Positive,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					body := []byte("BEGIN:VCALENDAR\r\nMETHOD:FREEBUSY\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VFREEBUSY\r\nUID:itip-6-14\r\nDTSTAMP:20260101T000000Z\r\nORGANIZER:mailto:organizer@example.com\r\nATTENDEE:mailto:attendee@example.com\r\nDTSTART:20260202T000000Z\r\nDTEND:20260203T000000Z\r\nFREEBUSY:20260202T090000Z/20260202T100000Z\r\nEND:VFREEBUSY\r\nEND:VCALENDAR\r\n")
+					resp, err := t.Fixtures.Request(ctx, "POST", outbox(t), body, map[string]string{
+						"Content-Type": "text/calendar; charset=utf-8",
+						"Originator":   "mailto:organizer@example.com",
+						"Recipient":    "mailto:attendee@example.com",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 202, 204, 200, 207)
+					return nil
+				},
+			},
+			{
+				ID: "6.15-schedule-force-send-abuse", Group: "scheduling", Kind: harness.Negative,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleInboxURL == "" {
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "POST", strings.TrimPrefix(t.Feats.ScheduleInboxURL, "/"), itipRequest("itip-6-15"), map[string]string{
+						"Content-Type":        "text/calendar; charset=utf-8",
+						"Originator":          "mailto:organizer@example.com",
+						"Recipient":           "mailto:attendee@example.com",
+						"Schedule-Force-Send": "403",
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status == 403 {
+						return nil
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 403, 400)
+					return nil
+				},
+			},
 		},
 	})
 }

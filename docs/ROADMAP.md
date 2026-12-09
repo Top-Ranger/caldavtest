@@ -75,7 +75,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 6.2 | P | `schedule-agent` property values (`server`, `client`, `none`) honored | 207 |
 | 6.3 | P | POST valid iTIP REQUEST to outbox → scheduling processed, 202/204 | 202/204 |
 | 6.4 | N | POST malformed iTIP to outbox | 400/415 |
 | 6.5 | N | POST to inbox with `Content-Type: text/plain` | 415 |

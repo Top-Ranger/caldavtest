@@ -48,6 +48,33 @@ func registerScheduling(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "6.2-schedule-agent-property", Group: "scheduling", Kind: harness.Positive,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					p := t.Feats.ScheduleInboxURL
+					if p == "" {
+						p = t.Feats.ScheduleOutboxURL
+					}
+					ms, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(p, "/"), "0", false, `<C:schedule-agent xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					r := ms.FindHrefSuffix(p)
+					if r == nil {
+						r = ms.FindHrefSuffix("/" + strings.TrimPrefix(p, "/"))
+					}
+					if r == nil || r.Prop() == nil {
+						return nil
+					}
+					v := strings.ToLower(r.Prop().InnerXML)
+					if !strings.Contains(v, "server") && !strings.Contains(v, "client") && !strings.Contains(v, "none") {
+						t.Errorf("schedule-agent value not server/client/none: %.120s", r.Prop().InnerXML)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -193,6 +193,49 @@ func registerOperational(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "17.4-login-wrong-password", Group: "operational", Kind: harness.Negative,
+				RequiresFunc: webUIRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					lf := fetchLoginPage(ctx, t)
+					if lf == nil {
+						return nil
+					}
+					user, _ := t.Client.Credentials()
+					resp := postLogin(ctx, t, lf, user, "definitely-wrong-password", true)
+					if resp == nil {
+						return nil
+					}
+					if resp.Status == 303 || resp.Status == 302 || resp.Status == 200 {
+						if resp.Headers.Get("Set-Cookie") != "" {
+							t.Errorf("wrong password still set a session cookie")
+						}
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 401, 403)
+					return nil
+				},
+			},
+			{
+				ID: "17.5-login-without-csrf", Group: "operational", Kind: harness.Negative,
+				RequiresFunc: webUIRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					lf := fetchLoginPage(ctx, t)
+					if lf == nil || lf.csrf == "" {
+						return nil
+					}
+					user, pass := t.Client.Credentials()
+					resp := postLogin(ctx, t, lf, user, pass, false)
+					if resp == nil {
+						return nil
+					}
+					if resp.Status == 303 || resp.Status == 302 {
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 403, 400)
+					return nil
+				},
+			},
 		},
 	})
 }

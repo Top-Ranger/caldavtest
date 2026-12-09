@@ -401,3 +401,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 17.1 | P | Unauthenticated `GET /` returns an HTML login page directly (200, `text/html`) or redirects to it (302) | 200 + HTML or 302 | `17.1-unauthenticated-root-login-page` |
 | 17.2 | P | Login form contains a CSRF token hidden field and posts to a same-origin URL | token present | `17.2-login-form-csrf-token` |
 | 17.3 | P | `POST` login with valid credentials sets a session cookie (`Set-Cookie`, `HttpOnly`, `SameSite`) and redirects (303) | 303 + cookie | `17.3-login-sets-session-cookie` |
+| 17.4 | N | `POST` login with wrong password → 401/403, no session cookie | 401/403 | `17.4-login-wrong-password` |

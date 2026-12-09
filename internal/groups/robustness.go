@@ -229,6 +229,29 @@ func registerRobustness(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "11.8-head-on-calendar-object", Group: "robustness", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-11-8", "VEVENT")
+					obj := cal + "/h.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					resp, err := t.Client.Do(ctx, client.Request{Method: "HEAD", Path: obj})
+					if err != nil {
+						return err
+					}
+					if resp.Status != 200 && resp.Status != 204 {
+						t.ExpectStatusIn(resp.Status, 200, 204)
+					}
+					t.ExpectHeaderPresent(resp.Headers, "Content-Length")
+					if len(resp.Body) != 0 {
+						t.Errorf("HEAD returned %d body bytes, want 0", len(resp.Body))
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

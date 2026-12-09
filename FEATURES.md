@@ -130,3 +130,4 @@ Legend: **P** = positive test, **N** = negative test.
 |---|------|------|----------|---------|
 | 5.1 | P | `PROPFIND` on calendar-home-set lists calendar collections with `resourcetype` = `calendar` | 207 | `5.1-propfind-home-lists-calendars` |
 | 5.2 | P | `MKCALENDAR` creates calendar; `resourcetype` includes `calendar`; `supported-calendar-component-set` present | 201 | `5.2-mkcalendar-creates` |
+| 5.3 | N | `MKCALENDAR` with invalid XML body | 400 | `5.3-mkcalendar-invalid-xml-400` |

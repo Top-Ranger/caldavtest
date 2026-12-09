@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"caldavtest/internal/dav"
@@ -60,6 +61,27 @@ func registerCalDAV(r *harness.Runner) {
 					r := ms.FindHrefSuffix("/" + cal)
 					if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().InnerXML, "supported-calendar-component-set") {
 						t.Errorf("supported-calendar-component-set missing")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.3-mkcalendar-invalid-xml-400", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					home := strings.TrimPrefix(t.Feats.CalendarHome, "/")
+					for i, body := range [][]byte{
+						[]byte("not xml"),
+						[]byte(`<?xml version="1.0"?><mkcalendar xmlns:D="DAV:"><set><prop><D:resourcetype/></set></mkcalendar>`),
+						[]byte(`<mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><set><prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype></prop></set></mkcalendar`),
+					} {
+						resp, err := t.Fixtures.Request(ctx, "MKCALENDAR", home+"/bad-5-3-"+strconv.Itoa(i), body, nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 {
+							t.Errorf("variant %d: status: got %d, want 400", i, resp.Status)
+						}
 					}
 					return nil
 				},

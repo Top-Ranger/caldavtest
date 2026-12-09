@@ -962,6 +962,19 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.33-delete-nonexistent-object-404", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-33", "VEVENT")
+					resp, err := t.Fixtures.Request(ctx, "DELETE", cal+"/no-such.ics", nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 404)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -24,3 +24,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 0.7 | N | `PROPFIND` with unknown/invalid `Depth` header value | 400 | `0.7-propfind-invalid-depth` |
 | 0.8 | P | Unauthenticated request to a protected resource → 401 with `WWW-Authenticate` | 401 | `0.8-unauthenticated-401` |
 | 0.9 | N | Wrong password → 401; malformed `Authorization` header → 401 | 401 | `0.9-wrong-credentials-401` |
+| 0.10 | P | `DAV` header advertises compliance classes (`1`, `2`, and `3` for locking; `calendar-access`/`addressbook` when applicable) and each token is spec-valid | 200, classes present | `0.10-dav-compliance-classes` |

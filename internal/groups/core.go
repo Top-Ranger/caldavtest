@@ -222,6 +222,31 @@ func registerCore(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "0.10-dav-compliance-classes", Group: "discovery", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					resp, err := t.Client.Do(ctx, mkReq("OPTIONS", "/"))
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 200)
+					for _, class := range []string{"1", "2", "3"} {
+						t.ExpectHeaderToken(resp.Headers, "DAV", class)
+					}
+					if t.Feats.HasCalendar {
+						t.ExpectHeaderToken(resp.Headers, "DAV", "calendar-access")
+					}
+					if t.Feats.HasAddressbook {
+						t.ExpectHeaderToken(resp.Headers, "DAV", "addressbook")
+					}
+					for _, tok := range davTokens(resp.Headers) {
+						if !tokenRe.MatchString(tok) {
+							t.Errorf("DAV token %q is not spec-valid", tok)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

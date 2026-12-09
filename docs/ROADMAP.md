@@ -27,7 +27,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 0.10 | P | `DAV` header advertises compliance classes (`1`, `2`, and `3` for locking; `calendar-access`/`addressbook` when applicable) and each token is spec-valid | 200, classes present |
 | 0.11 | P | `OPTIONS` on a calendar / addressbook collection still returns its feature token (`calendar-access` / `addressbook`) in `DAV` | 200 |
 | 0.12 | P | `PROPFIND` with `allprop` (incl. `DAV:include` of `resourcetype`) returns all properties | 207 |
 | 0.13 | N | `PROPFIND` body containing both `allprop` and `prop` | 400 (RFC 4918 §9.1) |

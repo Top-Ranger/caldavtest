@@ -91,3 +91,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.48 | N | `PATCH` with malformed patch XML | 400 | `1.48-patch-malformed-xml-400` |
 | 1.49 | P | `MOVE` collection with `Depth: infinity` moves the whole tree | 201 | `1.49-move-collection-tree` |
 | 1.29 | N | `DELETE` on a locked resource without lock token | 423 | `1.29-delete-locked-423` |
+| 1.40 | P | `PROPFIND` for `supportedlock` (exclusive/shared write) and `lockdiscovery` on a locked resource | 207 | `1.40-supportedlock-lockdiscovery` |

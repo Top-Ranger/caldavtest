@@ -1564,6 +1564,46 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.40-supportedlock-lockdiscovery", Group: "webdav-core", Kind: harness.Positive,
+				RequiresFunc: func(f *discovery.Features) bool { return f.Allow["LOCK"] },
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-40")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "locked"); err != nil {
+						return err
+					}
+					lockResp, err := t.Fixtures.Request(ctx, "LOCK", obj, dav.LockBody("caldavtest", 120), nil)
+					if err != nil {
+						return err
+					}
+					if lockResp.Status != 200 && lockResp.Status != 201 {
+						t.Errorf("LOCK status %d, want 200/201", lockResp.Status)
+						return nil
+					}
+					body := propfindProps("<D:supportedlock/>", "<D:lockdiscovery/>")
+					resp, err := t.Fixtures.Request(ctx, "PROPFIND", obj, body, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					ms := t.ExpectMultistatus(resp)
+					if ms == nil {
+						return nil
+					}
+					r := ms.FindHrefSuffix("/" + obj)
+					if r == nil {
+						t.Errorf("multistatus missing /%s", obj)
+						return nil
+					}
+					if !strings.Contains(r.Prop().InnerXML, "lockdiscovery") {
+						t.Errorf("lockdiscovery missing from 207 response")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

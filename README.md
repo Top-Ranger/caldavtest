@@ -1,5 +1,9 @@
 # caldavtest
 
+<img src="assets/logo.svg" alt="caldavtest logo" width="160">
+
+The logo is derived from the Go gopher, originally designed by [Renée French](https://reneefrench.blogspot.com/) and licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 A black-box conformance and interoperability test suite for **CalDAV** and **CardDAV**
 servers, written in Go. The suite requires only a running server instance and valid
 credentials; it performs no server-side changes beyond the fixtures it creates and

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"caldavtest/assets"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
@@ -25,6 +26,7 @@ func NewWebUI(addr string, results *harness.Results, feats *discovery.Features) 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", ui.handleIndex)
 	mux.HandleFunc("/results.json", ui.handleJSON)
+	mux.HandleFunc("/logo.svg", ui.handleLogo)
 	ui.srv = &http.Server{
 		Addr:    addr,
 		Handler: mux,
@@ -59,7 +61,10 @@ body{font-family:sans-serif;margin:2em}
 table{border-collapse:collapse}
 td,th{border:1px solid #ccc;padding:2px 8px}
 .PASS{color:green}.FAIL{color:red}.SKIP{color:#888}.ERROR{color:orange}
+.attribution{color:#555;font-size:0.85em}
 </style></head><body>
+<img src="/logo.svg" alt="caldavtest logo" width="120">
+<p class="attribution">The logo is derived from the Go gopher, originally designed by <a href="https://reneefrench.blogspot.com/">Renée French</a> and licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
 <h1>caldavtest results</h1>
 <p>features: <code>{{.Features}}</code></p>
 <table><tr><th>Status</th><th>Group</th><th>Case</th><th>Detail</th><th>Duration</th></tr>
@@ -74,6 +79,11 @@ func (ui *WebUI) handleIndex(w http.ResponseWriter, r *http.Request) {
 		"Results":  ui.results.Snapshot(),
 		"Features": ui.feats,
 	})
+}
+
+func (ui *WebUI) handleLogo(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Write(assets.Logo())
 }
 
 func (ui *WebUI) handleJSON(w http.ResponseWriter, r *http.Request) {

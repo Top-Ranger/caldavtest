@@ -132,7 +132,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 14.5 | P | `CANCEL` with UID, DTSTAMP, ORGANIZER; `PUBLISH` without attendees — each per RFC 5546 method table | 202/204 |
 | 14.6 | N | `COUNTER`/`DECLINECOUNTER` with invalid `cou nter` semantics (missing DTSTAMP/UID) | 400/403 |
 | 14.7 | N | iTIP message whose `method` property disagrees with the HTTP-level scheduling method | 400/403 |
 | 14.8 | P | `VEVENT` in scheduling message carries `DTEND` or `DURATION` (not both) | 202/204 vs 400 |

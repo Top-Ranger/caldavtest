@@ -453,3 +453,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 14.2 | N | `REQUEST` missing ORGANIZER or UID | 400/403 | `14.2-request-missing-organizer-uid` |
 | 14.3 | P | `REPLY` with UID, DTSTAMP, ATTENDEE, and `partstat` accepted | 202/204 | `14.3-reply-with-partstat` |
 | 14.4 | N | `REPLY` missing ATTENDEE | 400/403 | `14.4-reply-missing-attendee` |
+| 14.5 | P | `CANCEL` with UID, DTSTAMP, ORGANIZER; `PUBLISH` without attendees — each per RFC 5546 method table | 202/204 | `14.5-cancel-and-publish` |

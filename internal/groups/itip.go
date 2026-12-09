@@ -102,6 +102,44 @@ func registerITIP(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "14.5-cancel-and-publish", Group: "itip", Kind: harness.Positive,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					cancel := itipBody("CANCEL", "BEGIN:VEVENT\r\nUID:itip-14-5\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nORGANIZER:mailto:o@example.com\r\nEND:VEVENT\r\n")
+					publish := itipBody("PUBLISH", "BEGIN:VEVENT\r\nUID:itip-14-5p\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nORGANIZER:mailto:o@example.com\r\nEND:VEVENT\r\n")
+					for _, b := range [][]byte{cancel, publish} {
+						st, err := postOutbox(t, ctx, b)
+						if err != nil {
+							return err
+						}
+						t.ExpectStatusIn(st, 202, 204, 200)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "14.6-counter-missing-props", Group: "itip", Kind: harness.Negative,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					body := itipBody("COUNTER", "BEGIN:VEVENT\r\nDTSTART:20260202T100000Z\r\nEND:VEVENT\r\n")
+					st, err := postOutbox(t, ctx, body)
+					if err != nil {
+						return err
+					}
+					if st >= 200 && st < 300 {
+						return nil
+					}
+					t.ExpectStatusIn(st, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -204,6 +204,33 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.5-proppatch-malformed", Group: "webdav-core", Kind: harness.Negative,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-5")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "data"); err != nil {
+						return err
+					}
+					for i, body := range [][]byte{
+						nil,
+						[]byte("not xml"),
+						[]byte(`<propertyupdate xmlns="DAV:"><set><prop><displayname>x</displayname></set></propertyupdate>`),
+					} {
+						resp, err := t.Fixtures.Request(ctx, "PROPPATCH", obj, body, nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 {
+							t.Errorf("variant %d: status: got %d, want 400", i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

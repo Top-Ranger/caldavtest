@@ -33,7 +33,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 1.5 | N | `PROPPATCH` with malformed XML / empty body | 400 |
 | 1.6 | P | `MKCOL` creates collection; `PROPFIND` shows `collection` resourcetype | 201 |
 | 1.7 | N | `MKCOL` on existing collection | 405 |
 | 1.8 | N | `MKCOL` with request body on server without extended MKCOL (RFC 5689) | 415 |

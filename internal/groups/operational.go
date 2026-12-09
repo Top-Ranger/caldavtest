@@ -236,6 +236,110 @@ func registerOperational(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "17.6-ui-page-requires-session", Group: "operational", Kind: harness.Positive,
+				RequiresFunc: webUIRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					authed, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/", NoRedirect: true})
+					if err != nil {
+						return err
+					}
+					if authed.Status != 200 && authed.Status != 207 {
+						t.ExpectStatusIn(authed.Status, 200, 207)
+						return nil
+					}
+					anon, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/", NoAuth: true, NoRedirect: true})
+					if err != nil {
+						return err
+					}
+					if anon.Status < 300 || anon.Status >= 400 {
+						t.Errorf("anonymous GET / returned %d, want redirect to login", anon.Status)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "17.7-logout-invalidates-session", Group: "operational", Kind: harness.Positive,
+				RequiresFunc: webUIRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					lf := fetchLoginPage(ctx, t)
+					if lf == nil {
+						return nil
+					}
+					user, pass := t.Client.Credentials()
+					resp := postLogin(ctx, t, lf, user, pass, true)
+					if resp == nil || resp.Headers.Get("Set-Cookie") == "" {
+						return nil
+					}
+					cookie := strings.Split(resp.Headers.Get("Set-Cookie"), ";")[0]
+					lo, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/logout", NoRedirect: true,
+						Headers: map[string]string{"Cookie": cookie}})
+					if err != nil {
+						return nil
+					}
+					if lo.Status < 200 || lo.Status >= 400 {
+						return nil
+					}
+					after, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/", NoRedirect: true, NoAuth: true,
+						Headers: map[string]string{"Cookie": cookie}})
+					if err != nil {
+						return err
+					}
+					if after.Status == 200 {
+						t.Errorf("old session cookie still valid after logout")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "17.8-session-cookie-rotates", Group: "operational", Kind: harness.Negative,
+				RequiresFunc: webUIRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					pre, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/", NoAuth: true, NoRedirect: true})
+					if err != nil {
+						return err
+					}
+					preCookie := strings.Split(pre.Headers.Get("Set-Cookie"), ";")[0]
+					lf := fetchLoginPage(ctx, t)
+					if lf == nil {
+						return nil
+					}
+					user, pass := t.Client.Credentials()
+					resp := postLogin(ctx, t, lf, user, pass, true)
+					if resp == nil || resp.Headers.Get("Set-Cookie") == "" {
+						return nil
+					}
+					postCookie := strings.Split(resp.Headers.Get("Set-Cookie"), ";")[0]
+					if preCookie != "" && preCookie == postCookie {
+						t.Errorf("session cookie did not rotate after login (fixation)")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "17.9-ui-xss-probe", Group: "operational", Kind: harness.Negative,
+				RequiresFunc: webUIRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-17-9")
+					payload := "<script>alert('xss-17-9')</script>"
+					body := []byte(`<?xml version="1.0"?><D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:displayname>` + payload + `</D:displayname></D:prop></D:set></D:propertyupdate>`)
+					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", col, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 207 {
+						return nil
+					}
+					page, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/"})
+					if err != nil {
+						return err
+					}
+					if strings.Contains(string(page.Body), payload) {
+						t.Errorf("UI page reflects raw unescaped input (XSS)")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

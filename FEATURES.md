@@ -403,3 +403,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 17.3 | P | `POST` login with valid credentials sets a session cookie (`Set-Cookie`, `HttpOnly`, `SameSite`) and redirects (303) | 303 + cookie | `17.3-login-sets-session-cookie` |
 | 17.4 | N | `POST` login with wrong password → 401/403, no session cookie | 401/403 | `17.4-login-wrong-password` |
 | 17.5 | N | `POST` login without the CSRF token → 403 | 403 | `17.5-login-without-csrf` |
+| 17.6 | P | Authenticated `GET` of a UI page returns 200; session cookie required (request without it → redirect to login) | 200 / 303 | `17.6-ui-page-requires-session` |

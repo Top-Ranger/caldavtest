@@ -292,3 +292,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
 | 16.1 | P | RFC 5397: `current-user-principal` available via PROPFIND on any protected resource, not only the root | 207 | `16.1-current-user-principal-on-any-resource` |
+| 16.2 | P | RFC 8288: responses that carry links include well-formed `Link` headers (`<uri>; rel="..."`) where applicable | valid Link header | `16.2-well-formed-link-headers` |

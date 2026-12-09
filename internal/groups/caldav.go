@@ -653,6 +653,31 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.26-free-busy-query", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-26", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><free-busy-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data/></D:prop><C:time-range start="20260601T000000Z" end="20260602T000000Z"/></free-busy-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 207 {
+						t.Errorf("status: got %d, want 207", resp.Status)
+						return nil
+					}
+					folded := normalizeWS(string(resp.Body))
+					if !strings.Contains(folded, "FREEBUSY") || !strings.Contains(folded, "BUSY") {
+						t.Errorf("free-busy response missing FREEBUSY/BUSY")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

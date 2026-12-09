@@ -92,7 +92,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5b. CalDAV REPORTs
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.26 | P | `free-busy-query` for a time range returns VFREEBUSY with correct BUSY periods | 207 |
 | 5.27 | N | `free-busy-query` on non-calendar collection | 403/409 |
 | 5.28 | N | `REPORT` with unknown report type on calendar | 400/403 |
 | 5.29 | N | `REPORT calendar-query` with malformed XML | 400 |

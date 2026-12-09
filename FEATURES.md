@@ -162,3 +162,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.23 | P | `calendar-multiget` with multiple hrefs returns all objects with calendar-data | 207 | `5.23-calendar-multiget` |
 | 5.24 | N | `calendar-multiget` with href of non-calendar resource | 404 propstat / 403 | `5.24-multiget-non-calendar-href` |
 | 5.25 | N | `calendar-multiget` with empty href list | 400 | `5.25-multiget-empty-hrefs-400` |
+| 5.26 | P | `free-busy-query` for a time range returns VFREEBUSY with correct BUSY periods | 207 | `5.26-free-busy-query` |

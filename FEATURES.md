@@ -113,3 +113,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 2.8 | N | `PUT` without lock token on locked resource | 423 | `2.8-put-without-token-locked-423` |
 | 2.9 | N | `LOCK` with malformed XML body (missing locktype/lockscope) | 400 | `2.9-lock-malformed-body-400` |
 | 2.10 | P | `LOCK` with `Timeout: Second-60` returns matching timeout in lockdiscovery | 200 | `2.10-lock-timeout-reflected` |
+| 2.11 | N | Refresh `LOCK` (empty body, `If` token) with invalid token | 412 | `2.11-lock-refresh-invalid-token-412` |

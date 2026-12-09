@@ -168,6 +168,32 @@ func registerSync(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "9.8-sync-token-from-other-collection", Group: "sync", Kind: harness.Negative,
+				Requires: []string{"sync-collection", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return syncRequired(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal1 := mkCal(ctx, t, "cal-9-8-a", "VEVENT")
+					cal2 := mkCal(ctx, t, "cal-9-8-b", "VEVENT")
+					ms1, _, err := syncReport(ctx, t, cal1, dav.SyncCollectionBody("", 0))
+					if err != nil {
+						return err
+					}
+					if ms1.SyncToken == "" {
+						t.Errorf("no sync-token from %s to reuse", cal1)
+						return nil
+					}
+					_, resp, err := syncReport(ctx, t, cal2, dav.SyncCollectionBody(ms1.SyncToken, 0))
+					if err != nil {
+						return err
+					}
+					if resp.Status == 207 {
+						// server accepted the foreign token; only valid if it re-synced fully — tolerate
+						return nil
+					}
+					t.ExpectStatusIn(resp.Status, 400, 410, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -149,7 +149,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 9.8 | N | Sync-token from another collection used here | 400/410 |
 | 9.9 | P | `PROPFIND` for `DAV:sync-token` property on a collection returns the current token (usable for sync-collection) | 207 |
 | 9.10 | N | `sync-collection` with `Depth: infinity` explicitly on a collection | 400 (only Depth 0/1 semantics per RFC 6578) |
 | 9.11 | P | Sync after deleting a member reports it with 404 status in multistatus | 207 |

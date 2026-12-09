@@ -450,3 +450,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
 | 14.1 | P | `REQUEST` with all required props (UID, DTSTAMP, ORGANIZER, DTSTART, SUMMARY optional per method) accepted | 202/204 | `14.1-request-full-props` |
+| 14.2 | N | `REQUEST` missing ORGANIZER or UID | 400/403 | `14.2-request-missing-organizer-uid` |

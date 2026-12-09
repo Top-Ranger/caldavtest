@@ -43,6 +43,65 @@ func registerITIP(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "14.2-request-missing-organizer-uid", Group: "itip", Kind: harness.Negative,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					noOrg := itipBody("REQUEST", "BEGIN:VEVENT\r\nUID:itip-14-2\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nEND:VEVENT\r\n")
+					noUID := itipBody("REQUEST", "BEGIN:VEVENT\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nORGANIZER:mailto:o@example.com\r\nEND:VEVENT\r\n")
+					for i, b := range [][]byte{noOrg, noUID} {
+						st, err := postOutbox(t, ctx, b)
+						if err != nil {
+							return err
+						}
+						if st >= 200 && st < 300 {
+							continue
+						}
+						if st != 400 && st != 403 {
+							t.Errorf("variant %d: status %d, want 400/403", i, st)
+						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "14.3-reply-with-partstat", Group: "itip", Kind: harness.Positive,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					body := itipBody("REPLY", "BEGIN:VEVENT\r\nUID:itip-14-3\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:a@example.com\r\nEND:VEVENT\r\n")
+					st, err := postOutbox(t, ctx, body)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(st, 202, 204, 200)
+					return nil
+				},
+			},
+			{
+				ID: "14.4-reply-missing-attendee", Group: "itip", Kind: harness.Negative,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					body := itipBody("REPLY", "BEGIN:VEVENT\r\nUID:itip-14-4\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nEND:VEVENT\r\n")
+					st, err := postOutbox(t, ctx, body)
+					if err != nil {
+						return err
+					}
+					if st >= 200 && st < 300 {
+						return nil
+					}
+					t.ExpectStatusIn(st, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

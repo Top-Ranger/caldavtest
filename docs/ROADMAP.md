@@ -50,7 +50,6 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.16 | N | Principal without `DAV:write-acl` privilege attempts `ACL` method | 403 |
 | 3.19 | P | `CALDAV:read-free-busy` privilege (RFC 4791 §6.2): granted principal gets `free-busy-query` on the calendar, non-granted gets 403 | 207 vs 403 |
 | 3.20 | N | `read-free-busy` grant does not imply `read` — granted principal still cannot GET calendar objects | 403 |
-| 3.21 | P | ACE with pseudo-principals `DAV:all` / `DAV:authenticated` / `DAV:unauthenticated` applies as expected | per grant |
 | 3.22 | P | After granting `DAV:read` to user B, B's `current-user-privilege-set` includes `DAV:read` | 207, privilege listed |
 
 ## 4. DeltaV versioning (RFC 3253) — runs if `version-control`/`checkout`/`checkin` in `DAV`

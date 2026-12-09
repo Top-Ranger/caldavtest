@@ -227,6 +227,34 @@ func registerSync(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "9.11-sync-deleted-member-404", Group: "sync", Kind: harness.Positive,
+				Requires: []string{"sync-collection", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return syncRequired(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-9-11", "VEVENT")
+					obj := cal + "/gone.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(icalEvent("sync-9-11", "20260202T090000Z", "20260202T100000Z", "Gone"))); err != nil {
+						return err
+					}
+					ms1, _, err := syncReport(ctx, t, cal, dav.SyncCollectionBody("", 0))
+					if err != nil {
+						return err
+					}
+					if err := t.Fixtures.DELETE(ctx, obj); err != nil {
+						return err
+					}
+					ms2, resp, err := syncReport(ctx, t, cal, dav.SyncCollectionBody(ms1.SyncToken, 0))
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					r := ms2.FindHrefSuffix("/" + obj)
+					if r == nil || !hasStatus(r, 404) {
+						t.Errorf("deleted member %s not reported with 404 in sync", obj)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

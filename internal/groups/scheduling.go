@@ -12,6 +12,16 @@ func schedulingRequired(f *discovery.Features) bool {
 	return f.ScheduleInboxURL != "" || f.ScheduleOutboxURL != ""
 }
 
+func outbox(t *harness.T) string {
+	return strings.TrimPrefix(t.Feats.ScheduleOutboxURL, "/")
+}
+
+func itipRequest(uid string) []byte {
+	return []byte("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nVERSION:2.0\r\nPRODID:-//caldavtest//EN\r\n" +
+		"BEGIN:VEVENT\r\nUID:" + uid + "\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nDTEND:20260202T100000Z\r\n" +
+		"ORGANIZER:mailto:organizer@example.com\r\nATTENDEE:mailto:attendee@example.com\r\nSUMMARY:iTIP request\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+}
+
 // registerScheduling wires roadmap section 6 (CalDAV scheduling, RFC 6638).
 // Cases are added one roadmap test at a time. Multi-user delivery tests are
 // out of scope for a single-credential run.
@@ -72,6 +82,25 @@ func registerScheduling(r *harness.Runner) {
 					if !strings.Contains(v, "server") && !strings.Contains(v, "client") && !strings.Contains(v, "none") {
 						t.Errorf("schedule-agent value not server/client/none: %.120s", r.Prop().InnerXML)
 					}
+					return nil
+				},
+			},
+			{
+				ID: "6.3-post-itip-request-outbox", Group: "scheduling", Kind: harness.Positive,
+				RequiresFunc: schedulingRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					if t.Feats.ScheduleOutboxURL == "" {
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "POST", outbox(t), itipRequest("itip-6-3"), map[string]string{
+						"Content-Type": "text/calendar; charset=utf-8",
+						"Originator":   "mailto:organizer@example.com",
+						"Recipient":    "mailto:attendee@example.com",
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 202, 204, 200)
 					return nil
 				},
 			},

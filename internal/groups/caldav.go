@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
@@ -36,6 +37,30 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					t.ExpectResourcetype(ms, "/"+cal, "calendar")
+					return nil
+				},
+			},
+			{
+				ID: "5.2-mkcalendar-creates", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, "cal-5-2"), "/")
+					resp, err := t.Fixtures.Request(ctx, "MKCALENDAR", cal, dav.MkcalendarBody("cal-5-2", "VEVENT", "VTODO"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 201)
+					t.Fixtures.Track(cal)
+					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false,
+						"<D:resourcetype/>", `<C:supported-calendar-component-set xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					t.ExpectResourcetype(ms, "/"+cal, "calendar")
+					r := ms.FindHrefSuffix("/" + cal)
+					if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().InnerXML, "supported-calendar-component-set") {
+						t.Errorf("supported-calendar-component-set missing")
+					}
 					return nil
 				},
 			},

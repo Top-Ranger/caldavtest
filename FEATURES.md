@@ -305,3 +305,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 15.2 | N | jCal response must round-trip to the same iCalendar when converted back | equal semantic content | `15.2-jcal-roundtrip` |
 | 15.3 | P | RFC 6351 xCard: `Accept: application/vcard+xml` (or `application/xml`) returns well-formed xCard | 200 (if supported) | `15.3-xcard-get` |
 | 15.4 | N | `Accept` with only unsupported media types on a calendar resource | 406 | `15.4-accept-unsupported-media-type` |
+| 15.5 | N | `PUT` with `Content-Type: application/calendar+json` when server only advertises `text/calendar` | 415 | `15.5-put-jcal-unsupported` |

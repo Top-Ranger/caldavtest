@@ -229,7 +229,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 15.5 | N | `PUT` with `Content-Type: application/calendar+json` when server only advertises `text/calendar` | 415 |
 
 ## 16. HTTP-level RFC behaviors (always runs)
 

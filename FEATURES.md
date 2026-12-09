@@ -415,3 +415,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 17.15 | P | `OPTIONS` advertises `Accept-Post` where POST is supported (inbox/outbox, calendar) with explicit content types | header present | `17.15-accept-post-header` |
 | 17.16 | N | Excessive rapid requests → 429 with `Retry-After` (rate limiting) or all 2xx (record behavior) | 429+Retry-After or 2xx | `17.16-rate-limiting` |
 | 17.17 | P | CORS: preflight `OPTIONS` with `Origin` returns sane `Access-Control-*` or no CORS headers — recorded, no crash | valid response | `17.17-cors-preflight` |
+| 17.18 | N | `Server`/`X-Powered-By` version disclosure on errors — recorded as informational finding, not failure | recorded | `17.18-version-disclosure-recorded` |

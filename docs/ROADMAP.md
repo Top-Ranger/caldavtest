@@ -188,7 +188,6 @@ detected is `SKIP`.
 ### 17b. Transport, sessions & edge behavior — always probed, cheap
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 17.18 | N | `Server`/`X-Powered-By` version disclosure on errors — recorded as informational finding, not failure | recorded |
 | 17.19 | P | Well-known endpoints `/.well-known/caldav` and `/.well-known/carddav` resolve (redirect or direct) per RFC 6764 §6 / RFC 4791 | 301/302/207 |
 | 17.20 | N | Request smuggling probes: conflicting `Content-Length` values, `Transfer-Encoding` + `Content-Length` → rejected | 400 |
 | 17.21 | P | Session cookie carries the `Secure` flag when the server is reached over HTTPS | Secure present |

@@ -3,11 +3,13 @@ package groups
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"regexp"
 	"strings"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
+	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
 
@@ -244,6 +246,40 @@ func registerCore(r *harness.Runner) {
 							t.Errorf("DAV token %q is not spec-valid", tok)
 						}
 					}
+					return nil
+				},
+			},
+			{
+				ID: "0.11-options-collection-feature-token", Group: "discovery", Kind: harness.Positive,
+				RequiresFunc: func(f *discovery.Features) bool {
+					return (f.HasCalendar && f.CalendarHome != "") || (f.HasAddressbook && f.AddressbookHome != "")
+				},
+				Run: func(ctx context.Context, t *harness.T) error {
+					var path, token string
+					if t.Feats.HasCalendar && t.Feats.CalendarHome != "" {
+						path = strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, "cal-011"), "/")
+						if err := t.Fixtures.MKCALENDAR(ctx, path, "cal-011", "VEVENT"); err != nil {
+							return err
+						}
+						token = "calendar-access"
+					} else {
+						path = strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.AddressbookHome, "ab-011"), "/")
+						resp, err := t.Fixtures.Request(ctx, "MKCOL", path, []byte(`<?xml version="1.0"?><mkcol xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><set><prop><resourcetype><collection/><C:addressbook/></resourcetype></prop></set></mkcol>`), nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 201 {
+							return fmt.Errorf("MKCOL addressbook: status %d", resp.Status)
+						}
+						t.Fixtures.Track(path)
+						token = "addressbook"
+					}
+					resp, err := t.Fixtures.Options(ctx, path)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 200)
+					t.ExpectHeaderToken(resp.Headers, "DAV", token)
 					return nil
 				},
 			},

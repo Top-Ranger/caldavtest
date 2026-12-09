@@ -48,6 +48,32 @@ func registerACL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "3.2-acl-method-grant-read", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-2")
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
+					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 200 && resp.Status != 204 {
+						t.ExpectStatusIn(resp.Status, 200, 204)
+						return nil
+					}
+					ms, resp2, err := t.Fixtures.Propfind(ctx, col, "0", false, "<D:acl/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp2)
+					r := ms.FindHrefSuffix("/" + col)
+					if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().InnerXML, "read") {
+						t.Errorf("acl property after ACL method does not show read grant")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

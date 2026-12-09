@@ -43,7 +43,6 @@ Legend: **P** = positive test, **N** = negative test.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 3.2 | P | `ACL` method sets ACE granting another principal `read`; verify via `acl` property | 200 |
 | 3.3 | N | `ACL` with ACE referencing unknown principal | 403/409 |
 | 3.4 | N | `ACL` with malformed privilege (not in supported-privilege-set) | 400/403 |
 | 3.5 | N | `ACL` with `protected` ACE modification by non-privileged user | 403 |

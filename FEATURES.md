@@ -380,3 +380,4 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
 | 3.1 | P | `PROPFIND` for `supported-privilege-set`, `current-user-privilege-set`, `acl`, `acl-restrictions`, `owner`, `principal-collection-set` | 207 with properties | `3.1-acl-properties` |
+| 3.2 | P | `ACL` method sets ACE granting another principal `read`; verify via `acl` property | 200 | `3.2-acl-method-grant-read` |

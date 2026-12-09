@@ -1,0 +1,6 @@
+BEGIN:VCARD
+VERSION:4.0
+UID:card-1@caldavtest.local
+FN:Alice Example
+EMAIL;TYPE=work:alice@example.com
+END:VCARD

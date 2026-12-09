@@ -2,38 +2,51 @@ package discovery
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/config"
+	"caldavtest/internal/dav"
 )
 
+type CollectionInfo struct {
+	Href          string
+	Displayname   string
+	IsCalendar    bool
+	IsAddressbook bool
+}
+
 type Features struct {
-	DAVTokens             map[string]bool
-	Allow                 map[string]bool
-	HasCalendar           bool
-	HasAddressbook        bool
-	HasACL                bool
-	HasVersioning         bool
-	HasCheckout           bool
-	HasCheckin            bool
-	HasCalendarProxy      bool
-	HasSync               bool
-	HasDASL               bool
-	HasBind               bool
-	HasOrdered            bool
-	HasRedirectRefs       bool
-	HasQuota              bool
-	CurrentPrincipal      string
-	CalendarHomeSet       []string
-	AddressbookHomeSet    []string
-	ScheduleInboxURL      string
-	ScheduleOutboxURL     string
-	PrincipalCollections  []string
-	CalendarUserAddresses []string
-	SupportsJCal          bool
-	SupportsXCard         bool
-	HasWebUI              bool
+	DAVTokens              map[string]bool
+	Allow                  map[string]bool
+	HasCalendar            bool
+	HasAddressbook         bool
+	HasACL                 bool
+	HasVersioning          bool
+	HasCheckout            bool
+	HasCheckin             bool
+	HasCalendarProxy       bool
+	HasSync                bool
+	HasDASL                bool
+	HasBind                bool
+	HasOrdered             bool
+	HasRedirectRefs        bool
+	HasQuota               bool
+	CurrentPrincipal       string
+	CalendarHomeSet        []string
+	AddressbookHomeSet     []string
+	ScheduleInboxURL       string
+	ScheduleOutboxURL      string
+	PrincipalCollections   []string
+	CalendarUserAddresses  []string
+	CalendarHome           string
+	AddressbookHome        string
+	CalendarCollections    []CollectionInfo
+	AddressbookCollections []CollectionInfo
+	SupportsJCal           bool
+	SupportsXCard          bool
+	HasWebUI               bool
 }
 
 func (f *Features) Requires(tokens ...string) bool {
@@ -43,6 +56,19 @@ func (f *Features) Requires(tokens ...string) bool {
 		}
 	}
 	return true
+}
+
+func (f *Features) HomeSetPaths() []string {
+	out := append([]string{}, f.CalendarHomeSet...)
+	out = append(out, f.AddressbookHomeSet...)
+	out = append(out, f.PrincipalCollections...)
+	if f.ScheduleInboxURL != "" {
+		out = append(out, f.ScheduleInboxURL)
+	}
+	if f.ScheduleOutboxURL != "" {
+		out = append(out, f.ScheduleOutboxURL)
+	}
+	return out
 }
 
 func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig) (*Features, error) {
@@ -55,14 +81,12 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 		return nil, err
 	}
 	for _, tok := range strings.Split(resp.Headers.Get("DAV"), ",") {
-		tok = strings.TrimSpace(tok)
-		if tok != "" {
+		if tok = strings.TrimSpace(tok); tok != "" {
 			f.DAVTokens[tok] = true
 		}
 	}
 	for _, m := range strings.Split(resp.Headers.Get("Allow"), ",") {
-		m = strings.ToUpper(strings.TrimSpace(m))
-		if m != "" {
+		if m = strings.ToUpper(strings.TrimSpace(m)); m != "" {
 			f.Allow[m] = true
 		}
 	}
@@ -79,5 +103,125 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 	f.HasOrdered = f.DAVTokens["ordered-collections"]
 	f.HasRedirectRefs = f.DAVTokens["redirectrefs"]
 	f.HasQuota = f.DAVTokens["quota"]
+
+	base := "/"
+	if cfg.WellKnown {
+		if loc := probeWellKnown(ctx, cl); loc != "" {
+			base = loc
+		}
+	}
+
+	principalHref := ""
+	if ms, err := propfind(ctx, cl, base, false, "<D:current-user-principal/>"); err == nil {
+		for _, r := range ms.Responses {
+			if p := r.Prop(); p != nil && p.CurrentUserPrincipal.Href != "" {
+				principalHref = p.CurrentUserPrincipal.Href
+				break
+			}
+		}
+	}
+	if principalHref == "" {
+		principalHref = base
+	}
+	f.CurrentPrincipal = principalHref
+
+	if ms, err := propfind(ctx, cl, principalHref, false,
+		"<D:calendar-home-set/>", "<D:addressbook-home-set/>",
+		"<C:schedule-inbox-URL xmlns:C=\"urn:ietf:params:xml:ns:caldav\"/>",
+		"<C:schedule-outbox-URL xmlns:C=\"urn:ietf:params:xml:ns:caldav\"/>",
+		"<D:principal-collection-set/>",
+		"<C:calendar-user-address-set xmlns:C=\"urn:ietf:params:xml:ns:caldav\"/>",
+	); err == nil {
+		for _, r := range ms.Responses {
+			p := r.Prop()
+			if p == nil {
+				continue
+			}
+			f.CalendarHomeSet = p.CalendarHomeSet.Hrefs
+			f.AddressbookHomeSet = p.AddressbookHomeSet.Hrefs
+			f.ScheduleInboxURL = p.ScheduleInboxURL.Href
+			f.ScheduleOutboxURL = p.ScheduleOutboxURL.Href
+			f.PrincipalCollections = p.PrincipalCollectionSet.Hrefs
+			f.CalendarUserAddresses = p.CalendarUserAddressSet.Hrefs
+		}
+	}
+
+	for _, home := range f.CalendarHomeSet {
+		f.CalendarCollections = append(f.CalendarCollections, listCollections(ctx, cl, home, true)...)
+	}
+	for _, home := range f.AddressbookHomeSet {
+		f.AddressbookCollections = append(f.AddressbookCollections, listCollections(ctx, cl, home, false)...)
+	}
+	if len(f.CalendarHomeSet) > 0 {
+		f.CalendarHome = f.CalendarHomeSet[0]
+	}
+	if len(f.AddressbookHomeSet) > 0 {
+		f.AddressbookHome = f.AddressbookHomeSet[0]
+	}
 	return f, nil
+}
+
+func probeWellKnown(ctx context.Context, cl *client.Client) string {
+	for _, wk := range []string{"/.well-known/caldav", "/.well-known/carddav"} {
+		resp, err := cl.Do(ctx, client.Request{Method: "GET", Path: wk, NoRedirect: true})
+		if err != nil {
+			continue
+		}
+		if resp.Status >= 300 && resp.Status < 400 {
+			if loc := resp.Headers.Get("Location"); loc != "" {
+				return loc
+			}
+		}
+	}
+	return ""
+}
+
+func propfind(ctx context.Context, cl *client.Client, path string, allprop bool, props ...string) (*dav.Multistatus, error) {
+	resp, err := cl.Do(ctx, client.Request{
+		Method:  "PROPFIND",
+		Path:    path,
+		Body:    dav.PropfindBody(allprop, props...),
+		Headers: map[string]string{"Depth": "0"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Status != 207 {
+		return nil, fmt.Errorf("PROPFIND %s: status %d", path, resp.Status)
+	}
+	return dav.ParseMultistatus(resp.Body)
+}
+
+func listCollections(ctx context.Context, cl *client.Client, home string, calendar bool) []CollectionInfo {
+	resp, err := cl.Do(ctx, client.Request{
+		Method:  "PROPFIND",
+		Path:    home,
+		Body:    dav.PropfindBody(false, "<D:resourcetype/>", "<D:displayname/>"),
+		Headers: map[string]string{"Depth": "1"},
+	})
+	if err != nil || resp.Status != 207 {
+		return nil
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil {
+		return nil
+	}
+	var out []CollectionInfo
+	for _, r := range ms.Responses {
+		p := r.Prop()
+		if p == nil || p.Resourcetype.Collection == nil {
+			continue
+		}
+		info := CollectionInfo{Href: r.Href, Displayname: p.Displayname}
+		if calendar && p.Resourcetype.Calendar != nil {
+			info.IsCalendar = true
+		}
+		if !calendar && p.Resourcetype.Addressbook != nil {
+			info.IsAddressbook = true
+		}
+		if info.IsCalendar || info.IsAddressbook {
+			out = append(out, info)
+		}
+	}
+	return out
 }

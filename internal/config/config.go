@@ -13,6 +13,7 @@ type ClientConfig struct {
 	Server   string
 	User     string
 	Password string
+	Auth     string
 	Insecure bool
 	Timeout  time.Duration
 }
@@ -40,6 +41,7 @@ func Load(args []string) (*Config, error) {
 	fs.StringVar(&cfg.Client.Server, "server", envOr("CALDAVTEST_SERVER", ""), "server base URL")
 	fs.StringVar(&cfg.Client.User, "user", envOr("CALDAVTEST_USER", ""), "username")
 	fs.StringVar(&cfg.Client.Password, "pass", envOr("CALDAVTEST_PASS", ""), "password")
+	fs.StringVar(&cfg.Client.Auth, "auth", envOr("CALDAVTEST_AUTH", "auto"), "auth scheme: auto, basic, digest")
 	fs.BoolVar(&cfg.Client.Insecure, "insecure", false, "skip TLS verification")
 	fs.DurationVar(&cfg.Client.Timeout, "req-timeout", 30*time.Second, "per-request timeout")
 	fs.BoolVar(&cfg.Discovery.WellKnown, "well-known", true, "probe /.well-known endpoints")

@@ -1,0 +1,37 @@
+package ical
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestEventBuilder(t *testing.T) {
+	start := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
+	end := start.Add(time.Hour)
+	data := Event("uid-1@caldavtest.local", start, end, "Test")
+	if err := Validate(data); err != nil {
+		t.Fatalf("built event invalid: %v", err)
+	}
+	for _, want := range []string{"UID:uid-1@caldavtest.local", "DTSTART:20260601T100000Z", "DTEND:20260601T110000Z", "SUMMARY:Test"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("event missing %q", want)
+		}
+	}
+}
+
+func TestFold(t *testing.T) {
+	long := "X:" + strings.Repeat("a", 200)
+	folded := Fold(long)
+	for _, line := range strings.Split(folded, "\r\n") {
+		if len(line) > 75 {
+			t.Errorf("folded line too long: %d", len(line))
+		}
+	}
+}
+
+func TestTodoBuilder(t *testing.T) {
+	if err := Validate(Todo("t-1@caldavtest.local", "todo")); err != nil {
+		t.Fatalf("built todo invalid: %v", err)
+	}
+}

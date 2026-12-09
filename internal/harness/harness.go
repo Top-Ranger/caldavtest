@@ -3,11 +3,14 @@ package harness
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
 	"caldavtest/internal/client"
+	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 )
 
 type Kind int
@@ -37,6 +40,7 @@ type Case struct {
 type T struct {
 	Client   *client.Client
 	Feats    *discovery.Features
+	Fixtures *fixtures.Run
 	failures []string
 }
 
@@ -47,6 +51,48 @@ func (t *T) Errorf(format string, args ...any) {
 func (t *T) ExpectStatus(got, want int) {
 	if got != want {
 		t.Errorf("status: got %d, want %d", got, want)
+	}
+}
+
+func (t *T) ExpectHeader(hdr map[string][]string, name, wantSubstr string) {
+	vals := hdr[name]
+	if len(vals) == 0 {
+		t.Errorf("header %s missing", name)
+		return
+	}
+	for _, v := range vals {
+		if strings.Contains(v, wantSubstr) {
+			return
+		}
+	}
+	t.Errorf("header %s = %v, want substring %q", name, vals, wantSubstr)
+}
+
+func (t *T) ExpectBodyContains(body []byte, substr string) {
+	if !strings.Contains(string(body), substr) {
+		t.Errorf("body missing %q", substr)
+	}
+}
+
+func (t *T) ExpectMultistatus(resp *client.Response) *dav.Multistatus {
+	if resp.Status != 207 {
+		t.Errorf("status: got %d, want 207", resp.Status)
+		return nil
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil {
+		t.Errorf("parse multistatus: %v", err)
+		return nil
+	}
+	return ms
+}
+
+func (t *T) ExpectHref(ms *dav.Multistatus, href string) {
+	if ms == nil {
+		return
+	}
+	if ms.Find(href) == nil {
+		t.Errorf("multistatus missing href %q", href)
 	}
 }
 
@@ -110,12 +156,14 @@ func (r *Results) HasFailures() bool {
 }
 
 type Options struct {
-	Client   *client.Client
-	Features *discovery.Features
-	Parallel int
-	Timeout  time.Duration
-	Results  *Results
-	OnResult func(Result)
+	Client          *client.Client
+	Features        *discovery.Features
+	Parallel        int
+	Timeout         time.Duration
+	Results         *Results
+	OnResult        func(Result)
+	Seed            int64
+	FixturePrefixes []string
 }
 
 type Runner struct {
@@ -189,6 +237,18 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 		res.Duration = time.Since(start)
 	}()
 	t := &T{Client: r.opts.Client, Feats: r.opts.Features}
+	if r.opts.FixturePrefixes != nil {
+		fx := fixtures.NewRun(r.opts.Client, r.opts.Seed, r.opts.FixturePrefixes)
+		t.Fixtures = fx
+		defer func() {
+			if cerrs := fx.Cleanup(context.Background()); len(cerrs) > 0 {
+				if res.Status == StatusPass {
+					res.Status = StatusError
+				}
+				res.Detail += fmt.Sprintf("; teardown: %v", cerrs)
+			}
+		}()
+	}
 	if err := c.Run(ctx, t); err != nil {
 		res.Status = StatusError
 		res.Detail = err.Error()

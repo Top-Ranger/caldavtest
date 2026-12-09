@@ -52,6 +52,19 @@ func TestParseMultistatusInvalid(t *testing.T) {
 	}
 }
 
+func TestPropfindBody(t *testing.T) {
+	body := string(PropfindBody(false, "<D:getetag/>", "<D:resourcetype/>"))
+	if !strings.Contains(body, "<D:getetag/>") || !strings.Contains(body, "allprop") {
+		if strings.Contains(body, "allprop") {
+			t.Errorf("prop body should not contain allprop: %s", body)
+		}
+	}
+	all := string(PropfindBody(true))
+	if !strings.Contains(all, "<allprop/>") {
+		t.Errorf("allprop body malformed: %s", all)
+	}
+}
+
 func TestReportBodiesContainNamespaces(t *testing.T) {
 	cq := string(CalendarQueryBody(`<C:comp-filter name="VEVENT"/>`))
 	if !strings.Contains(cq, "urn:ietf:params:xml:ns:caldav") || !strings.Contains(cq, "comp-filter") {

@@ -50,12 +50,14 @@ func run() int {
 	results := &harness.Results{}
 	bar := report.NewBar(os.Stderr, isTerminal(os.Stderr), results.Total)
 	runner := harness.New(harness.Options{
-		Client:   cl,
-		Features: feats,
-		Parallel: cfg.Parallel,
-		Timeout:  cfg.Timeout,
-		Results:  results,
-		OnResult: bar.Add,
+		Client:          cl,
+		Features:        feats,
+		Parallel:        cfg.Parallel,
+		Timeout:         cfg.Timeout,
+		Results:         results,
+		OnResult:        bar.Add,
+		Seed:            cfg.Seed,
+		FixturePrefixes: feats.HomeSetPaths(),
 	})
 
 	var ui *report.WebUI

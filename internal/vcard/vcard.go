@@ -3,7 +3,9 @@ package vcard
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 )
 
 var (
@@ -28,4 +30,26 @@ func Validate(data []byte) error {
 		return errNoFN
 	}
 	return nil
+}
+
+func Card(version, fn, email, uid string) []byte {
+	if uid == "" {
+		uid = fmt.Sprintf("%d@caldavtest.local", time.Now().UnixNano())
+	}
+	lines := []string{
+		"BEGIN:VCARD",
+		"VERSION:" + version,
+		"UID:" + uid,
+		"FN:" + fn,
+	}
+	if email != "" {
+		lines = append(lines, "EMAIL;TYPE=work:"+email)
+	}
+	lines = append(lines, "END:VCARD")
+	var b bytes.Buffer
+	for _, l := range lines {
+		b.WriteString(l)
+		b.WriteString("\r\n")
+	}
+	return b.Bytes()
 }

@@ -1,0 +1,8 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:long-1@caldavtest.local
+DTSTAMP:20260101T000000Z
+SUMMARY:this summary line is intentionally made very long so that the content line exceeds seventy five octets without folding
+END:VEVENT
+END:VCALENDAR

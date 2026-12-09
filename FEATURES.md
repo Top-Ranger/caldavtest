@@ -76,3 +76,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.37 | P | `PUT` then `PROPFIND` shows correct live properties: `getcontenttype`, `getcontentlength`, `getcontentlanguage`, `getetag`, `displayname`, `source` | 207 with matching values | `1.37-live-properties-after-put` |
 | 1.38 | P | `GET` with `If-Modified-Since` newer than `getlastmodified` → 304; older → 200 | 304/200 (RFC 7232) | `1.38-get-if-modified-since` |
 | 1.39 | N | `PUT` with `If-Unmodified-Since` older than last modification → 412 | 412 | `1.39-put-if-unmodified-since-stale-412` |
+| 1.42 | P | `GET` on a collection returns 200 (listing) or 403/405 — server-defined, must be consistent and not an error | 200/403/405 | `1.42-get-on-collection` |

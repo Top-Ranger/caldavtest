@@ -36,7 +36,6 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.29 | N | `DELETE` on a locked resource without lock token | 423 |
 | 1.40 | P | `PROPFIND` for `supportedlock` (exclusive/shared write) and `lockdiscovery` on a locked resource | 207 |
 | 1.41 | N | `LOCK` cycle that would deadlock (lock A while holding lock needed by another request on B, then request B holding A) | 403/507 (RFC 4918 §6.6) |
-| 1.42 | P | `GET` on a collection returns 200 (listing) or 403/405 — server-defined, must be consistent and not an error | 200/403/405 |
 | 1.43 | N | `PUT` exceeding server storage quota → 507 Insufficient Storage | 507 |
 | 1.44 | P | `HEAD` on a resource returns headers identical to `GET`, no body | 200 |
 | 1.45 | N | `COPY`/`MOVE` with `Destination` header pointing to a different server/host | 502 |

@@ -1152,6 +1152,21 @@ func registerWebDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "1.42-get-on-collection", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-42")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "GET", col, nil, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 403, 405)
+					return nil
+				},
+			},
 		},
 	})
 }

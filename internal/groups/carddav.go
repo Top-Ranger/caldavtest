@@ -116,6 +116,19 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.6-put-text-plain-415", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-6")
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/x.txt", []byte("plain"), map[string]string{"Content-Type": "text/plain"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 415, 403, 400)
+					return nil
+				},
+			},
 		},
 	})
 }

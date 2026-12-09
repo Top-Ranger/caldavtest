@@ -208,3 +208,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.3 | N | `MKCOL` addressbook with malformed XML | 400 | `8.3-mkcol-addressbook-malformed-400` |
 | 8.4 | N | `MKCOL` addressbook on existing path | 405 | `8.4-mkcol-addressbook-existing-405` |
 | 8.5 | P | `supported-address-data` lists `text/vcard` version 3.0/4.0 (RFC 6350/6764) | 207 | `8.5-supported-address-data` |
+| 8.6 | N | `PUT` vCard with `Content-Type: text/plain` | 415 | `8.6-put-text-plain-415` |

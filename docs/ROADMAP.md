@@ -184,7 +184,6 @@ detected is `SKIP`.
 ### 17a. Web UI over HTTP — runs if `GET /` (unauthenticated) returns `text/html`
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 17.9 | N | UI must not reflect raw input unescaped (stored/reflected XSS probe in a fixture displayname) | escaped output |
 
 ### 17b. Transport, sessions & edge behavior — always probed, cheap
 | # | Type | Test | Expected |

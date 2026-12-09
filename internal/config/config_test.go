@@ -11,6 +11,23 @@ func TestLoadRequiresServerAndUser(t *testing.T) {
 	}
 }
 
+func TestLoadWebUIOptionalServerUser(t *testing.T) {
+	cfg, err := Load([]string{"-webui"})
+	if err != nil {
+		t.Fatalf("webui without server/user should not error: %v", err)
+	}
+	if cfg.HasRequired() {
+		t.Fatal("HasRequired should be false when server/user empty")
+	}
+	cfg2, err := Load([]string{"-webui", "-server", "http://x", "-user", "u"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !cfg2.HasRequired() {
+		t.Fatal("HasRequired should be true when server/user set")
+	}
+}
+
 func TestValidateLoopbackAddr(t *testing.T) {
 	ok := []string{"127.0.0.1:8080", "localhost:9000", "[::1]:8080", "127.0.0.5:1"}
 	for _, a := range ok {

@@ -35,6 +35,30 @@ func run() int {
 		return 2
 	}
 
+	results := &harness.Results{}
+
+	var ui *report.WebUI
+	var configCh chan *config.Config
+
+	if cfg.WebUI && !cfg.HasRequired() {
+		configCh = make(chan *config.Config, 1)
+		ui = report.NewWebUIWithConfig(cfg.WebUIAddr, results, nil, cfg, configCh)
+		if err := ui.Start(); err != nil {
+			fmt.Fprintln(os.Stderr, "webui:", err)
+			return 2
+		}
+		fmt.Println("web UI (loopback only):", ui.URL())
+		fmt.Println("configure the run in the browser, then tests will start automatically")
+		cfg = <-configCh
+	} else if cfg.WebUI {
+		ui = report.NewWebUI(cfg.WebUIAddr, results, nil)
+		if err := ui.Start(); err != nil {
+			fmt.Fprintln(os.Stderr, "webui:", err)
+			return 2
+		}
+		fmt.Println("web UI (loopback only):", ui.URL())
+	}
+
 	cl, err := client.New(cfg.Client)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "client:", err)
@@ -46,6 +70,10 @@ func run() int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "discovery:", err)
 		return 2
+	}
+
+	if ui != nil && ui.ConfigMode() {
+		ui.SetResultsMode()
 	}
 
 	var cl2 *client.Client
@@ -67,7 +95,6 @@ func run() int {
 		}
 	}
 
-	results := &harness.Results{}
 	bar := report.NewBar(os.Stderr, isTerminal(os.Stderr), results.Total)
 	runner := harness.New(harness.Options{
 		Client:          cl,
@@ -81,14 +108,8 @@ func run() int {
 		FixturePrefixes: feats.HomeSetPaths(),
 	})
 
-	var ui *report.WebUI
-	if cfg.WebUI {
-		ui = report.NewWebUI(cfg.WebUIAddr, results, feats)
-		if err := ui.Start(); err != nil {
-			fmt.Fprintln(os.Stderr, "webui:", err)
-			return 2
-		}
-		fmt.Println("web UI (loopback only):", ui.URL())
+	if ui != nil {
+		ui.SetFeatures(feats)
 	}
 
 	groups.Register(runner)

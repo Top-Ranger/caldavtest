@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"caldavtest/assets"
+	"caldavtest/internal/config"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
@@ -145,5 +146,128 @@ func TestWebUIResultsJSONHasProgress(t *testing.T) {
 	}
 	if len(doc.Results) != 4 {
 		t.Errorf("results len = %d, want 4", len(doc.Results))
+	}
+}
+
+func TestWebUIConfigModeShowsForm(t *testing.T) {
+	results := &harness.Results{}
+	ch := make(chan *config.Config, 1)
+	feats := &discovery.Features{}
+	ui := NewWebUIWithConfig("127.0.0.1:0", results, feats, nil, ch)
+	srv := httptest.NewServer(ui.Handler())
+	t.Cleanup(srv.Close)
+
+	if !ui.ConfigMode() {
+		t.Fatal("expected config mode to be active")
+	}
+	status, _, body := get(t, srv.URL+"/")
+	if status != 200 {
+		t.Fatalf("status = %d", status)
+	}
+	for _, want := range []string{
+		`configure run`,
+		`name="server"`,
+		`name="user"`,
+		`name="pass"`,
+		`name="auth"`,
+		`action="/config"`,
+		`Start tests`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("config form missing %q", want)
+		}
+	}
+}
+
+func TestWebUIConfigPostSubmitsAndSwitchesMode(t *testing.T) {
+	results := &harness.Results{}
+	ch := make(chan *config.Config, 1)
+	feats := &discovery.Features{}
+	ui := NewWebUIWithConfig("127.0.0.1:0", results, feats, nil, ch)
+	srv := httptest.NewServer(ui.Handler())
+	t.Cleanup(srv.Close)
+
+	form := "server=http://dav.example.com&user=alice&pass=secret&auth=digest&parallel=4&timeout=10m&req-timeout=15s&seed=42&report=junit&out=report.xml&log-file=run.log&well-known=1"
+	resp, err := http.Post(srv.URL+"/config", "application/x-www-form-urlencoded", strings.NewReader(form))
+	if err != nil {
+		t.Fatalf("POST /config: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("POST /config status = %d", resp.StatusCode)
+	}
+
+	select {
+	case cfg := <-ch:
+		if cfg.Client.Server != "http://dav.example.com" {
+			t.Errorf("server = %q", cfg.Client.Server)
+		}
+		if cfg.Client.User != "alice" {
+			t.Errorf("user = %q", cfg.Client.User)
+		}
+		if cfg.Client.Password != "secret" {
+			t.Errorf("pass = %q", cfg.Client.Password)
+		}
+		if cfg.Client.Auth != "digest" {
+			t.Errorf("auth = %q", cfg.Client.Auth)
+		}
+		if cfg.Parallel != 4 {
+			t.Errorf("parallel = %d", cfg.Parallel)
+		}
+		if cfg.Timeout != 10*time.Minute {
+			t.Errorf("timeout = %v", cfg.Timeout)
+		}
+		if cfg.Client.Timeout != 15*time.Second {
+			t.Errorf("req-timeout = %v", cfg.Client.Timeout)
+		}
+		if cfg.Seed != 42 {
+			t.Errorf("seed = %d", cfg.Seed)
+		}
+		if cfg.Report != "junit" {
+			t.Errorf("report = %q", cfg.Report)
+		}
+		if cfg.Out != "report.xml" {
+			t.Errorf("out = %q", cfg.Out)
+		}
+		if cfg.LogFile != "run.log" {
+			t.Errorf("log-file = %q", cfg.LogFile)
+		}
+		if !cfg.Discovery.WellKnown {
+			t.Error("well-known should be true")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("config not received on channel")
+	}
+
+	if ui.ConfigMode() {
+		t.Fatal("config mode should be off after POST")
+	}
+
+	_, _, body := get(t, srv.URL+"/")
+	if !strings.Contains(body, "caldavtest results") {
+		t.Error("index should show results after config submitted")
+	}
+}
+
+func TestWebUIConfigPostValidatesRequired(t *testing.T) {
+	results := &harness.Results{}
+	ch := make(chan *config.Config, 1)
+	feats := &discovery.Features{}
+	ui := NewWebUIWithConfig("127.0.0.1:0", results, feats, nil, ch)
+	srv := httptest.NewServer(ui.Handler())
+	t.Cleanup(srv.Close)
+
+	resp, err := http.Post(srv.URL+"/config", "application/x-www-form-urlencoded", strings.NewReader("user=alice"))
+	if err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 400 {
+		t.Fatalf("expected 400 for missing server, got %d", resp.StatusCode)
+	}
+	select {
+	case <-ch:
+		t.Fatal("config should not be sent when validation fails")
+	default:
 	}
 }

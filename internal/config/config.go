@@ -40,6 +40,10 @@ type Config struct {
 	WebUIAddr string
 }
 
+func (c *Config) HasRequired() bool {
+	return c.Client.Server != "" && c.Client.User != ""
+}
+
 func Load(args []string) (*Config, error) {
 	fs := flag.NewFlagSet("caldavtest", flag.ContinueOnError)
 	cfg := &Config{}
@@ -63,18 +67,19 @@ func Load(args []string) (*Config, error) {
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
-	if cfg.Client.Server == "" {
-		return nil, errors.New("-server (or CALDAVTEST_SERVER) is required")
-	}
-	if cfg.Client.User == "" {
-		return nil, errors.New("-user (or CALDAVTEST_USER) is required")
-	}
 	if cfg.Parallel < 1 {
 		return nil, fmt.Errorf("-parallel must be >= 1")
 	}
 	if cfg.WebUI {
 		if err := validateLoopbackAddr(cfg.WebUIAddr); err != nil {
 			return nil, fmt.Errorf("-webui-addr: %w", err)
+		}
+	} else {
+		if cfg.Client.Server == "" {
+			return nil, errors.New("-server (or CALDAVTEST_SERVER) is required")
+		}
+		if cfg.Client.User == "" {
+			return nil, errors.New("-user (or CALDAVTEST_USER) is required")
 		}
 	}
 	switch cfg.Client.Auth {

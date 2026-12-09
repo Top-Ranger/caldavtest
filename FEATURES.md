@@ -29,3 +29,4 @@ Legend: **P** = positive test, **N** = negative test.
 | 0.12 | P | `PROPFIND` with `allprop` (incl. `DAV:include` of `resourcetype`) returns all properties | 207 | `0.12-propfind-allprop` |
 | 0.13 | N | `PROPFIND` body containing both `allprop` and `prop` | 400 (RFC 4918 §9.1) | `0.13-propfind-allprop-and-prop` |
 | 0.14 | N | `PROPFIND` with `propname` plus `allprop` | 400 | `0.14-propfind-propname-allprop` |
+| 0.15 | P | `OPTIONS *` (asterisk-form, RFC 9110 §9.3.6 / RFC 4918 §9.1) returns server-wide capabilities, same `DAV`/`Allow` shape as `OPTIONS /` | 200 | `0.15-options-asterisk` |

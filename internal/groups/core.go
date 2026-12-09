@@ -357,6 +357,30 @@ func registerCore(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "0.15-options-asterisk", Group: "discovery", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					root, err := t.Client.Do(ctx, mkReq("OPTIONS", "/"))
+					if err != nil {
+						return err
+					}
+					star, err := t.Client.Do(ctx, mkReq("OPTIONS", "*"))
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(star.Status, 200)
+					t.ExpectHeaderPresent(star.Headers, "DAV")
+					t.ExpectHeaderPresent(star.Headers, "Allow")
+					rootToks := davTokens(root.Headers)
+					starToks := davTokens(star.Headers)
+					for _, tok := range rootToks {
+						if !hasToken(starToks, tok) {
+							t.Errorf("OPTIONS * DAV missing token %q present on OPTIONS /", tok)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

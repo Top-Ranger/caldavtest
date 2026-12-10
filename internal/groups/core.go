@@ -14,7 +14,9 @@ import (
 	"caldavtest/internal/harness"
 )
 
-var tokenRe = regexp.MustCompile(`^[!#$%&'*+\-.^_` + "`" + `|~0-9A-Za-z]+$`)
+// tokenRe matches a DAV header value: an HTTP token or, per RFC 4918 §10.1,
+// a Coded-URL in angle brackets (e.g. <http://apache.org/dav/propset/fs/1>).
+var tokenRe = regexp.MustCompile(`^(?:[!#$%&'*+\-.^_` + "`" + `|~0-9A-Za-z]+|<[^<>\s]+>)$`)
 
 func davTokens(hdr map[string][]string) []string {
 	vals := hdr[http.CanonicalHeaderKey("DAV")]
@@ -128,7 +130,7 @@ func registerCore(r *harness.Runner) {
 						principal = "/"
 					}
 					resp, err := t.Client.Do(ctx, propfindReq(principal, "0", propfindProps(
-						"<D:calendar-home-set/>", "<D:addressbook-home-set/>",
+						`<C:calendar-home-set xmlns:C="urn:ietf:params:xml:ns:caldav"/>`, `<R:addressbook-home-set xmlns:R="urn:ietf:params:xml:ns:carddav"/>`,
 					)))
 					if err != nil {
 						return err
@@ -144,7 +146,9 @@ func registerCore(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403)
+					// RFC 4918 §9.1: servers MAY reject Depth: infinity (403 with
+					// propfind-finite-depth); one that supports it answers 207.
+					t.ExpectStatusIn(resp.Status, 207, 400, 403)
 					return nil
 				},
 			},
@@ -237,7 +241,8 @@ func registerCore(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(resp.Status, 200)
-					for _, class := range []string{"1", "2", "3"} {
+					// Only class 1 is required by RFC 4791/6352; classes 2 and 3 are optional.
+					for _, class := range []string{"1"} {
 						t.ExpectHeaderToken(resp.Headers, "DAV", class)
 					}
 					if t.Feats.HasCalendar {

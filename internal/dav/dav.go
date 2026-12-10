@@ -3,6 +3,7 @@ package dav
 import (
 	"encoding/xml"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -139,7 +140,7 @@ func (r *Response) Prop() *Prop {
 
 func PropfindBody(allprop bool, props ...string) []byte {
 	var b strings.Builder
-	b.WriteString(`<?xml version="1.0" encoding="utf-8"?><propfind xmlns="DAV:">`)
+	b.WriteString(`<?xml version="1.0" encoding="utf-8"?><propfind xmlns="DAV:" xmlns:D="DAV:">`)
 	if allprop {
 		b.WriteString(`<allprop/>`)
 	} else {
@@ -265,12 +266,12 @@ func BasicsearchBody(where, orderby string, limit int) []byte {
 
 func PropPatchSetBody(props ...string) []byte {
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
-		`<propertyupdate xmlns="DAV:"><set><prop>` + strings.Join(props, "") + `</prop></set></propertyupdate>`)
+		`<propertyupdate xmlns="DAV:" xmlns:D="DAV:"><set><prop>` + strings.Join(props, "") + `</prop></set></propertyupdate>`)
 }
 
 func PropPatchRemoveBody(props ...string) []byte {
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
-		`<propertyupdate xmlns="DAV:"><remove><prop>` + strings.Join(props, "") + `</prop></remove></propertyupdate>`)
+		`<propertyupdate xmlns="DAV:" xmlns:D="DAV:"><remove><prop>` + strings.Join(props, "") + `</prop></remove></propertyupdate>`)
 }
 
 func LockBody(owner string, timeout int) []byte {
@@ -282,17 +283,28 @@ func LockBodyShared(owner string, timeout int) []byte {
 }
 
 func lockBody(owner string, timeout int, scope string) []byte {
-	timeoutXML := ""
-	if timeout > 0 {
-		timeoutXML = fmt.Sprintf(`<D:timeout>Second-%d</D:timeout>`, timeout)
-	}
+	// RFC 4918 §9.10.7: the requested timeout is carried in the Timeout
+	// request header, not in the lockinfo body, so the parameter is unused.
+	_ = timeout
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
 		`<lockinfo xmlns="DAV:"><lockscope><` + scope + `/></lockscope><locktype><write/></locktype>` +
-		`<owner><href>` + xmlEscape(owner) + `</href></owner>` + timeoutXML + `</lockinfo>`)
+		`<owner><href>` + xmlEscape(owner) + `</href></owner>` + `</lockinfo>`)
 }
 
 func xmlEscape(s string) string {
 	var b strings.Builder
 	xml.EscapeText(&b, []byte(s))
 	return b.String()
+}
+
+var lockTokenRe = regexp.MustCompile(`(?is)<(?:[A-Za-z0-9_.-]+:)?locktoken\s*>\s*<(?:[A-Za-z0-9_.-]+:)?href\s*>\s*([^<\s]+)\s*<`)
+
+// LockToken extracts the first DAV:locktoken href from a LOCK response body.
+// Any Coded-URL scheme is accepted (opaquelocktoken:, urn:uuid:, ...).
+func LockToken(body []byte) string {
+	m := lockTokenRe.FindSubmatch(body)
+	if m == nil {
+		return ""
+	}
+	return string(m[1])
 }

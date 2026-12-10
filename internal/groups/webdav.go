@@ -1786,10 +1786,8 @@ func quotaAvailable(innerXML string) int64 {
 	return n
 }
 
-var lockTokenRe = regexp.MustCompile(`opaquelocktoken:[0-9a-fA-F-]+`)
-
 func lockToken(body []byte) string {
-	return lockTokenRe.FindString(string(body))
+	return dav.LockToken(body)
 }
 
 func truncate(s string, n int) string {

@@ -20,6 +20,7 @@ type Run struct {
 	rng       *rand.Rand
 	mu        sync.Mutex
 	created   []string
+	locks     map[string][]string
 	client    *client.Client
 	allowed   []string
 }
@@ -109,7 +110,34 @@ func (r *Run) do(ctx context.Context, req client.Request) (*client.Response, err
 	if err := r.checkAllowed(req.Path); err != nil {
 		return nil, err
 	}
-	return r.client.Do(ctx, req)
+	resp, err := r.client.Do(ctx, req)
+	if err == nil {
+		r.trackLock(req, resp)
+	}
+	return resp, err
+}
+
+// trackLock remembers lock tokens so Cleanup can release them before DELETE.
+func (r *Run) trackLock(req client.Request, resp *client.Response) {
+	switch req.Method {
+	case "LOCK":
+		if resp.Status != 200 && resp.Status != 201 {
+			return
+		}
+		tok := strings.Trim(strings.TrimSpace(resp.Headers.Get("Lock-Token")), "<>")
+		if tok == "" {
+			tok = dav.LockToken(resp.Body)
+		}
+		if tok == "" {
+			return
+		}
+		r.mu.Lock()
+		if r.locks == nil {
+			r.locks = map[string][]string{}
+		}
+		r.locks[req.Path] = append(r.locks[req.Path], tok)
+		r.mu.Unlock()
+	}
 }
 
 func (r *Run) MKCOL(ctx context.Context, path string) error {
@@ -223,8 +251,18 @@ func (r *Run) Cleanup(ctx context.Context) []error {
 	r.mu.Lock()
 	paths := make([]string, len(r.created))
 	copy(paths, r.created)
+	locks := r.locks
+	r.locks = nil
 	r.mu.Unlock()
 	var errs []error
+	// Best-effort release of any locks left behind by test cases; a lock
+	// that is already gone (409/412/404) is fine.
+	for path, toks := range locks {
+		for _, tok := range toks {
+			r.client.Do(ctx, client.Request{Method: "UNLOCK", Path: path,
+				Headers: map[string]string{"Lock-Token": "<" + tok + ">"}})
+		}
+	}
 	for i := len(paths) - 1; i >= 0; i-- {
 		resp, err := r.do(ctx, client.Request{Method: "DELETE", Path: "/" + paths[i]})
 		if err != nil {

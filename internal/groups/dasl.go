@@ -13,7 +13,19 @@ import (
 
 func daslRequired(f *discovery.Features) bool { return f.HasDASL }
 
+// matchAll is a DAV:where expression that every resource satisfies (the
+// grammar has no "true" operator; where is mandatory).
+const matchAll = `<D:or><D:is-collection/><D:not><D:is-collection/></D:not></D:or>`
+
+func searchRequest(inner string) []byte {
+	return []byte(`<?xml version="1.0" encoding="utf-8"?><D:searchrequest xmlns:D="DAV:">` + inner + `</D:searchrequest>`)
+}
+
 func basicsearchBody(scope, where, orderby string, limit int) []byte {
+	return basicsearchSelect(`<D:prop><D:displayname/><D:getcontentlength/><D:getlastmodified/><D:resourcetype/></D:prop>`, scope, where, orderby, limit)
+}
+
+func basicsearchSelect(sel, scope, where, orderby string, limit int) []byte {
 	limitXML := ""
 	if limit > 0 {
 		limitXML = fmt.Sprintf(`<D:limit><D:nresults>%d</D:nresults></D:limit>`, limit)
@@ -22,16 +34,18 @@ func basicsearchBody(scope, where, orderby string, limit int) []byte {
 	if orderby != "" {
 		orderXML = `<D:orderby>` + orderby + `</D:orderby>`
 	}
-	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
-		`<D:basicsearch xmlns:D="DAV:">` +
-		`<D:select><D:prop><D:displayname/><D:getcontentlength/><D:getlastmodified/><D:resourcetype/></D:prop></D:select>` +
-		`<D:from><D:scope><D:href>/` + scope + `</D:href></D:scope></D:from>` +
-		`<D:where>` + where + `</D:where>` + orderXML + limitXML +
-		`</D:basicsearch>`)
+	return searchRequest(`<D:basicsearch><D:select>` + sel + `</D:select>` +
+		`<D:from><D:scope><D:href>/` + scope + `</D:href><D:depth>1</D:depth></D:scope></D:from>` +
+		`<D:where>` + where + `</D:where>` + orderXML + limitXML + `</D:basicsearch>`)
+}
+
+// daslSend issues a SEARCH request (RFC 5323 §2).
+func daslSend(ctx context.Context, t *harness.T, path string, body []byte) (*client.Response, error) {
+	return t.Fixtures.Request(ctx, "SEARCH", path, body, map[string]string{"Content-Type": "application/xml; charset=utf-8"})
 }
 
 func daslReport(ctx context.Context, t *harness.T, path string, body []byte) (*dav.Multistatus, *client.Response, error) {
-	resp, err := t.Fixtures.Request(ctx, "REPORT", path, body, map[string]string{"Depth": "1"})
+	resp, err := daslSend(ctx, t, path, body)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -57,7 +71,7 @@ func registerDASL(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := mkDavCol(ctx, t, "col-13-1")
 					ms, resp, err := t.Fixtures.Propfind(ctx, col, "0", false,
-						"<D:supported-query-grammar-set/>", "<D:supported-query-grammar/>")
+						"<D:supported-query-grammar-set/>")
 					if err != nil {
 						return err
 					}
@@ -183,7 +197,7 @@ func registerDASL(r *harness.Runner) {
 						}
 					}
 					order := `<D:order><D:prop><D:displayname/></D:prop><D:ascending/></D:order>`
-					ms, resp, err := daslReport(ctx, t, col, basicsearchBody(col, `<D:true/>`, order, 0))
+					ms, resp, err := daslReport(ctx, t, col, basicsearchBody(col, matchAll, order, 0))
 					if err != nil {
 						return err
 					}
@@ -222,7 +236,7 @@ func registerDASL(r *harness.Runner) {
 							return err
 						}
 					}
-					_, resp, err := daslReport(ctx, t, col, basicsearchBody(col, `<D:true/>`, "", 1))
+					_, resp, err := daslReport(ctx, t, col, basicsearchBody(col, matchAll, "", 1))
 					if err != nil {
 						return err
 					}
@@ -241,7 +255,7 @@ func registerDASL(r *harness.Runner) {
 					if err := putText(ctx, t, col+"/a.txt", "x"); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><D:basicsearch xmlns:D="DAV:"><D:select><D:prop><D:displayname/></D:prop></D:select><D:from><D:scope><D:href>/` + col + `</D:href></D:scope></D:from><D:where><D:true/></D:where></D:basicsearch>`)
+					body := basicsearchSelect(`<D:prop><D:displayname/></D:prop>`, col, matchAll, "", 0)
 					ms, resp, err := daslReport(ctx, t, col, body)
 					if err != nil {
 						return err
@@ -260,12 +274,12 @@ func registerDASL(r *harness.Runner) {
 				Requires: []string{"DAV:basicsearch"}, RequiresFunc: daslRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := mkDavCol(ctx, t, "col-13-9")
-					body := []byte(`<?xml version="1.0"?><X:searchquery xmlns:X="urn:example:unsupported-grammar"><X:whatever/></X:searchquery>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "1"})
+					body := searchRequest(`<X:whatever xmlns:X="urn:example:unsupported-grammar"/>`)
+					resp, err := daslSend(ctx, t, col, body)
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 422)
+					t.ExpectStatusIn(resp.Status, 400, 403, 415, 422)
 					return nil
 				},
 			},
@@ -275,7 +289,7 @@ func registerDASL(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := mkDavCol(ctx, t, "col-13-10")
 					body := basicsearchBody(col, `<D:and><D:eq><D:prop><D:displayname/></D:prop></D:and>`, "", 0)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "1"})
+					resp, err := daslSend(ctx, t, col, body)
 					if err != nil {
 						return err
 					}
@@ -294,7 +308,7 @@ func registerDASL(r *harness.Runner) {
 					if err := putText(ctx, t, col+"/a.txt", "x"); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><D:basicsearch xmlns:D="DAV:" xmlns:X="urn:caldavtest:nonexistent"><D:select><D:prop><X:no-such-prop/></D:prop></D:select><D:from><D:scope><D:href>/` + col + `</D:href></D:scope></D:from><D:where><D:true/></D:where></D:basicsearch>`)
+					body := basicsearchSelect(`<D:prop><X:no-such-prop xmlns:X="urn:caldavtest:nonexistent"/></D:prop>`, col, matchAll, "", 0)
 					ms, resp, err := daslReport(ctx, t, col, body)
 					if err != nil {
 						return err
@@ -322,7 +336,7 @@ func registerDASL(r *harness.Runner) {
 					if err := putText(ctx, t, obj, "x"); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "REPORT", obj, basicsearchBody(col, `<D:true/>`, "", 0), map[string]string{"Depth": "1"})
+					resp, err := daslSend(ctx, t, obj, basicsearchBody(col, matchAll, "", 0))
 					if err != nil {
 						return err
 					}

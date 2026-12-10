@@ -18,6 +18,7 @@ func fakeServer(t *testing.T) *httptest.Server {
 		switch {
 		case r.Method == "OPTIONS":
 			w.Header().Set("DAV", "1, 2, 3, calendar-access, addressbook, sync-collection")
+			w.Header().Set("DASL", "<DAV:basicsearch>, <http://example.com/grammar>")
 			w.Header().Set("Allow", "OPTIONS, GET, PUT, PROPFIND, REPORT")
 			w.WriteHeader(200)
 		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/.well-known/"):
@@ -91,6 +92,9 @@ func TestDiscoverEndToEnd(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("HomeSetPaths missing inbox: %v", paths)
+	}
+	if !f.HasDASL || !f.Requires("DAV:basicsearch") {
+		t.Errorf("DASL header not detected: %v", f.DAVTokens)
 	}
 	if !f.Requires("calendar-access") || f.Requires("acl") {
 		t.Error("Requires() logic wrong")

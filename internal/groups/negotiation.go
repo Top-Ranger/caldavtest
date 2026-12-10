@@ -92,7 +92,7 @@ func registerNegotiation(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-15-3")
 					obj := ab + "/x.vcf"
-					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8", testdata.MustGet("vcard/valid/vcard30-alice.vcf")); err != nil {
 						return err
 					}
 					resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: obj,

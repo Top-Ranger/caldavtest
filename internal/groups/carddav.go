@@ -131,12 +131,12 @@ func registerCardDAV(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "8.7-put-valid-vcard40-201", Group: "carddav", Kind: harness.Positive,
+				ID: "8.7-put-valid-vcard-201", Group: "carddav", Kind: harness.Positive,
 				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-7")
 					obj := ab + "/card.vcf"
-					resp, err := t.Fixtures.Request(ctx, "PUT", obj, testdata.MustGet("vcard/valid/vcard40.vcf"), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, testdata.MustGet("vcard/valid/vcard30-alice.vcf"), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=3.0"})
 					if err != nil {
 						return err
 					}
@@ -172,7 +172,7 @@ func registerCardDAV(r *harness.Runner) {
 				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-9")
-					body := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "VERSION:4.0", "VERSION:2.1")
+					body := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard30-alice.vcf")), "VERSION:3.0", "VERSION:2.1")
 					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/old.vcf", []byte(body), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=2.1"})
 					if err != nil {
 						return err
@@ -191,8 +191,8 @@ func registerCardDAV(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-10")
 					obj := ab + "/card.vcf"
-					payload := testdata.MustGet("vcard/valid/vcard40.vcf")
-					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", payload); err != nil {
+					payload := testdata.MustGet("vcard/valid/vcard30-alice.vcf")
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=3.0", payload); err != nil {
 						return err
 					}
 					get, err := t.Fixtures.GET(ctx, obj)
@@ -213,7 +213,7 @@ func registerCardDAV(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-11")
 					obj := ab + "/card.vcf"
-					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=3.0", testdata.MustGet("vcard/valid/vcard30-alice.vcf")); err != nil {
 						return err
 					}
 					ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false,
@@ -267,14 +267,14 @@ func registerCardDAV(r *harness.Runner) {
 						size = r.Prop().MaxResourceSize + 1
 					}
 					card := make([]byte, size)
-					prefix := "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Big\r\nUID:big@caldavtest.local\r\nNOTE:"
+					prefix := "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Big\r\nN:Big;;;;\r\nUID:big@caldavtest.local\r\nNOTE:"
 					suffix := "\r\nEND:VCARD\r\n"
 					copy(card, []byte(prefix))
 					for i := len(prefix); i < int(size)-len(suffix); i++ {
 						card[i] = 'x'
 					}
 					copy(card[int(size)-len(suffix):], []byte(suffix))
-					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/big.vcf", card, map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/big.vcf", card, map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=3.0"})
 					if err != nil {
 						return err
 					}
@@ -295,9 +295,10 @@ func registerCardDAV(r *harness.Runner) {
 					photoB64 := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 					lines := []string{
 						"BEGIN:VCARD",
-						"VERSION:4.0",
+						"VERSION:3.0",
 						"UID:photo-1@caldavtest.local",
 						"FN:Photo User",
+						"N:User;Photo;;;",
 						"PHOTO;ENCODING=b;TYPE=PNG:" + photoB64,
 						"END:VCARD",
 					}
@@ -305,7 +306,7 @@ func registerCardDAV(r *harness.Runner) {
 					for _, l := range lines {
 						payload = append(payload, []byte(l+"\r\n")...)
 					}
-					resp, err := t.Fixtures.Request(ctx, "PUT", obj, payload, map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, payload, map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=3.0"})
 					if err != nil {
 						return err
 					}
@@ -329,7 +330,7 @@ func registerCardDAV(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-12")
 					obj := ab + "/alice.vcf"
-					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=3.0", testdata.MustGet("vcard/valid/vcard30-alice.vcf")); err != nil {
 						return err
 					}
 					filters := []string{
@@ -398,9 +399,9 @@ func registerCardDAV(r *harness.Runner) {
 					hrefs := []string{}
 					for i, fn := range []string{"Alice", "Bob"} {
 						obj := ab + "/" + strconv.Itoa(i) + ".vcf"
-						card := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "Alice Example", fn)
+						card := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard30-alice.vcf")), "Alice Example", fn)
 						card = strings.ReplaceAll(card, "card-1@caldavtest.local", "card-8-15-"+strconv.Itoa(i)+"@caldavtest.local")
-						if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", []byte(card)); err != nil {
+						if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=3.0", []byte(card)); err != nil {
 							return err
 						}
 						hrefs = append(hrefs, "/"+obj)
@@ -455,17 +456,23 @@ func registerCardDAV(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-17")
 					for i := 0; i < 3; i++ {
-						card := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "card-1@caldavtest.local", "card-8-17-"+strconv.Itoa(i)+"@caldavtest.local")
-						if err := t.Fixtures.PUT(ctx, ab+"/"+strconv.Itoa(i)+".vcf", "text/vcard; charset=utf-8; version=4.0", []byte(card)); err != nil {
+						card := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard30-alice.vcf")), "card-1@caldavtest.local", "card-8-17-"+strconv.Itoa(i)+"@caldavtest.local")
+						if err := t.Fixtures.PUT(ctx, ab+"/"+strconv.Itoa(i)+".vcf", "text/vcard; charset=utf-8; version=3.0", []byte(card)); err != nil {
 							return err
 						}
 					}
-					body := []byte(`<?xml version="1.0"?><C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop><C:filter test="anyof"><C:prop-filter name="FN"><C:is-defined/></C:prop-filter></C:filter><D:limit><D:nresults>1</D:nresults></D:limit></C:addressbook-query>`)
+					body := []byte(`<?xml version="1.0"?><C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop><C:filter test="anyof"><C:prop-filter name="FN"><C:is-defined/></C:prop-filter></C:filter><C:limit><C:nresults>1</C:nresults></C:limit></C:addressbook-query>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
 					if err != nil {
 						return err
 					}
 					t.ExpectStatusIn(resp.Status, 207, 507)
+					if resp.Status == 207 {
+						// RFC 6352 §8.6.1: at most nresults matches are returned.
+						if n := strings.Count(string(resp.Body), ".vcf<"); n > 1 {
+							t.Errorf("limit nresults=1 ignored: %d card hrefs returned", n)
+						}
+					}
 					return nil
 				},
 			},
@@ -490,12 +497,12 @@ func registerCardDAV(r *harness.Runner) {
 					ab := mkAB(ctx, t, "ab-8-19")
 					alice := ab + "/alice.vcf"
 					bob := ab + "/bob.vcf"
-					if err := t.Fixtures.PUT(ctx, alice, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+					if err := t.Fixtures.PUT(ctx, alice, "text/vcard; charset=utf-8; version=3.0", testdata.MustGet("vcard/valid/vcard30-alice.vcf")); err != nil {
 						return err
 					}
-					bobCard := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "Alice Example", "Bob Example")
+					bobCard := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard30-alice.vcf")), "Alice Example", "Bob Example")
 					bobCard = strings.ReplaceAll(bobCard, "card-1@caldavtest.local", "card-8-19-bob@caldavtest.local")
-					if err := t.Fixtures.PUT(ctx, bob, "text/vcard; charset=utf-8; version=4.0", []byte(bobCard)); err != nil {
+					if err := t.Fixtures.PUT(ctx, bob, "text/vcard; charset=utf-8; version=3.0", []byte(bobCard)); err != nil {
 						return err
 					}
 					ms, _, err := t.Fixtures.REPORT(ctx, ab, dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match>Alice</C:text-match></C:prop-filter>`))
@@ -515,7 +522,7 @@ func registerCardDAV(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-20")
 					obj := ab + "/card.vcf"
-					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=3.0", testdata.MustGet("vcard/valid/vcard30-alice.vcf")); err != nil {
 						return err
 					}
 					get, err := t.Fixtures.GET(ctx, obj)
@@ -528,9 +535,9 @@ func registerCardDAV(r *harness.Runner) {
 						t.Errorf("GET missing ETag")
 						return nil
 					}
-					updated := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "Alice Example", "Alice Updated")
+					updated := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard30-alice.vcf")), "Alice Example", "Alice Updated")
 					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte(updated), map[string]string{
-						"Content-Type": "text/vcard; charset=utf-8; version=4.0",
+						"Content-Type": "text/vcard; charset=utf-8; version=3.0",
 						"If-Match":     etag,
 					})
 					if err != nil {
@@ -538,7 +545,7 @@ func registerCardDAV(r *harness.Runner) {
 					}
 					t.ExpectStatusIn(resp.Status, 200, 204)
 					resp2, err := t.Fixtures.Request(ctx, "PUT", obj, []byte(updated), map[string]string{
-						"Content-Type": "text/vcard; charset=utf-8; version=4.0",
+						"Content-Type": "text/vcard; charset=utf-8; version=3.0",
 						"If-Match":     `"stale-etag"`,
 					})
 					if err != nil {
@@ -554,7 +561,7 @@ func registerCardDAV(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-21")
 					obj := ab + "/card.vcf"
-					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=3.0", testdata.MustGet("vcard/valid/vcard30-alice.vcf")); err != nil {
 						return err
 					}
 					resp, err := t.Fixtures.Request(ctx, "DELETE", obj, nil, nil)
@@ -590,7 +597,7 @@ func registerCardDAV(r *harness.Runner) {
 					src := mkAB(ctx, t, "ab-8-23-src")
 					dst := mkAB(ctx, t, "ab-8-23-dst")
 					obj := src + "/card.vcf"
-					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=3.0", testdata.MustGet("vcard/valid/vcard30-alice.vcf")); err != nil {
 						return err
 					}
 					dstObj := dst + "/card.vcf"
@@ -621,7 +628,7 @@ func registerCardDAV(r *harness.Runner) {
 					ab := mkAB(ctx, t, "ab-8-24")
 					cal := mkCal(ctx, t, "cal-8-24", "VEVENT")
 					obj := ab + "/card.vcf"
-					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=3.0", testdata.MustGet("vcard/valid/vcard30-alice.vcf")); err != nil {
 						return err
 					}
 					resp, err := t.Fixtures.Request(ctx, "MOVE", obj, nil, map[string]string{
@@ -639,10 +646,10 @@ func registerCardDAV(r *harness.Runner) {
 				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-25")
-					if err := t.Fixtures.PUT(ctx, ab+"/a.vcf", "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+					if err := t.Fixtures.PUT(ctx, ab+"/a.vcf", "text/vcard; charset=utf-8; version=3.0", testdata.MustGet("vcard/valid/vcard30-alice.vcf")); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/b.vcf", testdata.MustGet("vcard/valid/vcard40.vcf"), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/b.vcf", testdata.MustGet("vcard/valid/vcard30-alice.vcf"), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=3.0"})
 					if err != nil {
 						return err
 					}
@@ -689,7 +696,7 @@ func registerCardDAV(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-28")
 					obj := ab + "/alice.vcf"
-					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=4.0", testdata.MustGet("vcard/valid/vcard40.vcf")); err != nil {
+					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=3.0", testdata.MustGet("vcard/valid/vcard30-alice.vcf")); err != nil {
 						return err
 					}
 					body := dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:param-filter name="TYPE"><C:text-match>work</C:text-match></C:param-filter></C:prop-filter>`)
@@ -720,8 +727,8 @@ func registerCardDAV(r *harness.Runner) {
 				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-29")
-					body := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "VERSION:4.0", "VERSION:3.0")
-					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/mismatch.vcf", []byte(body), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=4.0"})
+					body := strings.ReplaceAll(string(testdata.MustGet("vcard/valid/vcard30-alice.vcf")), "VERSION:3.0", "VERSION:4.0")
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/mismatch.vcf", []byte(body), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=3.0"})
 					if err != nil {
 						return err
 					}

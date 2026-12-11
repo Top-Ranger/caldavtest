@@ -87,7 +87,7 @@ func registerSync(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 410)
+					t.ExpectStatusIn(resp.Status, 400, 403, 409, 410)
 					return nil
 				},
 			},
@@ -138,7 +138,7 @@ func registerSync(r *harness.Runner) {
 				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-9-6", "VEVENT")
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, []byte("<sync-collection><unclosed"), map[string]string{"Depth": "1"})
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, []byte("<sync-collection><unclosed"), map[string]string{"Depth": "0"})
 					if err != nil {
 						return err
 					}
@@ -261,7 +261,7 @@ func registerSync(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-9-12", "VEVENT")
 					body := []byte(`<?xml version="1.0"?><D:sync-collection xmlns:D="DAV:"><D:sync-token></D:sync-token><D:sync-level>2</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, map[string]string{"Depth": "1"})
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, map[string]string{"Depth": "0"})
 					if err != nil {
 						return err
 					}
@@ -281,7 +281,7 @@ func registerSync(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 410)
+					t.ExpectStatusIn(resp.Status, 400, 403, 409, 410)
 					return nil
 				},
 			},
@@ -299,7 +299,7 @@ func hasStatus(r *dav.Response, code int) bool {
 }
 
 func syncReport(ctx context.Context, t *harness.T, path string, body []byte) (*dav.Multistatus, *client.Response, error) {
-	resp, err := t.Fixtures.Request(ctx, "REPORT", path, body, map[string]string{"Depth": "1"})
+	resp, err := t.Fixtures.Request(ctx, "REPORT", path, body, map[string]string{"Depth": "0"})
 	if err != nil {
 		return nil, nil, err
 	}

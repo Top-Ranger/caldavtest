@@ -13,7 +13,7 @@ data, so runs are repeatable and non-destructive.
 
 | Document | Contents |
 |----------|----------|
-| [docs/ROADMAP.md](docs/ROADMAP.md) | The complete test plan: 351 feature-gated positive/negative cases across 17 sections, sorted by advertised server features, each mapped to its RFC |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | The complete test plan: 342 feature-gated positive/negative cases across 16 active sections, sorted by advertised server features, each mapped to its RFC |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design of the tester: packages, discovery, execution model, fixture/test-data lifecycle, secrets handling |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to add a roadmap section or test case, run the suite, and open a PR |
 

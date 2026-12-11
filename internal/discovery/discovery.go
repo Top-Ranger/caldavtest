@@ -95,6 +95,16 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 			f.Allow[m] = true
 		}
 	}
+	// RFC 5323 §4.1: search grammars are advertised in the DASL header
+	// (e.g. "DASL: <DAV:basicsearch>"), not in the DAV header.
+	for _, v := range resp.Headers.Values("DASL") {
+		for _, tok := range strings.Split(v, ",") {
+			tok = strings.ToLower(strings.Trim(strings.TrimSpace(tok), "<>"))
+			if tok != "" {
+				f.DAVTokens[tok] = true
+			}
+		}
+	}
 	f.HasCalendar = f.DAVTokens["calendar-access"]
 	f.HasAddressbook = f.DAVTokens["addressbook"]
 	f.HasACL = f.DAVTokens["acl"]
@@ -103,7 +113,7 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 	f.HasCheckin = f.DAVTokens["checkin"]
 	f.HasCalendarProxy = f.DAVTokens["calendar-proxy"]
 	f.HasSync = f.DAVTokens["sync-collection"]
-	f.HasDASL = f.DAVTokens["dav:basicsearch"] || f.DAVTokens["basicsearch"]
+	f.HasDASL = f.DAVTokens["dav:basicsearch"]
 	f.HasBind = f.DAVTokens["bind"]
 	f.HasOrdered = f.DAVTokens["ordered-collections"]
 	f.HasRedirectRefs = f.DAVTokens["redirectrefs"]

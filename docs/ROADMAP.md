@@ -68,10 +68,7 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected |
 |---|------|------|----------|
 
-## 7. Calendar Proxy (RFC 6638 §3–4 / proxy) — runs if `calendar-proxy` in `DAV`
-
-| # | Type | Test | Expected |
-|---|------|------|----------|
+## 7. Calendar Proxy — removed (not defined by RFC 6638)
 
 ## 8. CardDAV (RFC 6352) — runs if `addressbook` in `DAV` and `addressbook-home-set` found
 
@@ -111,7 +108,7 @@ Legend: **P** = positive test, **N** = negative test.
 
 ---
 
-## 13. WebDAV SEARCH / DASL (RFC 5323) — runs if a DASL grammar token (e.g. `DAV:basicsearch`) appears in the `DAV` header
+## 13. WebDAV SEARCH / DASL (RFC 5323) — runs if a DASL grammar token (e.g. `DAV:basicsearch`) appears in the `DASL` header
 
 | # | Type | Test | Expected |
 |---|------|------|----------|

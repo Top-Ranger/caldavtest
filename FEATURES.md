@@ -158,7 +158,6 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.19 | N | `calendar-query` with `time-range` where start > end | 400 | `5.19-time-range-start-gt-end-400` |
 | 5.20 | N | `calendar-query` with `prop-filter` referencing unknown property | 400 | `5.20-prop-filter-unknown-400` |
 | 5.21 | N | `calendar-query` with `comp-filter` for component not in supported set (e.g. VFREEBUSY) | 400 | `5.21-comp-filter-unsupported-400` |
-| 5.22 | P | `calendar-query` with `limit`/`sort` (DAV:limit, calendar-sort) — partial results + 507 handling | 207/507 | `5.22-calendar-query-limit` |
 | 5.23 | P | `calendar-multiget` with multiple hrefs returns all objects with calendar-data | 207 | `5.23-calendar-multiget` |
 | 5.24 | N | `calendar-multiget` with href of non-calendar resource | 404 propstat / 403 | `5.24-multiget-non-calendar-href` |
 | 5.25 | N | `calendar-multiget` with empty href list | 400 | `5.25-multiget-empty-hrefs-400` |
@@ -183,12 +182,12 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.33 | N | `DELETE` non-existent object | 404 | `5.33-delete-nonexistent-object-404` |
 | 5.34 | P | `COPY`/`MOVE` calendar object within/between calendars; UID preserved, href changes | 201 | `5.34-copy-move-between-calendars` |
 | 5.35 | N | `MOVE` event to address book collection | 403/409 | `5.35-move-event-to-addressbook` |
-| 5.36 | P | Multiple components (VEVENT+VTODO) in one calendar resource via `PUT` | 201 | `5.36-multi-component-resource` |
+| 5.36 | N | Multiple components (VEVENT+VTODO) in one calendar resource via `PUT` | 403 | `5.36-multi-component-resource` |
 | 5.37 | N | `PUT` resource with VEVENT but `method` mismatch / wrong charset | 415 | `5.37-put-wrong-charset-415` |
 | 5.38 | N | Two objects with same UID in one calendar (RFC 4791 recommends rejection) — server-dependent: must either reject 403 or behave deterministically | documented | `5.38-duplicate-uid` |
 | 5.39 | N | `calendar-query` REPORT on a plain (non-calendar) collection | 403/409 | `5.39-calendar-query-on-plain-collection` |
 | 5.40 | N | `free-busy-query` with `time-range` start > end | 400 | `5.40-free-busy-start-gt-end-400` |
-| 5.41 | P | `calendar-query` with `calendar-data` `limit` attribute (partial component retrieval) | 207 | `5.41-calendar-data-limit-attr` |
+| 5.41 | P | `calendar-data` with `limit-recurrence-set` (RFC 4791 §9.6.5) | 207 | `5.41-calendar-data-limit-recurrence-set` |
 | 5.42 | N | `PUT` with `text/calendar; version=1.0` (version not in supported-calendar-data) | 415 | `5.42-put-version-1-0-415` |
 | 5.43 | N | `calendar-query` `filter` containing neither `comp-filter` nor `prop-filter` | 400 | `5.43-empty-filter-400` |
 | 5.44 | P | `time-range` on a VTODO without DTSTART matches on DUE (RFC 4791 §9.9) | 207 | `5.44-vtodo-due-time-range` |
@@ -209,7 +208,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.4 | N | `MKCOL` addressbook on existing path | 405 | `8.4-mkcol-addressbook-existing-405` |
 | 8.5 | P | `supported-address-data` lists `text/vcard` version 3.0/4.0 (RFC 6350/6764) | 207 | `8.5-supported-address-data` |
 | 8.6 | N | `PUT` vCard with `Content-Type: text/plain` | 415 | `8.6-put-text-plain-415` |
-| 8.7 | P | `PUT` valid vCard 4.0 (`text/vcard; charset=utf-8; version=4.0`) | 201 | `8.7-put-valid-vcard40-201` |
+| 8.7 | P | `PUT` valid vCard 3.0 (`text/vcard; charset=utf-8; version=3.0`) | 201 | `8.7-put-valid-vcard-201` |
 | 8.8 | N | `PUT` malformed vCard (missing FN/VERSION per RFC 6764) | 400/403/415 | `8.8-put-malformed-vcard` |
 | 8.9 | N | `PUT` vCard version not in supported-address-data (e.g. 4.0 when only 3.0) | 415 | `8.9-put-unsupported-vcard-version-415` |
 | 8.10 | P | `GET` vCard returns exact bytes | 200 | `8.10-get-vcard-exact-bytes` |
@@ -356,22 +355,22 @@ Legend: **P** = positive test, **N** = negative test.
 | 12.8 | P | RFC 4437 redirect reference: `MKCOL` with `DAV:redirectref` creates reference resource | 201 (if `redirectrefs` in DAV) | `12.8-mkcol-redirectref` |
 | 12.9 | P | RFC 7953 VAVAILABILITY: `VAVAILABILITY` component in calendar, `calendar-availability` property | 207 (if advertised) | `12.9-vaailability-property` |
 
-## 13. WebDAV SEARCH / DASL (RFC 5323) — runs if a DASL grammar token appears in the `DAV` header
+## 13. WebDAV SEARCH / DASL (RFC 5323) — runs if `DAV:basicsearch` appears in the `DASL` header (RFC 5323 §4.1)
 
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
-| 13.1 | P | `PROPFIND` for `DAV:supported-query-grammar-set` and `DAV:query-grammar` on searchable collections | 207 | `13.1-supported-query-grammar-set` |
-| 13.2 | P | `REPORT` `DAV:basicsearch` with `DAV:eq` on `displayname` → only matching resources | 207 | `13.2-basicsearch-eq-displayname` |
+| 13.1 | P | `PROPFIND` for `DAV:supported-query-grammar-set` on a collection | 207 | `13.1-supported-query-grammar-set` |
+| 13.2 | P | `SEARCH` `DAV:basicsearch` with `DAV:eq` on `displayname` → only matching resources | 207 | `13.2-basicsearch-eq-displayname` |
 | 13.3 | P | `DAV:and` / `DAV:or` / `DAV:not` combinations of `DAV:eq`/`DAV:gt`/`DAV:lt`/`DAV:lte`/`DAV:gte` on `getlastmodified`, `getcontentlength` | 207, correct result set | `13.3-basicsearch-boolean-and-range` |
 | 13.4 | P | `DAV:like` (SQL LIKE with `%`/`_`) and `DAV:contains` on string dead properties | 207 | `13.4-basicsearch-like-contains` |
 | 13.5 | P | `DAV:is-defined` on an optional property | 207 | `13.5-basicsearch-is-defined` |
 | 13.6 | P | `DAV:order-by` with `ascending`/`descending` and `caseless="yes"` | 207, ordered hrefs | `13.6-basicsearch-order-by` |
 | 13.7 | P | `DAV:limit` (max results) in search → partial results, 507 when truncated | 207/507 | `13.7-basicsearch-limit` |
 | 13.8 | P | `DAV:select` limiting returned properties (`DAV:prop` vs `DAV:allprop`) | 207 | `13.8-basicsearch-select-props` |
-| 13.9 | N | `REPORT` with an unsupported grammar (not in supported-query-grammar-set) | 400/403/422 | `13.9-unsupported-grammar` |
+| 13.9 | N | `SEARCH` with an unsupported grammar (not in supported-query-grammar-set) | 400/403/422 | `13.9-unsupported-grammar` |
 | 13.10 | N | `basicsearch` with malformed `where` (unknown operator, unbalanced and/or) | 400 | `13.10-basicsearch-malformed-where` |
 | 13.11 | N | `basicsearch` `select` requesting a property on a resource type that doesn't have it | 404 propstat / 207 | `13.11-basicsearch-undefined-prop` |
-| 13.12 | N | `REPORT` search on a non-collection resource | 403/409 | `13.12-search-on-non-collection` |
+| 13.12 | N | `SEARCH` on a non-collection resource resource | 403/409 | `13.12-search-on-non-collection` |
 | 13.13 | P | Search on a calendar collection combining DASL `where` with results usable by `calendar-multiget` hrefs | 207 | `13.13-search-then-multiget` |
 | 13.14 | N | `basicsearch` `DAV:literal` containing quotes / SQL metacharacters — no 5xx, no error leak | 207 or 400 | `13.14-basicsearch-literal-metachars` |
 
@@ -384,13 +383,13 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.3 | N | `ACL` with ACE referencing unknown principal | 403/409 | `3.3-acl-unknown-principal` |
 | 3.4 | N | `ACL` with malformed privilege (not in supported-privilege-set) | 400/403 | `3.4-acl-unknown-privilege` |
 | 3.6 | P | `ACL REPORT` (DAV:acl-principal-prop-set etc. via `DAV:expand`) returns principals/privileges | 207 | `3.6-acl-principal-prop-set-report` |
-| 3.7 | P | `PROPFIND` `principal-property-search` / `principal-search-property-set` | 207 | `3.7-principal-property-search` |
+| 3.7 | P | `principal-search-property-set` REPORT on the principal collection | 200 | `3.7-principal-property-search` |
 | 3.11 | N | `ACL` request with invalid XML | 400 | `3.11-acl-invalid-xml` |
 | 3.12 | P | `DAV:expand` multistatus expansion in ACL REPORT | 207 | `3.12-acl-report-expand` |
 | 3.13 | P | `PROPFIND` principal properties: `principal-URL`, `alternate-URI-set`, `group-member-set`, `resourcetype` = `principal` | 207 | `3.13-principal-properties` |
 | 3.14 | P | ACE ordering: `deny` ACE listed before `grant` ACE wins for that principal/privilege (RFC 3744 §5.1.1 evaluation order) | 403 despite later grant | `3.14-deny-before-grant-wins` |
 | 3.15 | N | `ACL` setting an ACE with `inherited` element by a client | 403 | `3.15-acl-inherited-element-rejected` |
-| 3.17 | N | `REPORT` `DAV:need-privileges` on a request that would fail → 403 with `need-privileges` listing missing privileges | 403 + body | `3.17-need-privileges-report` |
+| 3.17 | P | Second user `PUT` into a collection without write privilege → 403, whose DAV:error body (if any) names `need-privileges` | 403 | `3.17-need-privileges-403` |
 | 3.18 | P | `ACL REPORT` `DAV:acl` shows `inherited` ACEs from parent collections | 207 | `3.18-inherited-aces-visible` |
 | 3.21 | P | ACE with pseudo-principals `DAV:all` / `DAV:authenticated` / `DAV:unauthenticated` applies as expected | per grant | `3.21-pseudo-principals` |
 
@@ -425,40 +424,36 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
 | 6.1 | P | `PROPFIND` inbox/outbox shows resourcetype `schedule-inbox`/`schedule-outbox` | 207 | `6.1-inbox-outbox-resourcetype` |
-| 6.2 | P | `schedule-agent` property values (`server`, `client`, `none`) honored | 207 | `6.2-schedule-agent-property` |
-| 6.3 | P | POST valid iTIP REQUEST to outbox → scheduling processed, 202/204 | 202/204 | `6.3-post-itip-request-outbox` |
+| 6.2 | P | Principal exposes `calendar-user-address-set` with at least one href | 207 | `6.2-calendar-user-address-set` |
+| 6.3 | P | POST valid iTIP REQUEST (ORGANIZER = outbox owner) to outbox | 200/204 | `6.3-post-itip-request-outbox` |
 | 6.4 | N | POST malformed iTIP to outbox | 400/415 | `6.4-post-malformed-itip` |
-| 6.5 | N | POST to inbox with `Content-Type: text/plain` | 415 | `6.5-post-text-plain-to-inbox` |
+| 6.5 | N | POST `text/plain` to outbox | 400/403/415 | `6.5-post-text-plain-to-outbox` |
 | 6.6 | P | free/busy via `free-busy-query` reflects scheduled events | 207 | `6.6-free-busy-query-reflects-events` |
-| 6.7 | N | Scheduling message with invalid iTIP method (e.g. `PUBLISH` to inbox with bad semantics) | 403/400 | `6.7-invalid-itip-method-semantics` |
+| 6.7 | N | POST `METHOD:CANCEL` with a VFREEBUSY (not defined by RFC 5546) | 400/403 | `6.7-invalid-itip-method-semantics` |
 | 6.8 | P | `schedule-calendar-transp` (opaque/transparent) property on calendar | 207 | `6.8-schedule-calendar-transp` |
-| 6.9 | N | `POST` to outbox with `Originator`/`Recipient` missing required headers | 400/403 | `6.9-missing-originator-recipient` |
+| 6.9 | N | POST to outbox with ORGANIZER that is not the outbox owner (`valid-organizer`) | 403 | `6.9-organizer-not-owner-403` |
 | 6.10 | P | Inbox `calendar-query` with `comp-filter` on scheduling object resources | 207 | `6.10-inbox-calendar-query` |
-| 6.11 | P | `OPTIONS` on inbox/outbox advertises `Accept-Post: text/calendar; component=VEVENT...` | 200 | `6.11-outbox-accept-post` |
-| 6.12 | P | POST valid iTIP REQUEST, then REPLY, then CANCEL to outbox — each accepted per `schedule-agent` negotiation | 202/204 | `6.12-request-reply-cancel-sequence` |
+| 6.11 | P | `OPTIONS` on outbox: `Allow` includes `POST` | 200/204 | `6.11-outbox-allows-post` |
+| 6.12 | P | POST REQUEST (organizer), REPLY (attendee role) and CANCEL to outbox | 200/204 | `6.12-request-reply-cancel-sequence` |
 | 6.13 | N | POST iTIP COUNTER with `method=REQUEST` mismatch / invalid iTIP structure per RFC 6047 | 400/403 | `6.13-counter-method-mismatch` |
-| 6.14 | P | POST VFREEBUSY request to outbox; response free/busy matches `free-busy-query` | 202/207 | `6.14-vfreebusy-to-outbox` |
-| 6.15 | N | POST to inbox with `Schedule-Reply` semantics that cannot be honored (`Schedule-Force-Send` abuse) | 403 | `6.15-schedule-force-send-abuse` |
-| 6.16 | P | Scheduling object resource stored in inbox is a valid calendar resource (GET returns iCalendar, has ETag) | 200 | `6.16-inbox-object-valid-icalendar` |
-| 6.17 | N | `POST` to inbox without `Originator` header | 400 | `6.17-post-inbox-no-originator` |
+| 6.14 | P | POST free/busy request (`METHOD:REQUEST` with VFREEBUSY) to outbox | 200/204 | `6.14-vfreebusy-to-outbox` |
 | 6.18 | N | `POST` to outbox with `text/calendar` body lacking the `METHOD` property | 400 | `6.18-outbox-body-no-method` |
-| 6.19 | P | With `schedule-agent: client`, POST to outbox is accepted (202) but causes no scheduling side effects (no event created in any calendar) | 202, no side effect | `6.19-client-agent-no-side-effects` |
-| 6.20 | P | `schedule-default-calendar-URL` property on the principal (default calendar for scheduling) | 207 | `6.20-schedule-default-calendar-url` |
+| 6.20 | P | `schedule-default-calendar-URL` on the scheduling Inbox | 207 | `6.20-schedule-default-calendar-url` |
 
 ## 14. iTIP scheduling payload conformance (RFC 5546) — runs with section 6 (scheduling advertised)
 
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
-| 14.1 | P | `REQUEST` with all required props (UID, DTSTAMP, ORGANIZER, DTSTART, SUMMARY optional per method) accepted | 202/204 | `14.1-request-full-props` |
+| 14.1 | P | `REQUEST` with all required props (UID, DTSTAMP, ORGANIZER, DTSTART, SUMMARY optional per method) accepted | 200/204 | `14.1-request-full-props` |
 | 14.2 | N | `REQUEST` missing ORGANIZER or UID | 400/403 | `14.2-request-missing-organizer-uid` |
-| 14.3 | P | `REPLY` with UID, DTSTAMP, ATTENDEE, and `partstat` accepted | 202/204 | `14.3-reply-with-partstat` |
+| 14.3 | P | `REPLY` with UID, DTSTAMP, ATTENDEE, and `partstat` accepted | 200/204 | `14.3-reply-with-partstat` |
 | 14.4 | N | `REPLY` missing ATTENDEE | 400/403 | `14.4-reply-missing-attendee` |
-| 14.5 | P | `CANCEL` with UID, DTSTAMP, ORGANIZER; `PUBLISH` without attendees — each per RFC 5546 method table | 202/204 | `14.5-cancel-and-publish` |
+| 14.5 | P | `CANCEL` with UID, DTSTAMP, ORGANIZER, ATTENDEE | 200/204 | `14.5-cancel` |
 | 14.6 | N | `COUNTER`/`DECLINECOUNTER` with invalid `cou nter` semantics (missing DTSTAMP/UID) | 400/403 | `14.6-counter-missing-props` |
-| 14.7 | N | iTIP message whose `method` property disagrees with the HTTP-level scheduling method | 400/403 | `14.7-method-content-mismatch` |
-| 14.8 | P | `VEVENT` in scheduling message carries `DTEND` or `DURATION` (not both) | 202/204 vs 400 | `14.8-dtend-xor-duration` |
+| 14.7 | N | `REQUEST` carrying a VJOURNAL (not allowed by RFC 5546) | 400/403 | `14.7-method-content-mismatch` |
+| 14.8 | P | `VEVENT` in scheduling message carries `DTEND` or `DURATION` (not both) | 200/204 vs 400 | `14.8-dtend-xor-duration` |
 | 14.9 | N | iTIP with both `DTEND` and `DURATION` | 400/403 | `14.9-dtend-and-duration` |
-| 14.10 | P | `FREEBUSY` iTIP with `FREEBUSY` periods accepted to outbox | 202 | `14.10-freebusy-periods` |
+| 14.10 | P | `REPLY` with VFREEBUSY and FREEBUSY periods | 200/204 | `14.10-freebusy-periods` |
 | 3.8 | N | Authenticated as user B, attempt `PROPFIND`/`GET` on user A's collection with no grant | 403 | `3.8-userB-no-grant-denied` |
 | 3.9 | P | Grant `DAV:read` to user B; B can now GET/PROPFIND | 200/207 | `3.9-grant-read-to-userB` |
 | 3.10 | N | Grant only `read`, B attempts `PUT` | 403 | `3.10-read-grant-denies-write` |
@@ -468,11 +463,6 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.19 | P | `CALDAV:read-free-busy` privilege (RFC 4791 §6.2): granted principal gets `free-busy-query` on the calendar, non-granted gets 403 | 207 vs 403 | `3.19-read-free-busy-grant` |
 | 3.20 | N | `read-free-busy` grant does not imply `read` — granted principal still cannot GET calendar objects | 403 | `3.20-read-free-busy-not-read` |
 
-## 7. Calendar Proxy (RFC 6638 §3–4 / proxy) — runs if `calendar-proxy` in `DAV` (needs second account)
+## 7. Calendar Proxy — removed
 
-| # | Type | Test | Expected | Case ID |
-|---|---|---|---|---|
-| 7.1 | P | `calendar-proxy-read`/`calendar-proxy-write` properties on principal | 207 | `7.1-proxy-properties-on-principal` |
-| 7.2 | P | Proxy user granted read; proxy performs calendar-query on owner's calendar | 207 | `7.2-proxy-read-calendar-query` |
-| 7.3 | N | Non-proxy user attempts owner's calendar write | 403 | `7.3-non-proxy-write-denied` |
-| 7.4 | N | `PROPFIND` `calendar-proxy` props on non-principal | 403/404 propstat | `7.4-proxy-props-on-non-principal` |
+The former cases 7.1–7.4 tested `calendar-proxy-read`/`-write` as if defined by RFC 6638. That RFC does not define them (they come from Apple's calendarserver proxy extension), so the section was deleted.

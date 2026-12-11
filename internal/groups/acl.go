@@ -1,6 +1,7 @@
 package groups
 
 import (
+	"bytes"
 	"context"
 	"strings"
 
@@ -78,7 +79,7 @@ func registerACL(r *harness.Runner) {
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := mkDavCol(ctx, t, "col-3-2")
-					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:all/></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
 					if err != nil {
 						return err
@@ -118,7 +119,7 @@ func registerACL(r *harness.Runner) {
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := mkDavCol(ctx, t, "col-3-4")
-					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:" xmlns:X="urn:caldavtest:bogus"><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:grant><D:privilege><X:total-makeover/></D:privilege></D:grant></D:ace></D:acl>`)
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:" xmlns:X="urn:caldavtest:bogus"><D:ace><D:principal><D:all/></D:principal><D:grant><D:privilege><X:total-makeover/></D:privilege></D:grant></D:ace></D:acl>`)
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
 					if err != nil {
 						return err
@@ -149,20 +150,18 @@ func registerACL(r *harness.Runner) {
 			},
 			{
 				ID: "3.7-principal-property-search", Group: "acl", Kind: harness.Positive,
-				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && len(f.PrincipalCollections) > 0 },
 				Run: func(ctx context.Context, t *harness.T) error {
-					p := t.Feats.CurrentPrincipal
-					if p == "" {
-						p = davBase(t)
-					}
-					ms, resp, err := t.Fixtures.Propfind(ctx, p, "0", false,
-						"<D:principal-property-search/>", "<D:principal-search-property-set/>")
+					// RFC 3744 §9.4/§9.5: these are REPORTs run against a principal collection.
+					pc := strings.TrimPrefix(t.Feats.PrincipalCollections[0], "/")
+					body := []byte(`<?xml version="1.0"?><D:principal-search-property-set xmlns:D="DAV:"/>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", pc, body, map[string]string{"Depth": "0"})
 					if err != nil {
 						return err
 					}
-					t.ExpectMultistatus(resp)
-					if ms.FindHrefSuffix(p) == nil && ms.FindHrefSuffix("/"+p) == nil {
-						t.Errorf("principal %s not in PROPFIND response", p)
+					t.ExpectStatus(resp.Status, 200)
+					if resp.Status == 200 && !strings.Contains(string(resp.Body), "principal-search-property-set") {
+						t.Errorf("response lacks DAV:principal-search-property-set element: %.120s", resp.Body)
 					}
 					return nil
 				},
@@ -232,7 +231,7 @@ func registerACL(r *harness.Runner) {
 					if err := putText(ctx, t, col+"/s.txt", "secret"); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:deny><D:privilege><D:read/></D:privilege></D:deny></D:ace><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:all/></D:principal><D:deny><D:privilege><D:read/></D:privilege></D:deny></D:ace><D:ace><D:principal><D:all/></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
 					if err != nil {
 						return err
@@ -258,7 +257,7 @@ func registerACL(r *harness.Runner) {
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := mkDavCol(ctx, t, "col-3-15")
-					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant><D:inherited/></D:ace></D:acl>`)
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:all/></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant><D:inherited/></D:ace></D:acl>`)
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
 					if err != nil {
 						return err
@@ -271,25 +270,26 @@ func registerACL(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "3.17-need-privileges-report", Group: "acl", Kind: harness.Positive,
-				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				ID: "3.17-need-privileges-403", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := mkDavCol(ctx, t, "col-3-17")
-					body := []byte(`<?xml version="1.0"?><D:need-privileges xmlns:D="DAV:"><D:href>/` + col + `/missing.txt</D:href><D:privilege><D:write/></D:privilege></D:need-privileges>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "0"})
+					// RFC 3744 §7.1.1: a 403 caused by missing privileges
+					// SHOULD carry a DAV:need-privileges precondition body.
+					resp, err := t.Client2.Do(ctx, client.Request{Method: "PUT", Path: "/" + col + "/denied.txt", Body: []byte("x"),
+						Headers: map[string]string{"Content-Type": "text/plain"}})
 					if err != nil {
 						return err
 					}
-					if resp.Status == 403 {
-						if !strings.Contains(string(resp.Body), "privilege") {
-							t.Errorf("403 need-privileges response body lacks privilege info: %.120s", resp.Body)
-						}
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(col + "/denied.txt")
 						return nil
 					}
-					if resp.Status == 207 {
-						return nil
+					t.ExpectStatusIn(resp.Status, 403, 404)
+					if resp.Status == 403 && len(bytes.TrimSpace(resp.Body)) > 0 && strings.Contains(string(resp.Body), "error") &&
+						!strings.Contains(string(resp.Body), "need-privileges") {
+						t.Errorf("403 DAV:error body lacks need-privileges: %.120s", resp.Body)
 					}
-					t.ExpectStatusIn(resp.Status, 403, 207)
 					return nil
 				},
 			},
@@ -302,7 +302,7 @@ func registerACL(r *harness.Runner) {
 					if err := t.Fixtures.MKCOL(ctx, child); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>DAV:all</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant><D:inherited/></D:ace></D:acl>`)
+					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:all/></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
 					resp, err := t.Fixtures.Request(ctx, "ACL", parent, body, nil)
 					if err != nil {
 						return err
@@ -330,8 +330,8 @@ func registerACL(r *harness.Runner) {
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := mkDavCol(ctx, t, "col-3-21")
-					for _, pseudo := range []string{"DAV:all", "DAV:authenticated"} {
-						body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>` + pseudo + `</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
+					for _, pseudo := range []string{"all", "authenticated"} {
+						body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:` + pseudo + `/></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
 						resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
 						if err != nil {
 							return err

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"caldavtest/internal/client"
+	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
@@ -249,6 +250,12 @@ func registerOperational(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
+					if authed.Status >= 300 && authed.Status < 400 {
+						// The UI does not accept Basic credentials and sends even
+						// authenticated-by-Basic requests to its login page: it
+						// requires a session. Anonymous behaviour is the same.
+						return nil
+					}
 					if authed.Status != 200 && authed.Status != 207 {
 						t.ExpectStatusIn(authed.Status, 200, 207)
 						return nil
@@ -358,7 +365,9 @@ func registerOperational(r *harness.Runner) {
 					} else if anon.Status != 200 && anon.Status != 207 {
 						t.ExpectStatusIn(anon.Status, 401, 200, 207)
 					}
-					authed, err := t.Fixtures.GET(ctx, base)
+					// PROPFIND, not GET: DAV roots commonly allow only DAV methods.
+					authed, err := t.Client.Do(ctx, client.Request{Method: "PROPFIND", Path: base,
+						Headers: map[string]string{"Depth": "0"}, Body: dav.PropfindBody(false, "<D:resourcetype/>")})
 					if err != nil {
 						return err
 					}

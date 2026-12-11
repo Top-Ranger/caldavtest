@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -30,13 +31,11 @@ func registerPayload(r *harness.Runner) {
 						if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", payload); err != nil {
 							return err
 						}
-						ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false,
-							`<C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+						data, err := reportData(ctx, t, cal, obj, false)
 						if err != nil {
 							return err
 						}
-						r := ms.FindHrefSuffix("/" + obj)
-						if r == nil || r.Prop() == nil || normalizeWS(r.Prop().InnerXML) != normalizeWS(string(payload)) {
+						if normalizeWS(data) != normalizeWS(string(payload)) {
 							t.Errorf("fixture %s did not round-trip via calendar-data", f)
 						}
 					}
@@ -160,13 +159,11 @@ func registerPayload(r *harness.Runner) {
 						if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version="+version, payload); err != nil {
 							return err
 						}
-						ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false,
-							`<C:address-data xmlns:C="urn:ietf:params:xml:ns:carddav"/>`)
+						data, err := reportData(ctx, t, ab, obj, true)
 						if err != nil {
 							return err
 						}
-						r := ms.FindHrefSuffix("/" + obj)
-						if r == nil || r.Prop() == nil || normalizeWS(r.Prop().InnerXML) != normalizeWS(string(payload)) {
+						if normalizeWS(data) != normalizeWS(string(payload)) {
 							t.Errorf("fixture %s did not round-trip via address-data", f)
 						}
 					}
@@ -320,9 +317,8 @@ func registerPayload(r *harness.Runner) {
 						{Name: "DTEND", Value: "20260601T110000Z"},
 					})
 					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
-					lines = append(lines, ical.SplitLines(string(vevent))...)
-					lines = append(lines, ical.SplitLines(string(alarm))...)
-					lines = append(lines, "END:VEVENT", "END:VCALENDAR")
+					lines = append(lines, ical.SplitLines(string(ical.Nest(vevent, alarm)))...)
+					lines = append(lines, "END:VCALENDAR")
 					payload := ical.Serialize(lines)
 					resp, err := t.Fixtures.Request(ctx, "PUT", obj, payload, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 					if err != nil {
@@ -381,8 +377,7 @@ func registerPayload(r *harness.Runner) {
 						{Name: "TZOFFSETFROM", Value: "+0000"},
 						{Name: "TZOFFSETTO", Value: "+0000"},
 					})
-					vtzLines := append(ical.SplitLines(string(vtz)), ical.SplitLines(string(std))...)
-					vtzLines = append(vtzLines, "END:VTIMEZONE")
+					vtzLines := ical.SplitLines(string(ical.Nest(vtz, std)))
 					vevent := ical.Component("VEVENT", []ical.Property{
 						{Name: "UID", Value: "tzoid@caldavtest.local"},
 						{Name: "DTSTAMP", Value: "20260101T000000Z"},
@@ -397,15 +392,12 @@ func registerPayload(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", payload); err != nil {
 						return err
 					}
-					ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false,
-						`<C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					data, err := reportData(ctx, t, cal, obj, false)
 					if err != nil {
 						return err
 					}
-					r := ms.FindHrefSuffix("/" + obj)
-					if r == nil || r.Prop() == nil ||
-						!strings.Contains(normalizeWS(r.Prop().InnerXML), "VTIMEZONE") ||
-						!strings.Contains(normalizeWS(r.Prop().InnerXML), "TZID=TestZone") {
+					if !strings.Contains(normalizeWS(data), "VTIMEZONE") ||
+						!strings.Contains(normalizeWS(data), "TZID=TestZone") {
 						t.Errorf("VTIMEZONE/TZOID did not round-trip")
 					}
 					return nil
@@ -512,4 +504,25 @@ func registerPayload(r *harness.Runner) {
 			},
 		},
 	})
+}
+
+// reportData reads an object's calendar-data/address-data back through a
+// multiget REPORT (those properties are REPORT-only; RFC 4791 §9.6, RFC 6352 §10.4).
+func reportData(ctx context.Context, t *harness.T, collection, obj string, addr bool) (string, error) {
+	prop := "calendar-data"
+	if addr {
+		prop = "address-data"
+	}
+	ms, _, err := t.Fixtures.REPORT(ctx, collection, dav.MultigetBody(prop, []string{"/" + obj}))
+	if err != nil {
+		return "", err
+	}
+	r := ms.FindHrefSuffix("/" + obj)
+	if r == nil || r.Prop() == nil {
+		return "", fmt.Errorf("multiget returned no data for %s", obj)
+	}
+	if addr {
+		return r.Prop().AddressData, nil
+	}
+	return r.Prop().CalendarData, nil
 }

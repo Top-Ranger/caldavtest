@@ -96,9 +96,19 @@ func (ms *Multistatus) Find(href string) *Response {
 	return nil
 }
 
+// FindHrefSuffix finds a response whose href ends with suffix. Trailing
+// slashes and duplicate slashes are ignored, since collections are commonly
+// listed with a trailing slash and fixture paths may contain "//".
 func (ms *Multistatus) FindHrefSuffix(suffix string) *Response {
+	norm := func(s string) string {
+		for strings.Contains(s, "//") {
+			s = strings.ReplaceAll(s, "//", "/")
+		}
+		return strings.TrimSuffix(s, "/")
+	}
+	want := norm(suffix)
 	for i := range ms.Responses {
-		if strings.HasSuffix(ms.Responses[i].Href, suffix) {
+		if strings.HasSuffix(norm(ms.Responses[i].Href), want) {
 			return &ms.Responses[i]
 		}
 	}

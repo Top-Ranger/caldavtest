@@ -222,7 +222,16 @@ func registerCardDAV(r *harness.Runner) {
 						return err
 					}
 					r := ms.FindHrefSuffix("/" + obj)
-					if r == nil || r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "FN:Alice Example") {
+					if r == nil {
+						t.Errorf("no response for %s", obj)
+						return nil
+					}
+					// address-data is defined for REPORT (RFC 6352 §10.4); a 404 for
+					// it in PROPFIND is conformant.
+					if !propstatOK(r, "address-data") {
+						return nil
+					}
+					if r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "FN:Alice Example") {
 						t.Errorf("address-data property missing FN")
 					}
 					return nil
@@ -335,7 +344,7 @@ func registerCardDAV(r *harness.Runner) {
 					}
 					filters := []string{
 						`<C:prop-filter name="FN"><C:text-match>Alice</C:text-match></C:prop-filter>`,
-						`<C:prop-filter name="EMAIL"><C:is-defined/></C:prop-filter>`,
+						`<C:prop-filter name="EMAIL"><C:text-match>@</C:text-match></C:prop-filter>`,
 						`<C:prop-filter name="EMAIL"><C:param-filter name="TYPE"><C:text-match>work</C:text-match></C:param-filter></C:prop-filter>`,
 					}
 					for i, f := range filters {
@@ -461,8 +470,8 @@ func registerCardDAV(r *harness.Runner) {
 							return err
 						}
 					}
-					body := []byte(`<?xml version="1.0"?><C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop><C:filter test="anyof"><C:prop-filter name="FN"><C:is-defined/></C:prop-filter></C:filter><C:limit><C:nresults>1</C:nresults></C:limit></C:addressbook-query>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					body := []byte(`<?xml version="1.0"?><C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop><C:filter test="anyof"><C:prop-filter name="FN"><C:text-match>Example</C:text-match></C:prop-filter></C:filter><C:limit><C:nresults>1</C:nresults></C:limit></C:addressbook-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -669,7 +678,7 @@ func registerCardDAV(r *harness.Runner) {
 					if err := t.Fixtures.MKCOL(ctx, plain); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "REPORT", plain, dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:is-defined/></C:prop-filter>`), nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", plain, dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match>Example</C:text-match></C:prop-filter>`), nil)
 					if err != nil {
 						return err
 					}

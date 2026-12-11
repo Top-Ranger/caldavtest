@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"fmt"
 	"net"
 	"net/url"
@@ -183,7 +184,10 @@ func registerRobustness(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-11-9")
 					u, _ := url.Parse(t.Client.Base())
-					raw := fmt.Sprintf("PUT /%s/x.txt HTTP/1.1\r\nHost: %s\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nhello", col, u.Host)
+					user, pass := t.Client.Credentials()
+					auth := base64.StdEncoding.EncodeToString([]byte(user + ":" + pass))
+					// Authenticated, so a 401 cannot mask how the framing conflict is handled.
+					raw := fmt.Sprintf("PUT /%s/x.txt HTTP/1.1\r\nHost: %s\r\nAuthorization: Basic %s\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nhello", col, u.Host, auth)
 					line, err := rawStatusLine(t, []byte(raw))
 					if err != nil {
 						// connection closed/reset without a valid response is safe handling

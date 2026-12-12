@@ -194,6 +194,12 @@ violations", not "sharing works". Like section 7 (calendar proxy, removed
 because RFC 6638 does not define it), a sharing section would test draft-level
 behavior and is left for a separate, explicitly non-RFC suite if ever added.
 
+WebDAV-Push is likewise excluded for now: it currently exists only as
+`draft-bitfire-webdav-push` (the `webdav-push` DAV token), not as an RFC.
+Once the draft is published as an RFC, add a section covering subscription
+management (SUBSCRIBE/UNSUBSCRIBE), push notifications with the VAPID key,
+and the `push-register`/`push` REPORT/property semantics.
+
 ---
 
 ## Implementation plan (Go)

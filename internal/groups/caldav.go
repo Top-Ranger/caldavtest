@@ -432,8 +432,8 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(get.Status, 200)
-					if normalizeWS(string(get.Body)) != normalizeWS(string(payload)) {
-						t.Errorf("GET body differs from PUT payload (whitespace-normalized)")
+					if !ical.EqualUnordered(get.Body, payload) {
+						t.Errorf("GET body differs from PUT payload (content-line comparison)")
 					}
 					t.ExpectBodyContainsFolded(get.Body, "UID:valid-event-1@caldavtest.local")
 					return nil

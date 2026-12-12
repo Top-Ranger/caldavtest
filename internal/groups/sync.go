@@ -87,7 +87,10 @@ func registerSync(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 409, 410)
+					// RFC 6578: an invalid sync token fails the
+					// DAV:valid-sync-token precondition, which is reported
+					// as 412 Precondition Failed.
+					t.ExpectStatusIn(resp.Status, 400, 403, 409, 410, 412)
 					return nil
 				},
 			},
@@ -190,7 +193,8 @@ func registerSync(r *harness.Runner) {
 						// server accepted the foreign token; only valid if it re-synced fully — tolerate
 						return nil
 					}
-					t.ExpectStatusIn(resp.Status, 400, 410, 403)
+					// RFC 6578 DAV:valid-sync-token precondition failure -> 412.
+					t.ExpectStatusIn(resp.Status, 400, 410, 403, 412)
 					return nil
 				},
 			},
@@ -281,7 +285,8 @@ func registerSync(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 409, 410)
+					// RFC 6578 DAV:valid-sync-token precondition failure -> 412.
+					t.ExpectStatusIn(resp.Status, 400, 403, 409, 410, 412)
 					return nil
 				},
 			},

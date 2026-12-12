@@ -1393,8 +1393,10 @@ func registerWebDAV(r *harness.Runner) {
 						t.Errorf("status: got %d, want 412", resp.Status)
 						return nil
 					}
+					// RFC 9110 does not require an error body for 412; if
+					// one is present it should be an XML DAV:error document.
 					trimmed := strings.TrimSpace(string(resp.Body))
-					if !strings.HasPrefix(trimmed, "<") {
+					if trimmed != "" && !strings.HasPrefix(trimmed, "<") {
 						t.Errorf("412 body is not XML: %q", truncate(trimmed, 120))
 					}
 					return nil

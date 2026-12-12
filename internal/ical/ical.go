@@ -3,6 +3,7 @@ package ical
 import (
 	"bytes"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -30,6 +31,42 @@ func SplitLines(s string) []string {
 		parts = parts[:n-1]
 	}
 	return parts
+}
+
+// Unfold reverses RFC 5545 §3.1 line folding: continuation lines (starting
+// with a space or tab) are joined to their predecessor.
+func Unfold(s string) []string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	var out []string
+	for _, line := range strings.Split(s, "\n") {
+		if len(line) > 0 && (line[0] == ' ' || line[0] == '\t') && len(out) > 0 {
+			out[len(out)-1] += line[1:]
+			continue
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// EqualUnordered reports whether two content-line documents (iCalendar or
+// vCard) are semantically equal: same multiset of unfolded content lines.
+// RFC 5545 §3.6 and RFC 6350 §3.3 do not assign significance to the order of
+// properties or components, so a server may reorder them on storage.
+func EqualUnordered(a, b []byte) bool {
+	la := Unfold(string(a))
+	lb := Unfold(string(b))
+	if len(la) != len(lb) {
+		return false
+	}
+	sort.Strings(la)
+	sort.Strings(lb)
+	for i := range la {
+		if la[i] != lb[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func Fold(line string) string {

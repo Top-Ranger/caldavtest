@@ -378,14 +378,20 @@ func registerCore(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(star.Status, 200)
+					// RFC 4918 §10.1: the DAV header MUST be included in all
+					// OPTIONS responses, including the asterisk form.
 					t.ExpectHeaderPresent(star.Headers, "DAV")
-					t.ExpectHeaderPresent(star.Headers, "Allow")
-					rootToks := davTokens(root.Headers)
-					starToks := davTokens(star.Headers)
-					for _, tok := range rootToks {
-						if !hasToken(starToks, tok) {
-							t.Errorf("OPTIONS * DAV missing token %q present on OPTIONS /", tok)
+					// RFC 9110 §9.3.7 does not mandate a 200 for OPTIONS *;
+					// when the server does answer 200 it SHOULD send Allow and
+					// the same DAV tokens as OPTIONS /.
+					if star.Status == 200 {
+						t.ExpectHeaderPresent(star.Headers, "Allow")
+						rootToks := davTokens(root.Headers)
+						starToks := davTokens(star.Headers)
+						for _, tok := range rootToks {
+							if !hasToken(starToks, tok) {
+								t.Errorf("OPTIONS * DAV missing token %q present on OPTIONS /", tok)
+							}
 						}
 					}
 					return nil

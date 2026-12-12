@@ -35,7 +35,7 @@ func registerPayload(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
-						if normalizeWS(data) != normalizeWS(string(payload)) {
+						if !ical.EqualUnordered([]byte(data), payload) {
 							t.Errorf("fixture %s did not round-trip via calendar-data", f)
 						}
 					}
@@ -163,7 +163,7 @@ func registerPayload(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
-						if normalizeWS(data) != normalizeWS(string(payload)) {
+						if !ical.EqualUnordered([]byte(data), payload) {
 							t.Errorf("fixture %s did not round-trip via address-data", f)
 						}
 					}

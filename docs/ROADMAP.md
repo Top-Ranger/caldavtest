@@ -148,43 +148,6 @@ detected is `SKIP`.
 
 ## Coverage review note
 
-This roadmap was cross-checked against RFC 4918, 4791, 6352, 6638, 6578, 3744, 3253,
-5689, 7232, 7240, 5545, 6350/6764, 7953 plus optional extensions (4331, 5842, 3648,
-4437). Gaps found in the first draft and fixed here: DAV compliance classes, `allprop`
-conflicts, live-property round-trips, `If-Modified-Since`/`If-Unmodified-Since`,
-`supportedlock`/`lockdiscovery`, lock deadlock, 507 quota, ACE precedence and
-`need-privileges`, `calendar-user-address-set`, MKCALENDAR body semantics,
-min/max-date-time enforcement, comp/prop filter nesting, POST add-member,
-iTIP method matrix, `Accept-Post` on inbox/outbox, `addressbook-description`,
-sync-token as PROPFIND property, CRLF/folding payload rules, and optional extension
-groups. Sections 13–16 add RFC-defined features outside the conformance core:
-DASL SEARCH (RFC 5323), iTIP payload rules (RFC 5546), jCal/xCard content
-negotiation (RFC 7265/6351), current-principal (RFC 5397), and Link headers
-(RFC 8288). Section 17 adds the operational surface (web UI login/CSRF/sessions,
-auth matrix, compression, TLS/HTTP2, rate limiting, CORS, smuggling probes) plus
-the RFC 5789 PATCH gap found in the core. Final audit additions: `OPTIONS *`
-(0.15), empty-body PROPFIND as allprop (0.16), `CALDAV:read-free-busy`
-privilege (3.19–3.20), pseudo-principal ACEs (3.21), missing/malformed
-`Destination` (1.51–1.52), PROPFIND Depth:1 on a resource (1.53), 207
-content-type (1.54), malformed `If` (1.55), XML error bodies (1.56),
-LOCK Depth:1/UNLOCK-unlocked/Timeout:Infinite (2.15–2.17), calendar-query
-and free-busy-query negatives on wrong collection type / bad time-range
-(5.39–5.40), partial calendar-data (5.41), unsupported version param
-(5.42), missing METHOD in scheduling POST (6.18), schedule-agent=client
-side-effect check (6.19), addressbook-query/multiget negatives (8.26–8.27),
-sync-level and expired-token 410 (9.12–9.13), all-day and RDATE/EXDATE
-payloads (10.16–10.17), CRLF injection and mixed listing (11.11–11.12),
-DASL literal metacharacters (13.14), Secure cookie flag (17.21). Third
-audit additions: Allow-vs-implemented method spot-check (1.57), duplicate
-Destination (1.58), current-user-privilege-set reflection (3.22),
-version-tree/CHECKOUT negatives (4.11–4.12), empty filter (5.43),
-VTODO DUE time-range semantics (5.44), MKCALENDAR resourcetype check
-(5.45), calendar-timezone PROPPATCH round-trip (5.46), protected
-component-set (5.47), schedule-default-calendar-URL (6.20), param-filter
-on parameterless property (8.28), VERSION mismatch body vs content-type
-(8.29), malformed DURATION and property-name (10.18–10.19), well-known
-redirect loop (11.13).
-
 Sharing is intentionally out of scope: the `calendarserver-sharing` and
 `resource-sharing` DAV tokens come from non-RFC drafts (Apple CalendarServer
 sharing and the old resource-sharing draft), and this suite only asserts

@@ -185,6 +185,21 @@ on parameterless property (8.28), VERSION mismatch body vs content-type
 (8.29), malformed DURATION and property-name (10.18–10.19), well-known
 redirect loop (11.13).
 
+Sharing is intentionally out of scope: the `calendarserver-sharing` and
+`resource-sharing` DAV tokens come from non-RFC drafts (Apple CalendarServer
+sharing and the old resource-sharing draft), and this suite only asserts
+RFC-defined behavior. Servers advertising those tokens (e.g. whitegopher)
+simply have their sharing/invite flows unexercised; a green run means "no RFC
+violations", not "sharing works". Like section 7 (calendar proxy, removed
+because RFC 6638 does not define it), a sharing section would test draft-level
+behavior and is left for a separate, explicitly non-RFC suite if ever added.
+
+WebDAV-Push is likewise excluded for now: it currently exists only as
+`draft-bitfire-webdav-push` (the `webdav-push` DAV token), not as an RFC.
+Once the draft is published as an RFC, add a section covering subscription
+management (SUBSCRIBE/UNSUBSCRIBE), push notifications with the VAPID key,
+and the `push-register`/`push` REPORT/property semantics.
+
 ---
 
 ## Implementation plan (Go)

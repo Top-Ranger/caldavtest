@@ -178,11 +178,3 @@ Matches the actual layout (see `docs/ARCHITECTURE.md`):
 7. **`internal/report`** — console/junit/json reporters, sanitized log file, loopback web UI, CLI progress bar.
 8. **`cmd/caldavtest`** — CLI entrypoint with flags/env config.
 9. **`internal/groups`** — one file per roadmap section above, registered via `groups.Register(runner)`.
-
-## Milestones
-
-- **M1**: client + discovery + core WebDAV group (sections 0–2) green against a reference server (e.g. Radicale).
-- **M2**: CalDAV core (section 5) + payload validation (section 10).
-- **M3**: CardDAV (section 8) + sync-collection (section 9).
-- **M4**: ACL (section 3), DeltaV (section 4), scheduling/proxy (sections 6–7).
-- **M5**: robustness (section 11), JUnit reporter, CI matrix across multiple server implementations.

@@ -22,7 +22,7 @@ func TestRunNamespaceAndPath(t *testing.T) {
 	if r.Namespace == "" || r.ID == "" {
 		t.Fatal("empty run ID/namespace")
 	}
-	if !strings.HasPrefix(r.Path("x"), r.Namespace+"/") {
+	if !strings.HasPrefix(r.Path("x"), r.Namespace+"-") {
 		t.Errorf("Path = %q", r.Path("x"))
 	}
 }

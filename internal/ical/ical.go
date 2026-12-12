@@ -62,6 +62,21 @@ func Component(name string, props []Property) []byte {
 	return Serialize(lines)
 }
 
+// Nest inserts complete child components inside a complete parent component
+// (as returned by Component), before the parent's closing END line.
+func Nest(parent []byte, children ...[]byte) []byte {
+	lines := SplitLines(string(parent))
+	if len(lines) == 0 {
+		return parent
+	}
+	end := lines[len(lines)-1]
+	out := append([]string{}, lines[:len(lines)-1]...)
+	for _, c := range children {
+		out = append(out, SplitLines(string(c))...)
+	}
+	return Serialize(append(out, end))
+}
+
 func Event(uid string, start, end time.Time, summary string) []byte {
 	return EventAt(uid, start, end, summary, time.Now())
 }

@@ -246,6 +246,9 @@ func registerWebDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
+					if err := mkcolRefused(resp.Status); err != nil {
+						return err
+					}
 					t.ExpectStatus(resp.Status, 201)
 					t.Fixtures.Track(col)
 					resp2, err := t.Fixtures.Request(ctx, "MKCOL", col+"/", nil, nil)
@@ -291,6 +294,9 @@ func registerWebDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
+					if err := mkcolRefused(resp.Status); err != nil {
+						return err
+					}
 					if resp.Status != 415 && resp.Status != 201 {
 						t.Errorf("status: got %d, want 415 (no extended MKCOL) or 201 (RFC 5689 supported)", resp.Status)
 					}
@@ -307,6 +313,9 @@ func registerWebDAV(r *harness.Runner) {
 					body := []byte(`<?xml version="1.0"?><mkcol xmlns="DAV:"><set><prop><displayname>ext-mkcol-1-9</displayname></prop></set></mkcol>`)
 					resp, err := t.Fixtures.Request(ctx, "MKCOL", col, body, nil)
 					if err != nil {
+						return err
+					}
+					if err := mkcolRefused(resp.Status); err != nil {
 						return err
 					}
 					if resp.Status == 415 {

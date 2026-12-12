@@ -141,7 +141,8 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 	f.CurrentPrincipal = principalHref
 
 	if ms, err := propfind(ctx, cl, principalHref, false,
-		"<D:calendar-home-set/>", "<D:addressbook-home-set/>",
+		"<C:calendar-home-set xmlns:C=\"urn:ietf:params:xml:ns:caldav\"/>",
+		"<A:addressbook-home-set xmlns:A=\"urn:ietf:params:xml:ns:carddav\"/>",
 		"<C:schedule-inbox-URL xmlns:C=\"urn:ietf:params:xml:ns:caldav\"/>",
 		"<C:schedule-outbox-URL xmlns:C=\"urn:ietf:params:xml:ns:caldav\"/>",
 		"<D:principal-collection-set/>",

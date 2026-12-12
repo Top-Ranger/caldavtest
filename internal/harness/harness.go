@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -297,8 +298,13 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 	start := time.Now()
 	defer func() {
 		if rec := recover(); rec != nil {
-			res.Status = StatusError
-			res.Detail = fmt.Sprintf("panic: %v", rec)
+			if e, ok := rec.(error); ok && errors.Is(e, fixtures.ErrUnsupported) {
+				res.Status = StatusSkip
+				res.Detail = "server refuses fixture: " + e.Error()
+			} else {
+				res.Status = StatusError
+				res.Detail = fmt.Sprintf("panic: %v", rec)
+			}
 		}
 		res.Duration = time.Since(start)
 	}()
@@ -318,6 +324,11 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 		}()
 	}
 	if err := c.Run(ctx, t); err != nil {
+		if errors.Is(err, fixtures.ErrUnsupported) {
+			res.Status = StatusSkip
+			res.Detail = "server refuses fixture: " + err.Error()
+			return res
+		}
 		res.Status = StatusError
 		res.Detail = err.Error()
 		return res

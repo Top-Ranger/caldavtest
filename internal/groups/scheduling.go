@@ -172,7 +172,7 @@ func registerScheduling(r *harness.Runner) {
 					if !strings.Contains(folded, "BEGIN:VFREEBUSY") {
 						t.Errorf("free-busy-query response missing VFREEBUSY")
 					}
-					if !strings.Contains(folded, "FREEBUSY:") || !strings.Contains(folded, "20260202T090000Z") {
+					if !hasFreeBusyProp(folded) || !strings.Contains(folded, "20260202T090000Z") {
 						t.Errorf("free-busy-query did not reflect busy event 09:00-10:00")
 					}
 					return nil

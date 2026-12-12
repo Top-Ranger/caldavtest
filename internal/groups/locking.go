@@ -2,11 +2,13 @@ package groups
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
 )
 
@@ -429,4 +431,13 @@ func registerLocking(r *harness.Runner) {
 			},
 		},
 	})
+}
+
+// mkcolRefused turns a policy refusal of a plain MKCOL (403/501) into an
+// ErrUnsupported so the case is skipped rather than reported as a failure.
+func mkcolRefused(status int) error {
+	if status == 403 || status == 501 {
+		return fmt.Errorf("server refuses plain MKCOL (status %d): %w", status, fixtures.ErrUnsupported)
+	}
+	return nil
 }

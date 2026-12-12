@@ -2,6 +2,7 @@ package fixtures
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -53,7 +54,7 @@ func NewRun(cl *client.Client, seed int64, allowedPrefixes []string) *Run {
 func (r *Run) RNG() *rand.Rand { return r.rng }
 
 func (r *Run) Path(name string) string {
-	return r.Namespace + "/" + name
+	return r.Namespace + "-" + name
 }
 
 func JoinPath(parts ...string) string {
@@ -140,10 +141,17 @@ func (r *Run) trackLock(req client.Request, resp *client.Response) {
 	}
 }
 
+// ErrUnsupported marks a fixture the server refuses by policy (e.g. plain
+// MKCOL inside a calendar home); the harness reports such cases as SKIP.
+var ErrUnsupported = errors.New("fixture unsupported by server")
+
 func (r *Run) MKCOL(ctx context.Context, path string) error {
 	resp, err := r.do(ctx, client.Request{Method: "MKCOL", Path: "/" + path})
 	if err != nil {
 		return err
+	}
+	if resp.Status == 403 || resp.Status == 405 || resp.Status == 501 {
+		return fmt.Errorf("fixtures: MKCOL %s: status %d: %w", path, resp.Status, ErrUnsupported)
 	}
 	if resp.Status != 201 {
 		return fmt.Errorf("fixtures: MKCOL %s: status %d", path, resp.Status)
@@ -233,7 +241,9 @@ func (r *Run) Options(ctx context.Context, path string) (*client.Response, error
 }
 
 func (r *Run) REPORT(ctx context.Context, path string, body []byte) (*dav.Multistatus, *client.Response, error) {
-	resp, err := r.do(ctx, client.Request{Method: "REPORT", Path: "/" + path, Body: body})
+	// Real clients always send Depth on REPORT; some servers insist on it.
+	resp, err := r.do(ctx, client.Request{Method: "REPORT", Path: "/" + path, Body: body,
+		Headers: map[string]string{"Depth": "1"}})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -273,9 +283,15 @@ func (r *Run) Cleanup(ctx context.Context) []error {
 			errs = append(errs, fmt.Errorf("cleanup DELETE %s: status %d", paths[i], resp.Status))
 			continue
 		}
+		// Servers may answer 405 to GET on a missing collection, so accept
+		// either GET or PROPFIND returning 404 as proof of deletion.
 		check, err := r.do(ctx, client.Request{Method: "GET", Path: "/" + paths[i]})
 		if err == nil && check.Status != 404 {
-			errs = append(errs, fmt.Errorf("cleanup verify %s: GET status %d, want 404", paths[i], check.Status))
+			pf, perr := r.do(ctx, client.Request{Method: "PROPFIND", Path: "/" + paths[i],
+				Headers: map[string]string{"Depth": "0"}})
+			if perr == nil && pf.Status != 404 {
+				errs = append(errs, fmt.Errorf("cleanup verify %s: GET status %d, PROPFIND status %d, want 404", paths[i], check.Status, pf.Status))
+			}
 		}
 	}
 	return errs

@@ -84,7 +84,7 @@ func (j jsonReporter) Write(results *harness.Results, feats *discovery.Features,
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(map[string]any{
-		"results":  results.Items,
+		"results":  toResultJSON(results.Items),
 		"features": feats,
 	})
 }

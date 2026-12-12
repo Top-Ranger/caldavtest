@@ -69,7 +69,7 @@ func registerCore(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 200)
+					t.ExpectStatusIn(resp.Status, 200, 204) // RFC 9110 §9.3.7: 204 is valid for OPTIONS
 					t.ExpectHeaderPresent(resp.Headers, "DAV")
 					t.ExpectHeaderPresent(resp.Headers, "Allow")
 					toks := davTokens(resp.Headers)
@@ -240,7 +240,7 @@ func registerCore(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 200)
+					t.ExpectStatusIn(resp.Status, 200, 204) // RFC 9110 §9.3.7: 204 is valid for OPTIONS
 					// Only class 1 is required by RFC 4791/6352; classes 2 and 3 are optional.
 					for _, class := range []string{"1"} {
 						t.ExpectHeaderToken(resp.Headers, "DAV", class)
@@ -288,7 +288,7 @@ func registerCore(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 200)
+					t.ExpectStatusIn(resp.Status, 200, 204) // RFC 9110 §9.3.7: 204 is valid for OPTIONS
 					t.ExpectHeaderToken(resp.Headers, "DAV", token)
 					return nil
 				},

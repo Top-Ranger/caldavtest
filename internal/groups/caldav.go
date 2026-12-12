@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -241,6 +242,11 @@ func registerCalDAV(r *harness.Runner) {
 						t.Fixtures.Track(cal)
 						return nil
 					}
+					// RFC 4791 §5.3.1: a failed MKCALENDAR may carry a 207 body
+					// whose propstat reports 403 for the unsupported property.
+					if resp.Status == 207 && strings.Contains(string(resp.Body), " 403 ") {
+						return nil
+					}
 					t.ExpectStatusIn(resp.Status, 403, 400, 415)
 					return nil
 				},
@@ -449,7 +455,16 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					r := ms.FindHrefSuffix("/" + obj)
-					if r == nil || r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "UID:valid-event-1@caldavtest.local") {
+					if r == nil {
+						t.Errorf("no response for %s", obj)
+						return nil
+					}
+					// calendar-data is defined for REPORT (RFC 4791 §9.6); a server
+					// answering 404 for it in PROPFIND is conformant.
+					if !propstatOK(r, "calendar-data") {
+						return nil
+					}
+					if r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "UID:valid-event-1@caldavtest.local") {
 						t.Errorf("calendar-data property missing UID")
 					}
 					return nil
@@ -651,7 +666,7 @@ func registerCalDAV(r *harness.Runner) {
 					}
 					t.ExpectStatus(resp.Status, 200)
 					folded := normalizeWS(string(resp.Body))
-					if !strings.Contains(folded, "BEGIN:VFREEBUSY") || !strings.Contains(folded, "FREEBUSY:") {
+					if !strings.Contains(folded, "BEGIN:VFREEBUSY") || !hasFreeBusyProp(folded) {
 						t.Errorf("free-busy response missing VFREEBUSY/FREEBUSY")
 					}
 					return nil
@@ -738,8 +753,10 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					for i, filter := range []string{
-						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT" test="anyof"><C:prop-filter name="SUMMARY"><C:text-match>Valid</C:text-match></C:prop-filter><C:prop-filter name="UID"><C:text-match>nomatch</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`,
-						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT" test="allof"><C:prop-filter name="SUMMARY"><C:text-match>Valid</C:text-match></C:prop-filter><C:prop-filter name="UID"><C:text-match>valid-event-1</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`,
+						// RFC 4791 has no anyof/allof "test" attribute (that is CardDAV only);
+						// sibling prop-filters are implicitly ANDed.
+						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match>Valid</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`,
+						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match>Valid</C:text-match></C:prop-filter><C:prop-filter name="UID"><C:text-match>valid-event-1</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`,
 					} {
 						ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryBody(filter))
 						if err != nil {
@@ -770,9 +787,8 @@ func registerCalDAV(r *harness.Runner) {
 						{Name: "DTEND", Value: "20260601T110000Z"},
 					})
 					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
-					lines = append(lines, ical.SplitLines(string(vevent))...)
-					lines = append(lines, ical.SplitLines(string(alarm))...)
-					lines = append(lines, "END:VEVENT", "END:VCALENDAR")
+					lines = append(lines, ical.SplitLines(string(ical.Nest(vevent, alarm)))...)
+					lines = append(lines, "END:VCALENDAR")
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", ical.Serialize(lines)); err != nil {
 						return err
 					}
@@ -881,7 +897,7 @@ func registerCalDAV(r *harness.Runner) {
 					}
 					t.ExpectStatus(resp.Status, 200)
 					folded := normalizeWS(string(resp.Body))
-					if strings.Contains(folded, "FREEBUSY:") {
+					if hasFreeBusyProp(folded) {
 						t.Errorf("transparent event reported as busy in free-busy")
 					}
 					return nil
@@ -1203,7 +1219,9 @@ func registerCalDAV(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					home := strings.TrimPrefix(t.Feats.CalendarHome, "/")
 					body := []byte(`<?xml version="1.0"?><C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:set></C:mkcalendar>`)
-					resp, err := t.Fixtures.Request(ctx, "MKCALENDAR", home+"/"+t.Fixtures.Path("nocaltype-5-45"), body, nil)
+					path := home + "/" + t.Fixtures.Path("nocaltype-5-45")
+					t.Fixtures.Track(path) // clean up even if the server wrongly accepts it
+					resp, err := t.Fixtures.Request(ctx, "MKCALENDAR", path, body, nil)
 					if err != nil {
 						return err
 					}
@@ -1216,7 +1234,7 @@ func registerCalDAV(r *harness.Runner) {
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-5-46", "VEVENT")
-					tz := `BEGIN:VTIMEZONE\r\nTZID:TestZone\r\nBEGIN:STANDARD\r\nDTSTART:19701101T020000\r\nTZOFFSETFROM:+0000\r\nTZOFFSETTO:+0000\r\nTZNAME:TEST\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n`
+					tz := `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//caldavtest//EN\r\nBEGIN:VTIMEZONE\r\nTZID:TestZone\r\nBEGIN:STANDARD\r\nDTSTART:19701101T020000\r\nTZOFFSETFROM:+0000\r\nTZOFFSETTO:+0000\r\nTZNAME:TEST\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nEND:VCALENDAR\r\n`
 					tz = strings.ReplaceAll(tz, `\r\n`, "\r\n")
 					body := dav.PropPatchSetBody(`<C:calendar-timezone xmlns:C="urn:ietf:params:xml:ns:caldav">` + tz + `</C:calendar-timezone>`)
 					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", cal, body, nil)
@@ -1273,4 +1291,21 @@ func registerCalDAV(r *harness.Runner) {
 			},
 		},
 	})
+}
+
+var freeBusyPropRe = regexp.MustCompile(`FREEBUSY[;:]`)
+
+// hasFreeBusyProp reports whether s contains a FREEBUSY property line, with or
+// without parameters (e.g. "FREEBUSY;FBTYPE=BUSY:..."); VFREEBUSY does not match.
+func hasFreeBusyProp(s string) bool { return freeBusyPropRe.MatchString(s) }
+
+// propstatOK reports whether the response has a 200 propstat, i.e. the single
+// requested property exists. (Meant for single-property PROPFINDs.)
+func propstatOK(r *dav.Response, _ string) bool {
+	for _, ps := range r.Propstats {
+		if strings.Contains(ps.Status, "200") {
+			return true
+		}
+	}
+	return false
 }

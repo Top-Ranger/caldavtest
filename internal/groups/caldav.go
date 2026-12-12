@@ -981,7 +981,7 @@ func registerCalDAV(r *harness.Runner) {
 					}
 					dstObj := dst + "/event.ics"
 					resp, err := t.Fixtures.Request(ctx, "COPY", obj, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + dstObj,
+						"Destination": t.Client.Root() + "/" + dstObj,
 					})
 					if err != nil {
 						return err
@@ -1018,7 +1018,7 @@ func registerCalDAV(r *harness.Runner) {
 						t.Fixtures.Track(ab)
 					}
 					mv, err := t.Fixtures.Request(ctx, "MOVE", obj, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + ab + "/event.ics",
+						"Destination": t.Client.Root() + "/" + ab + "/event.ics",
 					})
 					if err != nil {
 						return err

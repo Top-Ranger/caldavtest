@@ -52,14 +52,17 @@ type ctxKey string
 const noRedirectKey ctxKey = "no-redirect"
 
 type Client struct {
-	base    string
-	http    *http.Client
-	user    string
-	pass    string
-	scheme  string
-	mu      sync.Mutex
-	log     []LoggedExchange
-	retries int
+	base     string
+	baseURL  *url.URL
+	root     string
+	insecure bool
+	http     *http.Client
+	user     string
+	pass     string
+	scheme   string
+	mu       sync.Mutex
+	log      []LoggedExchange
+	retries  int
 }
 
 func New(cfg config.ClientConfig) (*Client, error) {
@@ -77,12 +80,22 @@ func New(cfg config.ClientConfig) (*Client, error) {
 	tr := &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: cfg.Insecure},
 	}
+	baseURL, err := url.Parse(strings.TrimRight(cfg.Server, "/"))
+	if err != nil {
+		return nil, fmt.Errorf("invalid server URL: %w", err)
+	}
+	root := *baseURL
+	root.Path = ""
+	root.RawPath = ""
 	c := &Client{
-		base:    strings.TrimRight(cfg.Server, "/"),
-		user:    cfg.User,
-		pass:    cfg.Password,
-		scheme:  scheme,
-		retries: 3,
+		base:     baseURL.String(),
+		baseURL:  baseURL,
+		root:     root.String(),
+		insecure: cfg.Insecure,
+		user:     cfg.User,
+		pass:     cfg.Password,
+		scheme:   scheme,
+		retries:  3,
 	}
 	c.http = &http.Client{
 		Transport: tr,
@@ -118,22 +131,20 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	var lastErr error
 	for attempt := 0; attempt <= c.retries; attempt++ {
 		resp, err := c.doOnce(ctx, req)
-		if err == nil && resp.Status < 500 && resp.Status != 401 {
+		if err == nil {
 			c.mu.Lock()
 			c.log = append(c.log, LoggedExchange{Request: req, Response: *resp})
 			c.mu.Unlock()
-			return resp, nil
-		}
-		if err != nil {
-			lastErr = err
-		} else {
-			lastErr = fmt.Errorf("status %d", resp.Status)
-			if resp.Status == 401 {
-				c.mu.Lock()
-				c.log = append(c.log, LoggedExchange{Request: req, Response: *resp})
-				c.mu.Unlock()
+			// Every status except 503 is returned to the caller so that
+			// negative tests can assert on 4xx/5xx responses (RFC 9110:
+			// the status code is the result, not a transport error).
+			// 503 is treated as transient and retried.
+			if resp.Status != 503 {
 				return resp, nil
 			}
+			lastErr = fmt.Errorf("status %d", resp.Status)
+		} else {
+			lastErr = err
 		}
 		if attempt < c.retries {
 			time.Sleep(time.Duration(attempt+1) * 500 * time.Millisecond)
@@ -150,11 +161,15 @@ func (c *Client) requestURI(path string) string {
 		}
 		return uri
 	}
-	u, err := url.Parse(c.base)
-	if err != nil {
-		return path
+	u := *c.baseURL
+	bp := strings.TrimSuffix(u.Path, "/")
+	if bp != "" && (path == bp || strings.HasPrefix(path, bp+"/")) {
+		u.Path = path
+	} else {
+		u.Path = bp + path
 	}
-	uri := strings.TrimSuffix(u.Path, "/") + path
+	u.RawPath = ""
+	uri := u.RequestURI()
 	if uri == "" {
 		uri = "/"
 	}
@@ -188,7 +203,18 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 	if url == "*" {
 		url = c.base + "/"
 	} else if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
-		url = c.base + url
+		// Absolute server paths (RFC 4918 hrefs) already carry the base path
+		// of a subpath deployment; only prepend the base path when the
+		// request path does not already include it.
+		u := *c.baseURL
+		bp := strings.TrimSuffix(u.Path, "/")
+		if bp != "" && (url == bp || strings.HasPrefix(url, bp+"/")) {
+			u.Path = url
+		} else {
+			u.Path = bp + url
+		}
+		u.RawPath = ""
+		url = u.String()
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, req.Method, url, bytes.NewReader(req.Body))
 	if err != nil {
@@ -241,6 +267,16 @@ func (c *Client) Credentials() (user, pass string) {
 
 func (c *Client) Base() string {
 	return c.base
+}
+
+// Root returns the scheme://host[:port] of the server, without any base path.
+func (c *Client) Root() string {
+	return c.root
+}
+
+// Insecure reports whether TLS verification is disabled for this client.
+func (c *Client) Insecure() bool {
+	return c.insecure
 }
 
 func (c *Client) Log() []LoggedExchange {

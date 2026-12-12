@@ -611,7 +611,7 @@ func registerCardDAV(r *harness.Runner) {
 					}
 					dstObj := dst + "/card.vcf"
 					resp, err := t.Fixtures.Request(ctx, "COPY", obj, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + dstObj,
+						"Destination": t.Client.Root() + "/" + dstObj,
 					})
 					if err != nil {
 						return err
@@ -641,7 +641,7 @@ func registerCardDAV(r *harness.Runner) {
 						return err
 					}
 					resp, err := t.Fixtures.Request(ctx, "MOVE", obj, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + cal + "/card.vcf",
+						"Destination": t.Client.Root() + "/" + cal + "/card.vcf",
 					})
 					if err != nil {
 						return err

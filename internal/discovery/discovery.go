@@ -175,8 +175,14 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 		f.AddressbookHome = f.AddressbookHomeSet[0]
 	}
 
-	if resp, err := cl.Do(ctx, client.Request{Method: "GET", Path: "/"}); err == nil {
-		if strings.Contains(resp.Headers.Get("Content-Type"), "text/html") {
+	// Detect a web UI the way a browser would: an unauthenticated request to
+	// the server root must yield a login page (200 + text/html) or a redirect
+	// to one. An authenticated HTML response (e.g. a principal listing) does
+	// not imply a login UI.
+	if resp, err := cl.Do(ctx, client.Request{Method: "GET", Path: cl.Root() + "/", NoAuth: true, NoRedirect: true}); err == nil {
+		if resp.Status >= 300 && resp.Status < 400 {
+			f.HasWebUI = true
+		} else if resp.Status == 200 && strings.Contains(resp.Headers.Get("Content-Type"), "text/html") {
 			f.HasWebUI = true
 		}
 	}
@@ -219,8 +225,10 @@ func locationToPath(loc string) string {
 }
 
 func probeWellKnown(ctx context.Context, cl *client.Client) string {
+	// RFC 5785 well-known URIs live at the server root, not under a subpath
+	// deployment's base path.
 	for _, wk := range []string{"/.well-known/caldav", "/.well-known/carddav"} {
-		resp, err := cl.Do(ctx, client.Request{Method: "GET", Path: wk, NoRedirect: true})
+		resp, err := cl.Do(ctx, client.Request{Method: "GET", Path: cl.Root() + wk, NoRedirect: true})
 		if err != nil {
 			continue
 		}

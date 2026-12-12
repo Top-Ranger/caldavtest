@@ -664,8 +664,9 @@ func registerCardDAV(r *harness.Runner) {
 					}
 					if resp.Status >= 200 && resp.Status < 300 {
 						t.Fixtures.Track(ab + "/b.vcf")
-					} else if resp.Status != 403 {
-						t.Errorf("duplicate UID: status %d, want 403 or 2xx (documented)", resp.Status)
+					} else if resp.Status != 403 && resp.Status != 409 {
+						// RFC 4791 1.3: failed preconditions are 403 or 409.
+						t.Errorf("duplicate UID: status %d, want 403/409 or 2xx (documented)", resp.Status)
 					}
 					return nil
 				},

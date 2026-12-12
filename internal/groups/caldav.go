@@ -1081,8 +1081,10 @@ func registerCalDAV(r *harness.Runner) {
 							t.Fixtures.Track(cal + "/c" + strconv.Itoa(i) + ".ics")
 							continue
 						}
-						if resp.Status != 415 && resp.Status != 400 && resp.Status != 403 {
-							t.Errorf("Content-Type %q (variant %d): status %d, want 415/400/403", ct, i, resp.Status)
+						// 409 is possible: both variants carry the same UID, and
+						// RFC 4791 1.3 allows 409 for the no-uid-conflict precondition.
+						if resp.Status != 415 && resp.Status != 400 && resp.Status != 403 && resp.Status != 409 {
+							t.Errorf("Content-Type %q (variant %d): status %d, want 415/400/403/409", ct, i, resp.Status)
 						}
 					}
 					return nil
@@ -1103,8 +1105,11 @@ func registerCalDAV(r *harness.Runner) {
 					if resp.Status >= 200 && resp.Status < 300 {
 						t.Fixtures.Track(cal + "/b.ics")
 					}
-					if resp.Status != 403 && !(resp.Status >= 200 && resp.Status < 300) {
-						t.Errorf("duplicate UID: status %d, want 403 or 2xx (documented)", resp.Status)
+					// RFC 4791 1.3: a failed precondition (no-uid-conflict,
+					// RFC 4791 5.3.2.1) is reported as 403 or 409; 2xx is also
+					// allowed for servers that document permitting duplicates.
+					if resp.Status != 403 && resp.Status != 409 && !(resp.Status >= 200 && resp.Status < 300) {
+						t.Errorf("duplicate UID: status %d, want 403/409 or 2xx (documented)", resp.Status)
 					}
 					return nil
 				},

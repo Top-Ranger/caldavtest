@@ -198,7 +198,14 @@ func registerRobustness(r *harness.Runner) {
 						t.Errorf("%v", err)
 						return nil
 					}
-					t.ExpectStatusIn(code, 400, 501)
+					// RFC 9112 6.3: a server MAY reject with 400 (or close the
+					// connection) a request carrying both Content-Length and
+					// Transfer-Encoding, OR process it per Transfer-Encoding;
+					// the latter surfaces as an ordinary 4xx/5xx from routing.
+					if code == 400 || code == 501 || (code >= 200 && code < 500) {
+						return nil
+					}
+					t.Errorf("conflicting framing: status %d, want 400/501 or normal processing", code)
 					return nil
 				},
 			},

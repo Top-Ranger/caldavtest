@@ -523,7 +523,7 @@ func registerWebDAV(r *harness.Runner) {
 						return err
 					}
 					resp, err := t.Fixtures.Request(ctx, "COPY", src, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + dst,
+						"Destination": t.Client.Root() + "/" + dst,
 					})
 					if err != nil {
 						return err
@@ -559,7 +559,7 @@ func registerWebDAV(r *harness.Runner) {
 					}
 					dst := davCol(t, "col-1-18-dst")
 					resp, err := t.Fixtures.Request(ctx, "COPY", src, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + dst,
+						"Destination": t.Client.Root() + "/" + dst,
 						"Depth":       "infinity",
 					})
 					if err != nil {
@@ -588,7 +588,7 @@ func registerWebDAV(r *harness.Runner) {
 					}
 					dst := davCol(t, "col-1-19-dst")
 					resp, err := t.Fixtures.Request(ctx, "COPY", src, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + dst,
+						"Destination": t.Client.Root() + "/" + dst,
 						"Depth":       "0",
 					})
 					if err != nil {
@@ -623,7 +623,7 @@ func registerWebDAV(r *harness.Runner) {
 					}
 					for i, method := range []string{"COPY", "MOVE"} {
 						resp, err := t.Fixtures.Request(ctx, method, src, nil, map[string]string{
-							"Destination": t.Client.Base() + "/" + dst,
+							"Destination": t.Client.Root() + "/" + dst,
 						})
 						if err != nil {
 							return err
@@ -665,7 +665,7 @@ func registerWebDAV(r *harness.Runner) {
 						return err
 					}
 					resp, err := t.Fixtures.Request(ctx, "COPY", src, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + dst,
+						"Destination": t.Client.Root() + "/" + dst,
 						"Overwrite":   "T",
 					})
 					if err != nil {
@@ -696,7 +696,7 @@ func registerWebDAV(r *harness.Runner) {
 					dst := col + "/no-such-col/dst.txt"
 					for i, method := range []string{"COPY", "MOVE"} {
 						resp, err := t.Fixtures.Request(ctx, method, src, nil, map[string]string{
-							"Destination": t.Client.Base() + "/" + dst,
+							"Destination": t.Client.Root() + "/" + dst,
 						})
 						if err != nil {
 							return err
@@ -724,7 +724,7 @@ func registerWebDAV(r *harness.Runner) {
 						return err
 					}
 					resp, err := t.Fixtures.Request(ctx, "COPY", src, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + dst,
+						"Destination": t.Client.Root() + "/" + dst,
 						"Overwrite":   "F",
 					})
 					if err != nil {
@@ -747,7 +747,7 @@ func registerWebDAV(r *harness.Runner) {
 						return err
 					}
 					resp, err := t.Fixtures.Request(ctx, "MOVE", src, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + dst,
+						"Destination": t.Client.Root() + "/" + dst,
 					})
 					if err != nil {
 						return err
@@ -781,7 +781,7 @@ func registerWebDAV(r *harness.Runner) {
 						return err
 					}
 					resp, err := t.Fixtures.Request(ctx, "MOVE", col, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + col + "/child/moved",
+						"Destination": t.Client.Root() + "/" + col + "/child/moved",
 					})
 					if err != nil {
 						return err
@@ -1393,8 +1393,10 @@ func registerWebDAV(r *harness.Runner) {
 						t.Errorf("status: got %d, want 412", resp.Status)
 						return nil
 					}
+					// RFC 9110 does not require an error body for 412; if
+					// one is present it should be an XML DAV:error document.
 					trimmed := strings.TrimSpace(string(resp.Body))
-					if !strings.HasPrefix(trimmed, "<") {
+					if trimmed != "" && !strings.HasPrefix(trimmed, "<") {
 						t.Errorf("412 body is not XML: %q", truncate(trimmed, 120))
 					}
 					return nil
@@ -1420,8 +1422,8 @@ func registerWebDAV(r *harness.Runner) {
 						"PUT":       {Method: "PUT", Path: "/" + col + "/f2.txt", Body: []byte("x"), Headers: map[string]string{"Content-Type": "text/plain"}},
 						"DELETE":    {Method: "DELETE", Path: "/" + col + "/f2.txt"},
 						"MKCOL":     {Method: "MKCOL", Path: "/" + col + "/sub"},
-						"COPY":      {Method: "COPY", Path: "/" + obj, Headers: map[string]string{"Destination": t.Client.Base() + "/" + col + "/copy.txt"}},
-						"MOVE":      {Method: "MOVE", Path: "/" + col + "/copy.txt", Headers: map[string]string{"Destination": t.Client.Base() + "/" + col + "/moved.txt"}},
+						"COPY":      {Method: "COPY", Path: "/" + obj, Headers: map[string]string{"Destination": t.Client.Root() + "/" + col + "/copy.txt"}},
+						"MOVE":      {Method: "MOVE", Path: "/" + col + "/copy.txt", Headers: map[string]string{"Destination": t.Client.Root() + "/" + col + "/moved.txt"}},
 						"LOCK":      {Method: "LOCK", Path: "/" + col + "/moved.txt", Body: dav.LockBody("caldavtest", 60), Headers: map[string]string{"Timeout": "Second-60"}},
 						"REPORT":    {Method: "REPORT", Path: "/" + col, Body: propfindProps("<D:resourcetype/>")},
 					}
@@ -1540,7 +1542,7 @@ func registerWebDAV(r *harness.Runner) {
 					}
 					dst := davCol(t, "col-1-49-dst")
 					resp, err := t.Fixtures.Request(ctx, "MOVE", src, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + dst,
+						"Destination": t.Client.Root() + "/" + dst,
 						"Depth":       "infinity",
 					})
 					if err != nil {
@@ -1645,8 +1647,8 @@ func registerWebDAV(r *harness.Runner) {
 							Method: method,
 							Path:   "/" + src,
 							HeaderAdds: []string{
-								"Destination: " + t.Client.Base() + "/" + col + "/dst1.txt",
-								"Destination: " + t.Client.Base() + "/" + col + "/dst2.txt",
+								"Destination: " + t.Client.Root() + "/" + col + "/dst1.txt",
+								"Destination: " + t.Client.Root() + "/" + col + "/dst2.txt",
 							},
 						})
 						if err != nil {

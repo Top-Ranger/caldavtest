@@ -14,6 +14,7 @@ import (
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
 )
 
@@ -58,7 +59,7 @@ type loginForm struct {
 }
 
 func fetchLoginPage(ctx context.Context, t *harness.T) *loginForm {
-	resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/", NoAuth: true, NoRedirect: true})
+	resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: t.Client.Root() + "/", NoAuth: true, NoRedirect: true})
 	if err != nil {
 		return nil
 	}
@@ -140,7 +141,7 @@ func registerOperational(r *harness.Runner) {
 				ID: "17.1-unauthenticated-root-login-page", Group: "operational", Kind: harness.Positive,
 				RequiresFunc: webUIRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/", NoAuth: true, NoRedirect: true})
+					resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: t.Client.Root() + "/", NoAuth: true, NoRedirect: true})
 					if err != nil {
 						return err
 					}
@@ -246,7 +247,7 @@ func registerOperational(r *harness.Runner) {
 				ID: "17.6-ui-page-requires-session", Group: "operational", Kind: harness.Positive,
 				RequiresFunc: webUIRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					authed, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/", NoRedirect: true})
+					authed, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: t.Client.Root() + "/", NoRedirect: true})
 					if err != nil {
 						return err
 					}
@@ -260,12 +261,17 @@ func registerOperational(r *harness.Runner) {
 						t.ExpectStatusIn(authed.Status, 200, 207)
 						return nil
 					}
-					anon, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/", NoAuth: true, NoRedirect: true})
+					anon, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: t.Client.Root() + "/", NoAuth: true, NoRedirect: true})
 					if err != nil {
 						return err
 					}
+					// A login page may be served directly (200 + text/html,
+					// as in 17.1) or via a redirect to it.
+					if anon.Status == 200 && strings.Contains(anon.Headers.Get("Content-Type"), "text/html") {
+						return nil
+					}
 					if anon.Status < 300 || anon.Status >= 400 {
-						t.Errorf("anonymous GET / returned %d, want redirect to login", anon.Status)
+						t.Errorf("anonymous GET / returned %d, want redirect to login (or 200 login page)", anon.Status)
 					}
 					return nil
 				},
@@ -292,7 +298,7 @@ func registerOperational(r *harness.Runner) {
 					if lo.Status < 200 || lo.Status >= 400 {
 						return nil
 					}
-					after, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/", NoRedirect: true, NoAuth: true,
+					after, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: t.Client.Root() + "/", NoRedirect: true, NoAuth: true,
 						Headers: map[string]string{"Cookie": cookie}})
 					if err != nil {
 						return err
@@ -307,7 +313,7 @@ func registerOperational(r *harness.Runner) {
 				ID: "17.8-session-cookie-rotates", Group: "operational", Kind: harness.Negative,
 				RequiresFunc: webUIRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					pre, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/", NoAuth: true, NoRedirect: true})
+					pre, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: t.Client.Root() + "/", NoAuth: true, NoRedirect: true})
 					if err != nil {
 						return err
 					}
@@ -342,7 +348,7 @@ func registerOperational(r *harness.Runner) {
 					if resp.Status != 207 {
 						return nil
 					}
-					page, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: "/"})
+					page, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: t.Client.Root() + "/"})
 					if err != nil {
 						return err
 					}
@@ -427,14 +433,17 @@ func registerOperational(r *harness.Runner) {
 					conn, err := tls.Dial("tcp", host, &tls.Config{
 						ServerName: u.Hostname(), MinVersion: tls.VersionTLS12,
 						NextProtos: []string{"h2", "http/1.1"},
+						InsecureSkipVerify: t.Client.Insecure(),
 					})
 					if err != nil {
 						t.Errorf("TLS ALPN dial failed: %v", err)
 						return nil
 					}
 					defer conn.Close()
+					// RFC 7301: an empty NegotiatedProtocol means no ALPN
+					// overlap, i.e. the client falls back to HTTP/1.1.
 					proto := conn.ConnectionState().NegotiatedProtocol
-					if proto != "h2" && proto != "http/1.1" {
+					if proto != "h2" && proto != "http/1.1" && proto != "" {
 						t.Errorf("unexpected negotiated protocol %q", proto)
 					}
 					return nil
@@ -446,6 +455,12 @@ func registerOperational(r *harness.Runner) {
 					u, err := url.Parse(t.Client.Base())
 					if err != nil || u.Scheme != "https" {
 						return nil
+					}
+					if t.Client.Insecure() {
+						// The run explicitly disabled TLS verification (lab
+						// servers with self-signed certificates); certificate
+						// validity cannot be asserted.
+						return fmt.Errorf("TLS verification disabled via -insecure: %w", fixtures.ErrUnsupported)
 					}
 					host := u.Host
 					if !strings.Contains(host, ":") {
@@ -559,7 +574,7 @@ func registerOperational(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					ok := false
 					for _, wk := range []string{"/.well-known/caldav", "/.well-known/carddav"} {
-						resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: wk, NoRedirect: true})
+						resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: t.Client.Root() + wk, NoRedirect: true})
 						if err != nil {
 							continue
 						}

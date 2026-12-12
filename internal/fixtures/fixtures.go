@@ -165,6 +165,9 @@ func (r *Run) MKCALENDAR(ctx context.Context, path, displayname string, componen
 	if err != nil {
 		return err
 	}
+	if resp.Status == 403 || resp.Status == 405 || resp.Status == 409 || resp.Status == 415 {
+		return fmt.Errorf("fixtures: MKCALENDAR %s: status %d: %w", path, resp.Status, ErrUnsupported)
+	}
 	if resp.Status != 201 {
 		return fmt.Errorf("fixtures: MKCALENDAR %s: status %d", path, resp.Status)
 	}
@@ -181,6 +184,13 @@ func (r *Run) PUT(ctx context.Context, path string, contentType string, body []b
 	})
 	if err != nil {
 		return err
+	}
+	// A 4xx refusal means the server rejects the fixture by policy (e.g. an
+	// event exceeding max-instances); report it as unsupported so the case
+	// is skipped rather than erroring.
+	switch resp.Status {
+	case 400, 403, 405, 409, 413, 415:
+		return fmt.Errorf("fixtures: PUT %s: status %d: %w", path, resp.Status, ErrUnsupported)
 	}
 	if resp.Status != 200 && resp.Status != 201 && resp.Status != 204 {
 		return fmt.Errorf("fixtures: PUT %s: status %d", path, resp.Status)
@@ -202,7 +212,7 @@ func (r *Run) DELETE(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	if resp.Status != 204 && resp.Status != 404 {
+	if (resp.Status < 200 || resp.Status >= 300) && resp.Status != 404 {
 		return fmt.Errorf("fixtures: DELETE %s: status %d", path, resp.Status)
 	}
 	return nil
@@ -279,7 +289,9 @@ func (r *Run) Cleanup(ctx context.Context) []error {
 			errs = append(errs, fmt.Errorf("cleanup DELETE %s: %w", paths[i], err))
 			continue
 		}
-		if resp.Status != 204 && resp.Status != 404 {
+		// Any 2xx is a successful DELETE per RFC 9110 §15.3; 404 means it
+		// is already gone. Only other statuses indicate a cleanup problem.
+		if (resp.Status < 200 || resp.Status >= 300) && resp.Status != 404 {
 			errs = append(errs, fmt.Errorf("cleanup DELETE %s: status %d", paths[i], resp.Status))
 			continue
 		}

@@ -8,6 +8,7 @@ import (
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
+	"caldavtest/internal/ical"
 	"caldavtest/internal/testdata"
 )
 
@@ -200,8 +201,8 @@ func registerCardDAV(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(get.Status, 200)
-					if normalizeWS(string(get.Body)) != normalizeWS(string(payload)) {
-						t.Errorf("GET body differs from PUT payload (whitespace-normalized)")
+					if !ical.EqualUnordered(get.Body, payload) {
+						t.Errorf("GET body differs from PUT payload (content-line comparison)")
 					}
 					t.ExpectBodyContainsFolded(get.Body, "FN:Alice Example")
 					return nil
@@ -326,8 +327,8 @@ func registerCardDAV(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(get.Status, 200)
-					if normalizeWS(string(get.Body)) != normalizeWS(string(payload)) {
-						t.Errorf("PHOTO vCard did not round-trip byte-identical (whitespace-normalized)")
+					if !ical.EqualUnordered(get.Body, payload) {
+						t.Errorf("PHOTO vCard did not round-trip (content-line comparison)")
 					}
 					t.ExpectBodyContainsFolded(get.Body, photoB64)
 					return nil
@@ -611,7 +612,7 @@ func registerCardDAV(r *harness.Runner) {
 					}
 					dstObj := dst + "/card.vcf"
 					resp, err := t.Fixtures.Request(ctx, "COPY", obj, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + dstObj,
+						"Destination": t.Client.Root() + "/" + dstObj,
 					})
 					if err != nil {
 						return err
@@ -641,7 +642,7 @@ func registerCardDAV(r *harness.Runner) {
 						return err
 					}
 					resp, err := t.Fixtures.Request(ctx, "MOVE", obj, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + cal + "/card.vcf",
+						"Destination": t.Client.Root() + "/" + cal + "/card.vcf",
 					})
 					if err != nil {
 						return err

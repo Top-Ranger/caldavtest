@@ -342,7 +342,7 @@ func registerRobustness(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					resolved := false
 					for _, wk := range []string{"/.well-known/caldav", "/.well-known/carddav"} {
-						resp, err := t.Client.Do(ctx, client.Request{Method: "PROPFIND", Path: wk, NoRedirect: true,
+						resp, err := t.Client.Do(ctx, client.Request{Method: "PROPFIND", Path: t.Client.Root() + wk, NoRedirect: true,
 							Body:    propfindProps("<D:current-user-principal/>"),
 							Headers: map[string]string{"Depth": "0"}})
 						if err != nil {

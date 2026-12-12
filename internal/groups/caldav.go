@@ -432,8 +432,8 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(get.Status, 200)
-					if normalizeWS(string(get.Body)) != normalizeWS(string(payload)) {
-						t.Errorf("GET body differs from PUT payload (whitespace-normalized)")
+					if !ical.EqualUnordered(get.Body, payload) {
+						t.Errorf("GET body differs from PUT payload (content-line comparison)")
 					}
 					t.ExpectBodyContainsFolded(get.Body, "UID:valid-event-1@caldavtest.local")
 					return nil
@@ -981,7 +981,7 @@ func registerCalDAV(r *harness.Runner) {
 					}
 					dstObj := dst + "/event.ics"
 					resp, err := t.Fixtures.Request(ctx, "COPY", obj, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + dstObj,
+						"Destination": t.Client.Root() + "/" + dstObj,
 					})
 					if err != nil {
 						return err
@@ -1018,7 +1018,7 @@ func registerCalDAV(r *harness.Runner) {
 						t.Fixtures.Track(ab)
 					}
 					mv, err := t.Fixtures.Request(ctx, "MOVE", obj, nil, map[string]string{
-						"Destination": t.Client.Base() + "/" + ab + "/event.ics",
+						"Destination": t.Client.Root() + "/" + ab + "/event.ics",
 					})
 					if err != nil {
 						return err

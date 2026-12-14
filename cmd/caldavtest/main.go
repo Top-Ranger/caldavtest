@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -36,6 +37,22 @@ func run() int {
 	}
 
 	results := &harness.Results{}
+
+	if cfg.ListTests {
+		runner := harness.New(harness.Options{})
+		groups.Register(runner)
+		for _, g := range runner.Groups() {
+			fmt.Printf("[%s]\n", g.Name)
+			for _, c := range g.Cases {
+				kind := "positive"
+				if c.Kind == harness.Negative {
+					kind = "negative"
+				}
+				fmt.Printf("  %s  (%s)\n", c.ID, kind)
+			}
+		}
+		return 0
+	}
 
 	var ui *report.WebUI
 	var configCh chan *config.Config
@@ -113,7 +130,16 @@ func run() int {
 	}
 
 	groups.Register(runner)
-	runner.Run(ctx)
+
+	if cfg.Only != "" {
+		ids := strings.Split(cfg.Only, ",")
+		for i := range ids {
+			ids[i] = strings.TrimSpace(ids[i])
+		}
+		runner.RunSelected(ctx, ids)
+	} else {
+		runner.Run(ctx)
+	}
 	bar.Finish()
 
 	if cfg.LogFile != "" {

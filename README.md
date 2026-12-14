@@ -81,6 +81,12 @@ go run ./cmd/caldavtest -server ... -webui -webui-addr 127.0.0.1:8080
 
 # web UI only — configure everything in the browser, then tests start automatically
 go run ./cmd/caldavtest -webui
+
+# list all test/section IDs (no server needed)
+go run ./cmd/caldavtest -list-tests
+
+# run only selected tests by ID
+go run ./cmd/caldavtest -server ... -only 0.1-options-dav-header,5.2-mkcalendar-creates
 ```
 
 All flags have env equivalents (`CALDAVTEST_SERVER`, `CALDAVTEST_USER`,
@@ -102,6 +108,8 @@ All flags have env equivalents (`CALDAVTEST_SERVER`, `CALDAVTEST_USER`,
 | `-report` / `-out` | `console` / stdout | `console`, `junit`, or `json` |
 | `-log-file` | — | Sanitized run log file |
 | `-webui` / `-webui-addr` | off / `127.0.0.1:8080` | Live web UI, loopback only. When started without `-server`/`-user`, the web UI opens a configuration form first; all settings can be entered there and the run starts on submit |
+| `-list-tests` | `false` | List all test/section IDs and exit (no server required) |
+| `-only` | — | Comma-separated test IDs to run (default: all) |
 | `-well-known` | `true` | Probe `/.well-known` endpoints during discovery |
 
 Exit codes: `0` all pass/skip, `1` failures, `2` usage/config error.

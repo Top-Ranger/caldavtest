@@ -250,6 +250,35 @@ func (r *Runner) Register(g Group) {
 	r.groups = append(r.groups, g)
 }
 
+func (r *Runner) Groups() []Group {
+	out := make([]Group, len(r.groups))
+	copy(out, r.groups)
+	return out
+}
+
+func (r *Runner) RunSelected(ctx context.Context, ids []string) *Results {
+	want := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	filtered := make([]Group, 0, len(r.groups))
+	for _, g := range r.groups {
+		var cases []Case
+		for _, c := range g.Cases {
+			if want[c.ID] {
+				cases = append(cases, c)
+			}
+		}
+		if len(cases) > 0 {
+			filtered = append(filtered, Group{Name: g.Name, Cases: cases})
+		}
+	}
+	saved := r.groups
+	r.groups = filtered
+	defer func() { r.groups = saved }()
+	return r.Run(ctx)
+}
+
 func (r *Runner) Run(ctx context.Context) *Results {
 	if r.opts.Timeout > 0 {
 		var cancel context.CancelFunc

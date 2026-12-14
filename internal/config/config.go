@@ -44,6 +44,8 @@ type Config struct {
 	LogFile   string
 	WebUI     bool
 	WebUIAddr string
+	ListTests bool
+	Only      string
 }
 
 func (c *Config) HasRequired() bool {
@@ -72,6 +74,8 @@ func Load(args []string) (*Config, error) {
 	fs.StringVar(&cfg.LogFile, "log-file", "", "write a sanitized run log (requests/responses) to this file")
 	fs.BoolVar(&cfg.WebUI, "webui", false, "serve a live results web UI (loopback only)")
 	fs.StringVar(&cfg.WebUIAddr, "webui-addr", "127.0.0.1:8080", "web UI listen address (must be loopback)")
+	fs.BoolVar(&cfg.ListTests, "list-tests", false, "list all test/section IDs and exit")
+	fs.StringVar(&cfg.Only, "only", "", "comma-separated test IDs to run (default: all)")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
@@ -94,6 +98,8 @@ func Load(args []string) (*Config, error) {
 		if err := validateLoopbackAddr(cfg.WebUIAddr); err != nil {
 			return nil, fmt.Errorf("-webui-addr: %w", err)
 		}
+	} else if cfg.ListTests {
+		// listing test IDs does not require server credentials
 	} else {
 		if cfg.Client.Server == "" {
 			return nil, errors.New("-server (or CALDAVTEST_SERVER) is required")

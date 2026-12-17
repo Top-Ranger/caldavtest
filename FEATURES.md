@@ -199,6 +199,7 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
 | 5.48 | P | `PROPFIND` for `CALDAV:supported-collation-set` on a calendar collection | 207 listing at least one collation | `5.48-supported-collation-set` |
+| 5.49 | P | `calendar-query` `text-match` with `collation="i;ascii-casemap"` matches a differing US-ASCII case | 207 with the event | `5.49-text-match-ascii-casemap` |
 
 ---
 

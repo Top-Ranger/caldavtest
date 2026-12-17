@@ -1315,6 +1315,25 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.49-text-match-ascii-casemap", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-49", "VEVENT")
+					obj := cal + "/event.ics"
+					evt := icalEvent("tm-5-49@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "CaseTest Event")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", evt); err != nil {
+						return err
+					}
+					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match collation="i;ascii-casemap">casetest event</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(filter))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+obj)
+					return nil
+				},
+			},
 		},
 	})
 }

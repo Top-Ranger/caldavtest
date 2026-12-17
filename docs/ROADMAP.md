@@ -66,8 +66,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5d. Collations and text-match (RFC 4791 §7.5, RFC 4790, RFC 5051)
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.53 | N | `text-match` with a collation not listed in `supported-collation-set` | 403 with `CALDAV:supported-collation` precondition (RFC 4791 §7.5: the server MUST respond with this precondition error) |
-
 ### 5e. Partial calendar-data (RFC 4791 §9.6)
 | # | Type | Test | Expected |
 |---|------|------|----------|

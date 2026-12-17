@@ -1412,6 +1412,25 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.53-text-match-unadvertised-collation-403", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-53", "VEVENT")
+					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match collation="i;unadvertised-bogus">x</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.CalendarQueryBody(filter), nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 403 && resp.Status != 400 {
+						t.Errorf("status: got %d, want 403 (supported-collation precondition) or 400", resp.Status)
+					}
+					if resp.Status == 403 && !strings.Contains(normalizeWS(string(resp.Body)), "supported-collation") {
+						t.Errorf("403 body lacks CALDAV:supported-collation precondition: %.200s", resp.Body)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

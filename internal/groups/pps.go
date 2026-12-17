@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"strings"
 
+	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
@@ -119,6 +120,53 @@ func registerPPS(r *harness.Runner) {
 					}
 					if !found {
 						t.Errorf("principal-property-search for %s did not return own principal %s", mail, own)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "13a.3-pps-displayname", Group: "principal-property-search", Kind: harness.Positive,
+				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					p := strings.TrimPrefix(ownPrincipal(t), "/")
+					ms, _, err := t.Fixtures.Propfind(ctx, p, "0", false, "<D:displayname/>")
+					if err != nil {
+						return err
+					}
+					name := ""
+					for i := range ms.Responses {
+						if pr := ms.Responses[i].Prop(); pr != nil && pr.Displayname != "" {
+							name = pr.Displayname
+						}
+					}
+					if name == "" {
+						// ensure a known displayname to search for
+						name = "caldavtest-13a-3"
+						resp, err := t.Fixtures.Request(ctx, "PROPPATCH", p, dav.PropPatchSetBody("<D:displayname>"+xmlEsc(name)+"</D:displayname>"), nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 207 && (resp.Status < 200 || resp.Status >= 300) {
+							t.Errorf("PROPPATCH displayname: status %d, want 207/2xx", resp.Status)
+							return nil
+						}
+					}
+					pc := strings.TrimPrefix(t.Feats.PrincipalCollections[0], "/")
+					body := principalPropertySearchBody(`<D:displayname/>`, name, `<D:displayname/><D:resourcetype/>`)
+					ms2, resp, err := t.Fixtures.REPORT(ctx, pc, "0", body)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					own := strings.TrimSuffix(ownPrincipal(t), "/")
+					found := false
+					for i := range ms2.Responses {
+						if strings.TrimSuffix(strings.ReplaceAll(ms2.Responses[i].Href, "//", "/"), "/") == own {
+							found = true
+						}
+					}
+					if !found {
+						t.Errorf("principal-property-search for displayname %q did not return own principal %s", name, own)
 					}
 					return nil
 				},

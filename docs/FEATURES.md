@@ -425,6 +425,7 @@ and sabre/dav ≥ 1.7.2).
 |---|------|------|----------|---------|
 | 13a.1 | P | `PROPFIND` own principal → `CS:email-address-set` present with ≥1 `mailto:` href | 207 | `13a.1-email-address-set` |
 | 13a.2 | P | `principal-property-search` REPORT matching own `CS:email-address-set` → own principal href in the response | 207 + href | `13a.2-pps-email-address-set` |
+| 13a.3 | P | `principal-property-search` REPORT matching `DAV:displayname` → own principal href in the response | 207 + href | `13a.3-pps-displayname` |
 
 ## 3. ACL (RFC 3744) — runs if `acl` in `DAV`
 

@@ -59,6 +59,14 @@ September 2012, `CS:` namespace) and
 (2016, `DAV:` namespace). Section 18 asserts only that draft-defined surface;
 server-specific extras such as public links stay out of scope.
 
+WebDAV-Push is deliberately **not** covered yet: it exists only as the still-active
+independent draft [draft-bitfire-webdav-push](https://datatracker.ietf.org/doc/draft-bitfire-webdav-push)
+(`webdav-push` DAV token), not as an RFC, and unlike the sharing drafts it has not
+been frozen for years — new revisions can still change the wire format. Once it is
+published as an RFC (or otherwise stabilizes), a roadmap section should be added
+covering SUBSCRIBE/UNSUBSCRIBE, push registration with the VAPID key, and the
+`push-register` / `push` REPORT and property semantics.
+
 ## How it works
 
 1. **Discovery** — `OPTIONS` reads the `DAV` header; `/.well-known` is probed;

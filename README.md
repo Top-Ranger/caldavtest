@@ -13,7 +13,7 @@ data, so runs are repeatable and non-destructive.
 
 | Document | Contents |
 |----------|----------|
-| [docs/ROADMAP.md](docs/ROADMAP.md) | The complete test plan: 342 feature-gated positive/negative cases across 16 active sections, sorted by advertised server features, each mapped to its RFC |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | The complete test plan: 384 feature-gated positive/negative cases across 17 active sections, sorted by advertised server features, each mapped to its RFC or draft |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design of the tester: packages, discovery, execution model, fixture/test-data lifecycle, secrets handling |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to add a roadmap section or test case, run the suite, and open a PR |
 
@@ -47,6 +47,25 @@ data, so runs are repeatable and non-destructive.
 Beyond the RFCs, roadmap section 17 covers the practical HTTP surface of real servers
 (web UI login/CSRF/sessions, compression, TLS/HTTP2, rate limiting, CORS,
 request-smuggling probes) — detection-gated, reported as `SKIP` when absent.
+
+Roadmap section 18 goes one step further for **sharing**. Sharing is not an RFC,
+but its wire format is pinned by two documents that have been frozen for over a
+decade and are implemented by shipping clients (Apple Calendar), so they are stable
+enough to assert despite the RFC-only focus: Apple's
+[CalDAV Sharing and Publishing](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-sharing.txt)
+([notifications](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-notifications.txt),
+September 2012, `CS:` namespace) and
+[draft-pot-webdav-resource-sharing-04](https://datatracker.ietf.org/doc/html/draft-pot-webdav-resource-sharing-04)
+(2016, `DAV:` namespace). Section 18 asserts only that draft-defined surface;
+server-specific extras such as public links stay out of scope.
+
+WebDAV-Push is deliberately **not** covered yet: it exists only as the still-active
+independent draft [draft-bitfire-webdav-push](https://datatracker.ietf.org/doc/draft-bitfire-webdav-push)
+(`webdav-push` DAV token), not as an RFC, and unlike the sharing drafts it has not
+been frozen for years — new revisions can still change the wire format. Once it is
+published as an RFC (or otherwise stabilizes), a roadmap section should be added
+covering SUBSCRIBE/UNSUBSCRIBE, push registration with the VAPID key, and the
+`push-register` / `push` REPORT and property semantics.
 
 ## How it works
 

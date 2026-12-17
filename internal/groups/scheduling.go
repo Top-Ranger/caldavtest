@@ -47,6 +47,18 @@ func itipRequest(uid string) []byte {
 		"ORGANIZER:{SELF}\r\nATTENDEE:{OTHER}\r\nSUMMARY:iTIP request\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
 }
 
+// schedObj returns an iTIP REQUEST with the {SELF}/{OTHER} placeholders
+// substituted, for PUT of a scheduling object into a calendar collection
+// (schedPost does the same substitution but targets the scheduling outbox).
+func schedObj(t *harness.T, uid string) []byte {
+	self := ""
+	if len(t.Feats.CalendarUserAddresses) > 0 {
+		self = t.Feats.CalendarUserAddresses[0]
+	}
+	b := strings.ReplaceAll(string(itipRequest(uid)), "{SELF}", self)
+	return []byte(strings.ReplaceAll(b, "{OTHER}", "mailto:caldavtest-recipient@example.invalid"))
+}
+
 // registerScheduling wires roadmap section 6 (CalDAV scheduling, RFC 6638).
 // Cases are added one roadmap test at a time. Multi-user delivery tests are
 // out of scope for a single-credential run.
@@ -350,6 +362,148 @@ func registerScheduling(r *harness.Runner) {
 							}
 						}
 					}
+					return nil
+				},
+			},
+			{
+				ID: "6.21-put-scheduling-object-schedule-tag", Group: "scheduling", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) && schedulingRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-6-21", "VEVENT")
+					obj := cal + "/sched.ics"
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-21"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					tag := strings.Trim(strings.TrimSpace(resp.Headers.Get("Schedule-Tag")), `"`)
+					if tag == "" {
+						t.Errorf("PUT of scheduling object (ORGANIZER+ATTENDEE) returned no Schedule-Tag header")
+						return nil
+					}
+					ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false, `<C:schedule-tag xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + obj)
+					if r == nil || r.Prop() == nil {
+						t.Errorf("no prop for /%s", obj)
+						return nil
+					}
+					propTag := strings.Trim(strings.TrimSpace(r.Prop().InnerXML), `"`)
+					if propTag == "" || propTag != tag {
+						t.Errorf("schedule-tag property %q != Schedule-Tag header %q", propTag, tag)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "6.22-put-if-schedule-tag-match-current", Group: "scheduling", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) && schedulingRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-6-22", "VEVENT")
+					obj := cal + "/sched.ics"
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-22"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					tag := strings.TrimSpace(resp.Headers.Get("Schedule-Tag"))
+					if tag == "" {
+						return nil
+					}
+					resp2, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-22"), map[string]string{
+						"Content-Type":          "text/calendar; charset=utf-8",
+						"If-Schedule-Tag-Match": tag,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp2.Status, 200, 204)
+					return nil
+				},
+			},
+			{
+				ID: "6.23-put-stale-schedule-tag-412", Group: "scheduling", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) && schedulingRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-6-23", "VEVENT")
+					obj := cal + "/sched.ics"
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-23"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					resp2, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-23"), map[string]string{
+						"Content-Type":          "text/calendar; charset=utf-8",
+						"If-Schedule-Tag-Match": `"stale-tag-0000"`,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp2.Status, 412)
+					return nil
+				},
+			},
+			{
+				ID: "6.24-proppatch-schedule-tag-403", Group: "scheduling", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) && schedulingRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-6-24", "VEVENT")
+					obj := cal + "/sched.ics"
+					if _, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-24"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"}); err != nil {
+						return err
+					}
+					// RFC 6638 §9.3: schedule-tag is a protected property
+					body := dav.PropPatchSetBody(`<C:schedule-tag xmlns:C="urn:ietf:params:xml:ns:caldav">"forged"</C:schedule-tag>`)
+					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", obj, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 207 {
+						ok := false
+						ms, perr := dav.ParseMultistatus(resp.Body)
+						if perr != nil {
+							t.Errorf("207 body not multistatus: %v", perr)
+							return nil
+						}
+						for _, r := range ms.Responses {
+							for _, ps := range r.Propstats {
+								if strings.Contains(ps.Status, "403") {
+									ok = true
+								}
+							}
+						}
+						if !ok {
+							t.Errorf("207 without 403 propstat for protected schedule-tag")
+						}
+					} else if resp.Status != 403 && resp.Status != 409 {
+						t.Errorf("status: got %d, want 207-with-403-propstat or 403/409", resp.Status)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "6.25-delete-if-schedule-tag-match", Group: "scheduling", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) && schedulingRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-6-25", "VEVENT")
+					obj := cal + "/sched.ics"
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-25"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					tag := strings.TrimSpace(resp.Headers.Get("Schedule-Tag"))
+					if tag == "" {
+						return nil
+					}
+					del, err := t.Fixtures.Request(ctx, "DELETE", obj, nil, map[string]string{"If-Schedule-Tag-Match": tag})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(del.Status, 200, 204)
+					t.Fixtures.Track(obj)
 					return nil
 				},
 			},

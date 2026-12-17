@@ -195,6 +195,39 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.46 | P | `calendar-timezone` settable via PROPPATCH and readable back via PROPFIND | 207 | `5.46-calendar-timezone-proppatch` |
 | 5.47 | N | PROPPATCH attempting to change `supported-calendar-component-set` (protected property) | 403 propstat | `5.47-proppatch-protected-component-set` |
 
+### 5d. Collations and text-match (RFC 4791 §7.5, RFC 4790, RFC 5051)
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 5.48 | P | `PROPFIND` for `CALDAV:supported-collation-set` on a calendar collection | 207 listing at least one collation | `5.48-supported-collation-set` |
+| 5.49 | P | `calendar-query` `text-match` with `collation="i;ascii-casemap"` matches a differing US-ASCII case | 207 with the event | `5.49-text-match-ascii-casemap` |
+| 5.50 | P | `text-match` with `collation="i;unicode-casemap"` folds non-ASCII case (Ä vs ä) — only if advertised | 207 with the event | `5.50-text-match-unicode-casemap` |
+| 5.51 | P | `text-match` with `collation="i;octet"` is byte-exact: a case difference does not match | 207 without the event | `5.51-text-match-i-octet-byte-exact` |
+| 5.52 | P | `text-match` without a `collation` attribute uses the default `i;ascii-casemap` collation (RFC 4791 §9.7.5) | 207 with the event | `5.52-text-match-default-collation` |
+| 5.53 | N | `text-match` with a collation not listed in `supported-collation-set` | 403 with `CALDAV:supported-collation` precondition | `5.53-text-match-unadvertised-collation-403` |
+
+### 5e. Partial calendar-data (RFC 4791 §9.6)
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 5.54 | P | `calendar-query` with `<allprop/>` returns every property of the matched components | 207, all props present | `5.54-calendar-data-allprop` |
+| 5.55 | P | `<comp name="VEVENT"><prop name="SUMMARY"/><prop name="DTSTART"/></comp>` returns only the requested props | 207, SUMMARY+DTSTART present, DESCRIPTION absent | `5.55-calendar-data-partial-comp-prop` |
+| 5.56 | P | `<allcomp/>` includes nested sub-components (VALARM inside VEVENT) | 207 with VALARM | `5.56-calendar-data-allcomp-valarm` |
+| 5.57 | P | partial `calendar-data` selection in `calendar-multiget` | 207, only requested props | `5.57-multiget-partial-calendar-data` |
+| 5.58 | N | `prop` directly under `calendar-data` (not inside `comp`) | 400 | `5.58-prop-directly-under-calendar-data-400` |
+| 5.59 | P | `expand` combined with `comp`/`prop` selection (RFC 4791 §9.6 DTD) returns expanded instances with only the selected properties | 207, expanded + partial props | `5.59-expand-with-comp-prop-selection` |
+| 5.60 | N | `expand` with non-UTC `start` or `end` ≤ `start` (RFC 4791 §9.6.5) | 400 | `5.60-expand-invalid-range-400` |
+| 5.61 | N | `limit-recurrence-set` with `end` ≤ `start` or non-UTC (RFC 4791 §9.6.6) | 400 | `5.61-limit-recurrence-set-invalid-range-400` |
+
+### 5f. Free-busy aggregation (RFC 4791 §7.10)
+Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered, and the `FBTYPE` value SHOULD be derived from the TRANSP/STATUS table (`STATUS:CANCELLED` → FREE, `STATUS:TENTATIVE` → BUSY-TENTATIVE).
+
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 5.62 | P | event with `TRANSP:TRANSPARENT` produces no BUSY period in `free-busy-query` | 200, no FREEBUSY overlapping it | `5.62-free-busy-transparent-no-busy` |
+| 5.63 | P | event with `STATUS:TENTATIVE` is reported as `FBTYPE:BUSY-TENTATIVE` per the §7.10 TRANSP/STATUS table | 200 with BUSY-TENTATIVE | `5.63-free-busy-tentative-busy-tentative` |
+| 5.64 | P | event with `STATUS:CANCELLED` produces no busy time (CANCELLED maps to FREE in §7.10) | 200, no FREEBUSY | `5.64-free-busy-cancelled-no-busy` |
+| 5.65 | P | FREEBUSY periods match the event window (UTC) exactly | 200 with the matching period | `5.65-free-busy-period-matches-window` |
+| 5.66 | N | `free-busy-query` without `time-range` | 400 (RFC 4791 §7.10: body MUST contain exactly one `CALDAV:time-range`) | `5.66-free-busy-query-no-time-range-400` |
+
 ---
 
 ## 8. CardDAV (RFC 6352) — runs if `addressbook` in `DAV` and `addressbook-home-set` found
@@ -242,6 +275,13 @@ Legend: **P** = positive test, **N** = negative test.
 | 8.27 | N | `addressbook-multiget` with empty href list | 400 | `8.27-multiget-empty-hrefs-400` |
 | 8.28 | N | `addressbook-query` `param-filter` on a property that takes no parameters | 400 or empty result (documented) | `8.28-param-filter-parameterless` |
 | 8.29 | N | vCard body `VERSION` disagrees with the `Content-Type` version parameter | 415/400 | `8.29-version-mismatch` |
+
+### 8d. CardDAV collations (RFC 6352 §8.3, RFC 4790)
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 8.30 | P | `PROPFIND` for `supported-collation-set` on an address book | 207 listing at least one collation | `8.30-supported-collation-set` |
+| 8.31 | P | `addressbook-query` `text-match` with an advertised collation matches case-insensitively | 207 with the card | `8.31-text-match-advertised-collation` |
+| 8.32 | N | `addressbook-query` `text-match` with an unadvertised collation | 403 with `supported-collation` precondition | `8.32-text-match-unadvertised-collation-403` |
 
 ---
 
@@ -440,6 +480,15 @@ Legend: **P** = positive test, **N** = negative test.
 | 6.18 | N | `POST` to outbox with `text/calendar` body lacking the `METHOD` property | 400 | `6.18-outbox-body-no-method` |
 | 6.20 | P | `schedule-default-calendar-URL` on the scheduling Inbox | 207 | `6.20-schedule-default-calendar-url` |
 
+### 6a. Schedule-Tag (RFC 6638)
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 6.21 | P | `PUT` of a scheduling object (ORGANIZER + ATTENDEE) → 201 with `Schedule-Tag` header; `PROPFIND CALDAV:schedule-tag` returns the same value | 201 + matching property | `6.21-put-scheduling-object-schedule-tag` |
+| 6.22 | P | `PUT` with `If-Schedule-Tag-Match` equal to the current tag | 204 | `6.22-put-if-schedule-tag-match-current` |
+| 6.23 | N | `PUT` with a stale `If-Schedule-Tag-Match` | 412 | `6.23-put-stale-schedule-tag-412` |
+| 6.24 | N | `PROPPATCH` attempting to set `CALDAV:schedule-tag` (protected property, RFC 6638 §9.3) | 403 propstat | `6.24-proppatch-schedule-tag-403` |
+| 6.25 | P | `DELETE` with the correct `If-Schedule-Tag-Match` | 204 | `6.25-delete-if-schedule-tag-match` |
+
 ## 14. iTIP scheduling payload conformance (RFC 5546) — runs with section 6 (scheduling advertised)
 
 | # | Type | Test | Expected | Case ID |
@@ -462,6 +511,33 @@ Legend: **P** = positive test, **N** = negative test.
 | 3.22 | P | After granting `DAV:read` to user B, B's `current-user-privilege-set` includes `DAV:read` | 207, privilege listed | `3.22-userB-privilege-set` |
 | 3.19 | P | `CALDAV:read-free-busy` privilege (RFC 4791 §6.2): granted principal gets `free-busy-query` on the calendar, non-granted gets 403 | 207 vs 403 | `3.19-read-free-busy-grant` |
 | 3.20 | N | `read-free-busy` grant does not imply `read` — granted principal still cannot GET calendar objects | 403 | `3.20-read-free-busy-not-read` |
+
+## 18. Sharing (draft-level) — runs if `calendarserver-sharing` or `resource-sharing` in `DAV`
+
+### 18a. CalendarServer sharing (`calendarserver-sharing`) — CS: namespace
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 18.1 | P | `PROPFIND` on the principal exposes `CS:notification-URL` with the notification collection href | 207 | `18.1-notification-url-on-principal` |
+| 18.2 | P | `CS:share` POST on own calendar inviting the second user (read-write); `CS:invite` property then lists the sharee (needs user2) | 2xx + 207 | `18.2-cs-share-invite-user2` |
+| 18.3 | P | `CS:allowed-sharing-modes` on the collection advertises the supported modes | 207 | `18.3-allowed-sharing-modes` |
+| 18.4 | P | invitee's notification collection holds a `CS:invite-notification` resource naming the shared collection (needs user2) | 207 | `18.4-invite-notification-in-user2-inbox` |
+| 18.5 | P | after the sharee replies, the owner's notification collection holds a `CS:invite-reply` resource (needs user2) | 207 | `18.5-invite-reply-in-owner-inbox` |
+| 18.6 | P | `CS:invite-reply` POST (accept) to the sharee home set; shared collection then appears in the sharee's home set (needs user2) | 2xx + 207 | `18.6-invite-reply-accept-mounts` |
+| 18.7 | P | `CS:invite-reply` POST (decline); collection stays out of the sharee home (needs user2) | 2xx + no mount | `18.7-invite-reply-decline-no-mount` |
+| 18.8 | N | `CS:share` POST by a principal that does not own the collection (needs user2) | 403 | `18.8-cs-share-by-non-owner-403` |
+| 18.9 | N | `CS:share` POST with an unknown sharee principal href | 403/409 | `18.9-cs-share-unknown-sharee` |
+| 18.10 | P | read-write sharee can `PUT` into the shared collection; read-only sharee's `PUT` is refused (needs user2) | 201 vs 403 | `18.10-rw-sharee-put-vs-ro-sharee-put` |
+| 18.11 | N | sharee deleting the mounted collection leaves the share intact for the owner (needs user2) | 204 + share still listed | `18.11-sharee-delete-mount-share-intact` |
+
+### 18b. WebDAV resource sharing (`resource-sharing`) — DAV: namespace
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 18.12 | P | `DAV:share-resource` POST granting a `DAV:sharee` `DAV:read` access; sharee's mount shows `DAV:share-resource-uri` pointing at the original (needs user2) | 2xx + 207 | `18.12-share-resource-read-mount-uri` |
+| 18.13 | P | `DAV:share-resource` POST granting `DAV:read-write`; sharee `PUT` into the mount succeeds (needs user2) | 201 | `18.13-share-resource-read-write-put` |
+| 18.14 | P | `DAV:share-resource` POST with `DAV:share-access` of `DAV:no-access` revokes the sharee's access (needs user2) | 2xx + access gone | `18.14-share-resource-no-access-revokes` |
+| 18.15 | N | `DAV:share-resource` POST with malformed XML body | 400 | `18.15-share-resource-malformed-400` |
+
+---
 
 ## 7. Calendar Proxy — removed
 

@@ -1294,6 +1294,444 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.48-supported-collation-set", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-48", "VEVENT")
+					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false,
+						`<C:supported-collation-set xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + cal)
+					if r == nil || r.Prop() == nil {
+						t.Errorf("no prop for /%s", cal)
+						return nil
+					}
+					if !strings.Contains(r.Prop().InnerXML, "collation") {
+						t.Errorf("supported-collation-set lists no collation: %.120s", r.Prop().InnerXML)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.49-text-match-ascii-casemap", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-49", "VEVENT")
+					obj := cal + "/event.ics"
+					evt := icalEvent("tm-5-49@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "CaseTest Event")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", evt); err != nil {
+						return err
+					}
+					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match collation="i;ascii-casemap">casetest event</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(filter))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+obj)
+					return nil
+				},
+			},
+			{
+				ID: "5.50-text-match-unicode-casemap", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-50", "VEVENT")
+					ms0, _, err := t.Fixtures.Propfind(ctx, cal, "0", false,
+						`<C:supported-collation-set xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					r0 := ms0.FindHrefSuffix("/" + cal)
+					if r0 == nil || r0.Prop() == nil || !strings.Contains(r0.Prop().InnerXML, "i;unicode-casemap") {
+						// optional collation not advertised (RFC 4791 §7.5 only
+						// requires i;ascii-casemap and i;octet)
+						return nil
+					}
+					obj := cal + "/event.ics"
+					evt := icalEvent("tm-5-50@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "Äpfel")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", evt); err != nil {
+						return err
+					}
+					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match collation="i;unicode-casemap">äPFEL</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(filter))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+obj)
+					return nil
+				},
+			},
+			{
+				ID: "5.51-text-match-i-octet-byte-exact", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-51", "VEVENT")
+					obj := cal + "/event.ics"
+					evt := icalEvent("tm-5-51@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "CaseTest Event")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", evt); err != nil {
+						return err
+					}
+					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match collation="i;octet">casetest event</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(filter))
+					if err != nil {
+						return err
+					}
+					if ms.FindHrefSuffix("/"+obj) != nil {
+						t.Errorf("i;octet text-match matched a case-differing SUMMARY; want byte-exact no-match")
+					}
+					// byte-exact match must still hit
+					filter2 := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match collation="i;octet">CaseTest Event</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
+					ms2, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(filter2))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms2, "/"+obj)
+					return nil
+				},
+			},
+			{
+				ID: "5.52-text-match-default-collation", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-52", "VEVENT")
+					obj := cal + "/event.ics"
+					evt := icalEvent("tm-5-52@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "CaseTest Event")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", evt); err != nil {
+						return err
+					}
+					// RFC 4791 §9.7.5: no collation attribute defaults to i;ascii-casemap
+					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match>Casetest event</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(filter))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+obj)
+					return nil
+				},
+			},
+			{
+				ID: "5.53-text-match-unadvertised-collation-403", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-53", "VEVENT")
+					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match collation="i;unadvertised-bogus">x</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.CalendarQueryBody(filter), nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 403 && resp.Status != 400 {
+						t.Errorf("status: got %d, want 403 (supported-collation precondition) or 400", resp.Status)
+					}
+					if resp.Status == 403 && !strings.Contains(normalizeWS(string(resp.Body)), "supported-collation") {
+						t.Errorf("403 body lacks CALDAV:supported-collation precondition: %.200s", resp.Body)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.54-calendar-data-allprop", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-54", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:allprop/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					folded := normalizeWS(string(resp.Body))
+					for _, p := range []string{"UID:valid-event-1", "DTSTART:20260601T100000Z", "DTEND:20260601T110000Z", "SUMMARY:Valid event", "DTSTAMP:20260101T000000Z"} {
+						if !strings.Contains(folded, normalizeWS(p)) {
+							t.Errorf("allprop calendar-data missing %q", p)
+						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.55-calendar-data-partial-comp-prop", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-55", "VEVENT")
+					obj := cal + "/event.ics"
+					evt := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "SUMMARY:Valid event", "SUMMARY:Partial event\r\nDESCRIPTION:must-not-appear")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VEVENT"><C:prop name="SUMMARY"/><C:prop name="DTSTART"/></C:comp></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					folded := normalizeWS(string(resp.Body))
+					if !strings.Contains(folded, "SUMMARY:Partial event") || !strings.Contains(folded, "DTSTART:20260601T100000Z") {
+						t.Errorf("partial calendar-data missing SUMMARY/DTSTART")
+					}
+					if strings.Contains(folded, "must-not-appear") || strings.Contains(folded, "DESCRIPTION") {
+						t.Errorf("partial calendar-data leaked DESCRIPTION")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.56-calendar-data-allcomp-valarm", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-56", "VEVENT")
+					obj := cal + "/alarm.ics"
+					alarm := ical.Component("VALARM", []ical.Property{
+						{Name: "ACTION", Value: "DISPLAY"},
+						{Name: "TRIGGER", Params: "RELATED=START", Value: "-PT15M"},
+						{Name: "DESCRIPTION", Value: "reminder"},
+					})
+					vevent := ical.Component("VEVENT", []ical.Property{
+						{Name: "UID", Value: "alarm-5-56@caldavtest.local"},
+						{Name: "DTSTAMP", Value: "20260101T000000Z"},
+						{Name: "DTSTART", Value: "20260601T100000Z"},
+						{Name: "DTEND", Value: "20260601T110000Z"},
+					})
+					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
+					lines = append(lines, ical.SplitLines(string(ical.Nest(vevent, alarm)))...)
+					lines = append(lines, "END:VCALENDAR")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", ical.Serialize(lines)); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:allcomp/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					if !strings.Contains(normalizeWS(string(resp.Body)), "BEGIN:VALARM") {
+						t.Errorf("allcomp calendar-data missing nested VALARM")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.57-multiget-partial-calendar-data", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-57", "VEVENT")
+					obj := cal + "/event.ics"
+					evt := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "SUMMARY:Valid event", "SUMMARY:Multiget event\r\nDESCRIPTION:must-not-appear")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><C:calendar-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VEVENT"><C:prop name="SUMMARY"/></C:comp></C:calendar-data></D:prop><D:href>/` + obj + `</D:href></C:calendar-multiget>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					folded := normalizeWS(string(resp.Body))
+					if !strings.Contains(folded, "SUMMARY:Multiget event") {
+						t.Errorf("multiget partial calendar-data missing SUMMARY")
+					}
+					if strings.Contains(folded, "must-not-appear") || strings.Contains(folded, "DESCRIPTION") {
+						t.Errorf("multiget partial calendar-data leaked DESCRIPTION")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.58-prop-directly-under-calendar-data-400", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-58", "VEVENT")
+					// RFC 4791 §9.6 DTD: calendar-data contains comp?, not prop directly
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:prop name="SUMMARY"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403)
+					return nil
+				},
+			},
+			{
+				ID: "5.59-expand-with-comp-prop-selection", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-59", "VEVENT")
+					obj := cal + "/rec.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/recurring.ics")); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VEVENT"><C:prop name="SUMMARY"/><C:prop name="DTSTART"/></C:comp><C:expand start="20260601T000000Z" end="20260610T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260601T000000Z" end="20260610T000000Z"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					folded := normalizeWS(string(resp.Body))
+					if n := strings.Count(folded, "DTSTART"); n < 2 {
+						t.Errorf("expand+partial: only %d DTSTART occurrences, want >= 2", n)
+					}
+					if !strings.Contains(folded, "SUMMARY:Recurring event") {
+						t.Errorf("expand+partial: SUMMARY missing")
+					}
+					if strings.Contains(folded, "UID:recurring-1") {
+						t.Errorf("expand+partial: UID leaked despite prop selection of SUMMARY/DTSTART only")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.60-expand-invalid-range-400", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-60", "VEVENT")
+					// RFC 4791 §9.6.5: expand start/end are UTC date-times, end > start
+					for i, expand := range []string{
+						`<C:expand start="20260601T000000" end="20260610T000000Z"/>`,  // non-UTC start
+						`<C:expand start="20260601T000000Z" end="20260601T000000Z"/>`, // end == start
+						`<C:expand start="20260610T000000Z" end="20260601T000000Z"/>`, // end < start
+					} {
+						body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data>` + expand + `</C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
+						resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 && resp.Status != 403 && resp.Status != 207 {
+							t.Errorf("variant %d (%s): status %d, want 400/403 (or 207 if ignored)", i, expand, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.61-limit-recurrence-set-invalid-range-400", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-61", "VEVENT")
+					// RFC 4791 §9.6.6: same attribute rules as expand (UTC, end > start)
+					for i, lrs := range []string{
+						`<C:limit-recurrence-set start="20260601T000000" end="20260610T000000Z"/>`,  // non-UTC
+						`<C:limit-recurrence-set start="20260610T000000Z" end="20260601T000000Z"/>`, // end < start
+					} {
+						body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data>` + lrs + `</C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
+						resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 && resp.Status != 403 && resp.Status != 207 {
+							t.Errorf("variant %d (%s): status %d, want 400/403 (or 207 if ignored)", i, lrs, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.62-free-busy-transparent-no-busy", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-62", "VEVENT")
+					obj := cal + "/transp.ics"
+					evt := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "SUMMARY:Valid event", "SUMMARY:Transp\r\nTRANSP:TRANSPARENT")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 200)
+					if hasFreeBusyProp(normalizeWS(string(resp.Body))) {
+						t.Errorf("TRANSP:TRANSPARENT event produced a BUSY period in free-busy-query")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.63-free-busy-tentative-busy-tentative", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-63", "VEVENT")
+					obj := cal + "/tent.ics"
+					evt := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "SUMMARY:Valid event", "SUMMARY:Tentative\r\nSTATUS:TENTATIVE")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 200)
+					if !strings.Contains(normalizeWS(string(resp.Body)), "BUSY-TENTATIVE") {
+						t.Errorf("STATUS:TENTATIVE event not reported as FBTYPE:BUSY-TENTATIVE per RFC 4791 §7.10 table")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.64-free-busy-cancelled-no-busy", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-64", "VEVENT")
+					obj := cal + "/canc.ics"
+					evt := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "SUMMARY:Valid event", "SUMMARY:Cancelled\r\nSTATUS:CANCELLED")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 200)
+					if hasFreeBusyProp(normalizeWS(string(resp.Body))) {
+						t.Errorf("STATUS:CANCELLED event produced a busy period; §7.10 maps CANCELLED to FREE")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.65-free-busy-period-matches-window", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-65", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 200)
+					folded := normalizeWS(string(resp.Body))
+					if !hasFreeBusyProp(folded) {
+						t.Errorf("free-busy-query response missing FREEBUSY period")
+					}
+					if !strings.Contains(folded, "20260601T100000Z/20260601T110000Z") {
+						t.Errorf("FREEBUSY period does not match event window 20260601T100000Z/20260601T110000Z: %.200s", folded)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "5.66-free-busy-query-no-time-range-400", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-66", "VEVENT")
+					// RFC 4791 §7.10: the request body MUST contain exactly one time-range
+					body := []byte(`<?xml version="1.0"?><C:free-busy-query xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

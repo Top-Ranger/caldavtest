@@ -254,6 +254,60 @@ func csInviteReplyBody(notifHref, action string) []byte {
 		`</CS:invite-reply>`)
 }
 
+// csInviteAcceptShare shares cal with user2 at the given mode, has user2
+// accept, and returns the mounted collection href in user2's home that carries
+// the given displayname.
+func csInviteAcceptShare(ctx context.Context, t *harness.T, cal, displayname, mode string) (string, error) {
+	sharee, err := user2Mailto(ctx, t)
+	if err != nil {
+		return "", err
+	}
+	if sharee == "" {
+		return "", nil
+	}
+	if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", mode), nil); err != nil {
+		return "", err
+	}
+	notifHref, err := inviteNotificationHref(ctx, t)
+	if err != nil || notifHref == "" {
+		return "", err
+	}
+	home2, err := user2CalendarHome(ctx, t)
+	if err != nil || home2 == "" {
+		return "", err
+	}
+	if _, err := t.Client2.Do(ctx, client.Request{
+		Method: "POST",
+		Path:   home2,
+		Body:   csInviteReplyBody(notifHref, "accept"),
+	}); err != nil {
+		return "", err
+	}
+	resp, err := t.Client2.Do(ctx, client.Request{
+		Method:  "PROPFIND",
+		Path:    home2,
+		Body:    dav.PropfindBody(false, "<D:resourcetype/>", "<D:displayname/>"),
+		Headers: map[string]string{"Depth": "1"},
+	})
+	if err != nil {
+		return "", err
+	}
+	if resp.Status != 207 {
+		return "", nil
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	for i := range ms.Responses {
+		p := ms.Responses[i].Prop()
+		if p != nil && p.HasResourcetype("calendar") && strings.TrimSpace(p.Displayname) == displayname {
+			return strings.TrimPrefix(ms.Responses[i].Href, "/"), nil
+		}
+	}
+	return "", nil
+}
+
 // csShareBody builds a CS:share POST body inviting href with the given mode
 // ("read-write" or "read").
 func csShareBody(shareeHref, commonName, mode string) []byte {
@@ -588,6 +642,54 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatusIn(resp.Status, 403, 409, 400)
+					return nil
+				},
+			},
+			{
+				ID: "18.10-rw-sharee-put-vs-ro-sharee-put", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					evt := icalEvent("share-18-10@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "shared event")
+					// read-write sharee may PUT
+					calRW := mkCal(ctx, t, "cal-18-10-rw", "VEVENT")
+					mountRW, err := csInviteAcceptShare(ctx, t, calRW, "cal-18-10-rw", "read-write")
+					if err != nil {
+						return err
+					}
+					if mountRW != "" {
+						resp, err := t.Client2.Do(ctx, client.Request{
+							Method:  "PUT",
+							Path:    "/" + mountRW + "/e.ics",
+							Body:    evt,
+							Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8"},
+						})
+						if err != nil {
+							return err
+						}
+						if resp.Status < 200 || resp.Status >= 300 {
+							t.Errorf("read-write sharee PUT into shared collection: status %d, want 2xx", resp.Status)
+						}
+					}
+					// read-only sharee PUT must be refused
+					calRO := mkCal(ctx, t, "cal-18-10-ro", "VEVENT")
+					mountRO, err := csInviteAcceptShare(ctx, t, calRO, "cal-18-10-ro", "read")
+					if err != nil {
+						return err
+					}
+					if mountRO != "" {
+						resp, err := t.Client2.Do(ctx, client.Request{
+							Method:  "PUT",
+							Path:    "/" + mountRO + "/e.ics",
+							Body:    evt,
+							Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8"},
+						})
+						if err != nil {
+							return err
+						}
+						if resp.Status == 201 || resp.Status == 200 || resp.Status == 204 {
+							t.Errorf("read-only sharee PUT into shared collection accepted with %d, want 403", resp.Status)
+						}
+					}
 					return nil
 				},
 			},

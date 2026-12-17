@@ -193,16 +193,53 @@ detected is `SKIP`.
 
 ---
 
+## 18. Sharing (draft-level, not RFCs) — runs if `calendarserver-sharing` or `resource-sharing` in `DAV`
+
+Despite the RFC-only focus, these flows are pinned by two specifications frozen
+for a decade or more and implemented by shipping clients (Apple Calendar): the
+Apple "CalDAV Sharing and Publishing" notes (September 2012,
+`http://calendarserver.org/ns/` namespace) and `draft-pot-webdav-resource-sharing-04`
+(2016, `DAV:` namespace). Cases here assert only that draft-defined surface;
+server-specific extras (public links, per-object permissions, admin access
+levels) are out of scope. Sharee-side cases need a second account
+(`-user2`/`-pass2`); without one they report `SKIP`.
+
+### 18a. CalendarServer sharing (`calendarserver-sharing`) — CS: namespace
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 18.1 | P | `PROPFIND` on the principal exposes `CS:notification-URL` with the notification collection href | 207 |
+| 18.2 | P | `CS:share` POST on own calendar inviting the second user (read-write); `CS:invite` property then lists the sharee | 2xx + 207 |
+| 18.3 | P | `CS:allowed-sharing-modes` on the collection advertises the supported modes | 207 |
+| 18.4 | P | invitee's notification collection holds a `CS:invite-notification` resource naming the shared collection (needs user2) | 207 |
+| 18.5 | P | owner's notification collection holds a `CS:invite-reply` resource for the pending invite | 207 |
+| 18.6 | P | `CS:invite-reply` POST (accept) to the sharee home set; shared collection then appears in the sharee's home set (needs user2) | 2xx + 207 |
+| 18.7 | P | `CS:invite-reply` POST (decline); collection stays out of the sharee home, owner sees declined (needs user2) | 2xx + 207 |
+| 18.8 | N | `CS:share` POST by a principal that does not own the collection | 403 |
+| 18.9 | N | `CS:share` POST with an unknown sharee principal href | 403/409 |
+| 18.10 | P | read-write sharee can `PUT` into the shared collection; read-only sharee's `PUT` is refused (needs user2) | 201 vs 403 |
+| 18.11 | N | sharee deleting the mounted collection leaves the share intact for the owner (needs user2) | 204 + share still listed |
+
+### 18b. WebDAV resource sharing (`resource-sharing`) — DAV: namespace
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 18.12 | P | `DAV:share-resource` POST with `read` access; sharee's mounted collection shows `DAV:shared-url` (needs user2) | 2xx + 207 |
+| 18.13 | P | `DAV:share-resource` POST with `read-write`; sharee `PUT` into the mount succeeds (needs user2) | 201 |
+| 18.14 | P | `DAV:share-resource` POST with `no-access` removes the share (needs user2) | 2xx |
+| 18.15 | N | `DAV:share-resource` POST with malformed XML body | 400 |
+
+---
+
 ## Coverage review note
 
-Sharing is intentionally out of scope: the `calendarserver-sharing` and
-`resource-sharing` DAV tokens come from non-RFC drafts (Apple CalendarServer
-sharing and the old resource-sharing draft), and this suite only asserts
-RFC-defined behavior. Servers advertising those tokens (e.g. whitegopher)
-simply have their sharing/invite flows unexercised; a green run means "no RFC
-violations", not "sharing works". Like section 7 (calendar proxy, removed
-because RFC 6638 does not define it), a sharing section would test draft-level
-behavior and is left for a separate, explicitly non-RFC suite if ever added.
+Sharing is covered at draft level only: section 18 asserts the frozen,
+draft-defined surface (Apple CalendarServer sharing, September 2012, and
+`draft-pot-webdav-resource-sharing-04`, 2016 — both unchanged for a decade
+and implemented by shipping clients). Everything beyond those drafts — public
+links, per-object permissions, administrator access levels — remains out of
+scope. Like section 7 (calendar proxy, removed because RFC 6638 does not define
+it), anything not pinned by a stable document stays untested; a green run means
+"no RFC violations and no violations of the frozen sharing drafts", not
+"sharing fully works".
 
 WebDAV-Push is likewise excluded for now: it currently exists only as
 `draft-bitfire-webdav-push` (the `webdav-push` DAV token), not as an RFC.

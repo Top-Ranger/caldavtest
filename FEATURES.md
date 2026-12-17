@@ -473,6 +473,11 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 6.18 | N | `POST` to outbox with `text/calendar` body lacking the `METHOD` property | 400 | `6.18-outbox-body-no-method` |
 | 6.20 | P | `schedule-default-calendar-URL` on the scheduling Inbox | 207 | `6.20-schedule-default-calendar-url` |
 
+### 6a. Schedule-Tag (RFC 6638)
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 6.21 | P | `PUT` of a scheduling object (ORGANIZER + ATTENDEE) → 201 with `Schedule-Tag` header; `PROPFIND CALDAV:schedule-tag` returns the same value | 201 + matching property | `6.21-put-scheduling-object-schedule-tag` |
+
 ## 14. iTIP scheduling payload conformance (RFC 5546) — runs with section 6 (scheduling advertised)
 
 | # | Type | Test | Expected | Case ID |

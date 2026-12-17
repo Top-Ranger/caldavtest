@@ -353,6 +353,38 @@ func registerScheduling(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "6.21-put-scheduling-object-schedule-tag", Group: "scheduling", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) && schedulingRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-6-21", "VEVENT")
+					obj := cal + "/sched.ics"
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, itipRequest("stag-6-21"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					tag := strings.Trim(strings.TrimSpace(resp.Headers.Get("Schedule-Tag")), `"`)
+					if tag == "" {
+						t.Errorf("PUT of scheduling object (ORGANIZER+ATTENDEE) returned no Schedule-Tag header")
+						return nil
+					}
+					ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false, `<C:schedule-tag xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + obj)
+					if r == nil || r.Prop() == nil {
+						t.Errorf("no prop for /%s", obj)
+						return nil
+					}
+					propTag := strings.Trim(strings.TrimSpace(r.Prop().InnerXML), `"`)
+					if propTag == "" || !strings.EqualFold(propTag, tag) {
+						t.Errorf("schedule-tag property %q != Schedule-Tag header %q", propTag, tag)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

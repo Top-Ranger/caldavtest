@@ -250,10 +250,12 @@ func (r *Run) Options(ctx context.Context, path string) (*client.Response, error
 	return r.do(ctx, client.Request{Method: "OPTIONS", Path: "/" + path})
 }
 
-func (r *Run) REPORT(ctx context.Context, path string, body []byte) (*dav.Multistatus, *client.Response, error) {
+func (r *Run) REPORT(ctx context.Context, path, depth string, body []byte) (*dav.Multistatus, *client.Response, error) {
 	// Real clients always send Depth on REPORT; some servers insist on it.
+	// sync-collection (RFC 6578) is only defined for Depth: 0, while
+	// calendar-query/multiget etc. are sent with Depth: 1.
 	resp, err := r.do(ctx, client.Request{Method: "REPORT", Path: "/" + path, Body: body,
-		Headers: map[string]string{"Depth": "1"}})
+		Headers: map[string]string{"Depth": depth}})
 	if err != nil {
 		return nil, nil, err
 	}

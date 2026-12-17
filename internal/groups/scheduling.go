@@ -235,7 +235,7 @@ func registerScheduling(r *harness.Runner) {
 					if t.Feats.ScheduleInboxURL == "" {
 						return nil
 					}
-					_, resp, err := t.Fixtures.REPORT(ctx, strings.TrimPrefix(t.Feats.ScheduleInboxURL, "/"), []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:filter><C:comp-filter name="VCALENDAR"/></C:filter></C:calendar-query>`))
+					_, resp, err := t.Fixtures.REPORT(ctx, strings.TrimPrefix(t.Feats.ScheduleInboxURL, "/"), "1", []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:filter><C:comp-filter name="VCALENDAR"/></C:filter></C:calendar-query>`))
 					if err != nil {
 						return err
 					}

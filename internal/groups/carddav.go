@@ -349,7 +349,7 @@ func registerCardDAV(r *harness.Runner) {
 						`<C:prop-filter name="EMAIL"><C:param-filter name="TYPE"><C:text-match>work</C:text-match></C:param-filter></C:prop-filter>`,
 					}
 					for i, f := range filters {
-						ms, _, err := t.Fixtures.REPORT(ctx, ab, dav.AddressbookQueryBody(f))
+						ms, _, err := t.Fixtures.REPORT(ctx, ab, "1", dav.AddressbookQueryBody(f))
 						if err != nil {
 							return err
 						}
@@ -357,7 +357,7 @@ func registerCardDAV(r *harness.Runner) {
 							t.Errorf("filter variant %d did not match alice.vcf", i)
 						}
 					}
-					ms, _, err := t.Fixtures.REPORT(ctx, ab, dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match>ZZZ-No-Match</C:text-match></C:prop-filter>`))
+					ms, _, err := t.Fixtures.REPORT(ctx, ab, "1", dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match>ZZZ-No-Match</C:text-match></C:prop-filter>`))
 					if err != nil {
 						return err
 					}
@@ -416,7 +416,7 @@ func registerCardDAV(r *harness.Runner) {
 						}
 						hrefs = append(hrefs, "/"+obj)
 					}
-					ms, _, err := t.Fixtures.REPORT(ctx, ab, dav.MultigetBody("address-data", hrefs))
+					ms, _, err := t.Fixtures.REPORT(ctx, ab, "1", dav.MultigetBody("address-data", hrefs))
 					if err != nil {
 						return err
 					}
@@ -438,7 +438,7 @@ func registerCardDAV(r *harness.Runner) {
 					if err := putText(ctx, t, plain+"/f.txt", "not a card"); err != nil {
 						return err
 					}
-					ms, resp, err := t.Fixtures.REPORT(ctx, ab, dav.MultigetBody("address-data", []string{"/" + plain + "/f.txt"}))
+					ms, resp, err := t.Fixtures.REPORT(ctx, ab, "1", dav.MultigetBody("address-data", []string{"/" + plain + "/f.txt"}))
 					if err != nil {
 						if resp != nil && (resp.Status == 403 || resp.Status == 404) {
 							return nil
@@ -515,7 +515,7 @@ func registerCardDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, bob, "text/vcard; charset=utf-8; version=3.0", []byte(bobCard)); err != nil {
 						return err
 					}
-					ms, _, err := t.Fixtures.REPORT(ctx, ab, dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match>Alice</C:text-match></C:prop-filter>`))
+					ms, _, err := t.Fixtures.REPORT(ctx, ab, "1", dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match>Alice</C:text-match></C:prop-filter>`))
 					if err != nil {
 						return err
 					}

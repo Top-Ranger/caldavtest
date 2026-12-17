@@ -27,7 +27,7 @@ func registerSync(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(icalEvent("sync-9-1", "20260202T090000Z", "20260202T100000Z", "Sync me"))); err != nil {
 						return err
 					}
-					ms, resp, err := t.Fixtures.REPORT(ctx, cal, dav.SyncCollectionBody("", 0))
+					ms, resp, err := t.Fixtures.REPORT(ctx, cal, "0", dav.SyncCollectionBody("", 0))
 					if err != nil {
 						return err
 					}
@@ -51,7 +51,7 @@ func registerSync(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj1, "text/calendar; charset=utf-8", []byte(icalEvent("sync-9-2-a", "20260202T090000Z", "20260202T100000Z", "A"))); err != nil {
 						return err
 					}
-					ms1, _, err := t.Fixtures.REPORT(ctx, cal, dav.SyncCollectionBody("", 0))
+					ms1, _, err := t.Fixtures.REPORT(ctx, cal, "0", dav.SyncCollectionBody("", 0))
 					if err != nil {
 						return err
 					}
@@ -61,7 +61,7 @@ func registerSync(r *harness.Runner) {
 					if err := t.Fixtures.DELETE(ctx, obj1); err != nil {
 						return err
 					}
-					ms2, resp, err := t.Fixtures.REPORT(ctx, cal, dav.SyncCollectionBody(ms1.SyncToken, 0))
+					ms2, resp, err := t.Fixtures.REPORT(ctx, cal, "0", dav.SyncCollectionBody(ms1.SyncToken, 0))
 					if err != nil {
 						return err
 					}
@@ -96,7 +96,9 @@ func registerSync(r *harness.Runner) {
 			},
 			{
 				ID: "9.4-sync-collection-limit", Group: "sync", Kind: harness.Positive,
-				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				// DAV:limit/nresults is optional (RFC 6578) and signaled by
+				// the separate sync-report-limit compliance class.
+				Requires: []string{"sync-collection", "sync-report-limit"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasSync && f.HasSyncLimit },
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-9-4", "VEVENT")
 					for i := 0; i < 3; i++ {

@@ -503,7 +503,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
 						return err
 					}
-					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryBody(
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(
 						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter>`))
 					if err != nil {
 						return err
@@ -525,12 +525,12 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
 						return err
 					}
-					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryTimeRangeBody("20260601T100000Z", "20260601T110000Z"))
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryTimeRangeBody("20260601T100000Z", "20260601T110000Z"))
 					if err != nil {
 						return err
 					}
 					t.ExpectHref(ms, "/"+obj)
-					ms2, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryTimeRangeBody("20260602T000000Z", "20260603T000000Z"))
+					ms2, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryTimeRangeBody("20260602T000000Z", "20260603T000000Z"))
 					if err != nil {
 						return err
 					}
@@ -594,7 +594,7 @@ func registerCalDAV(r *harness.Runner) {
 						}
 					}
 					hrefs := []string{"/" + objs[0], "/" + objs[1]}
-					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.MultigetBody("calendar-data", hrefs))
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.MultigetBody("calendar-data", hrefs))
 					if err != nil {
 						return err
 					}
@@ -616,7 +616,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := putText(ctx, t, plain+"/f.txt", "not a calendar object"); err != nil {
 						return err
 					}
-					ms, resp, err := t.Fixtures.REPORT(ctx, cal, dav.MultigetBody("calendar-data", []string{"/" + plain + "/f.txt"}))
+					ms, resp, err := t.Fixtures.REPORT(ctx, cal, "1", dav.MultigetBody("calendar-data", []string{"/" + plain + "/f.txt"}))
 					if err != nil {
 						if resp != nil && (resp.Status == 403 || resp.Status == 404) {
 							return nil
@@ -758,7 +758,7 @@ func registerCalDAV(r *harness.Runner) {
 						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match>Valid</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`,
 						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match>Valid</C:text-match></C:prop-filter><C:prop-filter name="UID"><C:text-match>valid-event-1</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`,
 					} {
-						ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryBody(filter))
+						ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(filter))
 						if err != nil {
 							return err
 						}
@@ -793,7 +793,7 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:comp-filter name="VALARM"/></C:comp-filter></C:comp-filter>`
-					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryBody(filter))
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(filter))
 					if err != nil {
 						return err
 					}
@@ -811,7 +811,7 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="DTSTART"><C:time-range start="20260601T000000Z" end="20260602T000000Z"/></C:prop-filter></C:comp-filter></C:comp-filter>`
-					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryBody(filter))
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(filter))
 					if err != nil {
 						return err
 					}
@@ -1210,7 +1210,7 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					body := dav.CalendarQueryBody(`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VTODO"><C:time-range start="20260601T000000Z" end="20260610T000000Z"/></C:comp-filter></C:comp-filter>`)
-					ms, _, err := t.Fixtures.REPORT(ctx, cal, body)
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", body)
 					if err != nil {
 						return err
 					}

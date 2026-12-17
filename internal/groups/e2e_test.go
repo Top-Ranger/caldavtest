@@ -142,7 +142,7 @@ func TestEndToEndMiniRun(t *testing.T) {
 				}
 				tt.ExpectStatus(getResp.Status, 200)
 				tt.ExpectBodyContains(getResp.Body, "UID:e2e-1@caldavtest.local")
-				ms, _, err := fx.REPORT(ctx, calPath, dav.CalendarQueryBody(`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter>`))
+				ms, _, err := fx.REPORT(ctx, calPath, "1", dav.CalendarQueryBody(`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter>`))
 				if err != nil {
 					return err
 				}

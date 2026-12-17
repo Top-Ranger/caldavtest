@@ -137,7 +137,7 @@ func registerACL(r *harness.Runner) {
 						p = davBase(t)
 					}
 					body := []byte(`<?xml version="1.0"?><D:acl-principal-prop-set xmlns:D="DAV:"><D:prop><D:displayname/><D:resourcetype/></D:prop></D:acl-principal-prop-set>`)
-					ms, resp, err := t.Fixtures.REPORT(ctx, p, body)
+					ms, resp, err := t.Fixtures.REPORT(ctx, p, "1", body)
 					if err != nil {
 						return err
 					}
@@ -188,7 +188,7 @@ func registerACL(r *harness.Runner) {
 						p = davBase(t)
 					}
 					body := []byte(`<?xml version="1.0"?><D:acl-principal-prop-set xmlns:D="DAV:"><D:prop><D:displayname/></D:prop><D:expand/></D:acl-principal-prop-set>`)
-					ms, resp, err := t.Fixtures.REPORT(ctx, p, body)
+					ms, resp, err := t.Fixtures.REPORT(ctx, p, "1", body)
 					if err != nil {
 						return err
 					}

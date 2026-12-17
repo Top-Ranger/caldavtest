@@ -485,6 +485,61 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "7.8-proxy-write-schedule-privilege", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: proxySchedRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// §5.4: a proxy-write delegate gets CALDAV:schedule on the
+					// owner's schedule outbox, visible in
+					// DAV:current-user-privilege-set.
+					user2, err := user2Principal(ctx, t)
+					if err != nil {
+						return err
+					}
+					if user2 == "" {
+						return nil
+					}
+					_, write, err := proxyChildren(ctx, t)
+					if err != nil {
+						return err
+					}
+					if write == "" {
+						t.Errorf("no calendar-proxy-write child principal found")
+						return nil
+					}
+					members, err := groupMembers(ctx, t, write)
+					if err != nil {
+						return err
+					}
+					updated := append([]string{}, members...)
+					found := false
+					for _, m := range updated {
+						if m == user2 {
+							found = true
+						}
+					}
+					if !found {
+						updated = append(updated, user2)
+					}
+					if _, err := setGroupMembers(ctx, t, write, updated); err != nil {
+						return err
+					}
+					resp, err := t.Client2.Do(ctx, client.Request{
+						Method: "PROPFIND",
+						Path:   strings.TrimPrefix(t.Feats.ScheduleOutboxURL, "/"),
+						Body:   dav.PropfindBody(false, "<D:current-user-privilege-set/>"),
+						Headers: map[string]string{"Depth": "0"},
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					if !strings.Contains(normalizeWS(string(resp.Body)), "schedule") {
+						t.Errorf("current-user-privilege-set on owner outbox lacks CALDAV:schedule for proxy-write delegate")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

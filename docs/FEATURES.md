@@ -554,3 +554,4 @@ Nov 2012), implemented by Apple CalendarServer and sabre/dav.
 | 7.4 | P | owner `PROPPATCH`es `DAV:group-member-set` on own `calendar-proxy-write` child, adding user2; `group-member-set` then lists user2 (§5.2) (needs user2) | 2xx + 207, href present | `7.4-proppatch-group-member-set-add-user2` |
 | 7.5 | P | on user2's principal: `DAV:group-membership` contains the owner's `calendar-proxy-write` URI, and `CS:calendar-proxy-write-for` lists the owner (§5.2/§5.3) (needs user2) | 207 + both hrefs | `7.5-user2-group-membership-proxy-write-for` |
 | 7.6 | P | proxy-write delegate (user2) `PUT`s an event into the owner's calendar and reads it back (`DAV:write` granted, §5.4) (needs user2) | 201 + 207 | `7.6-proxy-write-put-event` |
+| 7.7 | P | add user2 to own `calendar-proxy-read`; delegate can `GET`/`PROPFIND` the owner's calendar objects (`DAV:read` granted, §5.4) (needs user2) | 200/207 | `7.7-proxy-read-get-propfind` |

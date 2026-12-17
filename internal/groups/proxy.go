@@ -542,9 +542,9 @@ func registerProxy(r *harness.Runner) {
 						return err
 					}
 					resp, err := t.Client2.Do(ctx, client.Request{
-						Method: "PROPFIND",
-						Path:   strings.TrimPrefix(t.Feats.ScheduleOutboxURL, "/"),
-						Body:   dav.PropfindBody(false, "<D:current-user-privilege-set/>"),
+						Method:  "PROPFIND",
+						Path:    strings.TrimPrefix(t.Feats.ScheduleOutboxURL, "/"),
+						Body:    dav.PropfindBody(false, "<D:current-user-privilege-set/>"),
 						Headers: map[string]string{"Depth": "0"},
 					})
 					if err != nil {

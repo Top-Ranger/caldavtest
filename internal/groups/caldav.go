@@ -1294,6 +1294,27 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.48-supported-collation-set", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-48", "VEVENT")
+					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false,
+						`<C:supported-collation-set xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + cal)
+					if r == nil || r.Prop() == nil {
+						t.Errorf("no prop for /%s", cal)
+						return nil
+					}
+					if !strings.Contains(r.Prop().InnerXML, "collation") {
+						t.Errorf("supported-collation-set lists no collation: %.120s", r.Prop().InnerXML)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

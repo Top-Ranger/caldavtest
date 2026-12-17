@@ -195,6 +195,11 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.46 | P | `calendar-timezone` settable via PROPPATCH and readable back via PROPFIND | 207 | `5.46-calendar-timezone-proppatch` |
 | 5.47 | N | PROPPATCH attempting to change `supported-calendar-component-set` (protected property) | 403 propstat | `5.47-proppatch-protected-component-set` |
 
+### 5d. Collations and text-match (RFC 4791 §7.5, RFC 4790, RFC 5051)
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 5.48 | P | `PROPFIND` for `CALDAV:supported-collation-set` on a calendar collection | 207 listing at least one collation | `5.48-supported-collation-set` |
+
 ---
 
 ## 8. CardDAV (RFC 6352) — runs if `addressbook` in `DAV` and `addressbook-home-set` found

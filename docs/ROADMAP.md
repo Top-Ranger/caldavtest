@@ -66,7 +66,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5d. Collations and text-match (RFC 4791 §7.5, RFC 4790, RFC 5051)
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.48 | P | `PROPFIND` for `CALDAV:supported-collation-set` on a calendar collection | 207 listing at least one collation |
 | 5.49 | P | `calendar-query` `text-match` with `collation="i;ascii-casemap"` matches a differing US-ASCII case | 207 with the event |
 | 5.50 | P | `text-match` with `collation="i;unicode-casemap"` folds non-ASCII case (Ä vs ä) — only if that collation is advertised (RFC 4791 §7.5 requires only `i;ascii-casemap` and `i;octet`; other collations such as `i;unicode-casemap` are optional) | 207 with the event |
 | 5.51 | P | `text-match` with `collation="i;octet"` is byte-exact: a case difference does not match | 207 without the event |

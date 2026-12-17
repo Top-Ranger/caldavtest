@@ -659,6 +659,76 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "7.11-removal-revokes-access", Group: "calendar-proxy", Kind: harness.Negative,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
+				Run: func(ctx context.Context, t *harness.T) error {
+					user2, err := user2Principal(ctx, t)
+					if err != nil {
+						return err
+					}
+					if user2 == "" {
+						return nil
+					}
+					read, write, err := proxyChildren(ctx, t)
+					if err != nil {
+						return err
+					}
+					if write == "" {
+						t.Errorf("no calendar-proxy-write child principal found")
+						return nil
+					}
+					// grant, confirm access works
+					members, err := groupMembers(ctx, t, write)
+					if err != nil {
+						return err
+					}
+					updated := append([]string{}, members...)
+					found := false
+					for _, m := range updated {
+						if m == user2 {
+							found = true
+						}
+					}
+					if !found {
+						updated = append(updated, user2)
+					}
+					if _, err := setGroupMembers(ctx, t, write, updated); err != nil {
+						return err
+					}
+					cal := mkCal(ctx, t, "cal-7-11", "VEVENT")
+					obj := cal + "/event-7-11.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8",
+						icalEvent("proxy-7-11@caldavtest.local", "20260607T100000Z", "20260607T110000Z", "revoke me")); err != nil {
+						return err
+					}
+					g, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: "/" + obj})
+					if err != nil {
+						return err
+					}
+					if g.Status == 403 {
+						// grant did not take effect on this server; still
+						// verify the removal keeps access revoked below.
+					} else if g.Status != 200 {
+						t.Errorf("proxy-write delegate GET before removal: status %d, want 200", g.Status)
+					}
+					// revoke
+					if err := removeGroupMember(ctx, t, write, user2); err != nil {
+						return err
+					}
+					if read != "" {
+						if err := removeGroupMember(ctx, t, read, user2); err != nil {
+							return err
+						}
+					}
+					g2, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: "/" + obj})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(g2.Status, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

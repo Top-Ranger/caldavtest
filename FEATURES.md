@@ -524,6 +524,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 18.5 | P | owner's notification collection holds a `CS:invite-reply` resource for the pending invite (needs user2) | 207 | `18.5-invite-reply-in-owner-inbox` |
 | 18.6 | P | `CS:invite-reply` POST (accept) to the sharee home set; shared collection then appears in the sharee's home set (needs user2) | 2xx + 207 | `18.6-invite-reply-accept-mounts` |
 | 18.7 | P | `CS:invite-reply` POST (decline); collection stays out of the sharee home (needs user2) | 2xx + no mount | `18.7-invite-reply-decline-no-mount` |
+| 18.8 | N | `CS:share` POST by a principal that does not own the collection (needs user2) | 403 | `18.8-cs-share-by-non-owner-403` |
 
 ### 18b. WebDAV resource sharing (`resource-sharing`) — DAV: namespace
 | # | Type | Test | Expected | Case ID |

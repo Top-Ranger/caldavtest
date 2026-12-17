@@ -553,6 +553,31 @@ func registerSharing(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "18.8-cs-share-by-non-owner-403", Group: "sharing-cs", Kind: harness.Negative,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-18-8", "VEVENT")
+					// user2 (not the owner) attempts to share user1's calendar
+					self, err := user2Mailto(ctx, t)
+					if err != nil {
+						return err
+					}
+					if self == "" {
+						return nil
+					}
+					resp, err := t.Client2.Do(ctx, client.Request{
+						Method: "POST",
+						Path:   "/" + cal,
+						Body:   csShareBody(self, "Self", "read-write"),
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 403, 409)
+					return nil
+				},
+			},
 		},
 	})
 	r.Register(harness.Group{

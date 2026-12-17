@@ -177,7 +177,6 @@ levels) are out of scope. Sharee-side cases need a second account
 ### 18a. CalendarServer sharing (`calendarserver-sharing`) — CS: namespace
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 18.8 | N | `CS:share` POST by a principal that does not own the collection | 403 |
 | 18.9 | N | `CS:share` POST with an unknown sharee principal href | 403/409 |
 | 18.10 | P | read-write sharee can `PUT` into the shared collection; read-only sharee's `PUT` is refused (needs user2) | 201 vs 403 |
 | 18.11 | N | sharee deleting the mounted collection leaves the share intact for the owner (needs user2) | 204 + share still listed |

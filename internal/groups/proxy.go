@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"caldavtest/internal/client"
+	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
@@ -257,6 +258,96 @@ func registerProxy(r *harness.Runner) {
 					}
 					if !listed {
 						t.Errorf("group-member-set of %s does not list %s after PROPPATCH: %v", write, user2, after)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "7.5-user2-group-membership-proxy-write-for", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// §5.2/§5.3: once user2 is in the owner's proxy-write group,
+					// user2's DAV:group-membership names the owner's proxy-write
+					// URI and CS:calendar-proxy-write-for lists the owner.
+					user2, err := user2Principal(ctx, t)
+					if err != nil {
+						return err
+					}
+					if user2 == "" {
+						return nil
+					}
+					_, write, err := proxyChildren(ctx, t)
+					if err != nil {
+						return err
+					}
+					if write == "" {
+						t.Errorf("no calendar-proxy-write child principal found")
+						return nil
+					}
+					members, err := groupMembers(ctx, t, write)
+					if err != nil {
+						return err
+					}
+					updated := append([]string{}, members...)
+					found := false
+					for _, m := range updated {
+						if m == user2 {
+							found = true
+						}
+					}
+					if !found {
+						updated = append(updated, user2)
+					}
+					if _, err := setGroupMembers(ctx, t, write, updated); err != nil {
+						return err
+					}
+					owner := ownPrincipal(t)
+					resp, err := t.Client2.Do(ctx, client.Request{
+						Method: "PROPFIND",
+						Path:   strings.TrimPrefix(user2, "/"),
+						Body: dav.PropfindBody(false,
+							"<D:group-membership/>",
+							`<CS:calendar-proxy-write-for xmlns:CS="`+csNS+`"/>`),
+						Headers: map[string]string{"Depth": "0"},
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					ms, perr := dav.ParseMultistatus(resp.Body)
+					if perr != nil {
+						t.Errorf("parse: %v", perr)
+						return nil
+					}
+					normWrite := strings.TrimSuffix(write, "/")
+					inMembership := false
+					writeForOwner := false
+					for i := range ms.Responses {
+						for _, ps := range ms.Responses[i].Propstats {
+							if !strings.Contains(ps.Status, "200") {
+								continue
+							}
+							if strings.Contains(ps.Prop.InnerXML, "group-membership") {
+								for _, h := range hrefsIn(ps.Prop.InnerXML) {
+									if strings.TrimSuffix(h, "/") == normWrite {
+										inMembership = true
+									}
+								}
+							}
+							if strings.Contains(ps.Prop.InnerXML, "calendar-proxy-write-for") {
+								for _, h := range hrefsIn(ps.Prop.InnerXML) {
+									if strings.TrimSuffix(h, "/") == strings.TrimSuffix(owner, "/") {
+										writeForOwner = true
+									}
+								}
+							}
+						}
+					}
+					if !inMembership {
+						t.Errorf("user2 DAV:group-membership does not contain owner proxy-write URI %s", write)
+					}
+					if !writeForOwner {
+						t.Errorf("user2 CS:calendar-proxy-write-for does not list owner %s", owner)
 					}
 					return nil
 				},

@@ -143,7 +143,6 @@ CalendarServer and by sabre/dav ≥ 1.7.2 (2012; visible in real Nextcloud
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 13a.5 | N | search for an unknown email → 207 with an empty result set (not an error) | 207, empty |
 | 13a.6 | P | `principal-search-property-set` REPORT on the principals collection → 207 listing at least one searchable property (RFC 3744) | 207 + property list |
 
 ## 14. iTIP scheduling payload conformance (RFC 5546) — runs with section 6 (scheduling advertised)

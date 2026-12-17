@@ -193,6 +193,27 @@ func registerPPS(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "13a.5-pps-unknown-email-empty", Group: "principal-property-search", Kind: harness.Negative,
+				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// an unknown email is not an error: 207 with an empty result set
+					pc := strings.TrimPrefix(t.Feats.PrincipalCollections[0], "/")
+					body := principalPropertySearchBody(
+						`<CS:email-address-set xmlns:CS="`+csNS+`"/>`,
+						"mailto:nobody-13a-5@example.invalid",
+						`<D:displayname/><D:resourcetype/>`)
+					ms, resp, err := t.Fixtures.REPORT(ctx, pc, "0", body)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					if ms != nil && len(ms.Responses) != 0 {
+						t.Errorf("search for unknown email returned %d responses, want 0", len(ms.Responses))
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

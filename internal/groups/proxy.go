@@ -829,6 +829,22 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "7.15-options-calendar-proxy-token", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return proxyRequired(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					// §5.1: the calendar-proxy token appears in the DAV header
+					// of any resource supporting the feature, incl. calendars.
+					cal := mkCal(ctx, t, "cal-7-15", "VEVENT")
+					resp, err := t.Fixtures.Options(ctx, cal)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 200)
+					t.ExpectHeaderToken(resp.Headers, "DAV", "calendar-proxy")
+					return nil
+				},
+			},
 		},
 	})
 }

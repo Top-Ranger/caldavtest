@@ -94,7 +94,6 @@ they report `SKIP`.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 7.15 | P | `OPTIONS` on a calendar collection → `DAV` header contains `calendar-proxy` (§5.1: token on any resource supporting the feature) | 200 + token |
 | 7.16 | N | `PROPFIND` allprop on own principal does not return `CS:calendar-proxy-read-for` / `-write-for` (§5.3: SHOULD NOT appear in allprop) | 207, properties absent |
 
 ## 8. CardDAV (RFC 6352) — runs if `addressbook` in `DAV` and `addressbook-home-set` found

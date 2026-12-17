@@ -308,6 +308,24 @@ func csInviteAcceptShare(ctx context.Context, t *harness.T, cal, displayname, mo
 	return "", nil
 }
 
+// davShareBody builds a DAV:share-resource POST body (draft-pot-webdav-
+// resource-sharing-04) granting shareeHref the given access (read,
+// read-write, no-access).
+func davShareBody(shareeHref, access string) []byte {
+	a := `<D:read/>`
+	switch access {
+	case "read-write":
+		a = `<D:read-write/>`
+	case "no-access":
+		a = `<D:no-access/>`
+	}
+	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
+		`<D:share-resource xmlns:D="DAV:">` +
+		`<D:sharee><D:href>` + shareeHref + `</D:href>` +
+		`<D:share-access>` + a + `</D:share-access></D:sharee>` +
+		`</D:share-resource>`)
+}
+
 // csShareBody builds a CS:share POST body inviting href with the given mode
 // ("read-write" or "read").
 func csShareBody(shareeHref, commonName, mode string) []byte {
@@ -734,7 +752,49 @@ func registerSharing(r *harness.Runner) {
 		},
 	})
 	r.Register(harness.Group{
-		Name:  "sharing-dav",
-		Cases: []harness.Case{},
+		Name: "sharing-dav",
+		Cases: []harness.Case{
+			{
+				ID: "18.12-share-resource-read-mount-uri", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersDAV(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					sharee, err := user2Principal(ctx, t)
+					if err != nil {
+						return err
+					}
+					if sharee == "" {
+						return nil
+					}
+					cal := mkCal(ctx, t, "cal-18-12", "VEVENT")
+					resp, err := t.Fixtures.Request(ctx, "POST", cal, davShareBody(sharee, "read"), nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status < 200 || resp.Status >= 300 {
+						t.Errorf("DAV:share-resource POST: status %d, want 2xx", resp.Status)
+						return nil
+					}
+					home2, err := user2CalendarHome(ctx, t)
+					if err != nil || home2 == "" {
+						return err
+					}
+					pf, err := t.Client2.Do(ctx, client.Request{
+						Method:  "PROPFIND",
+						Path:    home2,
+						Body:    dav.PropfindBody(false, "<D:resourcetype/>", "<D:share-resource-uri/>"),
+						Headers: map[string]string{"Depth": "1"},
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(pf.Status, 207)
+					folded := normalizeWS(string(pf.Body))
+					if !strings.Contains(folded, "share-resource-uri") || !strings.Contains(folded, cal) {
+						t.Errorf("sharee mount does not show DAV:share-resource-uri pointing at /%s", cal)
+					}
+					return nil
+				},
+			},
+		},
 	})
 }

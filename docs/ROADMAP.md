@@ -180,7 +180,6 @@ levels) are out of scope. Sharee-side cases need a second account
 ### 18b. WebDAV resource sharing (`resource-sharing`) — DAV: namespace
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 18.12 | P | `DAV:share-resource` POST granting a `DAV:sharee` `DAV:read` access; sharee's mounted collection shows `DAV:share-resource-uri` pointing at the sharer's original resource (needs user2) | 2xx + 207 |
 | 18.13 | P | `DAV:share-resource` POST granting a `DAV:sharee` `DAV:read-write` access; sharee `PUT` into the mount succeeds (needs user2) | 201 |
 | 18.14 | P | `DAV:share-resource` POST with `DAV:share-access` of `DAV:no-access` revokes the sharee's access (draft -04 DTD: `share-access (read, read-write, no-access)`) (needs user2) | 2xx |
 | 18.15 | N | `DAV:share-resource` POST with malformed XML body | 400 |

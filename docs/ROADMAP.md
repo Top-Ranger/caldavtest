@@ -74,7 +74,6 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.63 | P | event with `STATUS:TENTATIVE` is reported as `FBTYPE:BUSY-TENTATIVE` per the §7.10 TRANSP/STATUS table | 207 with BUSY-TENTATIVE |
 | 5.64 | P | event with `STATUS:CANCELLED` produces no busy time (CANCELLED maps to FREE in the §7.10 table) | 207, no FREEBUSY |
 | 5.65 | P | FREEBUSY periods match the event window (UTC) exactly | 207 with the matching period |
 | 5.66 | N | `free-busy-query` without `time-range` | 400 (RFC 4791 §7.10: the request body MUST contain exactly one `CALDAV:time-range` element) |

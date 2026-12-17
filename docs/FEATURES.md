@@ -557,3 +557,4 @@ Nov 2012), implemented by Apple CalendarServer and sabre/dav.
 | 7.7 | P | add user2 to own `calendar-proxy-read`; delegate can `GET`/`PROPFIND` the owner's calendar objects (`DAV:read` granted, §5.4) (needs user2) | 200/207 | `7.7-proxy-read-get-propfind` |
 | 7.8 | P | proxy-write delegate's `current-user-privilege-set` on the owner's schedule outbox includes `CALDAV:schedule` (§5.4) (needs user2 + scheduling) | 207 + schedule privilege | `7.8-proxy-write-schedule-privilege` |
 | 7.9 | N | proxy-read-only delegate's `PUT` into the owner's calendar is refused (`DAV:write` only for read-write proxies, §5.4) (needs user2) | 403 | `7.9-proxy-read-put-403` |
+| 7.10 | N | principal in no proxy group is refused `PROPFIND`/`GET` on the owner's calendar (all-or-nothing, §5.4) (needs user2) | 403 | `7.10-non-proxy-principal-403` |

@@ -105,6 +105,23 @@ func setGroupMembers(ctx context.Context, t *harness.T, proxyHref string, member
 	return t.Fixtures.Request(ctx, "PROPPATCH", strings.TrimPrefix(proxyHref, "/"), body, nil)
 }
 
+// removeGroupMember rewrites DAV:group-member-set of a proxy principal
+// without the given member href.
+func removeGroupMember(ctx context.Context, t *harness.T, proxyHref, member string) error {
+	members, err := groupMembers(ctx, t, proxyHref)
+	if err != nil {
+		return err
+	}
+	updated := make([]string, 0, len(members))
+	for _, m := range members {
+		if m != member {
+			updated = append(updated, m)
+		}
+	}
+	_, err = setGroupMembers(ctx, t, proxyHref, updated)
+	return err
+}
+
 // registerProxy wires roadmap section 7 (Calendar Proxy, Apple caldav-proxy
 // draft, CS: namespace). Cases are added one roadmap test at a time;
 // delegate cases skip without -user2.
@@ -590,6 +607,55 @@ func registerProxy(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(resp.Status, 403)
+					return nil
+				},
+			},
+			{
+				ID: "7.10-non-proxy-principal-403", Group: "calendar-proxy", Kind: harness.Negative,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// §5.4: all-or-nothing — a principal in no proxy group is
+					// refused PROPFIND/GET on the owner's calendar.
+					user2, err := user2Principal(ctx, t)
+					if err != nil {
+						return err
+					}
+					if user2 == "" {
+						return nil
+					}
+					read, write, err := proxyChildren(ctx, t)
+					if err != nil {
+						return err
+					}
+					for _, g := range []string{read, write} {
+						if g == "" {
+							continue
+						}
+						if err := removeGroupMember(ctx, t, g, user2); err != nil {
+							return err
+						}
+					}
+					cal := mkCal(ctx, t, "cal-7-10", "VEVENT")
+					obj := cal + "/event-7-10.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8",
+						icalEvent("proxy-7-10@caldavtest.local", "20260606T100000Z", "20260606T110000Z", "no access")); err != nil {
+						return err
+					}
+					pf, err := t.Client2.Do(ctx, client.Request{
+						Method:  "PROPFIND",
+						Path:    "/" + cal,
+						Body:    dav.PropfindBody(false, "<D:resourcetype/>"),
+						Headers: map[string]string{"Depth": "0"},
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(pf.Status, 403)
+					g, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: "/" + obj})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(g.Status, 403)
 					return nil
 				},
 			},

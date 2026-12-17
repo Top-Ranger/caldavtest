@@ -177,7 +177,6 @@ levels) are out of scope. Sharee-side cases need a second account
 ### 18a. CalendarServer sharing (`calendarserver-sharing`) — CS: namespace
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 18.6 | P | `CS:invite-reply` POST (accept) to the sharee home set; shared collection then appears in the sharee's home set (needs user2) | 2xx + 207 |
 | 18.7 | P | `CS:invite-reply` POST (decline); collection stays out of the sharee home, owner sees declined (needs user2) | 2xx + 207 |
 | 18.8 | N | `CS:share` POST by a principal that does not own the collection | 403 |
 | 18.9 | N | `CS:share` POST with an unknown sharee principal href | 403/409 |

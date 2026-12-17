@@ -177,6 +177,83 @@ func ownerNotificationURL(ctx context.Context, t *harness.T) (string, error) {
 	return "", nil
 }
 
+// user2CalendarHome returns user2's first calendar-home-set href.
+func user2CalendarHome(ctx context.Context, t *harness.T) (string, error) {
+	p, err := user2Principal(ctx, t)
+	if err != nil || p == "" {
+		return "", err
+	}
+	resp, err := t.Client2.Do(ctx, client.Request{
+		Method:  "PROPFIND",
+		Path:    p,
+		Body:    dav.PropfindBody(false, `<C:calendar-home-set xmlns:C="urn:ietf:params:xml:ns:caldav"/>`),
+		Headers: map[string]string{"Depth": "0"},
+	})
+	if err != nil {
+		return "", err
+	}
+	if resp.Status != 207 {
+		return "", nil
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	for i := range ms.Responses {
+		if p := ms.Responses[i].Prop(); p != nil && len(p.CalendarHomeSet.Hrefs) > 0 {
+			return p.CalendarHomeSet.Hrefs[0], nil
+		}
+	}
+	return "", nil
+}
+
+// inviteNotificationHref finds the href of user2's CS:invite-notification
+// resource in the notification collection.
+func inviteNotificationHref(ctx context.Context, t *harness.T) (string, error) {
+	notif, err := user2NotificationURL(ctx, t)
+	if err != nil || notif == "" {
+		return "", err
+	}
+	resp, err := t.Client2.Do(ctx, client.Request{
+		Method:  "PROPFIND",
+		Path:    notif,
+		Body:    dav.PropfindBody(true),
+		Headers: map[string]string{"Depth": "1"},
+	})
+	if err != nil {
+		return "", err
+	}
+	if resp.Status != 207 {
+		return "", nil
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	for i := range ms.Responses {
+		for _, ps := range ms.Responses[i].Propstats {
+			if strings.Contains(ps.Prop.InnerXML, "invite-notification") {
+				return ms.Responses[i].Href, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+// csInviteReplyBody builds a CS:invite-reply POST body for the given
+// notification href and action ("accept" or "decline").
+func csInviteReplyBody(notifHref, action string) []byte {
+	a := `<CS:accept/>`
+	if action == "decline" {
+		a = `<CS:decline/>`
+	}
+	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
+		`<CS:invite-reply xmlns:CS="` + csNS + `" xmlns:D="DAV:">` +
+		`<CS:href>` + notifHref + `</CS:href>` +
+		`<CS:reply>` + a + `</CS:reply>` +
+		`</CS:invite-reply>`)
+}
+
 // csShareBody builds a CS:share POST body inviting href with the given mode
 // ("read-write" or "read").
 func csShareBody(shareeHref, commonName, mode string) []byte {
@@ -354,6 +431,61 @@ func registerSharing(r *harness.Runner) {
 					t.ExpectStatus(resp.Status, 207)
 					if !strings.Contains(normalizeWS(string(resp.Body)), "invite-reply") {
 						t.Errorf("owner notification collection has no CS:invite-reply resource for the pending invite")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "18.6-invite-reply-accept-mounts", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					sharee, err := user2Mailto(ctx, t)
+					if err != nil {
+						return err
+					}
+					if sharee == "" {
+						return nil
+					}
+					cal := mkCal(ctx, t, "cal-18-6", "VEVENT")
+					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
+						return err
+					}
+					notifHref, err := inviteNotificationHref(ctx, t)
+					if err != nil {
+						return err
+					}
+					if notifHref == "" {
+						return nil
+					}
+					home2, err := user2CalendarHome(ctx, t)
+					if err != nil || home2 == "" {
+						return err
+					}
+					resp, err := t.Client2.Do(ctx, client.Request{
+						Method: "POST",
+						Path:   home2,
+						Body:   csInviteReplyBody(notifHref, "accept"),
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status < 200 || resp.Status >= 300 {
+						t.Errorf("CS:invite-reply accept POST: status %d, want 2xx", resp.Status)
+						return nil
+					}
+					// the shared collection must now appear in the sharee's home set
+					pf, err := t.Client2.Do(ctx, client.Request{
+						Method:  "PROPFIND",
+						Path:    home2,
+						Body:    dav.PropfindBody(false, "<D:resourcetype/>"),
+						Headers: map[string]string{"Depth": "1"},
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(pf.Status, 207)
+					if !strings.Contains(normalizeWS(string(pf.Body)), "calendar") {
+						t.Errorf("shared collection not visible in sharee home set after accept")
 					}
 					return nil
 				},

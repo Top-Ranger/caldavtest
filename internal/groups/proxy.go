@@ -540,6 +540,59 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "7.9-proxy-read-put-403", Group: "calendar-proxy", Kind: harness.Negative,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// §5.4: DAV:write is granted only to read-write proxies; a
+					// read-only delegate's PUT must be refused.
+					user2, err := user2Principal(ctx, t)
+					if err != nil {
+						return err
+					}
+					if user2 == "" {
+						return nil
+					}
+					read, _, err := proxyChildren(ctx, t)
+					if err != nil {
+						return err
+					}
+					if read == "" {
+						t.Errorf("no calendar-proxy-read child principal found")
+						return nil
+					}
+					members, err := groupMembers(ctx, t, read)
+					if err != nil {
+						return err
+					}
+					updated := append([]string{}, members...)
+					found := false
+					for _, m := range updated {
+						if m == user2 {
+							found = true
+						}
+					}
+					if !found {
+						updated = append(updated, user2)
+					}
+					if _, err := setGroupMembers(ctx, t, read, updated); err != nil {
+						return err
+					}
+					cal := mkCal(ctx, t, "cal-7-9", "VEVENT")
+					evt := icalEvent("proxy-7-9@caldavtest.local", "20260605T100000Z", "20260605T110000Z", "should be refused")
+					resp, err := t.Client2.Do(ctx, client.Request{
+						Method:  "PUT",
+						Path:    "/" + cal + "/event-7-9.ics",
+						Body:    evt,
+						Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8"},
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

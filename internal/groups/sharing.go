@@ -209,7 +209,7 @@ func user2CalendarHome(ctx context.Context, t *harness.T) (string, error) {
 
 // inviteNotificationHref finds the href of user2's CS:invite-notification
 // resource in the notification collection.
-func inviteNotificationHref(ctx context.Context, t *harness.T) (string, error) {
+func inviteNotificationHref(ctx context.Context, t *harness.T, cal string) (string, error) {
 	notif, err := user2NotificationURL(ctx, t)
 	if err != nil || notif == "" {
 		return "", err
@@ -231,26 +231,70 @@ func inviteNotificationHref(ctx context.Context, t *harness.T) (string, error) {
 		return "", err
 	}
 	for i := range ms.Responses {
+		invite := false
 		for _, ps := range ms.Responses[i].Propstats {
 			if strings.Contains(ps.Prop.InnerXML, "invite-notification") {
-				return ms.Responses[i].Href, nil
+				invite = true
 			}
+		}
+		if !invite {
+			continue
+		}
+		body, err := inviteNotificationBody(ctx, t, ms.Responses[i].Href)
+		if err != nil {
+			return "", err
+		}
+		if strings.Contains(body, "/"+cal) {
+			return ms.Responses[i].Href, nil
 		}
 	}
 	return "", nil
 }
 
-// csInviteReplyBody builds a CS:invite-reply POST body for the given
-// notification href and action ("accept" or "decline").
-func csInviteReplyBody(notifHref, action string) []byte {
-	a := `<CS:accept/>`
+func inviteNotificationBody(ctx context.Context, t *harness.T, notifHref string) (string, error) {
+	resp, err := t.Client2.Do(ctx, client.Request{
+		Method: "GET",
+		Path:   notifHref,
+	})
+	if err != nil {
+		return "", err
+	}
+	if resp.Status != 200 {
+		return "", nil
+	}
+	return string(resp.Body), nil
+}
+
+// inviteUID extracts the CS:uid of the invitation a notification names.
+func inviteUID(notifBody string) string {
+	folded := normalizeWS(notifBody)
+	i := strings.Index(folded, "<uid")
+	if i < 0 {
+		return ""
+	}
+	rest := folded[i:]
+	if j := strings.Index(rest, ">"); j >= 0 {
+		rest = rest[j+1:]
+		if k := strings.Index(rest, "<"); k >= 0 {
+			return strings.TrimSpace(rest[:k])
+		}
+	}
+	return ""
+}
+
+// csInviteReplyBody builds the CS:invite-reply POST body of the Apple
+// sharing draft (Section 5.4.1): the reply is identified by the invite
+// uid and the URL of the shared calendar.
+func csInviteReplyBody(uid, hosturl, action string) []byte {
+	a := `<CS:invite-accepted/>`
 	if action == "decline" {
-		a = `<CS:decline/>`
+		a = `<CS:invite-declined/>`
 	}
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
 		`<CS:invite-reply xmlns:CS="` + csNS + `" xmlns:D="DAV:">` +
-		`<CS:href>` + notifHref + `</CS:href>` +
-		`<CS:reply>` + a + `</CS:reply>` +
+		a +
+		`<CS:hosturl><D:href>` + hosturl + `</D:href></CS:hosturl>` +
+		`<CS:in-reply-to>` + uid + `</CS:in-reply-to>` +
 		`</CS:invite-reply>`)
 }
 
@@ -268,8 +312,12 @@ func csInviteAcceptShare(ctx context.Context, t *harness.T, cal, displayname, mo
 	if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", mode), nil); err != nil {
 		return "", err
 	}
-	notifHref, err := inviteNotificationHref(ctx, t)
+	notifHref, err := inviteNotificationHref(ctx, t, cal)
 	if err != nil || notifHref == "" {
+		return "", err
+	}
+	notifBody, err := inviteNotificationBody(ctx, t, notifHref)
+	if err != nil {
 		return "", err
 	}
 	home2, err := user2CalendarHome(ctx, t)
@@ -279,7 +327,7 @@ func csInviteAcceptShare(ctx context.Context, t *harness.T, cal, displayname, mo
 	if _, err := t.Client2.Do(ctx, client.Request{
 		Method: "POST",
 		Path:   home2,
-		Body:   csInviteReplyBody(notifHref, "accept"),
+		Body:   csInviteReplyBody(inviteUID(notifBody), "/"+cal, "accept"),
 	}); err != nil {
 		return "", err
 	}
@@ -367,9 +415,9 @@ func csShareBody(shareeHref, commonName, mode string) []byte {
 	}
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
 		`<CS:share xmlns:CS="` + csNS + `" xmlns:D="DAV:">` +
-		`<CS:href>` + shareeHref + `</CS:href>` +
+		`<CS:set><D:href>` + shareeHref + `</D:href>` +
 		`<CS:common-name>` + commonName + `</CS:common-name>` + m +
-		`</CS:share>`)
+		`</CS:set></CS:share>`)
 }
 
 // registerSharing wires roadmap section 18 (sharing drafts). Cases are
@@ -482,26 +530,37 @@ func registerSharing(r *harness.Runner) {
 					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
 						return err
 					}
-					notif, err := user2NotificationURL(ctx, t)
+					_, resp, err := t.Fixtures.Propfind(ctx, cal, "0", false, `<CS:invite xmlns:CS="`+csNS+`"/>`)
 					if err != nil {
 						return err
 					}
-					if notif == "" {
+					t.ExpectMultistatus(resp)
+					invite := normalizeWS(string(resp.Body))
+					if !strings.Contains(invite, sharee) {
+						t.Errorf("CS:invite property does not list sharee %q", sharee)
+					}
+					// Servers may share instantly (the sharee is mounted and
+					// invite-accepted right away) or run the invitation process
+					// (invite-noresponse, an invite-notification to answer).
+					// Only the latter has a notification to inspect.
+					if strings.Contains(invite, "invite-accepted") {
 						return nil
 					}
-					resp, err := t.Client2.Do(ctx, client.Request{
-						Method:  "PROPFIND",
-						Path:    notif,
-						Body:    dav.PropfindBody(false, `<CS:invite-notification xmlns:CS="`+csNS+`"/>`),
-						Headers: map[string]string{"Depth": "1"},
-					})
+					notifHref, err := inviteNotificationHref(ctx, t, cal)
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 207)
-					folded := normalizeWS(string(resp.Body))
+					if notifHref == "" {
+						t.Errorf("user2 notification collection has no CS:invite-notification for %s", cal)
+						return nil
+					}
+					notifBody, err := inviteNotificationBody(ctx, t, notifHref)
+					if err != nil {
+						return err
+					}
+					folded := normalizeWS(notifBody)
 					if !strings.Contains(folded, "invite-notification") {
-						t.Errorf("user2 notification collection has no CS:invite-notification resource")
+						t.Errorf("notification %s is not a CS:invite-notification", notifHref)
 					}
 					if !strings.Contains(folded, "cal-18-4") {
 						t.Errorf("CS:invite-notification does not name the shared collection cal-18-4")
@@ -527,12 +586,16 @@ func registerSharing(r *harness.Runner) {
 					// The CS:invite-reply notification only lands in the
 					// owner's notification collection after the sharee
 					// replies, so the sharee must accept the invite first.
-					notifHref, err := inviteNotificationHref(ctx, t)
+					notifHref, err := inviteNotificationHref(ctx, t, cal)
 					if err != nil {
 						return err
 					}
 					if notifHref == "" {
 						return nil
+					}
+					notifBody, err := inviteNotificationBody(ctx, t, notifHref)
+					if err != nil {
+						return err
 					}
 					home2, err := user2CalendarHome(ctx, t)
 					if err != nil || home2 == "" {
@@ -541,7 +604,7 @@ func registerSharing(r *harness.Runner) {
 					if _, err := t.Client2.Do(ctx, client.Request{
 						Method: "POST",
 						Path:   home2,
-						Body:   csInviteReplyBody(notifHref, "accept"),
+						Body:   csInviteReplyBody(inviteUID(notifBody), "/"+cal, "accept"),
 					}); err != nil {
 						return err
 					}
@@ -582,12 +645,16 @@ func registerSharing(r *harness.Runner) {
 					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
 						return err
 					}
-					notifHref, err := inviteNotificationHref(ctx, t)
+					notifHref, err := inviteNotificationHref(ctx, t, cal)
 					if err != nil {
 						return err
 					}
 					if notifHref == "" {
 						return nil
+					}
+					notifBody, err := inviteNotificationBody(ctx, t, notifHref)
+					if err != nil {
+						return err
 					}
 					home2, err := user2CalendarHome(ctx, t)
 					if err != nil || home2 == "" {
@@ -596,7 +663,7 @@ func registerSharing(r *harness.Runner) {
 					resp, err := t.Client2.Do(ctx, client.Request{
 						Method: "POST",
 						Path:   home2,
-						Body:   csInviteReplyBody(notifHref, "accept"),
+						Body:   csInviteReplyBody(inviteUID(notifBody), "/"+cal, "accept"),
 					})
 					if err != nil {
 						return err
@@ -649,12 +716,16 @@ func registerSharing(r *harness.Runner) {
 					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
 						return err
 					}
-					notifHref, err := inviteNotificationHref(ctx, t)
+					notifHref, err := inviteNotificationHref(ctx, t, cal)
 					if err != nil {
 						return err
 					}
 					if notifHref == "" {
 						return nil
+					}
+					notifBody, err := inviteNotificationBody(ctx, t, notifHref)
+					if err != nil {
+						return err
 					}
 					home2, err := user2CalendarHome(ctx, t)
 					if err != nil || home2 == "" {
@@ -663,7 +734,7 @@ func registerSharing(r *harness.Runner) {
 					resp, err := t.Client2.Do(ctx, client.Request{
 						Method: "POST",
 						Path:   home2,
-						Body:   csInviteReplyBody(notifHref, "decline"),
+						Body:   csInviteReplyBody(inviteUID(notifBody), "/"+cal, "decline"),
 					})
 					if err != nil {
 						return err

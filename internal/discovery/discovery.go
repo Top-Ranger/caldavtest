@@ -21,6 +21,9 @@ type CollectionInfo struct {
 type Features struct {
 	DAVTokens              map[string]bool
 	Allow                  map[string]bool
+	// DavBase is the server path that serves the DAV root: the
+	// well-known redirect target when one exists (RFC 5785), else "/".
+	DavBase                string
 	HasCalendar            bool
 	HasAddressbook         bool
 	HasACL                 bool
@@ -82,29 +85,60 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 		DAVTokens: map[string]bool{},
 		Allow:     map[string]bool{},
 	}
-	resp, err := cl.Do(ctx, client.Request{Method: "OPTIONS", Path: "/"})
-	if err != nil {
-		return nil, err
-	}
-	for _, tok := range strings.Split(resp.Headers.Get("DAV"), ",") {
-		if tok = strings.ToLower(strings.TrimSpace(tok)); tok != "" {
-			f.DAVTokens[tok] = true
+	base := "/"
+	if cfg.WellKnown {
+		if loc := probeWellKnown(ctx, cl); loc != "" {
+			base = loc
 		}
 	}
-	for _, m := range strings.Split(resp.Headers.Get("Allow"), ",") {
-		if m = strings.ToUpper(strings.TrimSpace(m)); m != "" {
-			f.Allow[m] = true
+	f.DavBase = base
+
+	// Collect compliance tokens from the DAV base. RFC 4918 §10.1 makes the
+	// DAV header resource-specific, so also probe the principal once known and
+	// union the tokens: a server may advertise calendar-access only on
+	// calendar-supporting resources, not on the root.
+	collectOptions := func(path string) {
+		resp, err := cl.Do(ctx, client.Request{Method: "OPTIONS", Path: path})
+		if err != nil {
+			return
 		}
-	}
-	// RFC 5323 §4.1: search grammars are advertised in the DASL header
-	// (e.g. "DASL: <DAV:basicsearch>"), not in the DAV header.
-	for _, v := range resp.Headers.Values("DASL") {
-		for _, tok := range strings.Split(v, ",") {
-			tok = strings.ToLower(strings.Trim(strings.TrimSpace(tok), "<>"))
-			if tok != "" {
+		for _, tok := range strings.Split(resp.Headers.Get("DAV"), ",") {
+			if tok = strings.ToLower(strings.TrimSpace(tok)); tok != "" {
 				f.DAVTokens[tok] = true
 			}
 		}
+		for _, m := range strings.Split(resp.Headers.Get("Allow"), ",") {
+			if m = strings.ToUpper(strings.TrimSpace(m)); m != "" {
+				f.Allow[m] = true
+			}
+		}
+		// RFC 5323 §4.1: search grammars are advertised in the DASL header
+		// (e.g. "DASL: <DAV:basicsearch>"), not in the DAV header.
+		for _, v := range resp.Headers.Values("DASL") {
+			for _, tok := range strings.Split(v, ",") {
+				tok = strings.ToLower(strings.Trim(strings.TrimSpace(tok), "<>"))
+				if tok != "" {
+					f.DAVTokens[tok] = true
+				}
+			}
+		}
+	}
+	collectOptions(base)
+
+	principalHref := ""
+	if ms, err := propfind(ctx, cl, base, false, "<D:current-user-principal/>"); err == nil {
+		for _, r := range ms.Responses {
+			if p := r.Prop(); p != nil && p.CurrentUserPrincipal.Href != "" {
+				principalHref = p.CurrentUserPrincipal.Href
+				break
+			}
+		}
+	}
+	if principalHref == "" {
+		principalHref = base
+	}
+	if principalHref != base {
+		collectOptions(principalHref)
 	}
 	f.HasCalendar = f.DAVTokens["calendar-access"]
 	f.HasAddressbook = f.DAVTokens["addressbook"]
@@ -121,25 +155,6 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 	f.HasRedirectRefs = f.DAVTokens["redirectrefs"]
 	f.HasQuota = f.DAVTokens["quota"]
 
-	base := "/"
-	if cfg.WellKnown {
-		if loc := probeWellKnown(ctx, cl); loc != "" {
-			base = loc
-		}
-	}
-
-	principalHref := ""
-	if ms, err := propfind(ctx, cl, base, false, "<D:current-user-principal/>"); err == nil {
-		for _, r := range ms.Responses {
-			if p := r.Prop(); p != nil && p.CurrentUserPrincipal.Href != "" {
-				principalHref = p.CurrentUserPrincipal.Href
-				break
-			}
-		}
-	}
-	if principalHref == "" {
-		principalHref = base
-	}
 	f.CurrentPrincipal = principalHref
 
 	if ms, err := propfind(ctx, cl, principalHref, false,

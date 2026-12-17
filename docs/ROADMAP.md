@@ -68,10 +68,10 @@ Legend: **P** = positive test, **N** = negative test.
 |---|------|------|----------|
 | 5.48 | P | `PROPFIND` for `CALDAV:supported-collation-set` on a calendar collection | 207 listing at least one collation |
 | 5.49 | P | `calendar-query` `text-match` with `collation="i;ascii-casemap"` matches a differing US-ASCII case | 207 with the event |
-| 5.50 | P | `text-match` with `collation="i;unicode-casemap"` folds non-ASCII case (Ä vs ä) | 207 with the event |
+| 5.50 | P | `text-match` with `collation="i;unicode-casemap"` folds non-ASCII case (Ä vs ä) — only if that collation is advertised (RFC 4791 §7.5 requires only `i;ascii-casemap` and `i;octet`; other collations such as `i;unicode-casemap` are optional) | 207 with the event |
 | 5.51 | P | `text-match` with `collation="i;octet"` is byte-exact: a case difference does not match | 207 without the event |
-| 5.52 | P | `text-match` without a `collation` attribute uses the server default (case-insensitive) | 207 with the event |
-| 5.53 | N | `text-match` with an unadvertised collation | 403 with `CALDAV:supported-collation` precondition |
+| 5.52 | P | `text-match` without a `collation` attribute uses the default `i;ascii-casemap` collation (RFC 4791 §9.7.5), i.e. case-insensitive ASCII matching | 207 with the event |
+| 5.53 | N | `text-match` with a collation not listed in `supported-collation-set` | 403 with `CALDAV:supported-collation` precondition (RFC 4791 §7.5: the server MUST respond with this precondition error) |
 
 ### 5e. Partial calendar-data (RFC 4791 §9.6)
 | # | Type | Test | Expected |
@@ -81,18 +81,20 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.56 | P | `<allcomp/>` includes nested sub-components (VALARM inside VEVENT) | 207 with VALARM |
 | 5.57 | P | partial `calendar-data` selection in `calendar-multiget` | 207, only requested props |
 | 5.58 | N | `prop` directly under `calendar-data` (not inside `comp`) | 400 |
-| 5.59 | N | `expand` combined with `comp`/`prop` selection (forbidden by RFC 4791 §9.6.5) | 400 |
-| 5.60 | N | `expand` with non-UTC `start` or `end` ≤ `start` | 400 |
-| 5.61 | N | `limit-recurrence-set` with `end` ≤ `start` or non-UTC | 400 |
+| 5.59 | P | `expand` combined with `comp`/`prop` selection is valid per the RFC 4791 §9.6 DTD (`calendar-data (comp?, (expand | limit-recurrence-set)?, limit-freebusy-set?)`); the server returns expanded instances containing only the selected properties | 207, expanded + partial props |
+| 5.60 | N | `expand` with non-UTC `start` or with `end` ≤ `start` (RFC 4791 §9.6.5: both attributes are date with UTC time and `end` MUST be greater than `start`) | 400 |
+| 5.61 | N | `limit-recurrence-set` with `end` ≤ `start` or non-UTC (RFC 4791 §9.6.6 imposes the same attribute rules) | 400 |
 
-### 5f. Free-busy aggregation (RFC 4791 §7.8, RFC 6638 §4)
+### 5f. Free-busy aggregation (RFC 4791 §7.10)
+Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered, and the `FBTYPE` value SHOULD be derived from the TRANSP/STATUS table (`STATUS:CANCELLED` → FREE, `STATUS:TENTATIVE` → BUSY-TENTATIVE).
+
 | # | Type | Test | Expected |
 |---|------|------|----------|
 | 5.62 | P | event with `TRANSP:TRANSPARENT` produces no BUSY period in `free-busy-query` | 207, no FREEBUSY overlapping it |
-| 5.63 | P | event with `STATUS:TENTATIVE` is reported as `FBTYPE:BUSY-TENTATIVE` | 207 with BUSY-TENTATIVE |
-| 5.64 | P | event with `STATUS:CANCELLED` produces no busy time | 207, no FREEBUSY |
+| 5.63 | P | event with `STATUS:TENTATIVE` is reported as `FBTYPE:BUSY-TENTATIVE` per the §7.10 TRANSP/STATUS table | 207 with BUSY-TENTATIVE |
+| 5.64 | P | event with `STATUS:CANCELLED` produces no busy time (CANCELLED maps to FREE in the §7.10 table) | 207, no FREEBUSY |
 | 5.65 | P | FREEBUSY periods match the event window (UTC) exactly | 207 with the matching period |
-| 5.66 | N | `free-busy-query` without `time-range` | 400 (RFC 4791 §7.8.2 requires it) |
+| 5.66 | N | `free-busy-query` without `time-range` | 400 (RFC 4791 §7.10: the request body MUST contain exactly one `CALDAV:time-range` element) |
 
 ## 6. CalDAV scheduling (RFC 6638) — runs if `schedule-inbox-URL`/`schedule-outbox-URL` advertised
 
@@ -105,7 +107,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 6.21 | P | `PUT` of a scheduling object (ORGANIZER + ATTENDEE) → 201 with `Schedule-Tag` header; `PROPFIND CALDAV:schedule-tag` returns the same value | 201 + matching property |
 | 6.22 | P | `PUT` with `If-Schedule-Tag-Match` equal to the current tag | 204 |
 | 6.23 | N | `PUT` with a stale `If-Schedule-Tag-Match` | 412 |
-| 6.24 | N | `If-Schedule-Tag-Match: *` on an object with no schedule-tag | 412 |
+| 6.24 | N | `PROPPATCH` attempting to set `CALDAV:schedule-tag` (protected property, RFC 6638 §9.3) | 403 propstat |
 | 6.25 | P | `DELETE` with the correct `If-Schedule-Tag-Match` | 204 |
 
 ## 7. Calendar Proxy — removed (not defined by RFC 6638)
@@ -222,9 +224,9 @@ levels) are out of scope. Sharee-side cases need a second account
 ### 18b. WebDAV resource sharing (`resource-sharing`) — DAV: namespace
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 18.12 | P | `DAV:share-resource` POST with `read` access; sharee's mounted collection shows `DAV:shared-url` (needs user2) | 2xx + 207 |
-| 18.13 | P | `DAV:share-resource` POST with `read-write`; sharee `PUT` into the mount succeeds (needs user2) | 201 |
-| 18.14 | P | `DAV:share-resource` POST with `no-access` removes the share (needs user2) | 2xx |
+| 18.12 | P | `DAV:share-resource` POST granting a `DAV:sharee` `DAV:read` access; sharee's mounted collection shows `DAV:share-resource-uri` pointing at the sharer's original resource (needs user2) | 2xx + 207 |
+| 18.13 | P | `DAV:share-resource` POST granting a `DAV:sharee` `DAV:read-write` access; sharee `PUT` into the mount succeeds (needs user2) | 201 |
+| 18.14 | P | `DAV:share-resource` POST with `DAV:share-access` of `DAV:no-access` revokes the sharee's access (draft -04 DTD: `share-access (read, read-write, no-access)`) (needs user2) | 2xx |
 | 18.15 | N | `DAV:share-resource` POST with malformed XML body | 400 |
 
 ---

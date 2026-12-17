@@ -82,3 +82,25 @@ func TestNormalizePath(t *testing.T) {
 		}
 	}
 }
+
+func TestEscapedHrefIsNotDoubleEncoded(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.RequestURI
+		w.WriteHeader(204)
+	}))
+	defer srv.Close()
+	c, err := New(config.ClientConfig{Server: srv.URL, User: "alice@example.com", Password: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Do(context.Background(), Request{Method: "GET", Path: "/dav/cal/alice%40example.com/a%20b/"}); err != nil {
+		t.Fatal(err)
+	}
+	if got != "/dav/cal/alice%40example.com/a%20b/" {
+		t.Errorf("request URI = %q", got)
+	}
+	if uri := c.requestURI("/dav/cal/alice%40example.com/"); uri != "/dav/cal/alice%40example.com/" {
+		t.Errorf("requestURI = %q", uri)
+	}
+}

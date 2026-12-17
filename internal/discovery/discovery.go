@@ -102,14 +102,18 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 		if err != nil {
 			return
 		}
-		for _, tok := range strings.Split(resp.Headers.Get("DAV"), ",") {
-			if tok = strings.ToLower(strings.TrimSpace(tok)); tok != "" {
-				f.DAVTokens[tok] = true
+		for _, v := range resp.Headers.Values("DAV") {
+			for _, tok := range strings.Split(v, ",") {
+				if tok = strings.ToLower(strings.TrimSpace(tok)); tok != "" {
+					f.DAVTokens[tok] = true
+				}
 			}
 		}
-		for _, m := range strings.Split(resp.Headers.Get("Allow"), ",") {
-			if m = strings.ToUpper(strings.TrimSpace(m)); m != "" {
-				f.Allow[m] = true
+		for _, v := range resp.Headers.Values("Allow") {
+			for _, m := range strings.Split(v, ",") {
+				if m = strings.ToUpper(strings.TrimSpace(m)); m != "" {
+					f.Allow[m] = true
+				}
 			}
 		}
 		// RFC 5323 §4.1: search grammars are advertised in the DASL header

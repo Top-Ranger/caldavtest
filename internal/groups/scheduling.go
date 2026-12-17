@@ -267,7 +267,7 @@ func registerScheduling(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatusIn(resp.Status, 200, 204)
-					if a := resp.Headers.Get("Allow"); a != "" && !strings.Contains(strings.ToUpper(a), "POST") {
+					if a := strings.Join(resp.Headers.Values("Allow"), ","); a != "" && !strings.Contains(strings.ToUpper(a), "POST") {
 						t.Errorf("OPTIONS on scheduling outbox: Allow %q lacks POST", a)
 					}
 					return nil

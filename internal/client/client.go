@@ -153,6 +153,16 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	return nil, lastErr
 }
 
+func setEscapedPath(u *url.URL, escaped string) {
+	if decoded, err := url.PathUnescape(escaped); err == nil {
+		u.Path = decoded
+		u.RawPath = escaped
+		return
+	}
+	u.Path = escaped
+	u.RawPath = ""
+}
+
 func (c *Client) requestURI(path string) string {
 	if u, err := url.Parse(path); err == nil && u.IsAbs() {
 		uri := u.RequestURI()
@@ -164,11 +174,10 @@ func (c *Client) requestURI(path string) string {
 	u := *c.baseURL
 	bp := strings.TrimSuffix(u.Path, "/")
 	if bp != "" && (path == bp || strings.HasPrefix(path, bp+"/")) {
-		u.Path = path
+		setEscapedPath(&u, path)
 	} else {
-		u.Path = bp + path
+		setEscapedPath(&u, bp+path)
 	}
-	u.RawPath = ""
 	uri := u.RequestURI()
 	if uri == "" {
 		uri = "/"
@@ -209,11 +218,10 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 		u := *c.baseURL
 		bp := strings.TrimSuffix(u.Path, "/")
 		if bp != "" && (url == bp || strings.HasPrefix(url, bp+"/")) {
-			u.Path = url
+			setEscapedPath(&u, url)
 		} else {
-			u.Path = bp + url
+			setEscapedPath(&u, bp+url)
 		}
-		u.RawPath = ""
 		url = u.String()
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, req.Method, url, bytes.NewReader(req.Body))

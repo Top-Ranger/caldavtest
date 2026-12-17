@@ -74,8 +74,6 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.66 | N | `free-busy-query` without `time-range` | 400 (RFC 4791 §7.10: the request body MUST contain exactly one `CALDAV:time-range` element) |
-
 ## 6. CalDAV scheduling (RFC 6638) — runs if `schedule-inbox-URL`/`schedule-outbox-URL` advertised
 
 | # | Type | Test | Expected |

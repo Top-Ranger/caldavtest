@@ -94,15 +94,20 @@ they report `SKIP`.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 7.1 | P | `PROPFIND` own principal, Depth:1 → `calendar-proxy-read` and `calendar-proxy-write` child principals with matching `CS:` resourcetype | 207 + both resourcetypes |
-| 7.2 | P | `PROPFIND` own principal for `CS:calendar-proxy-read-for` / `CS:calendar-proxy-write-for` → well-formed (possibly empty) href lists | 207 |
-| 7.3 | P | add user2 to own `calendar-proxy-write` principal's `DAV:group-member-set` via `PROPPATCH`; `CS:calendar-proxy-write-for` then lists user2 (needs user2) | 2xx + 207, href present |
-| 7.4 | P | proxy-write delegate (user2) `PUT`s an event into the owner's calendar and reads it back with `PROPFIND` (needs user2) | 201 + 207 |
-| 7.5 | P | add user2 to own `calendar-proxy-read` principal; delegate can `GET`/`PROPFIND` the owner's calendar objects (needs user2) | 200/207 |
-| 7.6 | N | proxy-read-only delegate's `PUT` into the owner's calendar is refused (needs user2) | 403 |
-| 7.7 | N | principal in no proxy group is refused `PROPFIND`/`GET` on the owner's calendar (needs user2) | 403 |
-| 7.8 | N | `PROPPATCH` of another user's proxy principal `DAV:group-member-set` by a non-owner is refused (needs user2) | 403 |
-| 7.9 | N | `PROPPATCH` setting `DAV:group-member-set` with a non-principal href on own proxy principal is refused | 400/409 |
+| 7.1 | P | `PROPFIND` own principal → `resourcetype` contains both `DAV:principal` and `DAV:collection` (draft §5.2: principal must be a collection) | 207 + both |
+| 7.2 | P | `PROPFIND` own principal, Depth:1 → child principals with `CS:calendar-proxy-read` / `CS:calendar-proxy-write` in `resourcetype` (§5.2) | 207 + both resourcetypes |
+| 7.3 | P | `PROPFIND` own principal for `CS:calendar-proxy-read-for` / `CS:calendar-proxy-write-for` → well-formed (possibly empty) href lists (§5.3) | 207 |
+| 7.4 | P | owner `PROPPATCH`es `DAV:group-member-set` on own `calendar-proxy-write` child, adding user2; `group-member-set` then lists user2 (§5.2) (needs user2) | 2xx + 207, href present |
+| 7.5 | P | on user2's principal: `DAV:group-membership` contains the owner's `calendar-proxy-write` URI, and `CS:calendar-proxy-write-for` lists the owner (§5.2/§5.3) (needs user2) | 207 + both hrefs |
+| 7.6 | P | proxy-write delegate (user2) `PUT`s an event into the owner's calendar and reads it back (`DAV:write` granted, §5.4) (needs user2) | 201 + 207 |
+| 7.7 | P | add user2 to own `calendar-proxy-read`; delegate can `GET`/`PROPFIND` the owner's calendar objects (`DAV:read` granted, §5.4) (needs user2) | 200/207 |
+| 7.8 | P | proxy-write delegate's `current-user-privilege-set` on the owner's schedule outbox includes `CALDAV:schedule` (§5.4) (needs user2 + scheduling) | 207 + schedule privilege |
+| 7.9 | N | proxy-read-only delegate's `PUT` into the owner's calendar is refused (`DAV:write` only for read-write proxies, §5.4) (needs user2) | 403 |
+| 7.10 | N | principal in no proxy group is refused `PROPFIND`/`GET` on the owner's calendar (all-or-nothing, §5.4) (needs user2) | 403 |
+| 7.11 | N | after removing user2 from the proxy group, delegate access is revoked (needs user2) | 403 |
+| 7.12 | N | `PROPPATCH` of another user's proxy-principal `DAV:group-member-set` by a non-owner is refused (needs user2) | 403 |
+| 7.13 | N | direct `PROPPATCH` of the protected `CS:calendar-proxy-write-for` property is refused (§5.3: MUST be protected) | 403 |
+| 7.14 | N | `PROPPATCH` setting `DAV:group-member-set` with a non-principal href on own proxy principal is refused | 400/409 |
 
 ## 8. CardDAV (RFC 6352) — runs if `addressbook` in `DAV` and `addressbook-home-set` found
 

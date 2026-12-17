@@ -512,6 +512,19 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 3.19 | P | `CALDAV:read-free-busy` privilege (RFC 4791 §6.2): granted principal gets `free-busy-query` on the calendar, non-granted gets 403 | 207 vs 403 | `3.19-read-free-busy-grant` |
 | 3.20 | N | `read-free-busy` grant does not imply `read` — granted principal still cannot GET calendar objects | 403 | `3.20-read-free-busy-not-read` |
 
+## 18. Sharing (draft-level) — runs if `calendarserver-sharing` or `resource-sharing` in `DAV`
+
+### 18a. CalendarServer sharing (`calendarserver-sharing`) — CS: namespace
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 18.1 | P | `PROPFIND` on the principal exposes `CS:notification-URL` with the notification collection href | 207 | `18.1-notification-url-on-principal` |
+
+### 18b. WebDAV resource sharing (`resource-sharing`) — DAV: namespace
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+
+---
+
 ## 7. Calendar Proxy — removed
 
 The former cases 7.1–7.4 tested `calendar-proxy-read`/`-write` as if defined by RFC 6638. That RFC does not define them (they come from Apple's calendarserver proxy extension), so the section was deleted.

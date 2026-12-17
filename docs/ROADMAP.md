@@ -177,7 +177,6 @@ levels) are out of scope. Sharee-side cases need a second account
 ### 18a. CalendarServer sharing (`calendarserver-sharing`) — CS: namespace
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 18.1 | P | `PROPFIND` on the principal exposes `CS:notification-URL` with the notification collection href | 207 |
 | 18.2 | P | `CS:share` POST on own calendar inviting the second user (read-write); `CS:invite` property then lists the sharee | 2xx + 207 |
 | 18.3 | P | `CS:allowed-sharing-modes` on the collection advertises the supported modes | 207 |
 | 18.4 | P | invitee's notification collection holds a `CS:invite-notification` resource naming the shared collection (needs user2) | 207 |

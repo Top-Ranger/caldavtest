@@ -1,0 +1,191 @@
+package groups
+
+import (
+	"context"
+	"strings"
+
+	"caldavtest/internal/client"
+	"caldavtest/internal/dav"
+	"caldavtest/internal/discovery"
+	"caldavtest/internal/harness"
+)
+
+const csNS = "http://calendarserver.org/ns/"
+
+// csShareRequired gates the CalendarServer sharing group (Apple "CalDAV
+// Sharing and Publishing" notes, September 2012) on its DAV token.
+func csShareRequired(f *discovery.Features) bool {
+	return f.DAVTokens["calendarserver-sharing"]
+}
+
+// davShareRequired gates the WebDAV resource sharing group
+// (draft-pot-webdav-resource-sharing-04) on its DAV token.
+func davShareRequired(f *discovery.Features) bool {
+	return f.DAVTokens["resource-sharing"]
+}
+
+// twoUsersCS requires the CS sharing token plus a working second account.
+func twoUsersCS(f *discovery.Features) bool { return csShareRequired(f) && f.HasSecondUser }
+
+// twoUsersDAV requires the resource-sharing token plus a second account.
+func twoUsersDAV(f *discovery.Features) bool { return davShareRequired(f) && f.HasSecondUser }
+
+// user2Principal resolves the second user's current-user-principal href.
+func user2Principal(ctx context.Context, t *harness.T) (string, error) {
+	if t.Client2 == nil {
+		return "", nil
+	}
+	resp, err := t.Client2.Do(ctx, client.Request{
+		Method:  "PROPFIND",
+		Path:    "/",
+		Body:    dav.PropfindBody(false, "<D:current-user-principal/>"),
+		Headers: map[string]string{"Depth": "0"},
+	})
+	if err != nil {
+		return "", err
+	}
+	if resp.Status != 207 {
+		return "", nil
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	for i := range ms.Responses {
+		if p := ms.Responses[i].Prop(); p != nil && p.CurrentUserPrincipal.Href != "" {
+			return p.CurrentUserPrincipal.Href, nil
+		}
+	}
+	return "", nil
+}
+
+// user2Mailto returns the second user's first calendar user address
+// (mailto: URI), used as the CS:share invitee href.
+func user2Mailto(ctx context.Context, t *harness.T) (string, error) {
+	p, err := user2Principal(ctx, t)
+	if err != nil || p == "" {
+		return "", err
+	}
+	resp, err := t.Client2.Do(ctx, client.Request{
+		Method:  "PROPFIND",
+		Path:    p,
+		Body:    dav.PropfindBody(false, `<C:calendar-user-address-set xmlns:C="urn:ietf:params:xml:ns:caldav"/>`),
+		Headers: map[string]string{"Depth": "0"},
+	})
+	if err != nil {
+		return "", err
+	}
+	if resp.Status != 207 {
+		return "", nil
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	for i := range ms.Responses {
+		if p := ms.Responses[i].Prop(); p != nil && len(p.CalendarUserAddressSet.Hrefs) > 0 {
+			return p.CalendarUserAddressSet.Hrefs[0], nil
+		}
+	}
+	return "", nil
+}
+
+// user2NotificationURL returns user2's CS:notification-URL href, if any.
+func user2NotificationURL(ctx context.Context, t *harness.T) (string, error) {
+	p, err := user2Principal(ctx, t)
+	if err != nil || p == "" {
+		return "", err
+	}
+	resp, err := t.Client2.Do(ctx, client.Request{
+		Method:  "PROPFIND",
+		Path:    p,
+		Body:    dav.PropfindBody(false, `<CS:notification-URL xmlns:CS="`+csNS+`"/>`),
+		Headers: map[string]string{"Depth": "0"},
+	})
+	if err != nil {
+		return "", err
+	}
+	if resp.Status != 207 {
+		return "", nil
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	for i := range ms.Responses {
+		for _, ps := range ms.Responses[i].Propstats {
+			if strings.Contains(ps.Status, "200") && strings.Contains(ps.Prop.InnerXML, "notification-URL") {
+				h := ps.Prop.InnerXML
+				s := strings.Index(h, "<href>")
+				if s < 0 {
+					s = strings.Index(h, ":href>")
+				}
+				if s >= 0 {
+					rest := h[s:]
+					e := strings.Index(rest, "</")
+					if e > 0 {
+						v := rest[strings.Index(rest, ">")+1 : e]
+						return strings.TrimSpace(v), nil
+					}
+				}
+			}
+		}
+	}
+	return "", nil
+}
+
+// csShareBody builds a CS:share POST body inviting href with the given mode
+// ("read-write" or "read").
+func csShareBody(shareeHref, commonName, mode string) []byte {
+	m := `<CS:read/>`
+	if mode == "read-write" {
+		m = `<CS:read-write/>`
+	}
+	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
+		`<CS:share xmlns:CS="` + csNS + `" xmlns:D="DAV:">` +
+		`<CS:href>` + shareeHref + `</CS:href>` +
+		`<CS:common-name>` + commonName + `</CS:common-name>` + m +
+		`</CS:share>`)
+}
+
+// registerSharing wires roadmap section 18 (sharing drafts). Cases are
+// added one roadmap test at a time; sharee-side cases skip without -user2.
+func registerSharing(r *harness.Runner) {
+	r.Register(harness.Group{
+		Name: "sharing-cs",
+		Cases: []harness.Case{
+			{
+				ID: "18.1-notification-url-on-principal", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing"}, RequiresFunc: csShareRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					principal := t.Feats.CurrentPrincipal
+					if principal == "" {
+						principal = "/"
+					}
+					ms, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(principal, "/"), "0", false,
+						`<CS:notification-URL xmlns:CS="`+csNS+`"/>`)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					found := false
+					for i := range ms.Responses {
+						for _, ps := range ms.Responses[i].Propstats {
+							if strings.Contains(ps.Status, "200") && strings.Contains(ps.Prop.InnerXML, "notification-URL") && strings.Contains(ps.Prop.InnerXML, "href") {
+								found = true
+							}
+						}
+					}
+					if !found {
+						t.Errorf("principal does not expose CS:notification-URL with a href")
+					}
+					return nil
+				},
+			},
+		},
+	})
+	r.Register(harness.Group{
+		Name:  "sharing-dav",
+		Cases: []harness.Case{},
+	})
+}

@@ -222,6 +222,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
+| 5.62 | P | event with `TRANSP:TRANSPARENT` produces no BUSY period in `free-busy-query` | 200, no FREEBUSY overlapping it | `5.62-free-busy-transparent-no-busy` |
 
 ---
 

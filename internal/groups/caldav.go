@@ -1630,6 +1630,27 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.62-free-busy-transparent-no-busy", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-62", "VEVENT")
+					obj := cal + "/transp.ics"
+					evt := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "SUMMARY:Valid event", "SUMMARY:Transp\r\nTRANSP:TRANSPARENT")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 200)
+					if hasFreeBusyProp(normalizeWS(string(resp.Body))) {
+						t.Errorf("TRANSP:TRANSPARENT event produced a BUSY period in free-busy-query")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

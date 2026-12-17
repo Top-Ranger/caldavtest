@@ -492,15 +492,19 @@ func registerSharing(r *harness.Runner) {
 					resp, err := t.Client2.Do(ctx, client.Request{
 						Method:  "PROPFIND",
 						Path:    notif,
-						Body:    dav.PropfindBody(false, `<CS:invite-notification xmlns:CS="`+csNS+`"><CS:shared-as/></CS:invite-notification>`),
+						Body:    dav.PropfindBody(false, `<CS:invite-notification xmlns:CS="`+csNS+`"/>`),
 						Headers: map[string]string{"Depth": "1"},
 					})
 					if err != nil {
 						return err
 					}
 					t.ExpectStatus(resp.Status, 207)
-					if !strings.Contains(normalizeWS(string(resp.Body)), "invite-notification") {
+					folded := normalizeWS(string(resp.Body))
+					if !strings.Contains(folded, "invite-notification") {
 						t.Errorf("user2 notification collection has no CS:invite-notification resource")
+					}
+					if !strings.Contains(folded, "cal-18-4") {
+						t.Errorf("CS:invite-notification does not name the shared collection cal-18-4")
 					}
 					return nil
 				},
@@ -581,15 +585,27 @@ func registerSharing(r *harness.Runner) {
 					pf, err := t.Client2.Do(ctx, client.Request{
 						Method:  "PROPFIND",
 						Path:    home2,
-						Body:    dav.PropfindBody(false, "<D:resourcetype/>"),
+						Body:    dav.PropfindBody(false, "<D:resourcetype/>", "<D:displayname/>"),
 						Headers: map[string]string{"Depth": "1"},
 					})
 					if err != nil {
 						return err
 					}
 					t.ExpectStatus(pf.Status, 207)
-					if !strings.Contains(normalizeWS(string(pf.Body)), "calendar") {
-						t.Errorf("shared collection not visible in sharee home set after accept")
+					ms, perr := dav.ParseMultistatus(pf.Body)
+					if perr != nil {
+						t.Errorf("parse: %v", perr)
+						return nil
+					}
+					mounted := false
+					for i := range ms.Responses {
+						p := ms.Responses[i].Prop()
+						if p != nil && p.HasResourcetype("calendar") && strings.TrimSpace(p.Displayname) == "cal-18-6" {
+							mounted = true
+						}
+					}
+					if !mounted {
+						t.Errorf("shared collection cal-18-6 not mounted in sharee home set after accept")
 					}
 					return nil
 				},

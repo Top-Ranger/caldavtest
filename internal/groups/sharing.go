@@ -863,6 +863,47 @@ func registerSharing(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "18.14-share-resource-no-access-revokes", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersDAV(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					sharee, err := user2Principal(ctx, t)
+					if err != nil {
+						return err
+					}
+					if sharee == "" {
+						return nil
+					}
+					cal := mkCal(ctx, t, "cal-18-14", "VEVENT")
+					if _, err := t.Fixtures.Request(ctx, "POST", cal, davShareBody(sharee, "read-write"), nil); err != nil {
+						return err
+					}
+					mount, err := davFindMount(ctx, t, cal)
+					if err != nil {
+						return err
+					}
+					if mount == "" {
+						return nil
+					}
+					// revoke
+					resp, err := t.Fixtures.Request(ctx, "POST", cal, davShareBody(sharee, "no-access"), nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status < 200 || resp.Status >= 300 {
+						t.Errorf("DAV:share-resource no-access POST: status %d, want 2xx", resp.Status)
+						return nil
+					}
+					g, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: "/" + mount})
+					if err != nil {
+						return err
+					}
+					if g.Status == 200 || g.Status == 207 {
+						t.Errorf("sharee still has access after no-access revocation: status %d", g.Status)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

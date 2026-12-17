@@ -1455,6 +1455,32 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.55-calendar-data-partial-comp-prop", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-55", "VEVENT")
+					obj := cal + "/event.ics"
+					evt := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "SUMMARY:Valid event", "SUMMARY:Partial event\r\nDESCRIPTION:must-not-appear")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VEVENT"><C:prop name="SUMMARY"/><C:prop name="DTSTART"/></C:comp></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					folded := normalizeWS(string(resp.Body))
+					if !strings.Contains(folded, "SUMMARY:Partial event") || !strings.Contains(folded, "DTSTART:20260601T100000Z") {
+						t.Errorf("partial calendar-data missing SUMMARY/DTSTART")
+					}
+					if strings.Contains(folded, "must-not-appear") || strings.Contains(folded, "DESCRIPTION") {
+						t.Errorf("partial calendar-data leaked DESCRIPTION")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

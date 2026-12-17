@@ -801,6 +801,34 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "7.14-group-member-non-principal-400", Group: "calendar-proxy", Kind: harness.Negative,
+				Requires: []string{"calendar-proxy"}, RequiresFunc: proxyRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// group-member-set entries must be principals; a non-
+					// principal href must be rejected with 400/409.
+					_, write, err := proxyChildren(ctx, t)
+					if err != nil {
+						return err
+					}
+					if write == "" {
+						t.Errorf("no calendar-proxy-write child principal found")
+						return nil
+					}
+					members, err := groupMembers(ctx, t, write)
+					if err != nil {
+						return err
+					}
+					updated := append([]string{}, members...)
+					updated = append(updated, "mailto:not-a-principal-7-14@example.invalid")
+					resp, err := setGroupMembers(ctx, t, write, updated)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 400, 409)
+					return nil
+				},
+			},
 		},
 	})
 }

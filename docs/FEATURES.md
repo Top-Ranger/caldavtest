@@ -561,3 +561,4 @@ Nov 2012), implemented by Apple CalendarServer and sabre/dav.
 | 7.11 | N | after removing user2 from the proxy group, delegate access is revoked (needs user2) | 403 | `7.11-removal-revokes-access` |
 | 7.12 | N | `PROPPATCH` of another user's proxy-principal `DAV:group-member-set` by a non-owner is refused (needs user2) | 403 | `7.12-non-owner-proppatch-proxy-principal-403` |
 | 7.13 | N | direct `PROPPATCH` of the protected `CS:calendar-proxy-write-for` property is refused (§5.3: MUST be protected) | 403 | `7.13-proppatch-proxy-write-for-protected-403` |
+| 7.14 | N | `PROPPATCH` setting `DAV:group-member-set` with a non-principal href on own proxy principal is refused | 400/409 | `7.14-group-member-non-principal-400` |

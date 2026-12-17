@@ -162,6 +162,46 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "7.3-proxy-for-propstat", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy"}, RequiresFunc: proxyRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// caldav-proxy.txt §5.3: CS:calendar-proxy-read-for/-write-for
+					// are only defined on principals that are proxies: a 200
+					// propstat with a well-formed href list, or a 404 propstat
+					// when the principal is not a proxy.
+					p := ownPrincipal(t)
+					ms, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(p, "/"), "0", false,
+						`<CS:calendar-proxy-read-for xmlns:CS="`+csNS+`"/>`,
+						`<CS:calendar-proxy-write-for xmlns:CS="`+csNS+`"/>`)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					for _, prop := range []string{"calendar-proxy-read-for", "calendar-proxy-write-for"} {
+						found := false
+						for i := range ms.Responses {
+							for _, ps := range ms.Responses[i].Propstats {
+								if !strings.Contains(ps.Prop.InnerXML, prop) {
+									continue
+								}
+								if strings.Contains(ps.Status, "200") {
+									if len(hrefsIn(ps.Prop.InnerXML)) == 0 {
+										t.Errorf("%s returned 200 without a well-formed href list", prop)
+									}
+									found = true
+								} else if strings.Contains(ps.Status, "404") {
+									found = true
+								}
+							}
+						}
+						if !found {
+							t.Errorf("%s missing from response or returned an unexpected propstat status", prop)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

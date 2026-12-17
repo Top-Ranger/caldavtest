@@ -521,6 +521,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 18.2 | P | `CS:share` POST on own calendar inviting the second user (read-write); `CS:invite` property then lists the sharee (needs user2) | 2xx + 207 | `18.2-cs-share-invite-user2` |
 | 18.3 | P | `CS:allowed-sharing-modes` on the collection advertises the supported modes | 207 | `18.3-allowed-sharing-modes` |
 | 18.4 | P | invitee's notification collection holds a `CS:invite-notification` resource naming the shared collection (needs user2) | 207 | `18.4-invite-notification-in-user2-inbox` |
+| 18.5 | P | owner's notification collection holds a `CS:invite-reply` resource for the pending invite (needs user2) | 207 | `18.5-invite-reply-in-owner-inbox` |
 
 ### 18b. WebDAV resource sharing (`resource-sharing`) — DAV: namespace
 | # | Type | Test | Expected | Case ID |

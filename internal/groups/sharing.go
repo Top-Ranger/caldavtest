@@ -134,6 +134,49 @@ func user2NotificationURL(ctx context.Context, t *harness.T) (string, error) {
 	return "", nil
 }
 
+// ownerNotificationURL returns the current (first) user's CS:notification-URL.
+func ownerNotificationURL(ctx context.Context, t *harness.T) (string, error) {
+	principal := t.Feats.CurrentPrincipal
+	if principal == "" {
+		principal = "/"
+	}
+	resp, err := t.Client.Do(ctx, client.Request{
+		Method:  "PROPFIND",
+		Path:    principal,
+		Body:    dav.PropfindBody(false, `<CS:notification-URL xmlns:CS="`+csNS+`"/>`),
+		Headers: map[string]string{"Depth": "0"},
+	})
+	if err != nil {
+		return "", err
+	}
+	if resp.Status != 207 {
+		return "", nil
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	for i := range ms.Responses {
+		for _, ps := range ms.Responses[i].Propstats {
+			if strings.Contains(ps.Status, "200") && strings.Contains(ps.Prop.InnerXML, "notification-URL") {
+				h := ps.Prop.InnerXML
+				s := strings.Index(h, "<href>")
+				if s < 0 {
+					s = strings.Index(h, ":href>")
+				}
+				if s >= 0 {
+					rest := h[s:]
+					e := strings.Index(rest, "</")
+					if e > 0 {
+						return strings.TrimSpace(rest[strings.Index(rest, ">")+1 : e]), nil
+					}
+				}
+			}
+		}
+	}
+	return "", nil
+}
+
 // csShareBody builds a CS:share POST body inviting href with the given mode
 // ("read-write" or "read").
 func csShareBody(shareeHref, commonName, mode string) []byte {
@@ -277,6 +320,40 @@ func registerSharing(r *harness.Runner) {
 					t.ExpectStatus(resp.Status, 207)
 					if !strings.Contains(normalizeWS(string(resp.Body)), "invite-notification") {
 						t.Errorf("user2 notification collection has no CS:invite-notification resource")
+					}
+					return nil
+				},
+			},
+			{
+				ID: "18.5-invite-reply-in-owner-inbox", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					sharee, err := user2Mailto(ctx, t)
+					if err != nil {
+						return err
+					}
+					if sharee == "" {
+						return nil
+					}
+					cal := mkCal(ctx, t, "cal-18-5", "VEVENT")
+					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
+						return err
+					}
+					notif, err := ownerNotificationURL(ctx, t)
+					if err != nil {
+						return err
+					}
+					if notif == "" {
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "PROPFIND", strings.TrimPrefix(notif, "/"), dav.PropfindBody(false,
+						`<CS:invite-reply xmlns:CS="`+csNS+`"/>`), map[string]string{"Depth": "1"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					if !strings.Contains(normalizeWS(string(resp.Body)), "invite-reply") {
+						t.Errorf("owner notification collection has no CS:invite-reply resource for the pending invite")
 					}
 					return nil
 				},

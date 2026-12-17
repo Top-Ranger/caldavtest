@@ -524,6 +524,27 @@ func registerSharing(r *harness.Runner) {
 					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
 						return err
 					}
+					// The CS:invite-reply notification only lands in the
+					// owner's notification collection after the sharee
+					// replies, so the sharee must accept the invite first.
+					notifHref, err := inviteNotificationHref(ctx, t)
+					if err != nil {
+						return err
+					}
+					if notifHref == "" {
+						return nil
+					}
+					home2, err := user2CalendarHome(ctx, t)
+					if err != nil || home2 == "" {
+						return err
+					}
+					if _, err := t.Client2.Do(ctx, client.Request{
+						Method: "POST",
+						Path:   home2,
+						Body:   csInviteReplyBody(notifHref, "accept"),
+					}); err != nil {
+						return err
+					}
 					notif, err := ownerNotificationURL(ctx, t)
 					if err != nil {
 						return err
@@ -531,14 +552,17 @@ func registerSharing(r *harness.Runner) {
 					if notif == "" {
 						return nil
 					}
+					// invite-reply is a resourcetype of the notification
+					// resource, so request D:resourcetype rather than a
+					// (nonexistent) CS:invite-reply property.
 					resp, err := t.Fixtures.Request(ctx, "PROPFIND", strings.TrimPrefix(notif, "/"), dav.PropfindBody(false,
-						`<CS:invite-reply xmlns:CS="`+csNS+`"/>`), map[string]string{"Depth": "1"})
+						`<D:resourcetype xmlns:D="DAV:"/>`), map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
 					t.ExpectStatus(resp.Status, 207)
 					if !strings.Contains(normalizeWS(string(resp.Body)), "invite-reply") {
-						t.Errorf("owner notification collection has no CS:invite-reply resource for the pending invite")
+						t.Errorf("owner notification collection has no CS:invite-reply resource after sharee accepted")
 					}
 					return nil
 				},

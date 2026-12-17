@@ -326,6 +326,38 @@ func davShareBody(shareeHref, access string) []byte {
 		`</D:share-resource>`)
 }
 
+// davFindMount returns the href (no leading slash) of user2's mounted
+// collection whose DAV:share-resource-uri points at origPath.
+func davFindMount(ctx context.Context, t *harness.T, origPath string) (string, error) {
+	home2, err := user2CalendarHome(ctx, t)
+	if err != nil || home2 == "" {
+		return "", err
+	}
+	resp, err := t.Client2.Do(ctx, client.Request{
+		Method:  "PROPFIND",
+		Path:    home2,
+		Body:    dav.PropfindBody(false, "<D:resourcetype/>", "<D:share-resource-uri/>"),
+		Headers: map[string]string{"Depth": "1"},
+	})
+	if err != nil {
+		return "", err
+	}
+	if resp.Status != 207 {
+		return "", nil
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	for i := range ms.Responses {
+		p := ms.Responses[i].Prop()
+		if p != nil && p.HasResourcetype("collection") && strings.Contains(p.InnerXML, origPath) {
+			return strings.TrimPrefix(ms.Responses[i].Href, "/"), nil
+		}
+	}
+	return "", nil
+}
+
 // csShareBody builds a CS:share POST body inviting href with the given mode
 // ("read-write" or "read").
 func csShareBody(shareeHref, commonName, mode string) []byte {
@@ -792,6 +824,42 @@ func registerSharing(r *harness.Runner) {
 					if !strings.Contains(folded, "share-resource-uri") || !strings.Contains(folded, cal) {
 						t.Errorf("sharee mount does not show DAV:share-resource-uri pointing at /%s", cal)
 					}
+					return nil
+				},
+			},
+			{
+				ID: "18.13-share-resource-read-write-put", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersDAV(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					sharee, err := user2Principal(ctx, t)
+					if err != nil {
+						return err
+					}
+					if sharee == "" {
+						return nil
+					}
+					cal := mkCal(ctx, t, "cal-18-13", "VEVENT")
+					if _, err := t.Fixtures.Request(ctx, "POST", cal, davShareBody(sharee, "read-write"), nil); err != nil {
+						return err
+					}
+					mount, err := davFindMount(ctx, t, cal)
+					if err != nil {
+						return err
+					}
+					if mount == "" {
+						return nil
+					}
+					evt := icalEvent("share-18-13@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "via mount")
+					resp, err := t.Client2.Do(ctx, client.Request{
+						Method:  "PUT",
+						Path:    "/" + mount + "/e.ics",
+						Body:    evt,
+						Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8"},
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
 					return nil
 				},
 			},

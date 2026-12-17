@@ -539,6 +539,10 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 
 ---
 
-## 7. Calendar Proxy — removed
+## 7. Calendar Proxy — not yet implemented (roadmap section 7, draft-level)
 
-The former cases 7.1–7.4 tested `calendar-proxy-read`/`-write` as if defined by RFC 6638. That RFC does not define them (they come from Apple's calendarserver proxy extension), so the section was deleted.
+`calendar-proxy-read`/`-write` are not defined by RFC 6638; they come from
+Apple's calendarserver proxy extension
+([caldav-proxy.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-proxy.txt),
+Nov 2012). Roadmap section 7 now covers them at draft level, gated on the
+`calendar-proxy` DAV token; no cases exist in `internal/groups/` yet.

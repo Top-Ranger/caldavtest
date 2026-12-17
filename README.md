@@ -13,7 +13,7 @@ data, so runs are repeatable and non-destructive.
 
 | Document | Contents |
 |----------|----------|
-| [docs/ROADMAP.md](docs/ROADMAP.md) | The test plan: feature-gated sections (17 active, section 7 removed), each mapped to its RFC or draft; implemented cases are moved out to FEATURES.md |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | The test plan: feature-gated sections (18 active, incl. draft-level sections 7 and 13a), each mapped to its RFC or draft; implemented cases are moved out to FEATURES.md |
 | [docs/FEATURES.md](docs/FEATURES.md) | Implemented tests: every case now in `internal/groups/`, each row mapping the roadmap test to its case ID used in reports |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design of the tester: packages, discovery, execution model, fixture/test-data lifecycle, secrets handling |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to add a roadmap section or test case, run the suite, and open a PR |
@@ -31,7 +31,7 @@ data, so runs are repeatable and non-destructive.
 | RFC 3744 | WebDAV ACL | Principals, privileges, ACEs, ACL REPORT, need-privileges |
 | RFC 3253 | DeltaV | VERSION-CONTROL, CHECKOUT/CHECKIN, MKWORKSPACE (optional) |
 | RFC 4791 | CalDAV | MKCALENDAR, calendar-query / multiget / free-busy-query, calendar properties |
-| RFC 6638 | CalDAV Scheduling | Schedule in/outbox, iTIP over HTTP, calendar proxy |
+| RFC 6638 | CalDAV Scheduling | Schedule in/outbox, iTIP over HTTP (calendar proxy is an Apple extension — see the drafts table below) |
 | RFC 6578 | Collection Synchronization | sync-collection REPORT, sync tokens |
 | RFC 6352 | CardDAV | Address books, addressbook-query / multiget |
 | RFC 5545 | iCalendar | Calendar payload validation |
@@ -49,24 +49,22 @@ Beyond the RFCs, roadmap section 17 covers the practical HTTP surface of real se
 (web UI login/CSRF/sessions, compression, TLS/HTTP2, rate limiting, CORS,
 request-smuggling probes) — detection-gated, reported as `SKIP` when absent.
 
-Roadmap section 18 goes one step further for **sharing**. Sharing is not an RFC,
-but its wire format is pinned by two documents that have been frozen for over a
-decade and are implemented by shipping clients (Apple Calendar), so they are stable
-enough to assert despite the RFC-only focus: Apple's
-[CalDAV Sharing and Publishing](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-sharing.txt)
-([notifications](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-notifications.txt),
-September 2012, `CS:` namespace) and
-[draft-pot-webdav-resource-sharing-04](https://datatracker.ietf.org/doc/html/draft-pot-webdav-resource-sharing-04)
-(2016, `DAV:` namespace). Section 18 asserts only that draft-defined surface;
-server-specific extras such as public links stay out of scope.
+## Drafts and vendor extensions
 
-WebDAV-Push is deliberately **not** covered yet: it exists only as the still-active
-independent draft [draft-bitfire-webdav-push](https://datatracker.ietf.org/doc/draft-bitfire-webdav-push)
-(`webdav-push` DAV token), not as an RFC, and unlike the sharing drafts it has not
-been frozen for years — new revisions can still change the wire format. Once it is
-published as an RFC (or otherwise stabilizes), a roadmap section should be added
-covering SUBSCRIBE/UNSUBSCRIBE, push registration with the VAPID key, and the
-`push-register` / `push` REPORT and property semantics.
+Beyond the RFCs, the suite covers extensions that are **pinned by a frozen,
+published document AND implemented by more than one independent server family**,
+so the wire format is stable in practice even though it never became an RFC.
+Each is gated on its advertised `DAV` token and reports `SKIP` when absent.
+
+| Draft / extension | Document | Covered | Why included / excluded |
+|---|---|---|---|
+| Apple CalDAV Sharing and Publishing + notifications (Sept 2012, `CS:` namespace) | [caldav-sharing.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-sharing.txt), [caldav-notifications.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-notifications.txt) | Yes — section 18a | Included: frozen Apple spec, unchanged for over a decade, implemented by Apple CalendarServer and sabre/dav; used by shipping clients (Apple Calendar). Only the draft-defined surface is asserted; server-specific extras (public links, per-object permissions) stay out of scope |
+| WebDAV resource sharing (2016, `DAV:` namespace) | [draft-pot-webdav-resource-sharing-04](https://datatracker.ietf.org/doc/html/draft-pot-webdav-resource-sharing-04) | Yes — section 18b | Included: frozen IETF draft, stable for ~a decade, implemented by shipping servers |
+| Apple CalDAV Proxy (Nov 2012, `CS:` namespace) | [caldav-proxy.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-proxy.txt) | Yes — section 7 | Included: frozen Apple spec; `calendar-proxy` token implemented by Apple CalendarServer and sabre/dav ≥ 1.4 (hence Nextcloud, ownCloud, Baikal) — two independent families, ~15 years stable. Not an RFC 6638 feature |
+| Apple principal property search (`calendarserver-principal-property-search` token, `CS:email-address-set`) | [RFC 3744](https://datatracker.ietf.org/doc/html/rfc3744) base `principal-property-search` REPORT + Apple's DAV token | Yes — section 13a | Included: token advertised by Apple CalendarServer and sabre/dav ≥ 1.7.2 (2012; visible in real Nextcloud `DAV` headers), stable for over a decade |
+| Apple private events (`calendarserver-private-events` token, `X-CALENDARSERVER-ACCESS`) | [caldav-privateevents.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privateevents.txt) | No | Excluded: Apple CalendarServer only — the sabre/dav family does not advertise the token, so cases would `SKIP` on every non-Apple server |
+| Apple private comments (`X-CALENDARSERVER-PRIVATE-COMMENT`, `X-CALENDARSERVER-ATTENDEE-REF` iTIP behavior) | [caldav-privatecomments.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privatecomments.txt) | No | Excluded: single-vendor server behavior (server auto-sends iTIP REPLYs); not a wire surface other servers implement, and only testable via a full scheduling round-trip |
+| WebDAV-Push (`webdav-push` DAV token) | [draft-bitfire-webdav-push](https://datatracker.ietf.org/doc/draft-bitfire-webdav-push) | No (yet) | Excluded: still-active independent draft, not an RFC, and unlike the frozen documents above its wire format can still change with new revisions. Once it is published as an RFC (or otherwise frozen), add a section covering SUBSCRIBE/UNSUBSCRIBE, push registration with the VAPID key, and the `push-register` / `push` REPORT and property semantics |
 
 ## How it works
 

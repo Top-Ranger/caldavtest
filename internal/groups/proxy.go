@@ -352,6 +352,73 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "7.6-proxy-write-put-event", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// §5.4: a proxy-write delegate has DAV:write on the owner's
+					// calendars: PUT an event and read it back.
+					user2, err := user2Principal(ctx, t)
+					if err != nil {
+						return err
+					}
+					if user2 == "" {
+						return nil
+					}
+					_, write, err := proxyChildren(ctx, t)
+					if err != nil {
+						return err
+					}
+					if write == "" {
+						t.Errorf("no calendar-proxy-write child principal found")
+						return nil
+					}
+					members, err := groupMembers(ctx, t, write)
+					if err != nil {
+						return err
+					}
+					updated := append([]string{}, members...)
+					found := false
+					for _, m := range updated {
+						if m == user2 {
+							found = true
+						}
+					}
+					if !found {
+						updated = append(updated, user2)
+					}
+					if _, err := setGroupMembers(ctx, t, write, updated); err != nil {
+						return err
+					}
+					cal := mkCal(ctx, t, "cal-7-6", "VEVENT")
+					evt := icalEvent("proxy-7-6@caldavtest.local", "20260603T100000Z", "20260603T110000Z", "proxy write event")
+					obj := cal + "/event-7-6.ics"
+					put, err := t.Client2.Do(ctx, client.Request{
+						Method:  "PUT",
+						Path:    "/" + obj,
+						Body:    evt,
+						Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8"},
+					})
+					if err != nil {
+						return err
+					}
+					if put.Status != 201 && put.Status != 204 && put.Status != 200 {
+						t.Errorf("proxy-write delegate PUT: status %d, want 201", put.Status)
+						return nil
+					}
+					t.Fixtures.Track(obj)
+					ms, resp, err := t.Fixtures.Propfind(ctx, obj, "0", false, `<C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					r := ms.FindHrefSuffix("/" + obj)
+					if r == nil || r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "proxy write event") {
+						t.Errorf("event not readable back via calendar-data after proxy-write PUT")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

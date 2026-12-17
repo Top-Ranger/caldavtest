@@ -433,6 +433,44 @@ func registerScheduling(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "6.24-proppatch-schedule-tag-403", Group: "scheduling", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) && schedulingRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-6-24", "VEVENT")
+					obj := cal + "/sched.ics"
+					if _, err := t.Fixtures.Request(ctx, "PUT", obj, itipRequest("stag-6-24"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"}); err != nil {
+						return err
+					}
+					// RFC 6638 §9.3: schedule-tag is a protected property
+					body := dav.PropPatchSetBody(`<C:schedule-tag xmlns:C="urn:ietf:params:xml:ns:caldav">"forged"</C:schedule-tag>`)
+					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", obj, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 207 {
+						ok := false
+						ms, perr := dav.ParseMultistatus(resp.Body)
+						if perr != nil {
+							t.Errorf("207 body not multistatus: %v", perr)
+							return nil
+						}
+						for _, r := range ms.Responses {
+							for _, ps := range r.Propstats {
+								if strings.Contains(ps.Status, "403") {
+									ok = true
+								}
+							}
+						}
+						if !ok {
+							t.Errorf("207 without 403 propstat for protected schedule-tag")
+						}
+					} else if resp.Status != 403 && resp.Status != 409 {
+						t.Errorf("status: got %d, want 207-with-403-propstat or 403/409", resp.Status)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

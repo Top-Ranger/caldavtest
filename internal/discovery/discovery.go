@@ -29,6 +29,7 @@ type Features struct {
 	HasCheckin             bool
 	HasCalendarProxy       bool
 	HasSync                bool
+	HasSyncLimit           bool
 	HasDASL                bool
 	HasBind                bool
 	HasOrdered             bool
@@ -113,6 +114,7 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 	f.HasCheckin = f.DAVTokens["checkin"]
 	f.HasCalendarProxy = f.DAVTokens["calendar-proxy"]
 	f.HasSync = f.DAVTokens["sync-collection"]
+	f.HasSyncLimit = f.DAVTokens["sync-report-limit"]
 	f.HasDASL = f.DAVTokens["dav:basicsearch"]
 	f.HasBind = f.DAVTokens["bind"]
 	f.HasOrdered = f.DAVTokens["ordered-collections"]

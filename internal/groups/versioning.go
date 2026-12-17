@@ -85,7 +85,7 @@ func registerVersioning(r *harness.Runner) {
 						return nil
 					}
 					body := []byte(`<?xml version="1.0"?><D:version-tree xmlns:D="DAV:"><D:prop><D:getetag/><D:resourcetype/></D:prop></D:version-tree>`)
-					ms, resp2, err := t.Fixtures.REPORT(ctx, obj, body)
+					ms, resp2, err := t.Fixtures.REPORT(ctx, obj, "1", body)
 					if err != nil {
 						return err
 					}
@@ -146,7 +146,7 @@ func registerVersioning(r *harness.Runner) {
 						return nil
 					}
 					body := []byte(`<?xml version="1.0"?><D:version-tree xmlns:D="DAV:"><D:prop><D:expand-property/></D:prop></D:version-tree>`)
-					ms, resp2, err := t.Fixtures.REPORT(ctx, obj, body)
+					ms, resp2, err := t.Fixtures.REPORT(ctx, obj, "1", body)
 					if err != nil {
 						return err
 					}
@@ -279,7 +279,7 @@ func registerVersioning(r *harness.Runner) {
 						return nil
 					}
 					vtBody := []byte(`<?xml version="1.0"?><D:version-tree xmlns:D="DAV:"><D:prop><D:version-name/></D:prop></D:version-tree>`)
-					ms, _, err := t.Fixtures.REPORT(ctx, obj, vtBody)
+					ms, _, err := t.Fixtures.REPORT(ctx, obj, "1", vtBody)
 					if err != nil {
 						return err
 					}

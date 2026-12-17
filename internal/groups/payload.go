@@ -113,7 +113,7 @@ func registerPayload(r *harness.Runner) {
 					if resp.Status >= 200 && resp.Status < 300 {
 						t.Fixtures.Track(cal + "/orphan.ics")
 					}
-					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryBody(
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(
 						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter>`))
 					if err != nil {
 						t.Errorf("calendar-query after orphan RECURRENCE-ID failed: %v", err)
@@ -420,12 +420,12 @@ func registerPayload(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", ical.Serialize(lines)); err != nil {
 						return err
 					}
-					ms, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryTimeRangeBody("20260601T000000Z", "20260602T000000Z"))
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryTimeRangeBody("20260601T000000Z", "20260602T000000Z"))
 					if err != nil {
 						return err
 					}
 					t.ExpectHref(ms, "/"+obj)
-					ms2, _, err := t.Fixtures.REPORT(ctx, cal, dav.CalendarQueryTimeRangeBody("20260603T000000Z", "20260604T000000Z"))
+					ms2, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryTimeRangeBody("20260603T000000Z", "20260604T000000Z"))
 					if err != nil {
 						return err
 					}
@@ -513,7 +513,7 @@ func reportData(ctx context.Context, t *harness.T, collection, obj string, addr 
 	if addr {
 		prop = "address-data"
 	}
-	ms, _, err := t.Fixtures.REPORT(ctx, collection, dav.MultigetBody(prop, []string{"/" + obj}))
+	ms, _, err := t.Fixtures.REPORT(ctx, collection, "1", dav.MultigetBody(prop, []string{"/" + obj}))
 	if err != nil {
 		return "", err
 	}

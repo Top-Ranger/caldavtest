@@ -490,6 +490,69 @@ func registerSharing(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "18.7-invite-reply-decline-no-mount", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					sharee, err := user2Mailto(ctx, t)
+					if err != nil {
+						return err
+					}
+					if sharee == "" {
+						return nil
+					}
+					cal := mkCal(ctx, t, "cal-18-7", "VEVENT")
+					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
+						return err
+					}
+					notifHref, err := inviteNotificationHref(ctx, t)
+					if err != nil {
+						return err
+					}
+					if notifHref == "" {
+						return nil
+					}
+					home2, err := user2CalendarHome(ctx, t)
+					if err != nil || home2 == "" {
+						return err
+					}
+					resp, err := t.Client2.Do(ctx, client.Request{
+						Method: "POST",
+						Path:   home2,
+						Body:   csInviteReplyBody(notifHref, "decline"),
+					})
+					if err != nil {
+						return err
+					}
+					if resp.Status < 200 || resp.Status >= 300 {
+						t.Errorf("CS:invite-reply decline POST: status %d, want 2xx", resp.Status)
+						return nil
+					}
+					pf, err := t.Client2.Do(ctx, client.Request{
+						Method:  "PROPFIND",
+						Path:    home2,
+						Body:    dav.PropfindBody(false, "<D:resourcetype/>", "<D:displayname/>"),
+						Headers: map[string]string{"Depth": "1"},
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(pf.Status, 207)
+					ms, perr := dav.ParseMultistatus(pf.Body)
+					if perr != nil {
+						t.Errorf("parse: %v", perr)
+						return nil
+					}
+					for i := range ms.Responses {
+						if p := ms.Responses[i].Prop(); p != nil && p.HasResourcetype("calendar") {
+							if strings.Contains(ms.Responses[i].Href, "cal-18-7") {
+								t.Errorf("declined share still mounted in sharee home: %s", ms.Responses[i].Href)
+							}
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 	r.Register(harness.Group{

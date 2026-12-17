@@ -800,6 +800,25 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.32-text-match-unadvertised-collation-403", Group: "carddav", Kind: harness.Negative,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-32")
+					body := dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match collation="i;unadvertised-bogus">x</C:text-match></C:prop-filter>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status != 403 && resp.Status != 400 {
+						t.Errorf("status: got %d, want 403 (supported-collation precondition) or 400", resp.Status)
+					}
+					if resp.Status == 403 && !strings.Contains(normalizeWS(string(resp.Body)), "supported-collation") {
+						t.Errorf("403 body lacks CARDDAV:supported-collation precondition: %.200s", resp.Body)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

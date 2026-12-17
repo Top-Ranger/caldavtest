@@ -1,7 +1,7 @@
 # Implemented Features
 
 Tests that have been implemented in `internal/groups/` and removed from
-[docs/ROADMAP.md](docs/ROADMAP.md). Each row lists the roadmap test and the
+[ROADMAP.md](ROADMAP.md). Each row lists the roadmap test and the
 case ID used in reports. Assertions are whitespace- and formatting-tolerant:
 header tokens are matched case-insensitively and comma-separated, multistatus
 status lines by their numeric code, and payload comparisons normalize

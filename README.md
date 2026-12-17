@@ -13,7 +13,8 @@ data, so runs are repeatable and non-destructive.
 
 | Document | Contents |
 |----------|----------|
-| [docs/ROADMAP.md](docs/ROADMAP.md) | The complete test plan: 384 feature-gated positive/negative cases across 17 active sections, sorted by advertised server features, each mapped to its RFC or draft |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | The test plan: feature-gated sections (17 active, section 7 removed), each mapped to its RFC or draft; implemented cases are moved out to FEATURES.md |
+| [docs/FEATURES.md](docs/FEATURES.md) | Implemented tests: every case now in `internal/groups/`, each row mapping the roadmap test to its case ID used in reports |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design of the tester: packages, discovery, execution model, fixture/test-data lifecycle, secrets handling |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to add a roadmap section or test case, run the suite, and open a PR |
 
@@ -153,7 +154,8 @@ internal/
   harness/              group/case runner, feature gating, P/N kinds, assertions
   groups/               roadmap sections as test groups (registration point)
   report/               console/junit/json, log file, web UI, CLI progress bar
-docs/                   ROADMAP.md (test plan), ARCHITECTURE.md (design)
+docs/                   ROADMAP.md (test plan), FEATURES.md (implemented tests),
+                        ARCHITECTURE.md (design)
 ```
 
 ## Development

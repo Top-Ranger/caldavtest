@@ -43,7 +43,7 @@ Data flow: `config -> client -> discovery -> harness -> (fixtures, dav/ical/vcar
 
 ## Execution model
 
-- **Groups** map 1:1 to roadmap sections (0–16). Each group declares its
+- **Groups** map 1:1 to roadmap sections (0–18, section 7 removed). Each group declares its
   `Requires` (feature predicate over `Features`) and a list of test cases.
 - A **test case** is a struct: ID, kind (P/N), fixture dependencies, and a
   `func(t *T, ctx *Context) error` where `T` exposes assertion helpers

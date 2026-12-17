@@ -214,6 +214,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.57 | P | partial `calendar-data` selection in `calendar-multiget` | 207, only requested props | `5.57-multiget-partial-calendar-data` |
 | 5.58 | N | `prop` directly under `calendar-data` (not inside `comp`) | 400 | `5.58-prop-directly-under-calendar-data-400` |
 | 5.59 | P | `expand` combined with `comp`/`prop` selection (RFC 4791 §9.6 DTD) returns expanded instances with only the selected properties | 207, expanded + partial props | `5.59-expand-with-comp-prop-selection` |
+| 5.60 | N | `expand` with non-UTC `start` or `end` ≤ `start` (RFC 4791 §9.6.5) | 400 | `5.60-expand-invalid-range-400` |
 
 ---
 

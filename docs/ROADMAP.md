@@ -95,7 +95,7 @@ they report `SKIP`.
 | # | Type | Test | Expected |
 |---|------|------|----------|
 | 7.1 | P | `PROPFIND` own principal → `resourcetype` contains both `DAV:principal` and `DAV:collection` (draft §5.2: principal must be a collection) | 207 + both |
-| 7.2 | P | `PROPFIND` own principal, Depth:1 → child principals with `CS:calendar-proxy-read` / `CS:calendar-proxy-write` in `resourcetype` (§5.2) | 207 + both resourcetypes |
+| 7.2 | P | `PROPFIND` own principal, Depth:1 → two child principals whose `resourcetype` is `DAV:principal` + `CS:calendar-proxy-read` / `CS:calendar-proxy-write` (§5.2) | 207 + both resourcetypes |
 | 7.3 | P | `PROPFIND` own principal for `CS:calendar-proxy-read-for` / `CS:calendar-proxy-write-for` → well-formed (possibly empty) href lists (§5.3) | 207 |
 | 7.4 | P | owner `PROPPATCH`es `DAV:group-member-set` on own `calendar-proxy-write` child, adding user2; `group-member-set` then lists user2 (§5.2) (needs user2) | 2xx + 207, href present |
 | 7.5 | P | on user2's principal: `DAV:group-membership` contains the owner's `calendar-proxy-write` URI, and `CS:calendar-proxy-write-for` lists the owner (§5.2/§5.3) (needs user2) | 207 + both hrefs |
@@ -108,6 +108,8 @@ they report `SKIP`.
 | 7.12 | N | `PROPPATCH` of another user's proxy-principal `DAV:group-member-set` by a non-owner is refused (needs user2) | 403 |
 | 7.13 | N | direct `PROPPATCH` of the protected `CS:calendar-proxy-write-for` property is refused (§5.3: MUST be protected) | 403 |
 | 7.14 | N | `PROPPATCH` setting `DAV:group-member-set` with a non-principal href on own proxy principal is refused | 400/409 |
+| 7.15 | P | `OPTIONS` on a calendar collection → `DAV` header contains `calendar-proxy` (§5.1: token on any resource supporting the feature) | 200 + token |
+| 7.16 | N | `PROPFIND` allprop on own principal does not return `CS:calendar-proxy-read-for` / `-write-for` (§5.3: SHOULD NOT appear in allprop) | 207, properties absent |
 
 ## 8. CardDAV (RFC 6352) — runs if `addressbook` in `DAV` and `addressbook-home-set` found
 
@@ -170,6 +172,7 @@ CalendarServer and by sabre/dav ≥ 1.7.2 (2012; visible in real Nextcloud
 | 13a.3 | P | `principal-property-search` REPORT matching `DAV:displayname` → own principal href in the response | 207 + href |
 | 13a.4 | N | `principal-property-search` REPORT with a malformed body (no valid DASL `where` clause) → rejected | 400 |
 | 13a.5 | N | search for an unknown email → 207 with an empty result set (not an error) | 207, empty |
+| 13a.6 | P | `principal-search-property-set` REPORT on the principals collection → 207 listing at least one searchable property (RFC 3744) | 207 + property list |
 
 ## 14. iTIP scheduling payload conformance (RFC 5546) — runs with section 6 (scheduling advertised)
 

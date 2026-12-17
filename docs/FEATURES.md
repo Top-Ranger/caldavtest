@@ -428,6 +428,7 @@ and sabre/dav ≥ 1.7.2).
 | 13a.3 | P | `principal-property-search` REPORT matching `DAV:displayname` → own principal href in the response | 207 + href | `13a.3-pps-displayname` |
 | 13a.4 | N | `principal-property-search` REPORT with a malformed body (no valid DASL `where` clause) → rejected | 400 | `13a.4-pps-malformed-400` |
 | 13a.5 | N | search for an unknown email → 207 with an empty result set (not an error) | 207, empty | `13a.5-pps-unknown-email-empty` |
+| 13a.6 | P | `principal-search-property-set` REPORT on the principals collection → 207 listing at least one searchable property (RFC 3744) | 207 + property list | `13a.6-principal-search-property-set` |
 
 ## 3. ACL (RFC 3744) — runs if `acl` in `DAV`
 

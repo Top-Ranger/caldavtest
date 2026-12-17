@@ -214,6 +214,33 @@ func registerPPS(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "13a.6-principal-search-property-set", Group: "principal-property-search", Kind: harness.Positive,
+				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// RFC 3744 §3.4: lists the searchable properties of the
+					// principal collection (200 with the property-set XML,
+					// or a 207 multistatus on some servers).
+					pc := strings.TrimPrefix(t.Feats.PrincipalCollections[0], "/")
+					body := []byte(`<?xml version="1.0" encoding="utf-8"?><D:principal-search-property-set xmlns:D="DAV:"/>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", pc, body, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					if resp.Status != 200 && resp.Status != 207 {
+						t.Errorf("status: got %d, want 200/207", resp.Status)
+						return nil
+					}
+					folded := normalizeWS(string(resp.Body))
+					if !strings.Contains(folded, "principal-search-property") {
+						t.Errorf("response lacks principal-search-property-set/property element: %.120s", resp.Body)
+					}
+					if !strings.Contains(folded, "prop") {
+						t.Errorf("principal-search-property-set lists no searchable property: %.120s", resp.Body)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -82,7 +82,6 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 ### 6a. Schedule-Tag (RFC 6638)
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 6.23 | N | `PUT` with a stale `If-Schedule-Tag-Match` | 412 |
 | 6.24 | N | `PROPPATCH` attempting to set `CALDAV:schedule-tag` (protected property, RFC 6638 §9.3) | 403 propstat |
 | 6.25 | P | `DELETE` with the correct `If-Schedule-Tag-Match` | 204 |
 

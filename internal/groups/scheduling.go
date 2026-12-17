@@ -411,6 +411,28 @@ func registerScheduling(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "6.23-put-stale-schedule-tag-412", Group: "scheduling", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) && schedulingRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-6-23", "VEVENT")
+					obj := cal + "/sched.ics"
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, itipRequest("stag-6-23"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					resp2, err := t.Fixtures.Request(ctx, "PUT", obj, itipRequest("stag-6-23"), map[string]string{
+						"Content-Type":          "text/calendar; charset=utf-8",
+						"If-Schedule-Tag-Match": `"stale-tag-0000"`,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp2.Status, 412)
+					return nil
+				},
+			},
 		},
 	})
 }

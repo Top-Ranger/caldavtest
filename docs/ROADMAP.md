@@ -68,10 +68,10 @@ Legend: **P** = positive test, **N** = negative test.
 |---|------|------|----------|
 | 5.48 | P | `PROPFIND` for `CALDAV:supported-collation-set` on a calendar collection | 207 listing at least one collation |
 | 5.49 | P | `calendar-query` `text-match` with `collation="i;ascii-casemap"` matches a differing US-ASCII case | 207 with the event |
-| 5.50 | P | `text-match` with `collation="i;unicode-casemap"` folds non-ASCII case (Ä vs ä) | 207 with the event |
+| 5.50 | P | `text-match` with `collation="i;unicode-casemap"` folds non-ASCII case (Ä vs ä) — only if that collation is advertised (CalDAV servers are REQUIRED to support `i;ascii-casemap` and `i;octet` only, RFC 4791 §7.5) | 207 with the event |
 | 5.51 | P | `text-match` with `collation="i;octet"` is byte-exact: a case difference does not match | 207 without the event |
 | 5.52 | P | `text-match` without a `collation` attribute uses the default `i;ascii-casemap` collation (RFC 4791 §9.7.5), i.e. case-insensitive ASCII matching | 207 with the event |
-| 5.53 | N | `text-match` with a collation not listed in `supported-collation-set` | 403 / documented (RFC 4791 §7.5.1 requires collations to be advertised; the `supported-collation` precondition pattern is RFC 6352 §8.3) |
+| 5.53 | N | `text-match` with a collation not listed in `supported-collation-set` | 403 with `CALDAV:supported-collation` precondition (RFC 4791 §7.5: the server MUST respond with this precondition error) |
 
 ### 5e. Partial calendar-data (RFC 4791 §9.6)
 | # | Type | Test | Expected |
@@ -81,7 +81,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.56 | P | `<allcomp/>` includes nested sub-components (VALARM inside VEVENT) | 207 with VALARM |
 | 5.57 | P | partial `calendar-data` selection in `calendar-multiget` | 207, only requested props |
 | 5.58 | N | `prop` directly under `calendar-data` (not inside `comp`) | 400 |
-| 5.59 | P | `expand` combined with `comp`/`prop` selection is valid per RFC 4791 §9.6 (`comp`/`allcomp` and `expand` are both children of `calendar-data`, and §9.6.5 imposes no restriction on combining them); the server returns expanded instances containing only the selected properties | 207, expanded + partial props |
+| 5.59 | P | `expand` combined with `comp`/`prop` selection is valid per the RFC 4791 §9.6 DTD (`calendar-data (comp?, (expand | limit-recurrence-set)?, limit-freebusy-set?)`); the server returns expanded instances containing only the selected properties | 207, expanded + partial props |
 | 5.60 | N | `expand` with non-UTC `start` or with `end` ≤ `start` (RFC 4791 §9.6.5: both attributes are date with UTC time and `end` MUST be greater than `start`) | 400 |
 | 5.61 | N | `limit-recurrence-set` with `end` ≤ `start` or non-UTC (RFC 4791 §9.6.6 imposes the same attribute rules) | 400 |
 
@@ -224,9 +224,9 @@ levels) are out of scope. Sharee-side cases need a second account
 ### 18b. WebDAV resource sharing (`resource-sharing`) — DAV: namespace
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 18.12 | P | `DAV:share-resource` POST with `read` access; sharee's mounted collection shows `DAV:sharer-instance-url` (renamed from `shared-url` in draft -04) (needs user2) | 2xx + 207 |
-| 18.13 | P | `DAV:share-resource` POST with `read-write`; sharee `PUT` into the mount succeeds (needs user2) | 201 |
-| 18.14 | P | `DAV:share-resource` POST with `DAV:remove-invitee` for the sharee removes the share (`no-access` is a property value, not a grant) (needs user2) | 2xx |
+| 18.12 | P | `DAV:share-resource` POST granting a `DAV:sharee` `DAV:read` access; sharee's mounted collection shows `DAV:share-resource-uri` pointing at the sharer's original resource (needs user2) | 2xx + 207 |
+| 18.13 | P | `DAV:share-resource` POST granting a `DAV:sharee` `DAV:read-write` access; sharee `PUT` into the mount succeeds (needs user2) | 201 |
+| 18.14 | P | `DAV:share-resource` POST with `DAV:share-access` of `DAV:no-access` revokes the sharee's access (draft -04 DTD: `share-access (read, read-write, no-access)`) (needs user2) | 2xx |
 | 18.15 | N | `DAV:share-resource` POST with malformed XML body | 400 |
 
 ---

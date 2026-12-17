@@ -578,6 +578,19 @@ func registerSharing(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "18.9-cs-share-unknown-sharee", Group: "sharing-cs", Kind: harness.Negative,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return csShareRequired(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-18-9", "VEVENT")
+					resp, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody("mailto:no-such-user@example.invalid", "Ghost", "read-write"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 403, 409, 400)
+					return nil
+				},
+			},
 		},
 	})
 	r.Register(harness.Group{

@@ -182,6 +182,50 @@ func registerSharing(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "18.2-cs-share-invite-user2", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					sharee, err := user2Mailto(ctx, t)
+					if err != nil {
+						return err
+					}
+					if sharee == "" {
+						sharee, err = user2Principal(ctx, t)
+						if err != nil {
+							return err
+						}
+					}
+					if sharee == "" {
+						return nil
+					}
+					cal := mkCal(ctx, t, "cal-18-2", "VEVENT")
+					resp, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status < 200 || resp.Status >= 300 {
+						t.Errorf("CS:share POST: status %d, want 2xx", resp.Status)
+						return nil
+					}
+					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false, `<CS:invite xmlns:CS="`+csNS+`"/>`)
+					if err != nil {
+						return err
+					}
+					invited := false
+					for i := range ms.Responses {
+						for _, ps := range ms.Responses[i].Propstats {
+							if strings.Contains(ps.Status, "200") && strings.Contains(ps.Prop.InnerXML, sharee) {
+								invited = true
+							}
+						}
+					}
+					if !invited {
+						t.Errorf("CS:invite property does not list sharee %q", sharee)
+					}
+					return nil
+				},
+			},
 		},
 	})
 	r.Register(harness.Group{

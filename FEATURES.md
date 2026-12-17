@@ -518,6 +518,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
 | 18.1 | P | `PROPFIND` on the principal exposes `CS:notification-URL` with the notification collection href | 207 | `18.1-notification-url-on-principal` |
+| 18.2 | P | `CS:share` POST on own calendar inviting the second user (read-write); `CS:invite` property then lists the sharee (needs user2) | 2xx + 207 | `18.2-cs-share-invite-user2` |
 
 ### 18b. WebDAV resource sharing (`resource-sharing`) — DAV: namespace
 | # | Type | Test | Expected | Case ID |

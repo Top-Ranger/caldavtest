@@ -280,6 +280,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
 | 8.30 | P | `PROPFIND` for `supported-collation-set` on an address book | 207 listing at least one collation | `8.30-supported-collation-set` |
+| 8.31 | P | `addressbook-query` `text-match` with an advertised collation matches case-insensitively | 207 with the card | `8.31-text-match-advertised-collation` |
 
 ---
 

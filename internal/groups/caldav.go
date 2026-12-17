@@ -1516,6 +1516,32 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.57-multiget-partial-calendar-data", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-57", "VEVENT")
+					obj := cal + "/event.ics"
+					evt := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "SUMMARY:Valid event", "SUMMARY:Multiget event\r\nDESCRIPTION:must-not-appear")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><C:calendar-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VEVENT"><C:prop name="SUMMARY"/></C:comp></C:calendar-data></D:prop><D:href>/` + obj + `</D:href></C:calendar-multiget>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					folded := normalizeWS(string(resp.Body))
+					if !strings.Contains(folded, "SUMMARY:Multiget event") {
+						t.Errorf("multiget partial calendar-data missing SUMMARY")
+					}
+					if strings.Contains(folded, "must-not-appear") || strings.Contains(folded, "DESCRIPTION") {
+						t.Errorf("multiget partial calendar-data leaked DESCRIPTION")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

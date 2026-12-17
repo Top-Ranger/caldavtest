@@ -226,6 +226,23 @@ func registerSharing(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "18.3-allowed-sharing-modes", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return csShareRequired(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-18-3", "VEVENT")
+					ms, resp, err := t.Fixtures.Propfind(ctx, cal, "0", false, `<CS:allowed-sharing-modes xmlns:CS="`+csNS+`"/>`)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					r := ms.FindHrefSuffix("/" + cal)
+					if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().InnerXML, "allowed-sharing-modes") {
+						t.Errorf("allowed-sharing-modes not returned for %s", cal)
+					}
+					return nil
+				},
+			},
 		},
 	})
 	r.Register(harness.Group{

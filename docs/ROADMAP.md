@@ -69,7 +69,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5e. Partial calendar-data (RFC 4791 §9.6)
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.56 | P | `<allcomp/>` includes nested sub-components (VALARM inside VEVENT) | 207 with VALARM |
 | 5.57 | P | partial `calendar-data` selection in `calendar-multiget` | 207, only requested props |
 | 5.58 | N | `prop` directly under `calendar-data` (not inside `comp`) | 400 |
 | 5.59 | P | `expand` combined with `comp`/`prop` selection is valid per the RFC 4791 §9.6 DTD (`calendar-data (comp?, (expand | limit-recurrence-set)?, limit-freebusy-set?)`); the server returns expanded instances containing only the selected properties | 207, expanded + partial props |

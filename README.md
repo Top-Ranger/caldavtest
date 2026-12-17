@@ -9,11 +9,16 @@ servers, written in Go. The suite needs only a running server and valid credenti
 it never touches server internals, and it creates and cleans up all of its own test
 data, so runs are repeatable and non-destructive.
 
+**Status:** the full roadmap (sections 0–18, including the draft-level sections 7,
+13a, and 18) is implemented — 404 test cases in `internal/groups/`, each listed with
+its case ID in [docs/FEATURES.md](docs/FEATURES.md). New work extends existing
+sections or adds newly frozen specifications.
+
 ## Documentation map
 
 | Document | Contents |
 |----------|----------|
-| [docs/ROADMAP.md](docs/ROADMAP.md) | The test plan: feature-gated sections (18 active, incl. draft-level sections 7 and 13a), each mapped to its RFC or draft; implemented cases are moved out to FEATURES.md |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | The test plan: feature-gated sections 0–18 (incl. draft-level sections 7, 13a, 18), each mapped to its RFC or draft; fully implemented — implemented cases are moved out to FEATURES.md |
 | [docs/FEATURES.md](docs/FEATURES.md) | Implemented tests: every case now in `internal/groups/`, each row mapping the roadmap test to its case ID used in reports |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design of the tester: packages, discovery, execution model, fixture/test-data lifecycle, secrets handling |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to add a roadmap section or test case, run the suite, and open a PR |
@@ -163,4 +168,4 @@ go build ./... && go vet ./... && go test ./...   # all must pass
 gofmt -l .                                          # must print nothing
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to implement the next roadmap section.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add or extend test cases.

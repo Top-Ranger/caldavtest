@@ -693,6 +693,44 @@ func registerSharing(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "18.11-sharee-delete-mount-share-intact", Group: "sharing-cs", Kind: harness.Negative,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-18-11", "VEVENT")
+					mount, err := csInviteAcceptShare(ctx, t, cal, "cal-18-11", "read-write")
+					if err != nil {
+						return err
+					}
+					if mount == "" {
+						return nil
+					}
+					del, err := t.Client2.Do(ctx, client.Request{Method: "DELETE", Path: "/" + mount})
+					if err != nil {
+						return err
+					}
+					if del.Status != 204 && del.Status != 200 {
+						t.Errorf("sharee DELETE of mount: status %d, want 204/200", del.Status)
+					}
+					// the share must still be listed for the owner
+					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false, `<CS:invite xmlns:CS="`+csNS+`"/>`)
+					if err != nil {
+						return err
+					}
+					still := false
+					for i := range ms.Responses {
+						for _, ps := range ms.Responses[i].Propstats {
+							if strings.Contains(ps.Status, "200") && strings.Contains(ps.Prop.InnerXML, "href") {
+								still = true
+							}
+						}
+					}
+					if !still {
+						t.Errorf("share disappeared from owner's CS:invite after sharee deleted the mount")
+					}
+					return nil
+				},
+			},
 		},
 	})
 	r.Register(harness.Group{

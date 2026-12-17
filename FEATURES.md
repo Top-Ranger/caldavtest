@@ -527,6 +527,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 18.8 | N | `CS:share` POST by a principal that does not own the collection (needs user2) | 403 | `18.8-cs-share-by-non-owner-403` |
 | 18.9 | N | `CS:share` POST with an unknown sharee principal href | 403/409 | `18.9-cs-share-unknown-sharee` |
 | 18.10 | P | read-write sharee can `PUT` into the shared collection; read-only sharee's `PUT` is refused (needs user2) | 201 vs 403 | `18.10-rw-sharee-put-vs-ro-sharee-put` |
+| 18.11 | N | sharee deleting the mounted collection leaves the share intact for the owner (needs user2) | 204 + share still listed | `18.11-sharee-delete-mount-share-intact` |
 
 ### 18b. WebDAV resource sharing (`resource-sharing`) — DAV: namespace
 | # | Type | Test | Expected | Case ID |

@@ -63,10 +63,50 @@ Legend: **P** = positive test, **N** = negative test.
 | # | Type | Test | Expected |
 |---|------|------|----------|
 
+### 5d. Collations and text-match (RFC 4791 §7.5, RFC 4790, RFC 5051)
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 5.48 | P | `PROPFIND` for `CALDAV:supported-collation-set` on a calendar collection | 207 listing at least one collation |
+| 5.49 | P | `calendar-query` `text-match` with `collation="i;ascii-casemap"` matches a differing US-ASCII case | 207 with the event |
+| 5.50 | P | `text-match` with `collation="i;unicode-casemap"` folds non-ASCII case (Ä vs ä) | 207 with the event |
+| 5.51 | P | `text-match` with `collation="i;octet"` is byte-exact: a case difference does not match | 207 without the event |
+| 5.52 | P | `text-match` without a `collation` attribute uses the server default (case-insensitive) | 207 with the event |
+| 5.53 | N | `text-match` with an unadvertised collation | 403 with `CALDAV:supported-collation` precondition |
+
+### 5e. Partial calendar-data (RFC 4791 §9.6)
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 5.54 | P | `calendar-query` with `<allprop/>` returns every property of the matched components | 207, all props present |
+| 5.55 | P | `<comp name="VEVENT"><prop name="SUMMARY"/><prop name="DTSTART"/></comp>` returns only the requested props | 207, SUMMARY+DTSTART present, DESCRIPTION absent |
+| 5.56 | P | `<allcomp/>` includes nested sub-components (VALARM inside VEVENT) | 207 with VALARM |
+| 5.57 | P | partial `calendar-data` selection in `calendar-multiget` | 207, only requested props |
+| 5.58 | N | `prop` directly under `calendar-data` (not inside `comp`) | 400 |
+| 5.59 | N | `expand` combined with `comp`/`prop` selection (forbidden by RFC 4791 §9.6.5) | 400 |
+| 5.60 | N | `expand` with non-UTC `start` or `end` ≤ `start` | 400 |
+| 5.61 | N | `limit-recurrence-set` with `end` ≤ `start` or non-UTC | 400 |
+
+### 5f. Free-busy aggregation (RFC 4791 §7.8, RFC 6638 §4)
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 5.62 | P | event with `TRANSP:TRANSPARENT` produces no BUSY period in `free-busy-query` | 207, no FREEBUSY overlapping it |
+| 5.63 | P | event with `STATUS:TENTATIVE` is reported as `FBTYPE:BUSY-TENTATIVE` | 207 with BUSY-TENTATIVE |
+| 5.64 | P | event with `STATUS:CANCELLED` produces no busy time | 207, no FREEBUSY |
+| 5.65 | P | FREEBUSY periods match the event window (UTC) exactly | 207 with the matching period |
+| 5.66 | N | `free-busy-query` without `time-range` | 400 (RFC 4791 §7.8.2 requires it) |
+
 ## 6. CalDAV scheduling (RFC 6638) — runs if `schedule-inbox-URL`/`schedule-outbox-URL` advertised
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
+
+### 6a. Schedule-Tag (RFC 6638)
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 6.21 | P | `PUT` of a scheduling object (ORGANIZER + ATTENDEE) → 201 with `Schedule-Tag` header; `PROPFIND CALDAV:schedule-tag` returns the same value | 201 + matching property |
+| 6.22 | P | `PUT` with `If-Schedule-Tag-Match` equal to the current tag | 204 |
+| 6.23 | N | `PUT` with a stale `If-Schedule-Tag-Match` | 412 |
+| 6.24 | N | `If-Schedule-Tag-Match: *` on an object with no schedule-tag | 412 |
+| 6.25 | P | `DELETE` with the correct `If-Schedule-Tag-Match` | 204 |
 
 ## 7. Calendar Proxy — removed (not defined by RFC 6638)
 
@@ -83,6 +123,13 @@ Legend: **P** = positive test, **N** = negative test.
 ### 8c. Address book object lifecycle
 | # | Type | Test | Expected |
 |---|------|------|----------|
+
+### 8d. CardDAV collations (RFC 6352 §8.3, RFC 4790)
+| # | Type | Test | Expected |
+|---|------|------|----------|
+| 8.30 | P | `PROPFIND` for `supported-collation-set` on an address book | 207 listing at least one collation |
+| 8.31 | P | `addressbook-query` `text-match` with an advertised collation matches case-insensitively | 207 with the card |
+| 8.32 | N | `addressbook-query` `text-match` with an unadvertised collation | 403 with `supported-collation` precondition |
 
 ## 9. Collection synchronization (RFC 6578) — runs if `sync-collection` in `DAV`
 

@@ -20,7 +20,7 @@ func twoUsersRequired(f *discovery.Features) bool { return f.HasSecondUser }
 // userBPrincipal resolves the second account's principal URL.
 func userBPrincipal(ctx context.Context, t *harness.T) string {
 	resp, err := t.Client2.Do(ctx, client.Request{
-		Method: "PROPFIND", Path: "/", Body: propfindProps("<D:current-user-principal/>"),
+		Method: "PROPFIND", Path: davRoot(t), Body: propfindProps("<D:current-user-principal/>"),
 		Headers: map[string]string{"Depth": "0"},
 	})
 	if err != nil {

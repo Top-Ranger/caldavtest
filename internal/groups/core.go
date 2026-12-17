@@ -65,7 +65,7 @@ func registerCore(r *harness.Runner) {
 			{
 				ID: "0.1-options-dav-header", Group: "discovery", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					resp, err := t.Client.Do(ctx, mkReq("OPTIONS", "/"))
+					resp, err := t.Client.Do(ctx, mkReq("OPTIONS", davRoot(t)))
 					if err != nil {
 						return err
 					}
@@ -142,7 +142,7 @@ func registerCore(r *harness.Runner) {
 			{
 				ID: "0.5-propfind-depth-infinity", Group: "discovery", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					resp, err := t.Client.Do(ctx, propfindReq("/", "infinity", propfindProps("<D:resourcetype/>")))
+					resp, err := t.Client.Do(ctx, propfindReq(davRoot(t), "infinity", propfindProps("<D:resourcetype/>")))
 					if err != nil {
 						return err
 					}
@@ -161,7 +161,7 @@ func registerCore(r *harness.Runner) {
 						[]byte(`<propfind xmlns="DAV:"><prop><resourcetype/></prop></propfind`),
 					}
 					for i, body := range variants {
-						resp, err := t.Client.Do(ctx, propfindReq("/", "0", body))
+						resp, err := t.Client.Do(ctx, propfindReq(davRoot(t), "0", body))
 						if err != nil {
 							return err
 						}
@@ -176,7 +176,7 @@ func registerCore(r *harness.Runner) {
 				ID: "0.7-propfind-invalid-depth", Group: "discovery", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
 					for i, depth := range []string{"2", "banana", "1.5", "-1"} {
-						resp, err := t.Client.Do(ctx, propfindReq("/", depth, propfindProps("<D:resourcetype/>")))
+						resp, err := t.Client.Do(ctx, propfindReq(davRoot(t), depth, propfindProps("<D:resourcetype/>")))
 						if err != nil {
 							return err
 						}
@@ -190,7 +190,7 @@ func registerCore(r *harness.Runner) {
 			{
 				ID: "0.8-unauthenticated-401", Group: "discovery", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					resp, err := t.Client.Do(ctx, client.Request{Method: "PROPFIND", Path: "/", Body: propfindProps("<D:resourcetype/>"), Headers: map[string]string{"Depth": "0"}, NoAuth: true})
+					resp, err := t.Client.Do(ctx, client.Request{Method: "PROPFIND", Path: davRoot(t), Body: propfindProps("<D:resourcetype/>"), Headers: map[string]string{"Depth": "0"}, NoAuth: true})
 					if err != nil {
 						return err
 					}
@@ -205,7 +205,7 @@ func registerCore(r *harness.Runner) {
 					user, _ := t.Client.Credentials()
 					wrong := "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":caldavtest-definitely-wrong-password"))
 					resp, err := t.Client.Do(ctx, client.Request{
-						Method: "PROPFIND", Path: "/",
+						Method: "PROPFIND", Path: davRoot(t),
 						Body:    propfindProps("<D:resourcetype/>"),
 						Headers: map[string]string{"Depth": "0"},
 						RawAuth: wrong,
@@ -218,7 +218,7 @@ func registerCore(r *harness.Runner) {
 					}
 					for i, raw := range []string{"Basic !!!not-base64!!!", "Bearer", "Digest nonsense", `Basic "unclosed`} {
 						resp, err := t.Client.Do(ctx, client.Request{
-							Method: "PROPFIND", Path: "/",
+							Method: "PROPFIND", Path: davRoot(t),
 							Body:    propfindProps("<D:resourcetype/>"),
 							Headers: map[string]string{"Depth": "0"},
 							RawAuth: raw,
@@ -236,7 +236,7 @@ func registerCore(r *harness.Runner) {
 			{
 				ID: "0.10-dav-compliance-classes", Group: "discovery", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					resp, err := t.Client.Do(ctx, mkReq("OPTIONS", "/"))
+					resp, err := t.Client.Do(ctx, mkReq("OPTIONS", davRoot(t)))
 					if err != nil {
 						return err
 					}
@@ -301,7 +301,7 @@ func registerCore(r *harness.Runner) {
 						[]byte(`<?xml version="1.0" encoding="utf-8"?><propfind xmlns="DAV:"><allprop/><include><resourcetype/><displayname/></include></propfind>`),
 					}
 					for i, body := range bodies {
-						resp, err := t.Client.Do(ctx, propfindReq("/", "0", body))
+						resp, err := t.Client.Do(ctx, propfindReq(davRoot(t), "0", body))
 						if err != nil {
 							return err
 						}
@@ -332,7 +332,7 @@ func registerCore(r *harness.Runner) {
 						[]byte(`<?xml version="1.0"?><propfind xmlns="DAV:"><prop><displayname/></prop><allprop/></propfind>`),
 					}
 					for i, body := range bodies {
-						resp, err := t.Client.Do(ctx, propfindReq("/", "0", body))
+						resp, err := t.Client.Do(ctx, propfindReq(davRoot(t), "0", body))
 						if err != nil {
 							return err
 						}
@@ -351,7 +351,7 @@ func registerCore(r *harness.Runner) {
 						[]byte(`<?xml version="1.0"?><propfind xmlns="DAV:"><allprop/><propname/></propfind>`),
 					}
 					for i, body := range bodies {
-						resp, err := t.Client.Do(ctx, propfindReq("/", "0", body))
+						resp, err := t.Client.Do(ctx, propfindReq(davRoot(t), "0", body))
 						if err != nil {
 							return err
 						}
@@ -359,7 +359,7 @@ func registerCore(r *harness.Runner) {
 							t.Errorf("variant %d: status: got %d, want 400", i, resp.Status)
 						}
 					}
-					resp, err := t.Client.Do(ctx, propfindReq("/", "0", []byte(`<?xml version="1.0"?><propfind xmlns="DAV:"><propname/></propfind>`)))
+					resp, err := t.Client.Do(ctx, propfindReq(davRoot(t), "0", []byte(`<?xml version="1.0"?><propfind xmlns="DAV:"><propname/></propfind>`)))
 					if err != nil {
 						return err
 					}
@@ -370,7 +370,7 @@ func registerCore(r *harness.Runner) {
 			{
 				ID: "0.15-options-asterisk", Group: "discovery", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					root, err := t.Client.Do(ctx, mkReq("OPTIONS", "/"))
+					root, err := t.Client.Do(ctx, mkReq("OPTIONS", davRoot(t)))
 					if err != nil {
 						return err
 					}
@@ -401,7 +401,7 @@ func registerCore(r *harness.Runner) {
 				ID: "0.16-propfind-empty-body-allprop", Group: "discovery", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
 					for i, body := range [][]byte{nil, {}} {
-						resp, err := t.Client.Do(ctx, propfindReq("/", "0", body))
+						resp, err := t.Client.Do(ctx, propfindReq(davRoot(t), "0", body))
 						if err != nil {
 							return err
 						}

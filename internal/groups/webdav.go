@@ -15,6 +15,16 @@ import (
 	"caldavtest/internal/harness"
 )
 
+// davRoot returns the path that serves the DAV root (well-known target when
+// the server redirects, else "/"), for probes aimed at the DAV root itself
+// rather than at a user's home collection.
+func davRoot(t *harness.T) string {
+	if t.Feats.DavBase != "" {
+		return t.Feats.DavBase
+	}
+	return "/"
+}
+
 func davBase(t *harness.T) string {
 	if t.Feats.CalendarHome != "" {
 		return t.Feats.CalendarHome
@@ -1040,7 +1050,7 @@ func registerWebDAV(r *harness.Runner) {
 				ID: "1.35-unknown-method-405", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
 					for i, m := range []string{"FOOBAR", "BREW"} {
-						resp, err := t.Client.Do(ctx, client.Request{Method: m, Path: "/"})
+						resp, err := t.Client.Do(ctx, client.Request{Method: m, Path: davRoot(t)})
 						if err != nil {
 							return err
 						}
@@ -1427,7 +1437,7 @@ func registerWebDAV(r *harness.Runner) {
 						return err
 					}
 					probes := map[string]client.Request{
-						"OPTIONS":   {Method: "OPTIONS", Path: "/"},
+						"OPTIONS":   {Method: "OPTIONS", Path: davRoot(t)},
 						"GET":       {Method: "GET", Path: "/" + obj},
 						"HEAD":      {Method: "HEAD", Path: "/" + obj},
 						"PROPFIND":  {Method: "PROPFIND", Path: "/" + obj, Body: propfindProps("<D:resourcetype/>"), Headers: map[string]string{"Depth": "0"}},

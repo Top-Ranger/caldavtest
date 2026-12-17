@@ -563,3 +563,10 @@ Nov 2012), implemented by Apple CalendarServer and sabre/dav.
 | 7.13 | N | direct `PROPPATCH` of the protected `CS:calendar-proxy-write-for` property is refused (§5.3: MUST be protected) | 403 | `7.13-proppatch-proxy-write-for-protected-403` |
 | 7.14 | N | `PROPPATCH` setting `DAV:group-member-set` with a non-principal href on own proxy principal is refused | 400/409 | `7.14-group-member-non-principal-400` |
 | 7.15 | P | `OPTIONS` on a calendar collection → `DAV` header contains `calendar-proxy` (§5.1: token on any resource supporting the feature) | 200 + token | `7.15-options-calendar-proxy-token` |
+| 7.16 | N | `PROPFIND` allprop on own principal does not return `CS:calendar-proxy-read-for` / `-write-for` (§5.3: SHOULD NOT appear in allprop) | 207, properties absent | `7.16-allprop-omits-proxy-for` |
+
+Section 7 is pinned by Apple's frozen
+[caldav-proxy.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-proxy.txt)
+(November 2012, `CS:` namespace), implemented by Apple CalendarServer and
+sabre/dav ≥ 1.4. Delegate cases need a second account (`-user2`/`-pass2`);
+without one they report `SKIP`.

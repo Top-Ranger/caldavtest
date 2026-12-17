@@ -845,6 +845,30 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "7.16-allprop-omits-proxy-for", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy"}, RequiresFunc: proxyRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// §5.3: CS:calendar-proxy-read-for/-write-for SHOULD NOT
+					// appear in an allprop response.
+					p := ownPrincipal(t)
+					ms, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(p, "/"), "0", true)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					if ms == nil {
+						return nil
+					}
+					folded := normalizeWS(string(resp.Body))
+					for _, prop := range []string{"calendar-proxy-read-for", "calendar-proxy-write-for"} {
+						if strings.Contains(folded, prop) {
+							t.Errorf("allprop on principal returned protected %s (§5.3: SHOULD NOT appear in allprop)", prop)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

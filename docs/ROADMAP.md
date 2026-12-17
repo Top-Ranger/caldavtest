@@ -84,17 +84,8 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 |---|------|------|----------|
 ## 7. Calendar Proxy (Apple extension, draft-level) — runs if `calendar-proxy` in `DAV`
 
-Not defined by RFC 6638 (scheduling). Pinned by Apple's frozen
-[caldav-proxy.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-proxy.txt)
-(November 2012, `CS:` namespace) and implemented by two independent server
-families — Apple CalendarServer and sabre/dav ≥ 1.4 (hence Nextcloud,
-ownCloud, Baikal) — so it is stable and widespread enough to assert at draft
-level. Delegate cases need a second account (`-user2`/`-pass2`); without one
-they report `SKIP`.
-
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 7.16 | N | `PROPFIND` allprop on own principal does not return `CS:calendar-proxy-read-for` / `-write-for` (§5.3: SHOULD NOT appear in allprop) | 207, properties absent |
 
 ## 8. CardDAV (RFC 6352) — runs if `addressbook` in `DAV` and `addressbook-home-set` found
 

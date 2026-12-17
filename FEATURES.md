@@ -276,6 +276,11 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 8.28 | N | `addressbook-query` `param-filter` on a property that takes no parameters | 400 or empty result (documented) | `8.28-param-filter-parameterless` |
 | 8.29 | N | vCard body `VERSION` disagrees with the `Content-Type` version parameter | 415/400 | `8.29-version-mismatch` |
 
+### 8d. CardDAV collations (RFC 6352 §8.3, RFC 4790)
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 8.30 | P | `PROPFIND` for `supported-collation-set` on an address book | 207 listing at least one collation | `8.30-supported-collation-set` |
+
 ---
 
 ## 10. iCalendar / vCard payload validation (RFC 5545 / RFC 6350 / RFC 6764)

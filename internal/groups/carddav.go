@@ -751,6 +751,27 @@ func registerCardDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "8.30-supported-collation-set", Group: "carddav", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					ab := mkAB(ctx, t, "ab-8-30")
+					ms, _, err := t.Fixtures.Propfind(ctx, ab, "0", false,
+						`<C:supported-collation-set xmlns:C="urn:ietf:params:xml:ns:carddav"/>`)
+					if err != nil {
+						return err
+					}
+					r := ms.FindHrefSuffix("/" + ab)
+					if r == nil || r.Prop() == nil {
+						t.Errorf("no prop for /%s", ab)
+						return nil
+					}
+					if !strings.Contains(r.Prop().InnerXML, "collation") {
+						t.Errorf("supported-collation-set lists no collation: %.120s", r.Prop().InnerXML)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

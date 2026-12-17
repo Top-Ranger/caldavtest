@@ -101,7 +101,6 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 ### 8d. CardDAV collations (RFC 6352 §8.3, RFC 4790)
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 8.30 | P | `PROPFIND` for `supported-collation-set` on an address book | 207 listing at least one collation |
 | 8.31 | P | `addressbook-query` `text-match` with an advertised collation matches case-insensitively | 207 with the card |
 | 8.32 | N | `addressbook-query` `text-match` with an unadvertised collation | 403 with `supported-collation` precondition |
 

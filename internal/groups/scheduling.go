@@ -385,6 +385,32 @@ func registerScheduling(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "6.22-put-if-schedule-tag-match-current", Group: "scheduling", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) && schedulingRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-6-22", "VEVENT")
+					obj := cal + "/sched.ics"
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, itipRequest("stag-6-22"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					tag := strings.Trim(strings.TrimSpace(resp.Headers.Get("Schedule-Tag")), `"`)
+					if tag == "" {
+						return nil
+					}
+					resp2, err := t.Fixtures.Request(ctx, "PUT", obj, itipRequest("stag-6-22"), map[string]string{
+						"Content-Type":          "text/calendar; charset=utf-8",
+						"If-Schedule-Tag-Match": tag,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatusIn(resp2.Status, 200, 204)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -477,6 +477,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
 | 6.21 | P | `PUT` of a scheduling object (ORGANIZER + ATTENDEE) → 201 with `Schedule-Tag` header; `PROPFIND CALDAV:schedule-tag` returns the same value | 201 + matching property | `6.21-put-scheduling-object-schedule-tag` |
+| 6.22 | P | `PUT` with `If-Schedule-Tag-Match` equal to the current tag | 204 | `6.22-put-if-schedule-tag-match-current` |
 
 ## 14. iTIP scheduling payload conformance (RFC 5546) — runs with section 6 (scheduling advertised)
 

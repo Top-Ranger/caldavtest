@@ -69,7 +69,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5e. Partial calendar-data (RFC 4791 §9.6)
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.54 | P | `calendar-query` with `<allprop/>` returns every property of the matched components | 207, all props present |
 | 5.55 | P | `<comp name="VEVENT"><prop name="SUMMARY"/><prop name="DTSTART"/></comp>` returns only the requested props | 207, SUMMARY+DTSTART present, DESCRIPTION absent |
 | 5.56 | P | `<allcomp/>` includes nested sub-components (VALARM inside VEVENT) | 207 with VALARM |
 | 5.57 | P | partial `calendar-data` selection in `calendar-multiget` | 207, only requested props |

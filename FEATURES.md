@@ -208,6 +208,7 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5e. Partial calendar-data (RFC 4791 §9.6)
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
+| 5.54 | P | `calendar-query` with `<allprop/>` returns every property of the matched components | 207, all props present | `5.54-calendar-data-allprop` |
 
 ---
 

@@ -1431,6 +1431,30 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.54-calendar-data-allprop", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-54", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:allprop/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					folded := normalizeWS(string(resp.Body))
+					for _, p := range []string{"UID:valid-event-1", "DTSTART:20260601T100000Z", "DTEND:20260601T110000Z", "SUMMARY:Valid event", "DTSTAMP:20260101T000000Z"} {
+						if !strings.Contains(folded, normalizeWS(p)) {
+							t.Errorf("allprop calendar-data missing %q", p)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

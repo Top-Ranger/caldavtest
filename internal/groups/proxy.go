@@ -729,6 +729,41 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "7.12-non-owner-proppatch-proxy-principal-403", Group: "calendar-proxy", Kind: harness.Negative,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// only the owner may modify the proxy principal's
+					// DAV:group-member-set; user2's PROPPATCH must be refused.
+					user2, err := user2Principal(ctx, t)
+					if err != nil {
+						return err
+					}
+					if user2 == "" {
+						return nil
+					}
+					_, write, err := proxyChildren(ctx, t)
+					if err != nil {
+						return err
+					}
+					if write == "" {
+						t.Errorf("no calendar-proxy-write child principal found")
+						return nil
+					}
+					body := []byte(`<?xml version="1.0" encoding="utf-8"?><D:propertyupdate xmlns:D="DAV:">` +
+						`<D:set><D:prop><D:group-member-set><D:href>` + user2 + `</D:href></D:group-member-set></D:prop></D:set></D:propertyupdate>`)
+					resp, err := t.Client2.Do(ctx, client.Request{
+						Method: "PROPPATCH",
+						Path:   strings.TrimPrefix(write, "/"),
+						Body:   body,
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

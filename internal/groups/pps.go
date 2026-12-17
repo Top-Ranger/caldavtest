@@ -171,6 +171,28 @@ func registerPPS(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "13a.4-pps-malformed-400", Group: "principal-property-search", Kind: harness.Negative,
+				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// no valid property-search/where clause: must be rejected
+					pc := strings.TrimPrefix(t.Feats.PrincipalCollections[0], "/")
+					for i, body := range [][]byte{
+						[]byte(`<?xml version="1.0" encoding="utf-8"?><D:principal-property-search xmlns:D="DAV:"><D:prop><D:displayname/></D:prop></D:principal-property-search>`),
+						[]byte(`<?xml version="1.0" encoding="utf-8"?><D:principal-property-search xmlns:D="DAV:"><D:property-search><D:match>no-prop</D:match></D:property-search></D:principal-property-search>`),
+						[]byte("not xml at all"),
+					} {
+						resp, err := t.Fixtures.Request(ctx, "REPORT", pc, body, map[string]string{"Depth": "0"})
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 && resp.Status != 422 {
+							t.Errorf("variant %d: status %d, want 400/422", i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

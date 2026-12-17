@@ -764,6 +764,43 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "7.13-proppatch-proxy-write-for-protected-403", Group: "calendar-proxy", Kind: harness.Negative,
+				Requires: []string{"calendar-proxy"}, RequiresFunc: proxyRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// §5.3: CS:calendar-proxy-write-for is protected; a direct
+					// PROPPATCH must be refused (403, or a 403 propstat in 207).
+					p := ownPrincipal(t)
+					body := []byte(`<?xml version="1.0" encoding="utf-8"?>` +
+						`<D:propertyupdate xmlns:D="DAV:" xmlns:CS="` + csNS + `">` +
+						`<D:set><D:prop><CS:calendar-proxy-write-for><D:href>` + p + `</D:href></CS:calendar-proxy-write-for></D:prop></D:set></D:propertyupdate>`)
+					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", strings.TrimPrefix(p, "/"), body, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 207 {
+						ms, perr := dav.ParseMultistatus(resp.Body)
+						if perr != nil {
+							t.Errorf("parse: %v", perr)
+							return nil
+						}
+						refused := false
+						for i := range ms.Responses {
+							for _, ps := range ms.Responses[i].Propstats {
+								if strings.Contains(ps.Status, "403") && strings.Contains(ps.Prop.InnerXML, "calendar-proxy-write-for") {
+									refused = true
+								}
+							}
+						}
+						if !refused {
+							t.Errorf("PROPPATCH of protected CS:calendar-proxy-write-for not refused with 403 propstat")
+						}
+						return nil
+					}
+					t.ExpectStatus(resp.Status, 403)
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -142,6 +142,26 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "7.2-proxy-child-principals", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy"}, RequiresFunc: proxyRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// caldav-proxy.txt §5.2: the principal collection has two
+					// child principals with resourcetype DAV:principal plus
+					// CS:calendar-proxy-read / CS:calendar-proxy-write.
+					read, write, err := proxyChildren(ctx, t)
+					if err != nil {
+						return err
+					}
+					if read == "" {
+						t.Errorf("no child principal with resourcetype CS:calendar-proxy-read")
+					}
+					if write == "" {
+						t.Errorf("no child principal with resourcetype CS:calendar-proxy-write")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

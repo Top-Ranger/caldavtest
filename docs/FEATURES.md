@@ -549,3 +549,4 @@ Nov 2012), implemented by Apple CalendarServer and sabre/dav.
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
 | 7.1 | P | `PROPFIND` own principal → `resourcetype` contains both `DAV:principal` and `DAV:collection` (draft §5.2: principal must be a collection) | 207 + both | `7.1-principal-is-collection` |
+| 7.2 | P | `PROPFIND` own principal, Depth:1 → two child principals whose `resourcetype` is `DAV:principal` + `CS:calendar-proxy-read` / `CS:calendar-proxy-write` (§5.2) | 207 + both resourcetypes | `7.2-proxy-child-principals` |

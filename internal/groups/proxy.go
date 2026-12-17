@@ -570,13 +570,20 @@ func registerProxy(r *harness.Runner) {
 					if user2 == "" {
 						return nil
 					}
-					read, _, err := proxyChildren(ctx, t)
+					read, write, err := proxyChildren(ctx, t)
 					if err != nil {
 						return err
 					}
 					if read == "" {
 						t.Errorf("no calendar-proxy-read child principal found")
 						return nil
+					}
+					// ensure user2 is NOT a write proxy (earlier cases may
+					// have added it), so this case really tests read-only
+					if write != "" {
+						if err := removeGroupMember(ctx, t, write, user2); err != nil {
+							return err
+						}
 					}
 					members, err := groupMembers(ctx, t, read)
 					if err != nil {
@@ -846,7 +853,7 @@ func registerProxy(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "7.16-allprop-omits-proxy-for", Group: "calendar-proxy", Kind: harness.Positive,
+				ID: "7.16-allprop-omits-proxy-for", Group: "calendar-proxy", Kind: harness.Negative,
 				Requires: []string{"calendar-proxy"}, RequiresFunc: proxyRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					// §5.3: CS:calendar-proxy-read-for/-write-for SHOULD NOT

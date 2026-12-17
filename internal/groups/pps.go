@@ -111,15 +111,8 @@ func registerPPS(r *harness.Runner) {
 						return err
 					}
 					t.ExpectMultistatus(resp)
-					own := strings.TrimSuffix(ownPrincipal(t), "/")
-					found := false
-					for i := range ms.Responses {
-						if strings.TrimSuffix(strings.ReplaceAll(ms.Responses[i].Href, "//", "/"), "/") == own {
-							found = true
-						}
-					}
-					if !found {
-						t.Errorf("principal-property-search for %s did not return own principal %s", mail, own)
+					if ms != nil && ms.FindHrefSuffix(ownPrincipal(t)) == nil {
+						t.Errorf("principal-property-search for %s did not return own principal %s", mail, ownPrincipal(t))
 					}
 					return nil
 				},
@@ -158,15 +151,8 @@ func registerPPS(r *harness.Runner) {
 						return err
 					}
 					t.ExpectMultistatus(resp)
-					own := strings.TrimSuffix(ownPrincipal(t), "/")
-					found := false
-					for i := range ms2.Responses {
-						if strings.TrimSuffix(strings.ReplaceAll(ms2.Responses[i].Href, "//", "/"), "/") == own {
-							found = true
-						}
-					}
-					if !found {
-						t.Errorf("principal-property-search for displayname %q did not return own principal %s", name, own)
+					if ms2 != nil && ms2.FindHrefSuffix(ownPrincipal(t)) == nil {
+						t.Errorf("principal-property-search for displayname %q did not return own principal %s", name, ownPrincipal(t))
 					}
 					return nil
 				},

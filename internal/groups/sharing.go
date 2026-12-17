@@ -904,6 +904,26 @@ func registerSharing(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "18.15-share-resource-malformed-400", Group: "sharing-dav", Kind: harness.Negative,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return davShareRequired(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-18-15", "VEVENT")
+					for i, body := range [][]byte{
+						[]byte("not xml"),
+						[]byte(`<?xml version="1.0"?><D:share-resource xmlns:D="DAV:"><D:sharee>`),
+					} {
+						resp, err := t.Fixtures.Request(ctx, "POST", cal, body, nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 && resp.Status != 403 {
+							t.Errorf("variant %d: status %d, want 400/403", i, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

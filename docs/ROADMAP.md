@@ -180,8 +180,6 @@ levels) are out of scope. Sharee-side cases need a second account
 ### 18b. WebDAV resource sharing (`resource-sharing`) — DAV: namespace
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 18.15 | N | `DAV:share-resource` POST with malformed XML body | 400 |
-
 ---
 
 ## Coverage review note

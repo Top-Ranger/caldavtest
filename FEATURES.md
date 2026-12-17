@@ -535,6 +535,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 18.12 | P | `DAV:share-resource` POST granting a `DAV:sharee` `DAV:read` access; sharee's mount shows `DAV:share-resource-uri` pointing at the original (needs user2) | 2xx + 207 | `18.12-share-resource-read-mount-uri` |
 | 18.13 | P | `DAV:share-resource` POST granting `DAV:read-write`; sharee `PUT` into the mount succeeds (needs user2) | 201 | `18.13-share-resource-read-write-put` |
 | 18.14 | P | `DAV:share-resource` POST with `DAV:share-access` of `DAV:no-access` revokes the sharee's access (needs user2) | 2xx + access gone | `18.14-share-resource-no-access-revokes` |
+| 18.15 | N | `DAV:share-resource` POST with malformed XML body | 400 | `18.15-share-resource-malformed-400` |
 
 ---
 

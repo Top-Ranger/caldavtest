@@ -567,12 +567,25 @@ func registerWebDAV(r *harness.Runner) {
 					}
 					t.ExpectStatusIn(resp.Status, 201, 204)
 					t.Fixtures.Track(dst)
+					// RFC 4918 §9.1: Depth:1 lists only the collection and its
+					// direct children, so sub/b.txt needs a second Depth:1 query.
 					ms, _, err := t.Fixtures.Propfind(ctx, dst, "1", false, "<D:resourcetype/>")
 					if err != nil {
 						return err
 					}
-					t.ExpectHref(ms, "/"+dst+"/a.txt")
-					t.ExpectHref(ms, "/"+dst+"/sub/b.txt")
+					if ms.FindHrefSuffix("/"+dst+"/a.txt") == nil {
+						t.Errorf("multistatus missing href %q", "/"+dst+"/a.txt")
+					}
+					if ms.FindHrefSuffix("/"+dst+"/sub") == nil {
+						t.Errorf("multistatus missing href %q", "/"+dst+"/sub")
+					}
+					ms2, _, err := t.Fixtures.Propfind(ctx, dst+"/sub", "1", false, "<D:resourcetype/>")
+					if err != nil {
+						return err
+					}
+					if ms2.FindHrefSuffix("/"+dst+"/sub/b.txt") == nil {
+						t.Errorf("multistatus missing href %q", "/"+dst+"/sub/b.txt")
+					}
 					return nil
 				},
 			},

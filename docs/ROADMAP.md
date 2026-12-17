@@ -71,7 +71,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.50 | P | `text-match` with `collation="i;unicode-casemap"` folds non-ASCII case (Ä vs ä) | 207 with the event |
 | 5.51 | P | `text-match` with `collation="i;octet"` is byte-exact: a case difference does not match | 207 without the event |
 | 5.52 | P | `text-match` without a `collation` attribute uses the default `i;ascii-casemap` collation (RFC 4791 §9.7.5), i.e. case-insensitive ASCII matching | 207 with the event |
-| 5.53 | N | `text-match` with a collation not listed in `supported-collation-set` | 403 / documented (RFC 4791 §7.5.1 requires collations to be advertised; the `supported-collation` precondition pattern is RFC 6352 §8.3.3) |
+| 5.53 | N | `text-match` with a collation not listed in `supported-collation-set` | 403 / documented (RFC 4791 §7.5.1 requires collations to be advertised; the `supported-collation` precondition pattern is RFC 6352 §8.3) |
 
 ### 5e. Partial calendar-data (RFC 4791 §9.6)
 | # | Type | Test | Expected |
@@ -81,7 +81,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.56 | P | `<allcomp/>` includes nested sub-components (VALARM inside VEVENT) | 207 with VALARM |
 | 5.57 | P | partial `calendar-data` selection in `calendar-multiget` | 207, only requested props |
 | 5.58 | N | `prop` directly under `calendar-data` (not inside `comp`) | 400 |
-| 5.59 | P | `expand` combined with `comp`/`prop` selection is valid per RFC 4791 §9.6 (both are children of `calendar-data`; see the §7.8.3 example); the server returns expanded instances containing only the selected properties | 207, expanded + partial props |
+| 5.59 | P | `expand` combined with `comp`/`prop` selection is valid per RFC 4791 §9.6 (`comp`/`allcomp` and `expand` are both children of `calendar-data`, and §9.6.5 imposes no restriction on combining them); the server returns expanded instances containing only the selected properties | 207, expanded + partial props |
 | 5.60 | N | `expand` with non-UTC `start` or with `end` ≤ `start` (RFC 4791 §9.6.5: both attributes are date with UTC time and `end` MUST be greater than `start`) | 400 |
 | 5.61 | N | `limit-recurrence-set` with `end` ≤ `start` or non-UTC (RFC 4791 §9.6.6 imposes the same attribute rules) | 400 |
 

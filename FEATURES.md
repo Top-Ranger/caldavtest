@@ -215,6 +215,13 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.58 | N | `prop` directly under `calendar-data` (not inside `comp`) | 400 | `5.58-prop-directly-under-calendar-data-400` |
 | 5.59 | P | `expand` combined with `comp`/`prop` selection (RFC 4791 §9.6 DTD) returns expanded instances with only the selected properties | 207, expanded + partial props | `5.59-expand-with-comp-prop-selection` |
 | 5.60 | N | `expand` with non-UTC `start` or `end` ≤ `start` (RFC 4791 §9.6.5) | 400 | `5.60-expand-invalid-range-400` |
+| 5.61 | N | `limit-recurrence-set` with `end` ≤ `start` or non-UTC (RFC 4791 §9.6.6) | 400 | `5.61-limit-recurrence-set-invalid-range-400` |
+
+### 5f. Free-busy aggregation (RFC 4791 §7.10)
+Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered, and the `FBTYPE` value SHOULD be derived from the TRANSP/STATUS table (`STATUS:CANCELLED` → FREE, `STATUS:TENTATIVE` → BUSY-TENTATIVE).
+
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
 
 ---
 

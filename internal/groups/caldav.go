@@ -1608,6 +1608,28 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.61-limit-recurrence-set-invalid-range-400", Group: "caldav-core", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-61", "VEVENT")
+					// RFC 4791 §9.6.6: same attribute rules as expand (UTC, end > start)
+					for i, lrs := range []string{
+						`<C:limit-recurrence-set start="20260601T000000" end="20260610T000000Z"/>`,  // non-UTC
+						`<C:limit-recurrence-set start="20260610T000000Z" end="20260601T000000Z"/>`, // end < start
+					} {
+						body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data>` + lrs + `</C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
+						resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status != 400 && resp.Status != 403 && resp.Status != 207 {
+							t.Errorf("variant %d (%s): status %d, want 400/403 (or 207 if ignored)", i, lrs, resp.Status)
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

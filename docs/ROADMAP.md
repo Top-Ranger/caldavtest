@@ -69,8 +69,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5e. Partial calendar-data (RFC 4791 §9.6)
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.61 | N | `limit-recurrence-set` with `end` ≤ `start` or non-UTC (RFC 4791 §9.6.6 imposes the same attribute rules) | 400 |
-
 ### 5f. Free-busy aggregation (RFC 4791 §7.10)
 Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered, and the `FBTYPE` value SHOULD be derived from the TRANSP/STATUS table (`STATUS:CANCELLED` → FREE, `STATUS:TENTATIVE` → BUSY-TENTATIVE).
 

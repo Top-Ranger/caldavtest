@@ -224,6 +224,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 |---|------|------|----------|---------|
 | 5.62 | P | event with `TRANSP:TRANSPARENT` produces no BUSY period in `free-busy-query` | 200, no FREEBUSY overlapping it | `5.62-free-busy-transparent-no-busy` |
 | 5.63 | P | event with `STATUS:TENTATIVE` is reported as `FBTYPE:BUSY-TENTATIVE` per the §7.10 TRANSP/STATUS table | 200 with BUSY-TENTATIVE | `5.63-free-busy-tentative-busy-tentative` |
+| 5.64 | P | event with `STATUS:CANCELLED` produces no busy time (CANCELLED maps to FREE in §7.10) | 200, no FREEBUSY | `5.64-free-busy-cancelled-no-busy` |
 
 ---
 

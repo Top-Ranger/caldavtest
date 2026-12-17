@@ -1672,6 +1672,27 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.64-free-busy-cancelled-no-busy", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-64", "VEVENT")
+					obj := cal + "/canc.ics"
+					evt := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "SUMMARY:Valid event", "SUMMARY:Cancelled\r\nSTATUS:CANCELLED")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 200)
+					if hasFreeBusyProp(normalizeWS(string(resp.Body))) {
+						t.Errorf("STATUS:CANCELLED event produced a busy period; §7.10 maps CANCELLED to FREE")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

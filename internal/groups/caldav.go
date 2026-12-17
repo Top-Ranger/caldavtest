@@ -1693,6 +1693,30 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.65-free-busy-period-matches-window", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-65", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 200)
+					folded := normalizeWS(string(resp.Body))
+					if !hasFreeBusyProp(folded) {
+						t.Errorf("free-busy-query response missing FREEBUSY period")
+					}
+					if !strings.Contains(folded, "20260601T100000Z/20260601T110000Z") {
+						t.Errorf("FREEBUSY period does not match event window 20260601T100000Z/20260601T110000Z: %.200s", folded)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

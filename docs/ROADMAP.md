@@ -69,7 +69,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5e. Partial calendar-data (RFC 4791 §9.6)
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.58 | N | `prop` directly under `calendar-data` (not inside `comp`) | 400 |
 | 5.59 | P | `expand` combined with `comp`/`prop` selection is valid per the RFC 4791 §9.6 DTD (`calendar-data (comp?, (expand | limit-recurrence-set)?, limit-freebusy-set?)`); the server returns expanded instances containing only the selected properties | 207, expanded + partial props |
 | 5.60 | N | `expand` with non-UTC `start` or with `end` ≤ `start` (RFC 4791 §9.6.5: both attributes are date with UTC time and `end` MUST be greater than `start`) | 400 |
 | 5.61 | N | `limit-recurrence-set` with `end` ≤ `start` or non-UTC (RFC 4791 §9.6.6 imposes the same attribute rules) | 400 |

@@ -1392,6 +1392,26 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.52-text-match-default-collation", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-52", "VEVENT")
+					obj := cal + "/event.ics"
+					evt := icalEvent("tm-5-52@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "CaseTest Event")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", evt); err != nil {
+						return err
+					}
+					// RFC 4791 §9.7.5: no collation attribute defaults to i;ascii-casemap
+					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match>Casetest event</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(filter))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+obj)
+					return nil
+				},
+			},
 		},
 	})
 }

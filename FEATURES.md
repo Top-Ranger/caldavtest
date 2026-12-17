@@ -202,6 +202,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.49 | P | `calendar-query` `text-match` with `collation="i;ascii-casemap"` matches a differing US-ASCII case | 207 with the event | `5.49-text-match-ascii-casemap` |
 | 5.50 | P | `text-match` with `collation="i;unicode-casemap"` folds non-ASCII case (Ä vs ä) — only if advertised | 207 with the event | `5.50-text-match-unicode-casemap` |
 | 5.51 | P | `text-match` with `collation="i;octet"` is byte-exact: a case difference does not match | 207 without the event | `5.51-text-match-i-octet-byte-exact` |
+| 5.52 | P | `text-match` without a `collation` attribute uses the default `i;ascii-casemap` collation (RFC 4791 §9.7.5) | 207 with the event | `5.52-text-match-default-collation` |
 
 ---
 

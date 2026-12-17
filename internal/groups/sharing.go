@@ -243,6 +243,44 @@ func registerSharing(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "18.4-invite-notification-in-user2-inbox", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					sharee, err := user2Mailto(ctx, t)
+					if err != nil {
+						return err
+					}
+					if sharee == "" {
+						return nil
+					}
+					cal := mkCal(ctx, t, "cal-18-4", "VEVENT")
+					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
+						return err
+					}
+					notif, err := user2NotificationURL(ctx, t)
+					if err != nil {
+						return err
+					}
+					if notif == "" {
+						return nil
+					}
+					resp, err := t.Client2.Do(ctx, client.Request{
+						Method:  "PROPFIND",
+						Path:    notif,
+						Body:    dav.PropfindBody(false, `<CS:invite-notification xmlns:CS="`+csNS+`"><CS:shared-as/></CS:invite-notification>`),
+						Headers: map[string]string{"Depth": "1"},
+					})
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					if !strings.Contains(normalizeWS(string(resp.Body)), "invite-notification") {
+						t.Errorf("user2 notification collection has no CS:invite-notification resource")
+					}
+					return nil
+				},
+			},
 		},
 	})
 	r.Register(harness.Group{

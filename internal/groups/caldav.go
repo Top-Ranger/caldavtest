@@ -1557,6 +1557,34 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.59-expand-with-comp-prop-selection", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-59", "VEVENT")
+					obj := cal + "/rec.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/recurring.ics")); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VEVENT"><C:prop name="SUMMARY"/><C:prop name="DTSTART"/></C:comp><C:expand start="20260601T000000Z" end="20260610T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260601T000000Z" end="20260610T000000Z"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(resp.Status, 207)
+					folded := normalizeWS(string(resp.Body))
+					if n := strings.Count(folded, "DTSTART"); n < 2 {
+						t.Errorf("expand+partial: only %d DTSTART occurrences, want >= 2", n)
+					}
+					if !strings.Contains(folded, "SUMMARY:Recurring event") {
+						t.Errorf("expand+partial: SUMMARY missing")
+					}
+					if strings.Contains(folded, "UID:recurring-1") {
+						t.Errorf("expand+partial: UID leaked despite prop selection of SUMMARY/DTSTART only")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

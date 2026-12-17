@@ -143,7 +143,6 @@ CalendarServer and by sabre/dav ≥ 1.7.2 (2012; visible in real Nextcloud
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 13a.2 | P | `principal-property-search` REPORT matching own `CS:email-address-set` → own principal href in the response | 207 + href |
 | 13a.3 | P | `principal-property-search` REPORT matching `DAV:displayname` → own principal href in the response | 207 + href |
 | 13a.4 | N | `principal-property-search` REPORT with a malformed body (no valid DASL `where` clause) → rejected | 400 |
 | 13a.5 | N | search for an unknown email → 207 with an empty result set (not an error) | 207, empty |

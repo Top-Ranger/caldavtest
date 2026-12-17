@@ -85,6 +85,44 @@ func registerPPS(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "13a.2-pps-email-address-set", Group: "principal-property-search", Kind: harness.Positive,
+				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					mail, err := ownEmailAddress(ctx, t)
+					if err != nil {
+						return err
+					}
+					if mail == "" && len(t.Feats.CalendarUserAddresses) > 0 {
+						mail = t.Feats.CalendarUserAddresses[0]
+					}
+					if mail == "" {
+						t.Errorf("no own email address known to search for")
+						return nil
+					}
+					pc := strings.TrimPrefix(t.Feats.PrincipalCollections[0], "/")
+					body := principalPropertySearchBody(
+						`<CS:email-address-set xmlns:CS="`+csNS+`"/>`,
+						mail,
+						`<D:displayname/><D:resourcetype/>`)
+					ms, resp, err := t.Fixtures.REPORT(ctx, pc, "0", body)
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					own := strings.TrimSuffix(ownPrincipal(t), "/")
+					found := false
+					for i := range ms.Responses {
+						if strings.TrimSuffix(strings.ReplaceAll(ms.Responses[i].Href, "//", "/"), "/") == own {
+							found = true
+						}
+					}
+					if !found {
+						t.Errorf("principal-property-search for %s did not return own principal %s", mail, own)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

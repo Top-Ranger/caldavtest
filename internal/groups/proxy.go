@@ -202,6 +202,65 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "7.4-proppatch-group-member-set-add-user2", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// caldav-proxy.txt §5.2: delegates are the DAV:group-member-set
+					// of the owner's calendar-proxy-write child principal.
+					user2, err := user2Principal(ctx, t)
+					if err != nil {
+						return err
+					}
+					if user2 == "" {
+						return nil
+					}
+					_, write, err := proxyChildren(ctx, t)
+					if err != nil {
+						return err
+					}
+					if write == "" {
+						t.Errorf("no calendar-proxy-write child principal found")
+						return nil
+					}
+					members, err := groupMembers(ctx, t, write)
+					if err != nil {
+						return err
+					}
+					updated := append([]string{}, members...)
+					found := false
+					for _, m := range updated {
+						if m == user2 {
+							found = true
+						}
+					}
+					if !found {
+						updated = append(updated, user2)
+					}
+					resp, err := setGroupMembers(ctx, t, write, updated)
+					if err != nil {
+						return err
+					}
+					if resp.Status < 200 || resp.Status >= 300 {
+						t.Errorf("PROPPATCH group-member-set: status %d, want 2xx", resp.Status)
+						return nil
+					}
+					after, err := groupMembers(ctx, t, write)
+					if err != nil {
+						return err
+					}
+					listed := false
+					for _, m := range after {
+						if m == user2 {
+							listed = true
+						}
+					}
+					if !listed {
+						t.Errorf("group-member-set of %s does not list %s after PROPPATCH: %v", write, user2, after)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

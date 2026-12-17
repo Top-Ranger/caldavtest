@@ -1364,6 +1364,34 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.51-text-match-i-octet-byte-exact", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-51", "VEVENT")
+					obj := cal + "/event.ics"
+					evt := icalEvent("tm-5-51@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "CaseTest Event")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", evt); err != nil {
+						return err
+					}
+					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match collation="i;octet">casetest event</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(filter))
+					if err != nil {
+						return err
+					}
+					if ms.FindHrefSuffix("/"+obj) != nil {
+						t.Errorf("i;octet text-match matched a case-differing SUMMARY; want byte-exact no-match")
+					}
+					// byte-exact match must still hit
+					filter2 := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match collation="i;octet">CaseTest Event</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
+					ms2, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(filter2))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms2, "/"+obj)
+					return nil
+				},
+			},
 		},
 	})
 }

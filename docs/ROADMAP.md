@@ -94,7 +94,6 @@ they report `SKIP`.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 7.1 | P | `PROPFIND` own principal → `resourcetype` contains both `DAV:principal` and `DAV:collection` (draft §5.2: principal must be a collection) | 207 + both |
 | 7.2 | P | `PROPFIND` own principal, Depth:1 → two child principals whose `resourcetype` is `DAV:principal` + `CS:calendar-proxy-read` / `CS:calendar-proxy-write` (§5.2) | 207 + both resourcetypes |
 | 7.3 | P | `PROPFIND` own principal requesting `CS:calendar-proxy-read-for` / `-write-for` → 207 with a well-formed href list (200) or a 404 propstat when the principal is not a proxy — §5.3 mandates the property only on principals that are proxies (the MUST case is 7.5) | 207 + 200/404 propstat |
 | 7.4 | P | owner `PROPPATCH`es `DAV:group-member-set` on own `calendar-proxy-write` child, adding user2; `group-member-set` then lists user2 (§5.2) (needs user2) | 2xx + 207, href present |

@@ -1,0 +1,147 @@
+package groups
+
+import (
+	"context"
+	"regexp"
+	"strings"
+
+	"caldavtest/internal/client"
+	"caldavtest/internal/discovery"
+	"caldavtest/internal/harness"
+)
+
+// proxyRequired gates roadmap section 7 (Calendar Proxy) on the
+// "calendar-proxy" DAV token (Apple caldav-proxy.txt, Nov 2012, CS: ns).
+func proxyRequired(f *discovery.Features) bool { return f.HasCalendarProxy }
+
+// twoUsersProxy additionally requires a second account and a calendar home.
+func twoUsersProxy(f *discovery.Features) bool {
+	return f.HasCalendarProxy && f.HasSecondUser && calRequired(f)
+}
+
+// proxySchedRequired additionally requires an advertised schedule outbox.
+func proxySchedRequired(f *discovery.Features) bool {
+	return twoUsersProxy(f) && f.ScheduleOutboxURL != ""
+}
+
+func ownPrincipal(t *harness.T) string {
+	if t.Feats.CurrentPrincipal != "" {
+		return t.Feats.CurrentPrincipal
+	}
+	return "/"
+}
+
+var hrefRe = regexp.MustCompile(`(?i)<(?:[A-Za-z0-9_.-]+:)?href[^>]*>([^<]+)<`)
+
+// hrefsIn extracts all href values from a property's inner XML.
+func hrefsIn(inner string) []string {
+	var out []string
+	for _, m := range hrefRe.FindAllStringSubmatch(inner, -1) {
+		out = append(out, strings.TrimSpace(m[1]))
+	}
+	return out
+}
+
+// proxyChildren PROPFINDs the own principal with Depth:1 and returns the
+// hrefs (as sent, leading slash kept) of the calendar-proxy-read and
+// calendar-proxy-write child principals, per caldav-proxy.txt §5.2.
+func proxyChildren(ctx context.Context, t *harness.T) (read, write string, err error) {
+	p := ownPrincipal(t)
+	ms, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(p, "/"), "1", false, "<D:resourcetype/>")
+	if err != nil {
+		return "", "", err
+	}
+	t.ExpectMultistatus(resp)
+	norm := func(s string) string { return strings.TrimSuffix(strings.ReplaceAll(s, "//", "/"), "/") }
+	own := norm(p)
+	for i := range ms.Responses {
+		r := &ms.Responses[i]
+		if norm(r.Href) == own {
+			continue
+		}
+		prop := r.Prop()
+		if prop == nil || !prop.HasResourcetype("principal") {
+			continue
+		}
+		folded := normalizeWS(prop.InnerXML)
+		if strings.Contains(folded, "calendar-proxy-read") && read == "" {
+			read = r.Href
+		}
+		if strings.Contains(folded, "calendar-proxy-write") && write == "" {
+			write = r.Href
+		}
+	}
+	return read, write, nil
+}
+
+// groupMembers reads DAV:group-member-set of a proxy principal.
+func groupMembers(ctx context.Context, t *harness.T, proxyHref string) ([]string, error) {
+	ms, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(proxyHref, "/"), "0", false, "<D:group-member-set/>")
+	if err != nil {
+		return nil, err
+	}
+	if resp.Status != 207 {
+		return nil, nil
+	}
+	for i := range ms.Responses {
+		for _, ps := range ms.Responses[i].Propstats {
+			if strings.Contains(ps.Status, "200") && strings.Contains(ps.Prop.InnerXML, "group-member-set") {
+				return hrefsIn(ps.Prop.InnerXML), nil
+			}
+		}
+	}
+	return nil, nil
+}
+
+// setGroupMembers PROPPATCHes DAV:group-member-set on a proxy principal.
+func setGroupMembers(ctx context.Context, t *harness.T, proxyHref string, members []string) (*client.Response, error) {
+	hrefs := ""
+	for _, m := range members {
+		hrefs += `<D:href>` + m + `</D:href>`
+	}
+	body := []byte(`<?xml version="1.0" encoding="utf-8"?><D:propertyupdate xmlns:D="DAV:">` +
+		`<D:set><D:prop><D:group-member-set>` + hrefs + `</D:group-member-set></D:prop></D:set></D:propertyupdate>`)
+	return t.Fixtures.Request(ctx, "PROPPATCH", strings.TrimPrefix(proxyHref, "/"), body, nil)
+}
+
+// registerProxy wires roadmap section 7 (Calendar Proxy, Apple caldav-proxy
+// draft, CS: namespace). Cases are added one roadmap test at a time;
+// delegate cases skip without -user2.
+func registerProxy(r *harness.Runner) {
+	r.Register(harness.Group{
+		Name: "calendar-proxy",
+		Cases: []harness.Case{
+			{
+				ID: "7.1-principal-is-collection", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy"}, RequiresFunc: proxyRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					// caldav-proxy.txt §5.2: a principal must also be a collection.
+					p := ownPrincipal(t)
+					ms, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(p, "/"), "0", false, "<D:resourcetype/>")
+					if err != nil {
+						return err
+					}
+					t.ExpectMultistatus(resp)
+					r := ms.FindHrefSuffix(p)
+					if r == nil {
+						r = ms.FindHrefSuffix("/" + strings.TrimPrefix(p, "/"))
+					}
+					if r == nil && len(ms.Responses) > 0 {
+						r = &ms.Responses[0]
+					}
+					if r == nil || r.Prop() == nil {
+						t.Errorf("principal %s not found in PROPFIND response", p)
+						return nil
+					}
+					if !r.Prop().HasResourcetype("principal") {
+						t.Errorf("principal resourcetype missing DAV:principal")
+					}
+					if !r.Prop().HasResourcetype("collection") {
+						t.Errorf("principal resourcetype missing DAV:collection (caldav-proxy.txt §5.2)")
+					}
+					return nil
+				},
+			},
+		},
+	})
+}

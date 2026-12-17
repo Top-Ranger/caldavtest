@@ -539,10 +539,13 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 
 ---
 
-## 7. Calendar Proxy — not yet implemented (roadmap section 7, draft-level)
+## 7. Calendar Proxy (draft-level) — runs if `calendar-proxy` in `DAV`
 
 `calendar-proxy-read`/`-write` are not defined by RFC 6638; they come from
 Apple's calendarserver proxy extension
 ([caldav-proxy.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-proxy.txt),
-Nov 2012). Roadmap section 7 now covers them at draft level, gated on the
-`calendar-proxy` DAV token; no cases exist in `internal/groups/` yet.
+Nov 2012), implemented by Apple CalendarServer and sabre/dav.
+
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 7.1 | P | `PROPFIND` own principal → `resourcetype` contains both `DAV:principal` and `DAV:collection` (draft §5.2: principal must be a collection) | 207 + both | `7.1-principal-is-collection` |

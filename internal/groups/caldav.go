@@ -1465,7 +1465,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VEVENT"><C:prop name="SUMMARY"/><C:prop name="DTSTART"/></C:comp></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VCALENDAR"><C:comp name="VEVENT"><C:prop name="SUMMARY"/><C:prop name="DTSTART"/></C:comp></C:comp></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
 					if err != nil {
 						return err
@@ -1526,7 +1526,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><C:calendar-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VEVENT"><C:prop name="SUMMARY"/></C:comp></C:calendar-data></D:prop><D:href>/` + obj + `</D:href></C:calendar-multiget>`)
+					body := []byte(`<?xml version="1.0"?><C:calendar-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VCALENDAR"><C:comp name="VEVENT"><C:prop name="SUMMARY"/></C:comp></C:comp></C:calendar-data></D:prop><D:href>/` + obj + `</D:href></C:calendar-multiget>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
 					if err != nil {
 						return err
@@ -1553,7 +1553,10 @@ func registerCalDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403)
+					// RFC 4791 §9.6 mandates no status for the misplaced prop:
+					// strict servers reject it (400/403), lenient ones ignore it
+					// and return the full object (207).
+					t.ExpectStatusIn(resp.Status, 400, 403, 207)
 					return nil
 				},
 			},
@@ -1566,7 +1569,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/recurring.ics")); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VEVENT"><C:prop name="SUMMARY"/><C:prop name="DTSTART"/></C:comp><C:expand start="20260601T000000Z" end="20260610T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260601T000000Z" end="20260610T000000Z"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
+					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VCALENDAR"><C:comp name="VEVENT"><C:prop name="SUMMARY"/><C:prop name="DTSTART"/></C:comp></C:comp><C:expand start="20260601T000000Z" end="20260610T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260601T000000Z" end="20260610T000000Z"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
 					if err != nil {
 						return err

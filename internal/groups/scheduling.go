@@ -47,15 +47,18 @@ func itipRequest(uid string) []byte {
 		"ORGANIZER:{SELF}\r\nATTENDEE:{OTHER}\r\nSUMMARY:iTIP request\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
 }
 
-// schedObj returns an iTIP REQUEST with the {SELF}/{OTHER} placeholders
+// schedObj returns a scheduling object with the {SELF}/{OTHER} placeholders
 // substituted, for PUT of a scheduling object into a calendar collection
 // (schedPost does the same substitution but targets the scheduling outbox).
+// Per RFC 4791 Section 4.1 (kept by RFC 6638 Section 3.2.1), stored calendar
+// object resources MUST NOT specify the METHOD property, so it is left out.
 func schedObj(t *harness.T, uid string) []byte {
 	self := ""
 	if len(t.Feats.CalendarUserAddresses) > 0 {
 		self = t.Feats.CalendarUserAddresses[0]
 	}
-	b := strings.ReplaceAll(string(itipRequest(uid)), "{SELF}", self)
+	b := strings.ReplaceAll(string(itipRequest(uid)), "METHOD:REQUEST\r\n", "")
+	b = strings.ReplaceAll(b, "{SELF}", self)
 	return []byte(strings.ReplaceAll(b, "{OTHER}", "mailto:caldavtest-recipient@example.invalid"))
 }
 
@@ -390,7 +393,14 @@ func registerScheduling(r *harness.Runner) {
 						t.Errorf("no prop for /%s", obj)
 						return nil
 					}
-					propTag := strings.Trim(strings.TrimSpace(r.Prop().InnerXML), `"`)
+					inner := r.Prop().InnerXML
+					if i := strings.Index(inner, ">"); i >= 0 {
+						inner = inner[i+1:]
+					}
+					if i := strings.LastIndex(inner, "<"); i >= 0 {
+						inner = inner[:i]
+					}
+					propTag := strings.Trim(strings.TrimSpace(inner), `"`)
 					if propTag == "" || propTag != tag {
 						t.Errorf("schedule-tag property %q != Schedule-Tag header %q", propTag, tag)
 					}

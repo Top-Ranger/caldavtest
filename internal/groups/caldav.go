@@ -1334,6 +1334,36 @@ func registerCalDAV(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "5.50-text-match-unicode-casemap", Group: "caldav-core", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					cal := mkCal(ctx, t, "cal-5-50", "VEVENT")
+					ms0, _, err := t.Fixtures.Propfind(ctx, cal, "0", false,
+						`<C:supported-collation-set xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					if err != nil {
+						return err
+					}
+					r0 := ms0.FindHrefSuffix("/" + cal)
+					if r0 == nil || r0.Prop() == nil || !strings.Contains(r0.Prop().InnerXML, "i;unicode-casemap") {
+						// optional collation not advertised (RFC 4791 §7.5 only
+						// requires i;ascii-casemap and i;octet)
+						return nil
+					}
+					obj := cal + "/event.ics"
+					evt := icalEvent("tm-5-50@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "Äpfel")
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", evt); err != nil {
+						return err
+					}
+					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match collation="i;unicode-casemap">äPFEL</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
+					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(filter))
+					if err != nil {
+						return err
+					}
+					t.ExpectHref(ms, "/"+obj)
+					return nil
+				},
+			},
 		},
 	})
 }

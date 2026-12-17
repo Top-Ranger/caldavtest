@@ -66,7 +66,6 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5d. Collations and text-match (RFC 4791 §7.5, RFC 4790, RFC 5051)
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 5.50 | P | `text-match` with `collation="i;unicode-casemap"` folds non-ASCII case (Ä vs ä) — only if that collation is advertised (RFC 4791 §7.5 requires only `i;ascii-casemap` and `i;octet`; other collations such as `i;unicode-casemap` are optional) | 207 with the event |
 | 5.51 | P | `text-match` with `collation="i;octet"` is byte-exact: a case difference does not match | 207 without the event |
 | 5.52 | P | `text-match` without a `collation` attribute uses the default `i;ascii-casemap` collation (RFC 4791 §9.7.5), i.e. case-insensitive ASCII matching | 207 with the event |
 | 5.53 | N | `text-match` with a collation not listed in `supported-collation-set` | 403 with `CALDAV:supported-collation` precondition (RFC 4791 §7.5: the server MUST respond with this precondition error) |

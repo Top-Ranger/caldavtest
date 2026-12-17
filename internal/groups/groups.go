@@ -57,4 +57,5 @@ func Register(r *harness.Runner) {
 	registerITIP(r)
 	registerSharing(r)
 	registerProxy(r)
+	registerPPS(r)
 }

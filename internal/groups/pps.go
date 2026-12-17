@@ -1,0 +1,90 @@
+package groups
+
+import (
+	"context"
+	"encoding/xml"
+	"strings"
+
+	"caldavtest/internal/discovery"
+	"caldavtest/internal/harness"
+)
+
+// ppsRequired gates roadmap section 13a (Apple principal property search)
+// on the "calendarserver-principal-property-search" DAV token.
+func ppsRequired(f *discovery.Features) bool {
+	return f.DAVTokens["calendarserver-principal-property-search"]
+}
+
+// ppsPCRequired additionally requires a discovered principal collection to
+// run the RFC 3744 REPORTs against.
+func ppsPCRequired(f *discovery.Features) bool {
+	return ppsRequired(f) && len(f.PrincipalCollections) > 0
+}
+
+func xmlEsc(s string) string {
+	var b strings.Builder
+	xml.EscapeText(&b, []byte(s))
+	return b.String()
+}
+
+// principalPropertySearchBody builds a DAV:principal-property-search REPORT
+// (RFC 3744 §3.3): searchProp is the searched property element, match the
+// D:match literal, retProps the D:prop of returned properties.
+func principalPropertySearchBody(searchProp, match, retProps string) []byte {
+	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
+		`<D:principal-property-search xmlns:D="DAV:">` +
+		`<D:property-search><D:prop>` + searchProp + `</D:prop>` +
+		`<D:match>` + xmlEsc(match) + `</D:match></D:property-search>` +
+		`<D:prop>` + retProps + `</D:prop></D:principal-property-search>`)
+}
+
+// ownEmailAddress PROPFINDs the own principal for CS:email-address-set and
+// returns the first mailto: href (Apple extension, section 13a).
+func ownEmailAddress(ctx context.Context, t *harness.T) (string, error) {
+	p := ownPrincipal(t)
+	ms, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(p, "/"), "0", false,
+		`<CS:email-address-set xmlns:CS="`+csNS+`"/>`)
+	if err != nil {
+		return "", err
+	}
+	if resp.Status != 207 {
+		return "", nil
+	}
+	for i := range ms.Responses {
+		for _, ps := range ms.Responses[i].Propstats {
+			if strings.Contains(ps.Status, "200") && strings.Contains(ps.Prop.InnerXML, "email-address-set") {
+				for _, h := range hrefsIn(ps.Prop.InnerXML) {
+					if strings.HasPrefix(h, "mailto:") {
+						return h, nil
+					}
+				}
+			}
+		}
+	}
+	return "", nil
+}
+
+// registerPPS wires roadmap section 13a (Apple principal property search,
+// CS:email-address-set + DAV:principal-property-search on top of RFC 3744).
+// Cases are added one roadmap test at a time.
+func registerPPS(r *harness.Runner) {
+	r.Register(harness.Group{
+		Name: "principal-property-search",
+		Cases: []harness.Case{
+			{
+				ID: "13a.1-email-address-set", Group: "principal-property-search", Kind: harness.Positive,
+				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					mail, err := ownEmailAddress(ctx, t)
+					if err != nil {
+						return err
+					}
+					if mail == "" {
+						t.Errorf("principal does not expose CS:email-address-set with a mailto: href")
+					}
+					return nil
+				},
+			},
+		},
+	})
+}

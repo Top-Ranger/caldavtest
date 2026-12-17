@@ -414,6 +414,17 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 13.13 | P | Search on a calendar collection combining DASL `where` with results usable by `calendar-multiget` hrefs | 207 | `13.13-search-then-multiget` |
 | 13.14 | N | `basicsearch` `DAV:literal` containing quotes / SQL metacharacters — no 5xx, no error leak | 207 or 400 | `13.14-basicsearch-literal-metachars` |
 
+### 13a. Apple principal property search — runs if `calendarserver-principal-property-search` in `DAV`
+
+The base `principal-property-search` REPORT is RFC 3744; the
+`calendarserver-principal-property-search` DAV token and the
+`CS:email-address-set` property are Apple's extension (Apple CalendarServer
+and sabre/dav ≥ 1.7.2).
+
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 13a.1 | P | `PROPFIND` own principal → `CS:email-address-set` present with ≥1 `mailto:` href | 207 | `13a.1-email-address-set` |
+
 ## 3. ACL (RFC 3744) — runs if `acl` in `DAV`
 
 | # | Type | Test | Expected | Case ID |

@@ -218,12 +218,22 @@ func registerScheduling(r *harness.Runner) {
 					}
 					t.ExpectMultistatus(resp)
 					r := ms.FindHrefSuffix("/" + cal)
-					if r == nil || r.Prop() == nil {
+					if r == nil {
 						return nil
 					}
-					v := strings.ToLower(r.Prop().InnerXML)
+					var prop *dav.Prop
+					for i := range r.Propstats {
+						if strings.Contains(r.Propstats[i].Status, "200") {
+							prop = &r.Propstats[i].Prop
+						}
+					}
+					if prop == nil {
+						// RFC 6638 §9.1: SHOULD be defined; when absent, opaque is assumed.
+						return nil
+					}
+					v := strings.ToLower(prop.InnerXML)
 					if !strings.Contains(v, "opaque") && !strings.Contains(v, "transparent") {
-						t.Errorf("schedule-calendar-transp not opaque/transparent: %.120s", r.Prop().InnerXML)
+						t.Errorf("schedule-calendar-transp not opaque/transparent: %.120s", prop.InnerXML)
 					}
 					return nil
 				},
@@ -267,7 +277,7 @@ func registerScheduling(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatusIn(resp.Status, 200, 204)
-					if a := resp.Headers.Get("Allow"); a != "" && !strings.Contains(strings.ToUpper(a), "POST") {
+					if a := strings.Join(resp.Headers.Values("Allow"), ","); a != "" && !strings.Contains(strings.ToUpper(a), "POST") {
 						t.Errorf("OPTIONS on scheduling outbox: Allow %q lacks POST", a)
 					}
 					return nil
@@ -291,9 +301,7 @@ func registerScheduling(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
-						if resp.Status != 200 && resp.Status != 204 {
-							t.Errorf("POST %s to outbox: status %d, want 200/204", m.method, resp.Status)
-						}
+						t.ExpectStatusIn(resp.Status, 200, 204)
 					}
 					return nil
 				},

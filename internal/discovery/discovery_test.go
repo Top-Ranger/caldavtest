@@ -125,3 +125,35 @@ func TestRequiresIsCaseInsensitive(t *testing.T) {
 		t.Error("Requires should reject absent token")
 	}
 }
+
+func TestDiscoverMergesRepeatedDAVHeaderLines(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "OPTIONS" {
+			w.Header().Add("DAV", "1, 2, 3")
+			w.Header().Add("DAV", "calendar-access, calendar-auto-schedule")
+			w.Header().Add("DAV", "addressbook")
+			w.Header().Add("Allow", "OPTIONS, GET")
+			w.Header().Add("Allow", "PROPFIND, REPORT")
+			w.WriteHeader(200)
+			return
+		}
+		w.WriteHeader(404)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	cl, err := client.New(config.ClientConfig{Server: srv.URL, User: "alice", Password: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := Discover(context.Background(), cl, config.DiscoveryConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.HasCalendar || !f.HasAddressbook || !f.Requires("calendar-auto-schedule") {
+		t.Errorf("tokens from repeated DAV header lines lost: %v", f.DAVTokens)
+	}
+	if !f.Allow["REPORT"] {
+		t.Errorf("methods from repeated Allow header lines lost: %v", f.Allow)
+	}
+}

@@ -86,15 +86,15 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.55 | N | `If` header with malformed condition (unbalanced parens / unknown tag) | 400 | `1.55-malformed-if-header-400` |
 | 1.56 | P | 4xx responses on precondition failure (e.g. 423 locked PUT) include an XML error body with the matching precondition element (RFC 4918 §10 error marshalling) | XML body present | `1.56-error-xml-body` |
 | 1.57 | P | Spot-check that every method advertised in `Allow` actually works (OPTIONS, GET, HEAD, PROPFIND, PROPPATCH, MKCOL, PUT, DELETE, COPY, MOVE, LOCK, UNLOCK, REPORT, POST where applicable) | no 501/405 on advertised methods | `1.57-allow-methods-work` |
-| 1.46 | P | RFC 5789 `PATCH` with an `application/xml` patch document (add/remove/set props) applies exactly the requested changes | 207 | `1.46-patch-xml` |
+| 1.46 | P | RFC 5789 `PATCH` with an `application/xml` patch document, only when the server lists an XML format in `Accept-Patch` | 207 | `1.46-patch-xml` |
 | 1.47 | N | `PATCH` with unsupported patch document content type | 415 | `1.47-patch-unsupported-content-type-415` |
-| 1.48 | N | `PATCH` with malformed patch XML | 400 | `1.48-patch-malformed-xml-400` |
+| 1.48 | N | `PATCH` with malformed patch XML, only when the server lists an XML format in `Accept-Patch` | 400 | `1.48-patch-malformed-xml-400` |
 | 1.49 | P | `MOVE` collection with `Depth: infinity` moves the whole tree | 201 | `1.49-move-collection-tree` |
 | 1.29 | N | `DELETE` on a locked resource without lock token | 423 | `1.29-delete-locked-423` |
 | 1.40 | P | `PROPFIND` for `supportedlock` (exclusive/shared write) and `lockdiscovery` on a locked resource | 207 | `1.40-supportedlock-lockdiscovery` |
 | 1.58 | N | `COPY`/`MOVE` with two conflicting `Destination` headers | 400 | `1.58-copy-move-duplicate-destination-400` |
 | 1.50 | N | `PATCH` on a locked resource without lock token | 423 | `1.50-patch-locked-423` |
-| 1.41 | N | `LOCK` cycle that would deadlock (lock A while holding lock needed by another request on B, then request B holding A) | 403/507 (RFC 4918 §6.6) | `1.41-lock-deadlock-cycle` |
+| 1.41 | N | `LOCK` on B with a tagged `If` header naming A's lock token (lock cycle) does not hang | 2xx/403/423/507 | `1.41-lock-deadlock-cycle` |
 | 1.43 | N | `PUT` exceeding server storage quota → 507 Insufficient Storage | 507 | `1.43-put-exceeds-quota-507` |
 
 ---
@@ -159,10 +159,10 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.20 | N | `calendar-query` with `prop-filter` referencing unknown property | 400 | `5.20-prop-filter-unknown-400` |
 | 5.21 | N | `calendar-query` with `comp-filter` for component not in supported set (e.g. VFREEBUSY) | 400 | `5.21-comp-filter-unsupported-400` |
 | 5.23 | P | `calendar-multiget` with multiple hrefs returns all objects with calendar-data | 207 | `5.23-calendar-multiget` |
-| 5.24 | N | `calendar-multiget` with href of non-calendar resource | 404 propstat / 403 | `5.24-multiget-non-calendar-href` |
+| 5.24 | N | `calendar-multiget` with href of non-calendar resource | 404/403 in propstat or response-level status | `5.24-multiget-non-calendar-href` |
 | 5.25 | N | `calendar-multiget` with empty href list | 400 | `5.25-multiget-empty-hrefs-400` |
 | 5.26 | P | `free-busy-query` for a time range returns VFREEBUSY with correct BUSY periods | 207 | `5.26-free-busy-query` |
-| 5.27 | N | `free-busy-query` on non-calendar collection | 403/409 | `5.27-free-busy-on-plain-collection` |
+| 5.27 | N | `free-busy-query` on an ordinary collection (RFC 4791 §7.10 allows it: succeeds only if advertised in `supported-report-set`, else 400/403/409) and on a calendar object resource (403) | see description | `5.27-free-busy-on-plain-collection` |
 | 5.28 | N | `REPORT` with unknown report type on calendar | 400/403 | `5.28-unknown-report-400` |
 | 5.29 | N | `REPORT calendar-query` with malformed XML | 400 | `5.29-report-malformed-xml-400` |
 | 5.30 | P | `calendar-query` `expand`/`limit` on time-range with recurrence expansion (RFC 4791 §9.6.5) | 207, expanded instances | `5.30-query-expand-recurrence` |
@@ -185,13 +185,13 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.36 | N | Multiple components (VEVENT+VTODO) in one calendar resource via `PUT` | 403 | `5.36-multi-component-resource` |
 | 5.37 | N | `PUT` resource with VEVENT but `method` mismatch / wrong charset | 415 | `5.37-put-wrong-charset-415` |
 | 5.38 | N | Two objects with same UID in one calendar (RFC 4791 recommends rejection) — server-dependent: must either reject 403 or behave deterministically | documented | `5.38-duplicate-uid` |
-| 5.39 | N | `calendar-query` REPORT on a plain (non-calendar) collection | 403/409 | `5.39-calendar-query-on-plain-collection` |
+| 5.39 | N | `calendar-query` REPORT on an ordinary collection (RFC 4791 §7: servers MAY support it there; success requires `supported-report-set` to list it, else 400/403/409) | see description | `5.39-calendar-query-on-plain-collection` |
 | 5.40 | N | `free-busy-query` with `time-range` start > end | 400 | `5.40-free-busy-start-gt-end-400` |
 | 5.41 | P | `calendar-data` with `limit-recurrence-set` (RFC 4791 §9.6.5) | 207 | `5.41-calendar-data-limit-recurrence-set` |
 | 5.42 | N | `PUT` with `text/calendar; version=1.0` (version not in supported-calendar-data) | 415 | `5.42-put-version-1-0-415` |
 | 5.43 | N | `calendar-query` `filter` containing neither `comp-filter` nor `prop-filter` | 400 | `5.43-empty-filter-400` |
 | 5.44 | P | `time-range` on a VTODO without DTSTART matches on DUE (RFC 4791 §9.9) | 207 | `5.44-vtodo-due-time-range` |
-| 5.45 | N | `MKCALENDAR` body whose `resourcetype` lacks `calendar` | 400 | `5.45-mkcalendar-no-calendar-resourcetype-400` |
+| 5.45 | N | `MKCALENDAR` body whose `resourcetype` lacks `calendar`: refuse, or create a collection whose resourcetype still has `calendar` (RFC 4791 §5.3.1 postcondition) | 400/403 or 201 with calendar resourcetype | `5.45-mkcalendar-no-calendar-resourcetype-400` |
 | 5.46 | P | `calendar-timezone` settable via PROPPATCH and readable back via PROPFIND | 207 | `5.46-calendar-timezone-proppatch` |
 | 5.47 | N | PROPPATCH attempting to change `supported-calendar-component-set` (protected property) | 403 propstat | `5.47-proppatch-protected-component-set` |
 
@@ -257,8 +257,8 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 8.13 | N | `addressbook-query` with `prop-filter` on unknown property | 400 | `8.13-prop-filter-unknown-400` |
 | 8.14 | N | `addressbook-query` with `test=\"anyof\"`/`\"allof\"` malformed | 400 | `8.14-malformed-test-attr-400` |
 | 8.15 | P | `addressbook-multiget` with hrefs returns address-data | 207 | `8.15-addressbook-multiget` |
-| 8.16 | N | `addressbook-multiget` with non-addressbook href | 403/404 propstat | `8.16-multiget-non-addressbook-href` |
-| 8.17 | N | `addressbook-query` with `limit` exceeded → 507 or partial | 207/507 | `8.17-query-limit-exceeded` |
+| 8.16 | N | `addressbook-multiget` with non-addressbook href | 404/403 in propstat or response-level status | `8.16-multiget-non-addressbook-href` |
+| 8.17 | N | `addressbook-query` with `limit`: server MAY disregard it (RFC 6352 §10.6.1); truncation must be signalled with 507 | 207/507 | `8.17-query-limit-exceeded` |
 | 8.18 | N | `REPORT` unknown type on addressbook | 400/403 | `8.18-unknown-report-400` |
 | 8.19 | P | `addressbook-query` with `filter` matching subset returns only matching cards | 207 | `8.19-query-filter-subset` |
 
@@ -271,7 +271,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 8.23 | P | `COPY`/`MOVE` card between address books; UID preserved | 201 | `8.23-copy-move-between-addressbooks` |
 | 8.24 | N | `MOVE` card into calendar collection | 403/409 | `8.24-move-card-into-calendar` |
 | 8.25 | N | Two cards same UID in one address book — deterministic behavior (reject or allow) | documented | `8.25-duplicate-uid` |
-| 8.26 | N | `addressbook-query` REPORT on a plain (non-addressbook) collection | 403/409 | `8.26-query-on-plain-collection` |
+| 8.26 | N | `addressbook-query` REPORT on an ordinary collection (success requires `supported-report-set` to list it, else 400/403/409) | see description | `8.26-query-on-plain-collection` |
 | 8.27 | N | `addressbook-multiget` with empty href list | 400 | `8.27-multiget-empty-hrefs-400` |
 | 8.28 | N | `addressbook-query` `param-filter` on a property that takes no parameters | 400 or empty result (documented) | `8.28-param-filter-parameterless` |
 | 8.29 | N | vCard body `VERSION` disagrees with the `Content-Type` version parameter | 415/400 | `8.29-version-mismatch` |
@@ -486,7 +486,7 @@ and sabre/dav ≥ 1.7.2).
 | 6.5 | N | POST `text/plain` to outbox | 400/403/415 | `6.5-post-text-plain-to-outbox` |
 | 6.6 | P | free/busy via `free-busy-query` reflects scheduled events | 207 | `6.6-free-busy-query-reflects-events` |
 | 6.7 | N | POST `METHOD:CANCEL` with a VFREEBUSY (not defined by RFC 5546) | 400/403 | `6.7-invalid-itip-method-semantics` |
-| 6.8 | P | `schedule-calendar-transp` (opaque/transparent) property on calendar | 207 | `6.8-schedule-calendar-transp` |
+| 6.8 | P | `schedule-calendar-transp` (opaque/transparent) when defined; absent means opaque (RFC 6638 §9.1) | 207 | `6.8-schedule-calendar-transp` |
 | 6.9 | N | POST to outbox with ORGANIZER that is not the outbox owner (`valid-organizer`) | 403 | `6.9-organizer-not-owner-403` |
 | 6.10 | P | Inbox `calendar-query` with `comp-filter` on scheduling object resources | 207 | `6.10-inbox-calendar-query` |
 | 6.11 | P | `OPTIONS` on outbox: `Allow` includes `POST` | 200/204 | `6.11-outbox-allows-post` |

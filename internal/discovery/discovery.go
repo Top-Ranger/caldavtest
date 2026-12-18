@@ -47,6 +47,7 @@ type Features struct {
 	CalendarUserAddresses  []string
 	CalendarHome           string
 	AddressbookHome        string
+	PlainHome              string
 	CalendarCollections    []CollectionInfo
 	AddressbookCollections []CollectionInfo
 	SupportsJCal           bool
@@ -67,6 +68,9 @@ func (f *Features) Requires(tokens ...string) bool {
 func (f *Features) HomeSetPaths() []string {
 	out := append([]string{}, f.CalendarHomeSet...)
 	out = append(out, f.AddressbookHomeSet...)
+	if f.PlainHome != "" {
+		out = append(out, f.PlainHome)
+	}
 	out = append(out, f.PrincipalCollections...)
 	if f.CurrentPrincipal != "" {
 		out = append(out, f.CurrentPrincipal)
@@ -102,14 +106,18 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 		if err != nil {
 			return
 		}
-		for _, tok := range strings.Split(resp.Headers.Get("DAV"), ",") {
-			if tok = strings.ToLower(strings.TrimSpace(tok)); tok != "" {
-				f.DAVTokens[tok] = true
+		for _, v := range resp.Headers.Values("DAV") {
+			for _, tok := range strings.Split(v, ",") {
+				if tok = strings.ToLower(strings.TrimSpace(tok)); tok != "" {
+					f.DAVTokens[tok] = true
+				}
 			}
 		}
-		for _, m := range strings.Split(resp.Headers.Get("Allow"), ",") {
-			if m = strings.ToUpper(strings.TrimSpace(m)); m != "" {
-				f.Allow[m] = true
+		for _, v := range resp.Headers.Values("Allow") {
+			for _, m := range strings.Split(v, ",") {
+				if m = strings.ToUpper(strings.TrimSpace(m)); m != "" {
+					f.Allow[m] = true
+				}
 			}
 		}
 		// RFC 5323 §4.1: search grammars are advertised in the DASL header
@@ -203,6 +211,7 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 			f.HasWebUI = true
 		}
 	}
+	f.PlainHome = probePlainHome(ctx, cl, f, cfg.FilesHome)
 	if f.CalendarHome != "" {
 		if resp, err := cl.Do(ctx, client.Request{Method: "GET", Path: f.CalendarHome, Headers: map[string]string{"Accept": "application/calendar+json"}}); err == nil {
 			if strings.Contains(resp.Headers.Get("Content-Type"), "calendar+json") {
@@ -219,6 +228,64 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 		}
 	}
 	return f, nil
+}
+
+func plainHomeCandidates(f *Features, user, explicit string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(p string) {
+		if p == "" {
+			return
+		}
+		if !strings.HasSuffix(p, "/") {
+			p += "/"
+		}
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	add(explicit)
+	add(f.CalendarHome)
+	add(f.AddressbookHome)
+	escaped := url.PathEscape(user)
+	for _, u := range []string{escaped, strings.ReplaceAll(escaped, "@", "%40")} {
+		for _, pat := range []string{"/dav/file/%s/", "/dav/files/%s/", "/dav/drive/user/%s/", "/remote.php/dav/files/%s/", "/files/%s/"} {
+			add(fmt.Sprintf(pat, u))
+		}
+	}
+	return out
+}
+
+func probePlainHome(ctx context.Context, cl *client.Client, f *Features, explicit string) string {
+	for _, home := range plainHomeCandidates(f, cl.User(), explicit) {
+		if plainHomeWorks(ctx, cl, home) {
+			return home
+		}
+	}
+	return ""
+}
+
+func plainHomeWorks(ctx context.Context, cl *client.Client, home string) bool {
+	resp, err := cl.Do(ctx, client.Request{Method: "PROPFIND", Path: home, Body: dav.PropfindBody(false, "<D:resourcetype/>"), Headers: map[string]string{"Depth": "0"}})
+	if err != nil || resp.Status != 207 {
+		return false
+	}
+	col := strings.TrimSuffix(home, "/") + "/caldavtest-probe-plain"
+	defer func() {
+		cl.Do(ctx, client.Request{Method: "DELETE", Path: col + "/f.txt"})
+		cl.Do(ctx, client.Request{Method: "DELETE", Path: col + "/"})
+	}()
+	resp, err = cl.Do(ctx, client.Request{Method: "MKCOL", Path: col + "/"})
+	if err != nil || resp.Status != 201 {
+		return false
+	}
+	resp, err = cl.Do(ctx, client.Request{Method: "PUT", Path: col + "/f.txt", Body: []byte("probe"), Headers: map[string]string{"Content-Type": "text/plain; charset=utf-8"}})
+	if err != nil || (resp.Status != 201 && resp.Status != 204) {
+		return false
+	}
+	resp, err = cl.Do(ctx, client.Request{Method: "GET", Path: col + "/f.txt"})
+	return err == nil && resp.Status == 200 && string(resp.Body) == "probe"
 }
 
 // locationToPath converts a redirect Location header into a request path:

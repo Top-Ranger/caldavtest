@@ -631,9 +631,12 @@ func registerCalDAV(r *harness.Runner) {
 								has404 = true
 							}
 						}
+						if strings.Contains(r.Status, "404") || strings.Contains(r.Status, "403") {
+							has404 = true
+						}
 					}
 					if !has404 {
-						t.Errorf("multiget of non-calendar href: no 404/403 propstat")
+						t.Errorf("multiget of non-calendar href: no 404/403 status")
 					}
 					return nil
 				},
@@ -684,7 +687,17 @@ func registerCalDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 403, 409, 400)
+					expectReportOnOrdinaryCollection(ctx, t, plain, resp, "free-busy-query")
+					cal := mkCal(ctx, t, "cal-5-27", "VEVENT")
+					obj := cal + "/event.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", icalEvent("fb-5-27@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "FB")); err != nil {
+						return err
+					}
+					onObj, err := t.Fixtures.Request(ctx, "REPORT", obj, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(onObj.Status, 403)
 					return nil
 				},
 			},
@@ -1127,7 +1140,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 403, 409, 400)
+					expectReportOnOrdinaryCollection(ctx, t, plain, resp, "calendar-query")
 					return nil
 				},
 			},
@@ -1229,6 +1242,14 @@ func registerCalDAV(r *harness.Runner) {
 					resp, err := t.Fixtures.Request(ctx, "MKCALENDAR", path, body, nil)
 					if err != nil {
 						return err
+					}
+					if resp.Status == 201 {
+						ms, _, err := t.Fixtures.Propfind(ctx, path, "0", false, "<D:resourcetype/>")
+						if err != nil {
+							return err
+						}
+						t.ExpectResourcetype(ms, "/"+path, "calendar")
+						return nil
 					}
 					t.ExpectStatusIn(resp.Status, 400, 403)
 					return nil

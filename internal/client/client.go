@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +35,10 @@ type Request struct {
 	// HeaderAdds appends raw "Key: value" header lines (multiple values
 	// for the same key allowed) after the Headers map is applied.
 	HeaderAdds []string
+	// NoThrottleRetry returns 429 responses to the caller instead of
+	// waiting for Retry-After and retrying; used by probes that test
+	// rate limiting itself.
+	NoThrottleRetry bool
 }
 
 type Response struct {
@@ -129,12 +134,25 @@ func normalizePath(p string) string {
 func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	req.Path = normalizePath(req.Path)
 	var lastErr error
+	throttled := 0
 	for attempt := 0; attempt <= c.retries; attempt++ {
 		resp, err := c.doOnce(ctx, req)
 		if err == nil {
 			c.mu.Lock()
 			c.log = append(c.log, LoggedExchange{Request: req, Response: *resp})
 			c.mu.Unlock()
+			if resp.Status == 429 && !req.NoThrottleRetry && throttled < maxThrottleRetries {
+				if wait, ok := retryAfter(resp.Headers.Get("Retry-After"), time.Now()); ok && wait <= maxThrottleWait {
+					throttled++
+					attempt--
+					select {
+					case <-time.After(wait):
+						continue
+					case <-ctx.Done():
+						return nil, ctx.Err()
+					}
+				}
+			}
 			// Every status except 503 is returned to the caller so that
 			// negative tests can assert on 4xx/5xx responses (RFC 9110:
 			// the status code is the result, not a transport error).
@@ -153,6 +171,46 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	return nil, lastErr
 }
 
+const (
+	maxThrottleRetries = 5
+	maxThrottleWait    = 90 * time.Second
+)
+
+func retryAfter(v string, now time.Time) (time.Duration, bool) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0, false
+	}
+	if secs, err := strconv.Atoi(v); err == nil {
+		if secs < 0 {
+			return 0, false
+		}
+		return time.Duration(secs)*time.Second + 250*time.Millisecond, true
+	}
+	if at, err := http.ParseTime(v); err == nil {
+		d := at.Sub(now)
+		if d < 0 {
+			d = 0
+		}
+		return d + 250*time.Millisecond, true
+	}
+	return 0, false
+}
+
+func (c *Client) User() string {
+	return c.user
+}
+
+func setEscapedPath(u *url.URL, escaped string) {
+	if decoded, err := url.PathUnescape(escaped); err == nil {
+		u.Path = decoded
+		u.RawPath = escaped
+		return
+	}
+	u.Path = escaped
+	u.RawPath = ""
+}
+
 func (c *Client) requestURI(path string) string {
 	if u, err := url.Parse(path); err == nil && u.IsAbs() {
 		uri := u.RequestURI()
@@ -164,11 +222,10 @@ func (c *Client) requestURI(path string) string {
 	u := *c.baseURL
 	bp := strings.TrimSuffix(u.Path, "/")
 	if bp != "" && (path == bp || strings.HasPrefix(path, bp+"/")) {
-		u.Path = path
+		setEscapedPath(&u, path)
 	} else {
-		u.Path = bp + path
+		setEscapedPath(&u, bp+path)
 	}
-	u.RawPath = ""
 	uri := u.RequestURI()
 	if uri == "" {
 		uri = "/"
@@ -209,11 +266,10 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 		u := *c.baseURL
 		bp := strings.TrimSuffix(u.Path, "/")
 		if bp != "" && (url == bp || strings.HasPrefix(url, bp+"/")) {
-			u.Path = url
+			setEscapedPath(&u, url)
 		} else {
-			u.Path = bp + url
+			setEscapedPath(&u, bp+url)
 		}
-		u.RawPath = ""
 		url = u.String()
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, req.Method, url, bytes.NewReader(req.Body))

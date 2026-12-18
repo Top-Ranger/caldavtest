@@ -241,6 +241,7 @@ func registerCore(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatusIn(resp.Status, 200, 204) // RFC 9110 §9.3.7: 204 is valid for OPTIONS
+					// RFC 4918 §10.1: the DAV header MUST be included in all OPTIONS responses.
 					// Only class 1 is required by RFC 4791/6352; classes 2 and 3 are optional.
 					for _, class := range []string{"1"} {
 						t.ExpectHeaderToken(resp.Headers, "DAV", class)

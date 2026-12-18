@@ -31,6 +31,7 @@ func (c ClientConfig) HasSecondUser() bool { return c.User2 != "" && c.Password2
 
 type DiscoveryConfig struct {
 	WellKnown bool
+	FilesHome string
 }
 
 type Config struct {
@@ -66,6 +67,7 @@ func Load(args []string) (*Config, error) {
 	fs.StringVar(&cfg.Client.User2, "user2", envOr("CALDAVTEST_USER2", ""), "second username for multi-user tests (optional)")
 	fs.StringVar(&cfg.Client.Password2, "pass2", envOr("CALDAVTEST_PASS2", ""), "second password for multi-user tests (optional)")
 	fs.BoolVar(&cfg.Discovery.WellKnown, "well-known", true, "probe /.well-known endpoints")
+	fs.StringVar(&cfg.Discovery.FilesHome, "files-home", envOr("CALDAVTEST_FILES_HOME", ""), "path of a plain WebDAV area for generic WebDAV cases (default: auto-detected)")
 	fs.IntVar(&cfg.Parallel, "parallel", 1, "parallel test groups")
 	fs.DurationVar(&cfg.Timeout, "timeout", 30*time.Minute, "global run timeout")
 	fs.Int64Var(&cfg.Seed, "seed", 0, "RNG seed (0 = random)")

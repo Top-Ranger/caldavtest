@@ -506,7 +506,14 @@ func registerOperational(r *harness.Runner) {
 						return nil
 					}
 					if t.Feats.Allow["POST"] && resp.Headers.Get("Accept-Post") == "" {
-						t.Errorf("OPTIONS with POST allowed but no Accept-Post header")
+						t.Errorf("OPTIONS with POST allowed but no Accept-Post header (RFC 5995)")
+					}
+					if ap := resp.Headers.Get("Accept-Post"); ap != "" {
+						for _, mr := range strings.Split(ap, ",") {
+							if mt := strings.TrimSpace(strings.SplitN(mr, ";", 2)[0]); mt != "*/*" && !strings.Contains(mt, "/") {
+								t.Errorf("Accept-Post media range %q is malformed", mr)
+							}
+						}
 					}
 					return nil
 				},
@@ -517,7 +524,7 @@ func registerOperational(r *harness.Runner) {
 					base := davBase(t)
 					saw429 := false
 					for i := 0; i < 50; i++ {
-						resp, err := t.Client.Do(ctx, client.Request{Method: "OPTIONS", Path: base})
+						resp, err := t.Client.Do(ctx, client.Request{Method: "OPTIONS", Path: base, NoThrottleRetry: true})
 						if err != nil {
 							return nil
 						}

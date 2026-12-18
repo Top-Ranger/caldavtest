@@ -2,9 +2,11 @@
 
 Guide for humans and AI coding assistants. Read [README.md](README.md) first,
 then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design,
-[docs/ROADMAP.md](docs/ROADMAP.md) for the test plan (18 active sections), and
-[docs/FEATURES.md](docs/FEATURES.md) for the tests already implemented, each
-mapped to its case ID.
+[docs/ROADMAP.md](docs/ROADMAP.md) for the test plan (sections 0–19), and
+[docs/FEATURES.md](docs/FEATURES.md) for the existing case inventory, each
+mapped to its case ID. Roadmap section 19 lists missing tests and existing
+cases that must be tightened; inclusion in FEATURES.md alone does not establish
+strict standards coverage.
 
 ## Rules of the road
 
@@ -62,6 +64,11 @@ Conventions for cases:
 - Assert with `t.ExpectStatus` / `t.ExpectStatusIn` / `t.ExpectHeader` /
   `t.ExpectBodyContains` / `t.ExpectMultistatus` / `t.ExpectHref` /
   `t.ExpectResourcetype`; assertions record failures instead of aborting.
+- For section 19 compliance cases, assert the exact status and named DAV/CS
+  precondition where the specification defines one, and verify that negative
+  requests leave state unchanged. Never accept 2xx for a required rejection;
+  report SHOULD-level checks separately from MUST-level failures. Entries
+  marked **Tighten** replace the older permissive case rather than duplicating it.
 - Golden payloads live in `internal/testdata/data/...` and are loaded with
   `testdata.MustGet("...")`; generated payloads via `ical.EventAt` /
   `vcard.Card`. Add new golden files under `data/<format>/{valid,invalid}/` —

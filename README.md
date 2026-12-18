@@ -9,21 +9,26 @@ servers, written in Go. The suite needs only a running server and valid credenti
 it never touches server internals, and it creates and cleans up all of its own test
 data, so runs are repeatable and non-destructive.
 
-**Status:** the full roadmap (sections 0–18, including the draft-level sections 7,
-13a, and 18) is implemented — 404 test cases in `internal/groups/`, each listed with
-its case ID in [docs/FEATURES.md](docs/FEATURES.md). New work extends existing
-sections or adds newly frozen specifications.
+**Status:** 404 test cases in `internal/groups/` are listed with their case IDs in
+[docs/FEATURES.md](docs/FEATURES.md). A strict feature audit found missing and
+overly permissive coverage across the listed specifications; [roadmap section 19](docs/ROADMAP.md#19-strict-compliance-audit-backlog)
+now tracks the new tests and the existing cases that must be tightened. A green
+run is not yet a claim of complete RFC or frozen-draft conformance.
 
 ## Documentation map
 
 | Document | Contents |
 |----------|----------|
-| [docs/ROADMAP.md](docs/ROADMAP.md) | The test plan: feature-gated sections 0–18 (incl. draft-level sections 7, 13a, 18), each mapped to its RFC or draft; fully implemented — implemented cases are moved out to FEATURES.md |
-| [docs/FEATURES.md](docs/FEATURES.md) | Implemented tests: every case now in `internal/groups/`, each row mapping the roadmap test to its case ID used in reports |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | The test plan: implemented sections 0–18 plus section 19, the strict compliance audit backlog for missing tests and assertions that must be tightened |
+| [docs/FEATURES.md](docs/FEATURES.md) | Existing case inventory: every case in `internal/groups/`, mapped to its case ID; inclusion does not imply strict or complete standards coverage |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design of the tester: packages, discovery, execution model, fixture/test-data lifecycle, secrets handling |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to add a roadmap section or test case, run the suite, and open a PR |
 
 ## RFC coverage
+
+These references define the audit scope, not a claim that every requirement is
+implemented. See [roadmap section 19](docs/ROADMAP.md#19-strict-compliance-audit-backlog)
+for the missing and insufficiently strict tests in each area.
 
 | RFC | Title | Relevance |
 |-----|-------|-----------|
@@ -41,11 +46,12 @@ sections or adds newly frozen specifications.
 | RFC 6352 | CardDAV | Address books, addressbook-query / multiget |
 | RFC 5545 | iCalendar | Calendar payload validation |
 | RFC 5546 | iTIP | Scheduling message payload rules per method |
-| RFC 6350 / RFC 6764 | vCard 3.0 / 4.0 | Address book payload validation |
+| RFC 2426 / RFC 6350 | vCard 3.0 / 4.0 | Address book payload validation |
 | RFC 7265 / RFC 6351 | jCal / xCard | JSON and XML content negotiation |
 | RFC 5397 | Current Principal Extension | `current-user-principal` discovery |
 | RFC 5323 | WebDAV SEARCH (DASL) | basicsearch REPORT (optional) |
-| RFC 5785 | Well-Known URIs | `/.well-known/caldav`, `/.well-known/carddav` |
+| RFC 5785 | Well-Known URIs | Base `/.well-known/` URI space |
+| RFC 6764 | CalDAV/CardDAV Service Discovery | SRV/TXT bootstrapping and the required `/.well-known/caldav` and `/.well-known/carddav` redirects (§5) |
 | RFC 8288 | Web Linking | `Link` headers |
 | RFC 7616 | HTTP Digest Auth | Auth scheme matrix |
 | RFC 4331 / 5842 / 3648 / 4437 / 7953 | Optional extensions | Quota, bindings, ordered collections, redirect refs, VAVAILABILITY |
@@ -56,20 +62,22 @@ request-smuggling probes) — detection-gated, reported as `SKIP` when absent.
 
 ## Drafts and vendor extensions
 
-Beyond the RFCs, the suite covers extensions that are **pinned by a frozen,
-published document AND implemented by more than one independent server family**,
-so the wire format is stable in practice even though it never became an RFC.
-Each is gated on its advertised `DAV` token and reports `SKIP` when absent.
+Implemented extensions and roadmap candidates are pinned to frozen documents.
+Multi-family implementation is preferred for new work, but frozen single-vendor
+Apple drafts remain in the audit backlog; limited support affects how often a
+group skips, not its conformance requirements. Implemented groups are gated on
+the advertised `DAV` token and report `SKIP` when absent. Active drafts without
+a pinned revision are excluded.
 
-| Draft / extension | Document | Covered | Why included / excluded |
+| Draft / extension | Document | Implementation / roadmap | Audit disposition |
 |---|---|---|---|
-| Apple CalDAV Sharing and Publishing + notifications (Sept 2012, `CS:` namespace) | [caldav-sharing.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-sharing.txt), [caldav-notifications.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-notifications.txt) | Yes — section 18a | Included: frozen Apple spec, unchanged for over a decade, implemented by Apple CalendarServer and sabre/dav; used by shipping clients (Apple Calendar). Only the draft-defined surface is asserted; server-specific extras (public links, per-object permissions) stay out of scope |
-| WebDAV resource sharing (2016, `DAV:` namespace) | [draft-pot-webdav-resource-sharing-04](https://datatracker.ietf.org/doc/html/draft-pot-webdav-resource-sharing-04) | Yes — section 18b | Included: frozen IETF draft, stable for ~a decade, implemented by shipping servers |
-| Apple CalDAV Proxy (Nov 2012, `CS:` namespace) | [caldav-proxy.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-proxy.txt) | Yes — section 7 | Included: frozen Apple spec; `calendar-proxy` token implemented by Apple CalendarServer and sabre/dav ≥ 1.4 (hence Nextcloud, ownCloud, Baikal) — two independent families, ~15 years stable. Not an RFC 6638 feature |
-| Apple principal property search (`calendarserver-principal-property-search` token, `CS:email-address-set`) | [RFC 3744](https://datatracker.ietf.org/doc/html/rfc3744) base `principal-property-search` REPORT + Apple's DAV token | Yes — section 13a | Included: token advertised by Apple CalendarServer and sabre/dav ≥ 1.7.2 (2012; visible in real Nextcloud `DAV` headers), stable for over a decade |
-| Apple private events (`calendarserver-private-events` token, `X-CALENDARSERVER-ACCESS`) | [caldav-privateevents.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privateevents.txt) | No | Excluded: Apple CalendarServer only — the sabre/dav family does not advertise the token, so cases would `SKIP` on every non-Apple server |
-| Apple private comments (`X-CALENDARSERVER-PRIVATE-COMMENT`, `X-CALENDARSERVER-ATTENDEE-REF` iTIP behavior) | [caldav-privatecomments.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privatecomments.txt) | No | Excluded: single-vendor server behavior (server auto-sends iTIP REPLYs); not a wire surface other servers implement, and only testable via a full scheduling round-trip |
-| WebDAV-Push (`webdav-push` DAV token) | [draft-bitfire-webdav-push](https://datatracker.ietf.org/doc/draft-bitfire-webdav-push) | No (yet) | Excluded: still-active independent draft, not an RFC, and unlike the frozen documents above its wire format can still change with new revisions. Once it is published as an RFC (or otherwise frozen), add a section covering SUBSCRIBE/UNSUBSCRIBE, push registration with the VAPID key, and the `push-register` / `push` REPORT and property semantics |
+| Apple CalDAV Sharing (Sept 2012) + notifications (Mar 2012), `CS:` namespace | [caldav-sharing.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-sharing.txt), [caldav-notifications.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-notifications.txt) | Partial — section 18a; gaps in 19h | Frozen Apple specs implemented by Apple CalendarServer and sabre/dav. Only draft-defined behavior is in scope; public links and per-object permissions remain excluded |
+| WebDAV resource sharing (2016, `DAV:` namespace) | [draft-pot-webdav-resource-sharing-04](https://datatracker.ietf.org/doc/html/draft-pot-webdav-resource-sharing-04) | Partial — section 18b; gaps in 19l | Frozen IETF draft; media types, invitation flow, privileges, and property semantics need stricter coverage |
+| Apple CalDAV Proxy (Nov 2012, `CS:` namespace) | [caldav-proxy.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-proxy.txt) | Partial — section 7; gaps in 19i | Frozen Apple spec implemented by Apple CalendarServer and sabre/dav; indirect groups and exact privileges remain |
+| Apple principal property search (`calendarserver-principal-property-search`, `CS:email-address-set`) | [RFC 3744](https://datatracker.ietf.org/doc/html/rfc3744) defines only the base REPORT; no frozen Apple specification is cited | Partial — section 13a; blocker in 19i | Base RFC REPORT tests are required. Apple-specific semantics must stay `SKIP (specification not pinned)` until a normative document and revision are supplied |
+| Apple private events (`calendarserver-private-events`, `X-CALENDARSERVER-ACCESS`) | [caldav-privateevents.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privateevents.txt) | Roadmap — 19j | Previously excluded as single-vendor; frozen positive and negative requirements are now tracked and will be feature-gated |
+| Apple private comments (`calendarserver-private-comments`, `X-CALENDARSERVER-PRIVATE-COMMENT`, `X-CALENDARSERVER-ATTENDEE-REF`) | [caldav-privatecomments.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privatecomments.txt) | Roadmap — 19k | Previously excluded as single-vendor; scheduling round-trip and forgery/precondition cases are now tracked |
+| WebDAV-Push (`webdav-push` DAV token) | [draft-bitfire-webdav-push](https://datatracker.ietf.org/doc/draft-bitfire-webdav-push) | Excluded | Active draft with no pinned revision. Pin a revision before adding SUBSCRIBE/UNSUBSCRIBE, VAPID registration, and `push-register`/`push` tests |
 
 ## How it works
 
@@ -79,9 +87,10 @@ Each is gated on its advertised `DAV` token and reports `SKIP` when absent.
    `Features` struct that gates every test group.
 2. **Feature-gated groups** — a group runs only if its feature is advertised
    (`DAV` token or predicate); otherwise its cases report `SKIP (not advertised)`.
-3. **Positive and negative cases** — positives assert spec-mandated status codes and
-   properties; negatives assert malformed/unauthorized/invalid requests are rejected
-   with the spec-mandated 4xx codes without corrupting state.
+3. **Positive and negative cases** — the roadmap requires spec-mandated status codes,
+   properties, and preconditions, with state verification after negative requests.
+   Section 19 identifies existing cases that still accept broad status ranges or
+   even 2xx for invalid requests and must be tightened.
 4. **Fixtures** — every case gets a per-run namespaced fixture set under the
    discovered home sets, guarded by a client-side path allow-list, and torn down
    with verification (404 checks) even on failure.
@@ -152,7 +161,7 @@ internal/
                         per-request NoRedirect/NoAuth, sanitized exchange log
   discovery/            OPTIONS/well-known/principal PROPFIND -> Features
   dav/                  typed multistatus model + all request-body builders
-  ical/ vcard/          payload builders + RFC 5545/6350/6764 validators
+  ical/ vcard/          payload builders + RFC 5545/5546/2426/6350 validators
   testdata/             embedded golden payloads (valid/invalid ics, vcf, iTIP)
   fixtures/             per-run namespaced fixtures, path guard, verified cleanup
   harness/              group/case runner, feature gating, P/N kinds, assertions

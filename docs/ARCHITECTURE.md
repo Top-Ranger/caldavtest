@@ -28,7 +28,7 @@ internal/dav            WebDAV XML model: multistatus, PROPFIND/PROPPATCH bodies
                         sync-collection, free-busy-query, basicsearch, ACL...)
 internal/ical           iCalendar/iTIP model, parse+serialize, RFC 5545/5546
                         validation helpers (CRLF, folding, required props)
-internal/vcard          vCard 3.0/4.0 model, parse+serialize, RFC 6350/6764 checks
+internal/vcard          vCard 3.0/4.0 model, parse+serialize, RFC 2426/6350 checks
 internal/fixtures       Test-data management (see below)
 internal/harness        Runner: group registry, gating (Requires/RequiresFunc),
                         P/N execution, fixtures lifecycle, result collection,
@@ -43,8 +43,9 @@ Data flow: `config -> client -> discovery -> harness -> (fixtures, dav/ical/vcar
 
 ## Execution model
 
-- **Groups** map 1:1 to roadmap sections (0–18, section 7 removed). Each group declares its
-  `Requires` (feature predicate over `Features`) and a list of test cases.
+- **Groups** implement roadmap sections 0–18; section 19 is the audit backlog and
+  does not yet have registered groups. Each group declares its `Requires`
+  (feature predicate over `Features`) and a list of test cases.
 - A **test case** is a struct: ID, kind (P/N), fixture dependencies, and a
   `func(t *T, ctx *Context) error` where `T` exposes assertion helpers
   (`ExpectStatus`, `ExpectProp`, `ExpectMultistatus`, …) that record failures
@@ -89,7 +90,7 @@ Test data comes from three layers, chosen by what the test needs:
 - `data/ical/invalid/*.ics` — each file violates exactly one RFC 5545 rule
   (bare LF, >75-octet unfolded line, missing UID, DTEND+DURATION, …) so
   failures map to a known cause.
-- `data/vcard/valid|invalid/*.vcf` — vCard 3.0/4.0, one file per RFC 6350/6764
+- `data/vcard/valid|invalid/*.vcf` — vCard 3.0/4.0, one file per RFC 2426/6350
   violation.
 - `data/itip/valid|invalid/*.ics` — iTIP REQUEST per RFC 5546 method tables.
 

@@ -1,11 +1,13 @@
 # Implemented Features
 
 Tests that have been implemented in `internal/groups/` and removed from
-[ROADMAP.md](ROADMAP.md). Each row lists the roadmap test and the
-case ID used in reports. Assertions are whitespace- and formatting-tolerant:
-header tokens are matched case-insensitively and comma-separated, multistatus
-status lines by their numeric code, and payload comparisons normalize
-whitespace.
+[ROADMAP.md](ROADMAP.md). Each row lists the existing case and the
+case ID used in reports. Inclusion is an inventory, not a claim of strict or
+complete conformance: [roadmap section 19](ROADMAP.md#19-strict-compliance-audit-backlog)
+identifies missing tests and existing rows that must be tightened or corrected.
+Assertions are whitespace- and formatting-tolerant: header tokens are matched
+case-insensitively and comma-separated, multistatus status lines by their numeric
+code, and payload comparisons normalize whitespace.
 
 Legend: **P** = positive test, **N** = negative test.
 
@@ -19,7 +21,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 0.2 | N | `OPTIONS` on a non-existent path | 404 | `0.2-options-missing-path-404` |
 | 0.3 | P | `PROPFIND Depth: 0` on current-user-principal resolves via `current-user-principal` from an unauthenticated/`.well-known` or authenticated root | 207 with `href` | `0.3-propfind-principal` |
 | 0.4 | P | Discover `calendar-home-set` and `addressbook-home-set` (may be empty href lists if server has none — then CalDAV/CardDAV groups skip) | 207 | `0.4-discover-home-sets` |
-| 0.5 | N | `PROPFIND` with `Depth: infinity` | 400/403 (RFC 4918 §9.1 forbids Depth: infinity on PROPFIND) | `0.5-propfind-depth-infinity` |
+| 0.5 | N | `PROPFIND` with `Depth: infinity` — current permissive case; strict RFC 4918 §9.1 replacement is roadmap 19b.5 | 400/403 currently accepted | `0.5-propfind-depth-infinity` |
 | 0.6 | N | `PROPFIND` with invalid XML body | 400 | `0.6-propfind-invalid-xml` |
 | 0.7 | N | `PROPFIND` with unknown/invalid `Depth` header value | 400 | `0.7-propfind-invalid-depth` |
 | 0.8 | P | Unauthenticated request to a protected resource → 401 with `WWW-Authenticate` | 401 | `0.8-unauthenticated-401` |
@@ -184,7 +186,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.35 | N | `MOVE` event to address book collection | 403/409 | `5.35-move-event-to-addressbook` |
 | 5.36 | N | Multiple components (VEVENT+VTODO) in one calendar resource via `PUT` | 403 | `5.36-multi-component-resource` |
 | 5.37 | N | `PUT` resource with VEVENT but `method` mismatch / wrong charset | 415 | `5.37-put-wrong-charset-415` |
-| 5.38 | N | Two objects with same UID in one calendar (RFC 4791 recommends rejection) — server-dependent: must either reject 403 or behave deterministically | documented | `5.38-duplicate-uid` |
+| 5.38 | N | Two objects with same UID in one calendar — current permissive case; strict RFC 4791 `no-uid-conflict` replacement is roadmap 19d.3 | documented | `5.38-duplicate-uid` |
 | 5.39 | N | `calendar-query` REPORT on an ordinary collection (RFC 4791 §7: servers MAY support it there; success requires `supported-report-set` to list it, else 400/403/409) | see description | `5.39-calendar-query-on-plain-collection` |
 | 5.40 | N | `free-busy-query` with `time-range` start > end | 400 | `5.40-free-busy-start-gt-end-400` |
 | 5.41 | P | `calendar-data` with `limit-recurrence-set` (RFC 4791 §9.6.5) | 207 | `5.41-calendar-data-limit-recurrence-set` |
@@ -239,10 +241,10 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 8.2 | P | Create address book via `MKCOL` with resourcetype body (RFC 6352 §5.1) | 201 | `8.2-mkcol-addressbook-201` |
 | 8.3 | N | `MKCOL` addressbook with malformed XML | 400 | `8.3-mkcol-addressbook-malformed-400` |
 | 8.4 | N | `MKCOL` addressbook on existing path | 405 | `8.4-mkcol-addressbook-existing-405` |
-| 8.5 | P | `supported-address-data` lists `text/vcard` version 3.0/4.0 (RFC 6350/6764) | 207 | `8.5-supported-address-data` |
+| 8.5 | P | `supported-address-data` lists `text/vcard` version 3.0/4.0 (RFC 2426/6350) | 207 | `8.5-supported-address-data` |
 | 8.6 | N | `PUT` vCard with `Content-Type: text/plain` | 415 | `8.6-put-text-plain-415` |
 | 8.7 | P | `PUT` valid vCard 3.0 (`text/vcard; charset=utf-8; version=3.0`) | 201 | `8.7-put-valid-vcard-201` |
-| 8.8 | N | `PUT` malformed vCard (missing FN/VERSION per RFC 6764) | 400/403/415 | `8.8-put-malformed-vcard` |
+| 8.8 | N | `PUT` malformed vCard (missing FN/VERSION per RFC 2426/6350) | 400/403/415 | `8.8-put-malformed-vcard` |
 | 8.9 | N | `PUT` vCard version not in supported-address-data (e.g. 4.0 when only 3.0) | 415 | `8.9-put-unsupported-vcard-version-415` |
 | 8.10 | P | `GET` vCard returns exact bytes | 200 | `8.10-get-vcard-exact-bytes` |
 | 8.11 | P | `address-data` property returns vCard | 207 | `8.11-propfind-address-data` |
@@ -270,7 +272,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 8.22 | N | `DELETE` missing card | 404 | `8.22-delete-missing-card-404` |
 | 8.23 | P | `COPY`/`MOVE` card between address books; UID preserved | 201 | `8.23-copy-move-between-addressbooks` |
 | 8.24 | N | `MOVE` card into calendar collection | 403/409 | `8.24-move-card-into-calendar` |
-| 8.25 | N | Two cards same UID in one address book — deterministic behavior (reject or allow) | documented | `8.25-duplicate-uid` |
+| 8.25 | N | Two cards same UID in one address book — current permissive case; strict RFC 6352 `no-uid-conflict` replacement is roadmap 19e.2 | documented | `8.25-duplicate-uid` |
 | 8.26 | N | `addressbook-query` REPORT on an ordinary collection (success requires `supported-report-set` to list it, else 400/403/409) | see description | `8.26-query-on-plain-collection` |
 | 8.27 | N | `addressbook-multiget` with empty href list | 400 | `8.27-multiget-empty-hrefs-400` |
 | 8.28 | N | `addressbook-query` `param-filter` on a property that takes no parameters | 400 or empty result (documented) | `8.28-param-filter-parameterless` |
@@ -285,7 +287,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 
 ---
 
-## 10. iCalendar / vCard payload validation (RFC 5545 / RFC 6350 / RFC 6764)
+## 10. iCalendar / vCard payload validation (RFC 5545 / RFC 2426 / RFC 6350)
 
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
@@ -293,7 +295,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 10.2 | N | iCalendar with missing required props (UID, DTSTAMP in VEVENT) | 400/403 | `10.2-missing-required-props` |
 | 10.3 | N | iCalendar with invalid DATE-TIME (bad format) | 400/403 | `10.3-invalid-datetime` |
 | 10.4 | N | iCalendar with VALARM outside component / invalid nesting | 400/403 | `10.4-valarm-top-level` |
-| 10.5 | N | iCalendar with RECURRENCE-ID without matching master | server-defined; must not corrupt | documented | `10.5-orphan-recurrence-id` |
+| 10.5 | N | iCalendar with RECURRENCE-ID without matching master — current permissive case; RFC 4791 §4.1 explicitly permits this, so positive replacement is roadmap 19d.4 | documented | `10.5-orphan-recurrence-id` |
 | 10.6 | P | Recurring event expansion via calendar-query expand | 207 | `10.6-recurring-expand` |
 | 10.7 | P | Valid vCard 3.0 and 4.0 round-trip | 207 | `10.7-vcard-30-40-roundtrip` |
 | 10.8 | N | vCard missing VERSION or FN | 400/403 | `10.8-vcard-missing-version-fn` |
@@ -322,7 +324,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | 11.8 | P | HEAD request on calendar object | 200 with headers, no body | `11.8-head-on-calendar-object` |
 | 11.12 | P | `PROPFIND` Depth: 1 on a collection containing a calendar object lists the object href (mixed content) | 207 | `11.12-propfind-depth1-mixed-content` |
 | 11.6 | P | Concurrent PUTs to same resource with If-Match — exactly one wins | one 204, rest 412 | `11.6-concurrent-if-match-put` |
-| 11.10 | P | Well-known URIs (`/.well-known/caldav`, `/.well-known/carddav`) redirect/resolve to homes | 301/302/207 | `11.10-well-known-uris` |
+| 11.10 | P | Well-known URIs (`/.well-known/caldav`, `/.well-known/carddav`) — current permissive probe; strict RFC 6764 §5 replacement is roadmap 19f.3 | 301/302/207 currently accepted | `11.10-well-known-uris` |
 | 11.11 | N | Header/response injection: `PROPPATCH` a property value containing CRLF → rejected (400/403) and never reflected raw in later responses | 400/403, no raw CRLF | `11.11-crlf-property-injection` |
 | 11.13 | N | `/.well-known` redirect loop (A→B→A) — client stops after max redirects, no hang | ≤10 hops, then error | `11.13-redirect-loop-no-hang` |
 
@@ -352,17 +354,17 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 |---|---|---|---|---|
 | 9.1 | P | Initial `REPORT sync-collection` with empty `sync-token` returns all members + new sync-token | 207 | `9.1-initial-sync-collection` |
 | 9.2 | P | After adding/modifying/deleting objects, sync with old token returns only changes with correct `status` (200/404 per member) | 207 | `9.2-incremental-sync-changes` |
-| 9.3 | N | Sync with invalid/garbage sync-token | 400/410 (Gone) | `9.3-garbage-sync-token` |
+| 9.3 | N | Sync with invalid/garbage sync-token — current permissive case; strict `valid-sync-token` replacement is roadmap 19d.19 | 400/410 currently accepted | `9.3-garbage-sync-token` |
 | 9.4 | P | `sync-collection` with `limit` returns partial + token for continuation | 207 | `9.4-sync-collection-limit` |
 | 9.5 | N | `sync-collection` on non-collection resource | 403/409 | `9.5-sync-on-non-collection` |
 | 9.6 | N | `sync-collection` with malformed XML | 400 | `9.6-sync-malformed-xml` |
 | 9.7 | P | Sync on calendar/addressbook collections includes calendar-data/address-data changes | 207 | `9.7-sync-includes-calendar-data` |
-| 9.8 | N | Sync-token from another collection used here | 400/410 | `9.8-sync-token-from-other-collection` |
+| 9.8 | N | Sync-token from another collection used here — current permissive case; strict `valid-sync-token` replacement is roadmap 19d.19 | 400/410 currently accepted | `9.8-sync-token-from-other-collection` |
 | 9.9 | P | `PROPFIND` for `DAV:sync-token` property on a collection returns the current token (usable for sync-collection) | 207 | `9.9-propfind-sync-token` |
 | 9.10 | N | `sync-collection` with `Depth: infinity` explicitly on a collection | 400 (only Depth 0/1 semantics per RFC 6578) | `9.10-sync-depth-infinity` |
 | 9.11 | P | Sync after deleting a member reports it with 404 status in multistatus | 207 | `9.11-sync-deleted-member-404` |
-| 9.12 | N | `sync-collection` with `sync-level` other than 1 | 400 | `9.12-sync-level-not-1` |
-| 9.13 | N | Sync with an expired/invalidated old sync-token → 410 Gone (server must eventually require full resync) | 410 | `9.13-expired-sync-token` |
+| 9.12 | N | `sync-collection` with invalid `sync-level` — current case incorrectly includes valid `infinite`; strict RFC 6578 replacement is roadmap 19d.22 | 400 | `9.12-sync-level-not-1` |
+| 9.13 | N | Sync with an expired/invalidated old sync-token — current case assumes 410; RFC 6578 requires `valid-sync-token` failure but does not fix that status, so strict replacement is roadmap 19d.19 | 410 | `9.13-expired-sync-token` |
 
 ## 4. DeltaV versioning (RFC 3253) — runs if `version-control`/`checkout`/`checkin` in `DAV`
 
@@ -471,7 +473,7 @@ and sabre/dav ≥ 1.7.2).
 | 17.16 | N | Excessive rapid requests → 429 with `Retry-After` (rate limiting) or all 2xx (record behavior) | 429+Retry-After or 2xx | `17.16-rate-limiting` |
 | 17.17 | P | CORS: preflight `OPTIONS` with `Origin` returns sane `Access-Control-*` or no CORS headers — recorded, no crash | valid response | `17.17-cors-preflight` |
 | 17.18 | N | `Server`/`X-Powered-By` version disclosure on errors — recorded as informational finding, not failure | recorded | `17.18-version-disclosure-recorded` |
-| 17.19 | P | Well-known endpoints `/.well-known/caldav` and `/.well-known/carddav` resolve (redirect or direct) per RFC 6764 §6 / RFC 4791 | 301/302/207 | `17.19-well-known-rfc6764` |
+| 17.19 | P | Well-known endpoints `/.well-known/caldav` and `/.well-known/carddav` — current permissive probe; strict RFC 6764 §5 redirect replacement is roadmap 19f.3 | 301/302/207 currently accepted | `17.19-well-known-rfc6764` |
 | 17.20 | N | Request smuggling probes: conflicting `Content-Length` values, `Transfer-Encoding` + `Content-Length` → rejected | 400 | `17.20-request-smuggling-dual-cl` |
 | 17.21 | P | Session cookie carries the `Secure` flag when the server is reached over HTTPS | Secure present | `17.21-secure-cookie-flag` |
 
@@ -543,7 +545,7 @@ and sabre/dav ≥ 1.7.2).
 | 18.8 | N | `CS:share` POST by a principal that does not own the collection (needs user2) | 403 | `18.8-cs-share-by-non-owner-403` |
 | 18.9 | N | `CS:share` POST with an unknown sharee principal href | 403/409 | `18.9-cs-share-unknown-sharee` |
 | 18.10 | P | read-write sharee can `PUT` into the shared collection; read-only sharee's `PUT` is refused (needs user2) | 201 vs 403 | `18.10-rw-sharee-put-vs-ro-sharee-put` |
-| 18.11 | N | sharee deleting the mounted collection leaves the share intact for the owner (needs user2) | 204 + share still listed | `18.11-sharee-delete-mount-share-intact` |
+| 18.11 | N | Sharee deletes the mounted collection — current case does not verify the invite-status update required by Apple sharing §5.4.2; replacement is roadmap 19h.7 (needs user2) | 204 + share still listed currently accepted | `18.11-sharee-delete-mount-share-intact` |
 
 ### 18b. WebDAV resource sharing (`resource-sharing`) — DAV: namespace
 | # | Type | Test | Expected | Case ID |

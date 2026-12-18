@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
@@ -106,7 +107,7 @@ func registerPayload(r *harness.Runner) {
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-10-5", "VEVENT")
-					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/orphan.ics", testdata.MustGet("ical/invalid/recurrence-id-no-master.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/orphan.ics", testdata.MustGet("ical/valid/recurrence-override-only.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 					if err != nil {
 						return err
 					}
@@ -159,7 +160,7 @@ func registerPayload(r *harness.Runner) {
 						if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version="+version, payload); err != nil {
 							return err
 						}
-						data, err := reportData(ctx, t, ab, obj, true)
+						data, err := reportData(ctx, t, ab, obj, true, version)
 						if err != nil {
 							return err
 						}
@@ -508,12 +509,27 @@ func registerPayload(r *harness.Runner) {
 
 // reportData reads an object's calendar-data/address-data back through a
 // multiget REPORT (those properties are REPORT-only; RFC 4791 §9.6, RFC 6352 §10.4).
-func reportData(ctx context.Context, t *harness.T, collection, obj string, addr bool) (string, error) {
+func getVCard(ctx context.Context, t *harness.T, obj, version string) (*client.Response, error) {
+	resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"Accept": "text/vcard; version=" + version})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Status == 406 {
+		return t.Fixtures.GET(ctx, obj)
+	}
+	return resp, nil
+}
+
+func reportData(ctx context.Context, t *harness.T, collection, obj string, addr bool, vcardVersion ...string) (string, error) {
 	prop := "calendar-data"
 	if addr {
 		prop = "address-data"
 	}
-	ms, _, err := t.Fixtures.REPORT(ctx, collection, "1", dav.MultigetBody(prop, []string{"/" + obj}))
+	ver := ""
+	if len(vcardVersion) > 0 {
+		ver = vcardVersion[0]
+	}
+	ms, _, err := t.Fixtures.REPORT(ctx, collection, "1", dav.MultigetBodyVersion(prop, []string{"/" + obj}, ver))
 	if err != nil {
 		return "", err
 	}

@@ -90,12 +90,19 @@ func (t *T) ExpectBodyContains(body []byte, substr string) {
 	}
 }
 
+func unfoldLines(s string) string {
+	for _, fold := range []string{"\r\n ", "\r\n\t", "\n ", "\n\t"} {
+		s = strings.ReplaceAll(s, fold, "")
+	}
+	return s
+}
+
 func normalizeWS(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
 func (t *T) ExpectBodyContainsFolded(body []byte, substr string) {
-	if !strings.Contains(normalizeWS(string(body)), normalizeWS(substr)) {
+	if !strings.Contains(normalizeWS(unfoldLines(string(body))), normalizeWS(substr)) {
 		t.Errorf("body missing %q (whitespace-normalized)", substr)
 	}
 }
@@ -143,7 +150,11 @@ func (t *T) ExpectHref(ms *dav.Multistatus, href string) {
 		return
 	}
 	if ms.Find(href) == nil {
-		t.Errorf("multistatus missing href %q", href)
+		var have []string
+		for _, r := range ms.Responses {
+			have = append(have, r.Href)
+		}
+		t.Errorf("multistatus missing href %q (have %q)", href, have)
 	}
 }
 

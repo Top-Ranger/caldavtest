@@ -3,6 +3,7 @@ package dav
 import (
 	"encoding/xml"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -87,28 +88,35 @@ func ParseMultistatus(body []byte) (*Multistatus, error) {
 	return &ms, nil
 }
 
+func canonHref(s string) string {
+	if d, err := url.PathUnescape(s); err == nil {
+		s = d
+	}
+	for strings.Contains(s, "//") {
+		s = strings.ReplaceAll(s, "//", "/")
+	}
+	return strings.TrimSuffix(s, "/")
+}
+
 func (ms *Multistatus) Find(href string) *Response {
+	want := canonHref(href)
 	for i := range ms.Responses {
-		if ms.Responses[i].Href == href {
+		if ms.Responses[i].Href == href || canonHref(ms.Responses[i].Href) == want {
 			return &ms.Responses[i]
 		}
 	}
 	return nil
 }
 
-// FindHrefSuffix finds a response whose href ends with suffix. Trailing
-// slashes and duplicate slashes are ignored, since collections are commonly
-// listed with a trailing slash and fixture paths may contain "//".
+// FindHrefSuffix finds a response whose href ends with suffix. Percent-
+// encoding differences, trailing slashes and duplicate slashes are ignored:
+// collections are commonly listed with a trailing slash, fixture paths may
+// contain "//", and servers escape characters such as "@" that the fixture
+// path leaves literal (RFC 3986 §6.2.2.2).
 func (ms *Multistatus) FindHrefSuffix(suffix string) *Response {
-	norm := func(s string) string {
-		for strings.Contains(s, "//") {
-			s = strings.ReplaceAll(s, "//", "/")
-		}
-		return strings.TrimSuffix(s, "/")
-	}
-	want := norm(suffix)
+	want := canonHref(suffix)
 	for i := range ms.Responses {
-		if strings.HasSuffix(norm(ms.Responses[i].Href), want) {
+		if strings.HasSuffix(canonHref(ms.Responses[i].Href), want) {
 			return &ms.Responses[i]
 		}
 	}
@@ -218,6 +226,10 @@ func FreeBusyQueryBody(start, end string) []byte {
 }
 
 func MultigetBody(dataProp string, hrefs []string) []byte {
+	return MultigetBodyVersion(dataProp, hrefs, "")
+}
+
+func MultigetBodyVersion(dataProp string, hrefs []string, vcardVersion string) []byte {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="utf-8"?>`)
 	if dataProp == "address-data" {
@@ -225,7 +237,11 @@ func MultigetBody(dataProp string, hrefs []string) []byte {
 	} else {
 		b.WriteString(`<C:calendar-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`)
 	}
-	b.WriteString(`<D:prop><D:getetag/><C:` + dataProp + `/></D:prop>`)
+	if dataProp == "address-data" && vcardVersion != "" {
+		b.WriteString(`<D:prop><D:getetag/><C:address-data content-type="text/vcard" version="` + vcardVersion + `"/></D:prop>`)
+	} else {
+		b.WriteString(`<D:prop><D:getetag/><C:` + dataProp + `/></D:prop>`)
+	}
 	for _, h := range hrefs {
 		b.WriteString(`<D:href>` + xmlEscape(h) + `</D:href>`)
 	}

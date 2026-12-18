@@ -139,3 +139,19 @@ func TestMkcolAddressbookBodyWellFormed(t *testing.T) {
 }
 
 func xmlUnmarshal(b []byte, v any) error { return xml.Unmarshal(b, v) }
+
+func TestFindHrefIgnoresPercentEncodingAndSlashes(t *testing.T) {
+	ms, err := ParseMultistatus([]byte(`<D:multistatus xmlns:D="DAV:"><D:response><D:href>/dav/file/alice%40lab.test/run-1/file.txt</D:href></D:response><D:response><D:href>/dav/file/alice%40lab.test/run-1/</D:href></D:response></D:multistatus>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ms.FindHrefSuffix("/dav/file/alice@lab.test/run-1/file.txt") == nil {
+		t.Error("escaped @ in response href did not match literal @ in fixture path")
+	}
+	if ms.Find("/dav/file/alice@lab.test/run-1") == nil {
+		t.Error("Find did not match across encoding and trailing slash")
+	}
+	if ms.FindHrefSuffix("/run-1/other.txt") != nil {
+		t.Error("unrelated href matched")
+	}
+}

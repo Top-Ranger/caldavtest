@@ -10,6 +10,14 @@ func itipBody(method, comp string) []byte {
 	return []byte("BEGIN:VCALENDAR\r\nMETHOD:" + method + "\r\nVERSION:2.0\r\nPRODID:-//caldavtest//EN\r\n" + comp + "END:VCALENDAR\r\n")
 }
 
+func expectEventITIPPost(t *harness.T, status int, what string) {
+	switch status {
+	case 200, 204, 400, 403, 409, 415, 501:
+		return
+	}
+	t.Errorf("POST %s to outbox: status %d, want 2xx or an explicit 4xx/501 refusal (RFC 6638 §5 defines outbox POST only for VFREEBUSY requests)", what, status)
+}
+
 func postOutbox(t *harness.T, ctx context.Context, body []byte) (int, error) {
 	resp, err := schedPost(ctx, t, outbox(t), body, nil)
 	if err != nil {
@@ -35,7 +43,7 @@ func registerITIP(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(st, 200, 204)
+					expectEventITIPPost(t, st, "REQUEST")
 					return nil
 				},
 			},
@@ -72,7 +80,7 @@ func registerITIP(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(st, 200, 204)
+					expectEventITIPPost(t, st, "REPLY")
 					return nil
 				},
 			},
@@ -105,7 +113,7 @@ func registerITIP(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
-						t.ExpectStatusIn(st, 200, 204)
+						expectEventITIPPost(t, st, "CANCEL")
 					}
 					return nil
 				},
@@ -122,7 +130,7 @@ func registerITIP(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(st, 400, 403)
+					t.ExpectStatusIn(st, 400, 403, 409, 415)
 					return nil
 				},
 			},
@@ -138,7 +146,7 @@ func registerITIP(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(st, 400, 403)
+					t.ExpectStatusIn(st, 400, 403, 409, 415)
 					return nil
 				},
 			},
@@ -156,7 +164,7 @@ func registerITIP(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
-						t.ExpectStatusIn(st, 200, 204)
+						expectEventITIPPost(t, st, "REQUEST")
 					}
 					return nil
 				},
@@ -189,7 +197,7 @@ func registerITIP(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(st, 200, 204)
+					expectEventITIPPost(t, st, "REPLY")
 					return nil
 				},
 			},

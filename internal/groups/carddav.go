@@ -196,7 +196,7 @@ func registerCardDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/vcard; charset=utf-8; version=3.0", payload); err != nil {
 						return err
 					}
-					get, err := t.Fixtures.GET(ctx, obj)
+					get, err := getVCard(ctx, t, obj, "3.0")
 					if err != nil {
 						return err
 					}
@@ -322,7 +322,7 @@ func registerCardDAV(r *harness.Runner) {
 					}
 					t.ExpectStatusIn(resp.Status, 200, 201, 204)
 					t.Fixtures.Track(obj)
-					get, err := t.Fixtures.GET(ctx, obj)
+					get, err := getVCard(ctx, t, obj, "3.0")
 					if err != nil {
 						return err
 					}
@@ -394,8 +394,8 @@ func registerCardDAV(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
-						if resp.Status != 400 && resp.Status != 207 {
-							t.Errorf("variant %d: status %d, want 400 (or 207 if lenient)", i, resp.Status)
+						if resp.Status != 400 && resp.Status != 403 && resp.Status != 409 && resp.Status != 207 {
+							t.Errorf("variant %d: status %d, want 400 or a 403/409 supported-filter precondition (or 207 if lenient)", i, resp.Status)
 						}
 					}
 					return nil
@@ -453,9 +453,12 @@ func registerCardDAV(r *harness.Runner) {
 								hasErr = true
 							}
 						}
+						if strings.Contains(r.Status, "404") || strings.Contains(r.Status, "403") {
+							hasErr = true
+						}
 					}
 					if !hasErr {
-						t.Errorf("multiget of non-addressbook href: no 404/403 propstat")
+						t.Errorf("multiget of non-addressbook href: no 404/403 status")
 					}
 					return nil
 				},
@@ -478,9 +481,14 @@ func registerCardDAV(r *harness.Runner) {
 					}
 					t.ExpectStatusIn(resp.Status, 207, 507)
 					if resp.Status == 207 {
-						// RFC 6352 §8.6.1: at most nresults matches are returned.
-						if n := strings.Count(string(resp.Body), ".vcf<"); n > 1 {
-							t.Errorf("limit nresults=1 ignored: %d card hrefs returned", n)
+						// RFC 6352 §10.6.1: the server MAY disregard the limit; §8.6.1:
+						// when it truncates the result set it MUST report 507 for the
+						// Request-URI.
+						n := strings.Count(string(resp.Body), ".vcf<")
+						if n == 0 {
+							t.Errorf("addressbook-query returned no matches for 3 stored cards")
+						} else if n < 3 && !strings.Contains(string(resp.Body), "507") {
+							t.Errorf("result set truncated to %d of 3 cards without a 507 status for the Request-URI", n)
 						}
 					}
 					return nil
@@ -684,7 +692,7 @@ func registerCardDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 403, 409, 400)
+					expectReportOnOrdinaryCollection(ctx, t, plain, resp, "addressbook-query")
 					return nil
 				},
 			},

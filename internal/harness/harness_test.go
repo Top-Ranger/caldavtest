@@ -143,3 +143,16 @@ func TestNoFailuresWhenAllPass(t *testing.T) {
 		t.Fatal("HasFailures = true, want false")
 	}
 }
+
+func TestExpectBodyContainsFoldedUnfoldsContentLines(t *testing.T) {
+	tt := &T{}
+	tt.ExpectBodyContainsFolded([]byte("PHOTO:AAAA\r\n BBBB\r\nEND:VCARD\r\n"), "PHOTO:AAAABBBB")
+	if len(tt.failures) != 0 {
+		t.Errorf("folded line not matched: %v", tt.failures)
+	}
+	tt = &T{}
+	tt.ExpectBodyContainsFolded([]byte("SUMMARY:a\r\nEND:VEVENT\r\n"), "SUMMARY:aEND")
+	if len(tt.failures) == 0 {
+		t.Error("unfolded lines wrongly joined")
+	}
+}

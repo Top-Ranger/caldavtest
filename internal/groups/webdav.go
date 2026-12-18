@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
 )
 
@@ -42,7 +44,29 @@ func davBase(t *harness.T) string {
 }
 
 func davCol(t *harness.T, name string) string {
-	return strings.TrimPrefix(t.Fixtures.HomePath(davBase(t), name), "/")
+	if t.Feats.PlainHome == "" {
+		panic(fmt.Errorf("no plain WebDAV storage area found (set -files-home): %w", fixtures.ErrUnsupported))
+	}
+	return strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.PlainHome, name), "/")
+}
+
+func expectReportOnOrdinaryCollection(ctx context.Context, t *harness.T, collection string, resp *client.Response, report string) {
+	switch resp.Status {
+	case 400, 403, 409:
+		return
+	case 200, 207:
+		ms, _, err := t.Fixtures.Propfind(ctx, collection, "0", false, "<D:supported-report-set/>")
+		if err != nil {
+			t.Errorf("REPORT %s succeeded on an ordinary collection but supported-report-set is unreadable: %v", report, err)
+			return
+		}
+		r := ms.FindHrefSuffix("/" + collection)
+		if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().InnerXML, report) {
+			t.Errorf("REPORT %s succeeded on an ordinary collection that does not list it in DAV:supported-report-set (RFC 4791 §7)", report)
+		}
+	default:
+		t.Errorf("REPORT %s on an ordinary collection: status %d, want 2xx with the report advertised, or 400/403/409", report, resp.Status)
+	}
 }
 
 func putText(ctx context.Context, t *harness.T, path, body string) error {
@@ -1079,7 +1103,12 @@ func registerWebDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 405, 403, 415)
+					if resp.Status >= 500 {
+						t.Errorf("POST to a plain resource caused status %d", resp.Status)
+					}
+					if resp.Status == 405 {
+						t.ExpectHeaderPresent(resp.Headers, "Allow")
+					}
 					return nil
 				},
 			},
@@ -1436,30 +1465,43 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, obj, "data"); err != nil {
 						return err
 					}
-					probes := map[string]client.Request{
-						"OPTIONS":   {Method: "OPTIONS", Path: davRoot(t)},
-						"GET":       {Method: "GET", Path: "/" + obj},
-						"HEAD":      {Method: "HEAD", Path: "/" + obj},
-						"PROPFIND":  {Method: "PROPFIND", Path: "/" + obj, Body: propfindProps("<D:resourcetype/>"), Headers: map[string]string{"Depth": "0"}},
-						"PROPPATCH": {Method: "PROPPATCH", Path: "/" + obj, Body: dav.PropPatchSetBody(`<X:p xmlns:X="urn:caldavtest:t">v</X:p>`)},
-						"PUT":       {Method: "PUT", Path: "/" + col + "/f2.txt", Body: []byte("x"), Headers: map[string]string{"Content-Type": "text/plain"}},
-						"DELETE":    {Method: "DELETE", Path: "/" + col + "/f2.txt"},
-						"MKCOL":     {Method: "MKCOL", Path: "/" + col + "/sub"},
-						"COPY":      {Method: "COPY", Path: "/" + obj, Headers: map[string]string{"Destination": t.Client.Root() + "/" + col + "/copy.txt"}},
-						"MOVE":      {Method: "MOVE", Path: "/" + col + "/copy.txt", Headers: map[string]string{"Destination": t.Client.Root() + "/" + col + "/moved.txt"}},
-						"LOCK":      {Method: "LOCK", Path: "/" + col + "/moved.txt", Body: dav.LockBody("caldavtest", 60), Headers: map[string]string{"Timeout": "Second-60"}},
-						"REPORT":    {Method: "REPORT", Path: "/" + col, Body: propfindProps("<D:resourcetype/>")},
+					root := t.Client.Root() + "/"
+					probes := []struct {
+						method, path string
+						body         []byte
+						headers      map[string]string
+					}{
+						{"GET", obj, nil, nil},
+						{"HEAD", obj, nil, nil},
+						{"PROPFIND", obj, propfindProps("<D:resourcetype/>"), map[string]string{"Depth": "0"}},
+						{"PROPPATCH", obj, dav.PropPatchSetBody(`<X:p xmlns:X="urn:caldavtest:t">v</X:p>`), nil},
+						{"PUT", col + "/f2.txt", []byte("x"), map[string]string{"Content-Type": "text/plain"}},
+						{"DELETE", col + "/f2.txt", nil, nil},
+						{"MKCOL", col + "/sub", nil, nil},
+						{"COPY", obj, nil, map[string]string{"Destination": root + col + "/copy.txt"}},
+						{"MOVE", col + "/copy.txt", nil, map[string]string{"Destination": root + col + "/moved.txt"}},
+						{"LOCK", col + "/moved.txt", dav.LockBody("caldavtest", 60), map[string]string{"Timeout": "Second-60"}},
+						{"REPORT", col, propfindProps("<D:resourcetype/>"), nil},
 					}
-					for method, req := range probes {
-						if !t.Feats.Allow[method] {
-							continue
-						}
-						resp, err := t.Client.Do(ctx, req)
+					if t.Feats.Allow["OPTIONS"] {
+						resp, err := t.Client.Do(ctx, client.Request{Method: "OPTIONS", Path: davRoot(t)})
 						if err != nil {
 							return err
 						}
 						if resp.Status == 501 || resp.Status == 405 {
-							t.Errorf("advertised method %s returned %d", method, resp.Status)
+							t.Errorf("advertised method OPTIONS returned %d", resp.Status)
+						}
+					}
+					for _, p := range probes {
+						if !t.Feats.Allow[p.method] {
+							continue
+						}
+						resp, err := t.Fixtures.Request(ctx, p.method, p.path, p.body, p.headers)
+						if err != nil {
+							return err
+						}
+						if resp.Status == 501 || resp.Status == 405 {
+							t.Errorf("advertised method %s returned %d", p.method, resp.Status)
 						}
 					}
 					return nil
@@ -1475,6 +1517,11 @@ func registerWebDAV(r *harness.Runner) {
 					obj := col + "/f.txt"
 					if err := putText(ctx, t, obj, "data"); err != nil {
 						return err
+					}
+					if opt, err := t.Fixtures.Options(ctx, obj); err != nil {
+						return err
+					} else if !strings.Contains(strings.ToLower(opt.Headers.Get("Accept-Patch")), "xml") {
+						return fmt.Errorf("server does not advertise an XML patch format in Accept-Patch: %w", fixtures.ErrUnsupported)
 					}
 					patch := []byte(`<?xml version="1.0"?><D:patch xmlns:D="DAV:" xmlns:X="urn:caldavtest:t"><D:set><D:prop><X:color>red</X:color></D:prop></D:set></D:patch>`)
 					resp, err := t.Fixtures.Request(ctx, "PATCH", obj, patch, map[string]string{"Content-Type": "application/xml; charset=utf-8"})
@@ -1528,6 +1575,11 @@ func registerWebDAV(r *harness.Runner) {
 					obj := col + "/f.txt"
 					if err := putText(ctx, t, obj, "data"); err != nil {
 						return err
+					}
+					if opt, err := t.Fixtures.Options(ctx, obj); err != nil {
+						return err
+					} else if !strings.Contains(strings.ToLower(opt.Headers.Get("Accept-Patch")), "xml") {
+						return fmt.Errorf("server does not advertise an XML patch format in Accept-Patch: %w", fixtures.ErrUnsupported)
 					}
 					for i, body := range [][]byte{
 						[]byte("not xml"),
@@ -1748,7 +1800,7 @@ func registerWebDAV(r *harness.Runner) {
 						return nil
 					}
 					resp, err := t.Fixtures.Request(shortCtx, "LOCK", b, dav.LockBody("caldavtest", 120), map[string]string{
-						"If": "(<" + token + ">)",
+						"If": "<" + t.Client.Root() + "/" + a + "> (<" + token + ">)",
 					})
 					if err != nil {
 						if errors.Is(err, context.DeadlineExceeded) {

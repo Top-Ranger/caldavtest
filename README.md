@@ -134,7 +134,7 @@ All flags have env equivalents (`CALDAVTEST_SERVER`, `CALDAVTEST_USER`,
 | `-list-tests` | `false` | List all test/section IDs and exit (no server required) |
 | `-only` | — | Comma-separated test IDs to run (default: all) |
 | `-well-known` | `true` | Probe `/.well-known` endpoints during discovery |
-| `-files-home` | auto-detected | Path of a plain WebDAV area for the generic RFC 4918 cases (env `CALDAVTEST_FILES_HOME`). Discovery tries the calendar/address book homes and common file areas such as `/dav/file/<user>/`; cases that need plain collections report `SKIP` when the server offers none |
+| `-files-home` | auto-detected | Path of a plain WebDAV area for the generic RFC 4918 cases (env `CALDAVTEST_FILES_HOME`). Discovery probes the calendar/address book homes and common file areas such as `/dav/file/<user>/`; when found it is preferred for plain-collection cases, otherwise they fall back to the calendar/address book home |
 
 Exit codes: `0` all pass/skip, `1` failures, `2` usage/config error.
 During a run, stderr shows a live progress bar (counts of pass/fail/skip/error);

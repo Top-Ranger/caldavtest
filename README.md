@@ -35,7 +35,7 @@ for the missing and insufficiently strict tests in each area.
 | RFC 9110 | HTTP Semantics | Base HTTP method/status semantics used by WebDAV |
 | RFC 4918 | WebDAV | Core methods: OPTIONS, PROPFIND, PROPPATCH, MKCOL, COPY, MOVE, LOCK, UNLOCK, GET, PUT, DELETE |
 | RFC 7232 | Conditional Requests in HTTP | If-Match / If-None-Match / If-Modified-Since / If-Unmodified-Since |
-| RFC 7240 | Prefer Header in WebDAV | `Prefer: return=minimal` / `return=representation` |
+| RFC 7240 | Prefer Header in WebDAV | Preference tokens, `return=minimal` / `return=representation`, `Preference-Applied`, and `Vary: Prefer` |
 | RFC 5789 | PATCH Method for HTTP | XML patch documents on resources |
 | RFC 5689 | Extended MKCOL | Collection creation with a request body |
 | RFC 3744 | WebDAV ACL | Principals, privileges, ACEs, ACL REPORT, need-privileges |
@@ -72,7 +72,7 @@ a pinned revision are excluded.
 | Draft / extension | Document | Implementation / roadmap | Audit disposition |
 |---|---|---|---|
 | Apple CalDAV Sharing (Sept 2012) + notifications (Mar 2012), `CS:` namespace | [caldav-sharing.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-sharing.txt), [caldav-notifications.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-notifications.txt) | Partial — section 18a; gaps in 19h | Frozen Apple specs implemented by Apple CalendarServer and sabre/dav. Only draft-defined behavior is in scope; public links and per-object permissions remain excluded |
-| WebDAV resource sharing (2016, `DAV:` namespace) | [draft-pot-webdav-resource-sharing-04](https://datatracker.ietf.org/doc/html/draft-pot-webdav-resource-sharing-04) | Partial — section 18b; gaps in 19l | Frozen IETF draft; media types, invitation flow, privileges, and property semantics need stricter coverage |
+| WebDAV resource sharing (2016, `DAV:` namespace) | [draft-pot-webdav-resource-sharing-04](https://datatracker.ietf.org/doc/html/draft-pot-webdav-resource-sharing-04) | Partial — section 18b; gaps in 19l | Frozen IETF draft; normative prose, non-normative DTD contradictions, invitation flow, privileges, and property semantics need stricter coverage |
 | Apple CalDAV Proxy (Nov 2012, `CS:` namespace) | [caldav-proxy.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-proxy.txt) | Partial — section 7; gaps in 19i | Frozen Apple spec implemented by Apple CalendarServer and sabre/dav; indirect groups and exact privileges remain |
 | Apple principal property search (`calendarserver-principal-property-search`, `CS:email-address-set`) | [RFC 3744](https://datatracker.ietf.org/doc/html/rfc3744) defines only the base REPORT; no frozen Apple specification is cited | Partial — section 13a; blocker in 19i | Base RFC REPORT tests are required. Apple-specific semantics must stay `SKIP (specification not pinned)` until a normative document and revision are supplied |
 | Apple private events (`calendarserver-private-events`, `X-CALENDARSERVER-ACCESS`) | [caldav-privateevents.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privateevents.txt) | Roadmap — 19j | Previously excluded as single-vendor; frozen positive and negative requirements are now tracked and will be feature-gated |
@@ -88,9 +88,11 @@ a pinned revision are excluded.
 2. **Feature-gated groups** — a group runs only if its feature is advertised
    (`DAV` token or predicate); otherwise its cases report `SKIP (not advertised)`.
 3. **Positive and negative cases** — the roadmap requires spec-mandated status codes,
-   properties, and preconditions, with state verification after negative requests.
-   Section 19 identifies existing cases that still accept broad status ranges or
-   even 2xx for invalid requests and must be tightened.
+   properties, and preconditions where defined, actual-status recording where no
+   unique status is assigned, and state verification after negative requests.
+   Specification-defined partial success and RFC 7232's verified already-succeeded
+   exception are explicit. Section 19 identifies existing cases that still accept
+   broad status ranges or even 2xx for invalid requests and must be tightened.
 4. **Fixtures** — every case gets a per-run namespaced fixture set under the
    discovered home sets, guarded by a client-side path allow-list, and torn down
    with verification (404 checks) even on failure.

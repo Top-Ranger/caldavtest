@@ -505,6 +505,9 @@ func registerOperational(r *harness.Runner) {
 						t.ExpectStatusIn(resp.Status, 200, 204)
 						return nil
 					}
+					if t.Feats.Allow["POST"] && resp.Headers.Get("Accept-Post") == "" {
+						t.Errorf("OPTIONS with POST allowed but no Accept-Post header (RFC 5995)")
+					}
 					if ap := resp.Headers.Get("Accept-Post"); ap != "" {
 						for _, mr := range strings.Split(ap, ",") {
 							if mt := strings.TrimSpace(strings.SplitN(mr, ";", 2)[0]); mt != "*/*" && !strings.Contains(mt, "/") {

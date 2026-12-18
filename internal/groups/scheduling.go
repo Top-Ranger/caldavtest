@@ -137,7 +137,7 @@ func registerScheduling(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					expectEventITIPPost(t, resp.Status, "REQUEST")
+					t.ExpectStatusIn(resp.Status, 200, 204)
 					return nil
 				},
 			},
@@ -301,7 +301,7 @@ func registerScheduling(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
-						expectEventITIPPost(t, resp.Status, m.method)
+						t.ExpectStatusIn(resp.Status, 200, 204)
 					}
 					return nil
 				},
@@ -320,7 +320,7 @@ func registerScheduling(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 409, 415)
+					t.ExpectStatusIn(resp.Status, 400, 403)
 					return nil
 				},
 			},
@@ -352,7 +352,7 @@ func registerScheduling(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 409, 415)
+					t.ExpectStatusIn(resp.Status, 400, 403)
 					return nil
 				},
 			},

@@ -91,7 +91,7 @@ func registerCore(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 200, 204, 404)
+					t.ExpectStatus(resp.Status, 404)
 					return nil
 				},
 			},
@@ -236,35 +236,26 @@ func registerCore(r *harness.Runner) {
 			{
 				ID: "0.10-dav-compliance-classes", Group: "discovery", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					check := func(path string, tokens ...string) error {
-						resp, err := t.Client.Do(ctx, mkReq("OPTIONS", path))
-						if err != nil {
-							return err
-						}
-						t.ExpectStatusIn(resp.Status, 200, 204)
-						t.ExpectHeaderToken(resp.Headers, "DAV", "1")
-						for _, tok := range tokens {
-							t.ExpectHeaderToken(resp.Headers, "DAV", tok)
-						}
-						for _, tok := range davTokens(resp.Headers) {
-							if !tokenRe.MatchString(tok) {
-								t.Errorf("DAV token %q is not spec-valid", tok)
-							}
-						}
-						return nil
+					resp, err := t.Client.Do(ctx, mkReq("OPTIONS", davRoot(t)))
+					if err != nil {
+						return err
 					}
-					if t.Feats.CalendarHome != "" {
-						if err := check(t.Feats.CalendarHome, "calendar-access"); err != nil {
-							return err
-						}
+					t.ExpectStatusIn(resp.Status, 200, 204) // RFC 9110 §9.3.7: 204 is valid for OPTIONS
+					// RFC 4918 §10.1: the DAV header MUST be included in all OPTIONS responses.
+					// Only class 1 is required by RFC 4791/6352; classes 2 and 3 are optional.
+					for _, class := range []string{"1"} {
+						t.ExpectHeaderToken(resp.Headers, "DAV", class)
 					}
-					if t.Feats.AddressbookHome != "" {
-						if err := check(t.Feats.AddressbookHome, "addressbook"); err != nil {
-							return err
-						}
+					if t.Feats.HasCalendar {
+						t.ExpectHeaderToken(resp.Headers, "DAV", "calendar-access")
 					}
-					if t.Feats.CalendarHome == "" && t.Feats.AddressbookHome == "" {
-						return check(davRoot(t))
+					if t.Feats.HasAddressbook {
+						t.ExpectHeaderToken(resp.Headers, "DAV", "addressbook")
+					}
+					for _, tok := range davTokens(resp.Headers) {
+						if !tokenRe.MatchString(tok) {
+							t.Errorf("DAV token %q is not spec-valid", tok)
+						}
 					}
 					return nil
 				},
@@ -380,18 +371,27 @@ func registerCore(r *harness.Runner) {
 			{
 				ID: "0.15-options-asterisk", Group: "discovery", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
+					root, err := t.Client.Do(ctx, mkReq("OPTIONS", davRoot(t)))
+					if err != nil {
+						return err
+					}
 					star, err := t.Client.Do(ctx, mkReq("OPTIONS", "*"))
 					if err != nil {
 						return err
 					}
-					if star.Status >= 500 {
-						t.Errorf("OPTIONS * caused status %d", star.Status)
-						return nil
-					}
-					if star.Status == 200 || star.Status == 204 {
-						for _, tok := range davTokens(star.Headers) {
-							if !tokenRe.MatchString(tok) {
-								t.Errorf("OPTIONS * DAV token %q is not spec-valid", tok)
+					// RFC 4918 §10.1: the DAV header MUST be included in all
+					// OPTIONS responses, including the asterisk form.
+					t.ExpectHeaderPresent(star.Headers, "DAV")
+					// RFC 9110 §9.3.7 does not mandate a 200 for OPTIONS *;
+					// when the server does answer 200 it SHOULD send Allow and
+					// the same DAV tokens as OPTIONS /.
+					if star.Status == 200 {
+						t.ExpectHeaderPresent(star.Headers, "Allow")
+						rootToks := davTokens(root.Headers)
+						starToks := davTokens(star.Headers)
+						for _, tok := range rootToks {
+							if !hasToken(starToks, tok) {
+								t.Errorf("OPTIONS * DAV missing token %q present on OPTIONS /", tok)
 							}
 						}
 					}

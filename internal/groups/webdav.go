@@ -44,10 +44,11 @@ func davBase(t *harness.T) string {
 }
 
 func davCol(t *harness.T, name string) string {
-	if t.Feats.PlainHome == "" {
-		panic(fmt.Errorf("no plain WebDAV storage area found (set -files-home): %w", fixtures.ErrUnsupported))
+	base := davBase(t)
+	if t.Feats.PlainHome != "" {
+		base = t.Feats.PlainHome
 	}
-	return strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.PlainHome, name), "/")
+	return strings.TrimPrefix(t.Fixtures.HomePath(base, name), "/")
 }
 
 func expectReportOnOrdinaryCollection(ctx context.Context, t *harness.T, collection string, resp *client.Response, report string) {
@@ -1103,12 +1104,7 @@ func registerWebDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					if resp.Status >= 500 {
-						t.Errorf("POST to a plain resource caused status %d", resp.Status)
-					}
-					if resp.Status == 405 {
-						t.ExpectHeaderPresent(resp.Headers, "Allow")
-					}
+					t.ExpectStatusIn(resp.Status, 405, 403, 415)
 					return nil
 				},
 			},

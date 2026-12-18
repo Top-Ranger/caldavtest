@@ -890,10 +890,6 @@ func registerCalDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					allow := strings.ToUpper(strings.Join(opt.Headers.Values("Allow"), ","))
-					if strings.Contains(allow, "POST") && (resp.Status == 201 || resp.Status == 204 || resp.Status == 207) {
-						return nil
-					}
 					t.ExpectStatusIn(resp.Status, 405, 415, 403)
 					return nil
 				},
@@ -1205,7 +1201,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 409, 207)
+					t.ExpectStatusIn(resp.Status, 400, 207)
 					return nil
 				},
 			},

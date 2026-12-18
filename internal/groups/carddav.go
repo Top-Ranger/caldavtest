@@ -394,8 +394,8 @@ func registerCardDAV(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
-						if resp.Status != 400 && resp.Status != 403 && resp.Status != 409 && resp.Status != 207 {
-							t.Errorf("variant %d: status %d, want 400 or a 403/409 supported-filter precondition (or 207 if lenient)", i, resp.Status)
+						if resp.Status != 400 && resp.Status != 207 {
+							t.Errorf("variant %d: status %d, want 400 (or 207 if lenient)", i, resp.Status)
 						}
 					}
 					return nil

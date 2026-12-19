@@ -100,6 +100,78 @@ func (f *strictSchedulingFake) strictAgentDeleteMethod(payload []byte) string {
 	return ""
 }
 
+func strictAgentFakeOrganizerCategory(body []byte, missing string) string {
+	for _, organizer := range strictICalProperties(body, "ORGANIZER") {
+		if organizer.Value != "mailto:bob@example.test" {
+			continue
+		}
+		switch organizer.Parameters["SCHEDULE-AGENT"] {
+		case "":
+			return "DEFAULT"
+		case "SERVER":
+			return "SERVER"
+		case "CLIENT":
+			return "CLIENT"
+		case "NONE":
+			return "NONE"
+		default:
+			return "UNKNOWN"
+		}
+	}
+	return missing
+}
+
+func strictAgentFakeAttendeePartstat(body []byte) string {
+	for _, attendee := range strictICalProperties(body, "ATTENDEE") {
+		if attendee.Value == "mailto:alice@example.test" {
+			return strictPolicyPartstat(attendee)
+		}
+	}
+	return "NEEDS-ACTION"
+}
+
+func (f *strictSchedulingFake) strictAgentAttendeePutMethod(previous []byte, exists bool, payload []byte) (string, string) {
+	if !strictAgentFakeOrganizer(payload) {
+		return "", ""
+	}
+	partstat := strictAgentFakeAttendeePartstat(payload)
+	if f.agentFault == "extra" {
+		return "REPLY", partstat
+	}
+	if strictAgentFakeClass(strictAgentFakeOrganizerCategory(payload, "NONE")) != "SERVER" {
+		return "", ""
+	}
+	if !exists {
+		if f.deliverInitialReply {
+			return "REPLY", partstat
+		}
+		return "", ""
+	}
+	if strictForceSendReplySignature(previous) == strictForceSendReplySignature(payload) {
+		return "", ""
+	}
+	if len(strictICalProperties(previous, "EXDATE")) == 0 && len(strictICalProperties(payload, "EXDATE")) != 0 {
+		partstat = "DECLINED"
+	}
+	return "REPLY", partstat
+}
+
+func (f *strictSchedulingFake) strictAgentAttendeeDeleteMethod(payload []byte, header string) string {
+	if !strictAgentFakeOrganizer(payload) {
+		return ""
+	}
+	if f.agentFault == "extra" {
+		return "REPLY"
+	}
+	if strictAgentFakeClass(strictAgentFakeOrganizerCategory(payload, "NONE")) != "SERVER" {
+		return ""
+	}
+	if strings.EqualFold(strings.TrimSpace(header), "F") {
+		return ""
+	}
+	return "REPLY"
+}
+
 func strictAgentFakeMessageBody(payload []byte, method, fault string) []byte {
 	body := payload
 	if fault != "preserve-agent" {
@@ -113,6 +185,10 @@ func strictAgentFakeMessageBody(payload []byte, method, fault string) []byte {
 }
 
 func (f *strictSchedulingFake) strictAgentDeliver(method string, payload []byte) {
+	f.strictAgentDeliverUser("bob", method, payload, "")
+}
+
+func (f *strictSchedulingFake) strictAgentDeliverUser(username, method string, payload []byte, partstat string) {
 	if method == "" {
 		return
 	}
@@ -127,13 +203,21 @@ func (f *strictSchedulingFake) strictAgentDeliver(method string, payload []byte)
 			method = "CANCEL"
 		}
 	}
+	if partstat != "" {
+		payload, _ = strictForceSendSetParameter(payload, "ATTENDEE", "mailto:alice@example.test", "PARTSTAT", partstat)
+	}
 	f.agentMessages++
-	inboxPath := fmt.Sprintf("/inbox/agent-%04d.ics", f.agentMessages)
-	f.objects[inboxPath] = strictAgentFakeMessageBody(payload, method, f.agentFault)
+	inboxBase := "/inbox"
 	target := "/calendars/original"
-	if f.state.Present && f.state.Href != "" {
+	if username == "alice" {
+		inboxBase = "/inbox-bob"
+		target = "/calendars/bob/replies"
+		f.calendars[target] = true
+	} else if f.state.Present && f.state.Href != "" {
 		target = strictDefaultCalendarHref(f.state.Href)
 	}
+	inboxPath := fmt.Sprintf("%s/agent-%04d.ics", inboxBase, f.agentMessages)
+	f.objects[inboxPath] = strictAgentFakeMessageBody(payload, method, f.agentFault)
 	calendarPath := strictSchedulingDeliveryPath(target, payload)
 	if method == "CANCEL" {
 		delete(f.objects, calendarPath)

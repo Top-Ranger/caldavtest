@@ -263,6 +263,10 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			if method := f.strictAgentPutMethod(previous, exists, storedPayload); method != "" {
 				f.strictAgentDeliver(method, storedPayload)
 			}
+		} else if f.scheduleAgentModel && username == "alice" {
+			if method, partstat := f.strictAgentAttendeePutMethod(previous, exists, storedPayload); method != "" {
+				f.strictAgentDeliverUser("alice", method, storedPayload, partstat)
+			}
 		} else if shouldDeliver {
 			f.deliveries++
 			target := "/calendars/original"
@@ -345,17 +349,22 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 				property = `<C:calendar-user-address-set><D:href>mailto:bob@example.test</D:href></C:calendar-user-address-set>`
 			} else if strings.Contains(string(payload), "calendar-home-set") {
 				property = `<C:calendar-home-set><D:href>/calendars/bob/</D:href></C:calendar-home-set>`
+			} else if strings.Contains(string(payload), "schedule-inbox-URL") {
+				property = `<C:schedule-inbox-URL><D:href>/inbox-bob/</D:href></C:schedule-inbox-URL>`
+				if f.agentFault == "no-inbox" {
+					property = `<C:schedule-inbox-URL/>`
+				}
 			}
 			w.WriteHeader(207)
 			_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href>/principals/bob/</D:href><D:propstat><D:prop>%s</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`, property)
 			return
 		}
-		if f.scheduleAgentModel && path == "/inbox" && r.Header.Get("Depth") == "1" {
+		if f.scheduleAgentModel && (path == "/inbox" || path == "/inbox-bob") && r.Header.Get("Depth") == "1" {
 			w.WriteHeader(207)
 			_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`)
-			strictSchedulingWriteResource(w, "/inbox", true, false)
+			strictSchedulingWriteResource(w, path, true, false)
 			for candidate := range f.objects {
-				if strictSchedulingImmediate("/inbox", candidate) {
+				if strictSchedulingImmediate(path, candidate) {
 					strictSchedulingWriteResource(w, candidate, false, false)
 				}
 			}
@@ -483,9 +492,15 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		sourceCalendar := f.calendars[strictScheduleReplyParent(path)]
 		username, _, _ := r.BasicAuth()
 		payload := f.objects[path]
-		if f.scheduleAgentModel && username == "bob" && payload != nil {
-			if method := f.strictAgentDeleteMethod(payload); method != "" {
-				f.strictAgentDeliver(method, payload)
+		if f.scheduleAgentModel && payload != nil && strings.Contains(path, "caldavtest-run-") {
+			if username == "bob" {
+				if method := f.strictAgentDeleteMethod(payload); method != "" {
+					f.strictAgentDeliver(method, payload)
+				}
+			} else if username == "alice" {
+				if method := f.strictAgentAttendeeDeleteMethod(payload, r.Header.Get("Schedule-Reply")); method != "" {
+					f.strictAgentDeliverUser("alice", method, payload, "DECLINED")
+				}
 			}
 		}
 		if payload != nil && sourceCalendar {
@@ -560,6 +575,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	registerStrictAllowedChanges(runner)
 	registerStrictPolicy(runner)
 	registerStrictAgent(runner)
+	registerStrictAgentAttendee(runner)
 	registerStrictRecurrence(runner)
 	registerStrictLimits(runner)
 	runner.RunSelected(context.Background(), []string{id})

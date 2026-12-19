@@ -123,8 +123,16 @@ func strictAgentTransformAttendee(body []byte, attendee, original, modified stri
 }
 
 type strictAgentEndpoint struct {
-	client *client.Client
-	inbox  string
+	client      *client.Client
+	inbox       string
+	secondUser  bool
+	trackSecond func(string)
+	attendee    string
+}
+
+type strictAgentOperationOptions struct {
+	optional bool
+	partstat string
 }
 
 type strictAgentSnapshot struct {
@@ -177,11 +185,23 @@ func (e *strictAgentEndpoint) snapshot(ctx context.Context, t *harness.T) (stric
 	if err != nil {
 		return strictAgentSnapshot{}, err
 	}
-	calendar, err := strictDefaultCalendarObjectState(ctx, t)
+	var calendar map[string][]byte
+	if e.secondUser {
+		calendar, err = strictForceSendUser2State(ctx, t)
+	} else {
+		calendar, err = strictDefaultCalendarObjectState(ctx, t)
+	}
 	if err != nil {
 		return strictAgentSnapshot{}, err
 	}
 	return strictAgentSnapshot{inbox: inbox, calendar: calendar}, nil
+}
+
+func (e *strictAgentEndpoint) diff(t *harness.T, before, after map[string][]byte) strictForceSendChanges {
+	if e.secondUser {
+		return strictForceSendDiff(t, before, after, e.trackSecond)
+	}
+	return strictForceSendDiff(t, before, after)
 }
 
 func strictAgentVerifyMessage(t *harness.T, label string, body []byte, uid string, wantMethods []string) {
@@ -216,7 +236,7 @@ func strictAgentVerifyMessage(t *harness.T, label string, body []byte, uid strin
 	}
 }
 
-func (e *strictAgentEndpoint) operate(ctx context.Context, t *harness.T, label, uid string, wantMethods []string, operation func() (*client.Response, error)) (*client.Response, error) {
+func (e *strictAgentEndpoint) operate(ctx context.Context, t *harness.T, label, uid string, wantMethods []string, operation func() (*client.Response, error), options ...strictAgentOperationOptions) (*client.Response, error) {
 	before, err := e.snapshot(ctx, t)
 	if err != nil {
 		return nil, err
@@ -229,8 +249,8 @@ func (e *strictAgentEndpoint) operate(ctx context.Context, t *harness.T, label, 
 	if err != nil {
 		return nil, err
 	}
-	strictForceSendDiff(t, before.calendar, after.calendar)
-	changes := strictForceSendDiff(t, before.inbox, after.inbox)
+	e.diff(t, before.calendar, after.calendar)
+	changes := e.diff(t, before.inbox, after.inbox)
 	if len(changes.changed) != 0 || len(changes.removed) != 0 {
 		t.Errorf("%s: preexisting inbox messages changed or disappeared: changed=%q removed=%q", label, changes.changed, changes.removed)
 	}
@@ -240,11 +260,19 @@ func (e *strictAgentEndpoint) operate(ctx context.Context, t *harness.T, label, 
 		}
 		return resp, nil
 	}
+	optional := len(options) != 0 && options[0].optional
+	if optional && len(changes.added) == 0 {
+		return resp, nil
+	}
 	if len(changes.added) != 1 {
 		t.Errorf("%s: observed %d new inbox messages, want exactly one", label, len(changes.added))
 		return resp, nil
 	}
-	strictAgentVerifyMessage(t, label, after.inbox[changes.added[0]], uid, wantMethods)
+	body := after.inbox[changes.added[0]]
+	strictAgentVerifyMessage(t, label, body, uid, wantMethods)
+	if len(options) != 0 && options[0].partstat != "" {
+		strictAllowedChangeExpectParameter(t, label, body, "ATTENDEE", e.attendee, "PARTSTAT", options[0].partstat, true)
+	}
 	return resp, nil
 }
 

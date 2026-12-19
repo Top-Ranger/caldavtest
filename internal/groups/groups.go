@@ -69,4 +69,5 @@ func Register(r *harness.Runner) {
 	registerStrictFilters(r)
 	registerStrictReports(r)
 	registerStrictTimezone(r)
+	registerStrictNonstandard(r)
 }

@@ -1,13 +1,14 @@
 package groups
 
 import (
-	"bytes"
 	"context"
+	"fmt"
 	"strings"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
 )
 
@@ -152,16 +153,28 @@ func registerACL(r *harness.Runner) {
 				ID: "3.7-principal-property-search", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && len(f.PrincipalCollections) > 0 },
 				Run: func(ctx context.Context, t *harness.T) error {
-					// RFC 3744 §9.4/§9.5: these are REPORTs run against a principal collection.
 					pc := strings.TrimPrefix(t.Feats.PrincipalCollections[0], "/")
 					body := []byte(`<?xml version="1.0"?><D:principal-search-property-set xmlns:D="DAV:"/>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", pc, body, map[string]string{"Depth": "0"})
+					resp, err := t.Fixtures.Request(ctx, "REPORT", pc, body, map[string]string{"Depth": "0", "Accept-Language": "en"})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 200)
-					if resp.Status == 200 && !strings.Contains(string(resp.Body), "principal-search-property-set") {
-						t.Errorf("response lacks DAV:principal-search-property-set element: %.120s", resp.Body)
+					strictExpectPrincipalSearchPropertySet(t, "principal-search-property-set", resp)
+					search := principalPropertySearchBody("<D:displayname/>", "caldavtest-no-such-principal-3-7", "<D:displayname/>")
+					resp, err = t.Fixtures.Request(ctx, "REPORT", pc, search, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					ms := t.ExpectMultistatus(resp)
+					if ms != nil && len(ms.Responses) != 0 {
+						t.Errorf("empty principal search returned %d responses, want 0", len(ms.Responses))
+					}
+					for _, reportBody := range [][]byte{body, search} {
+						resp, err = t.Fixtures.Request(ctx, "REPORT", pc, reportBody, map[string]string{"Depth": "1"})
+						if err != nil {
+							return err
+						}
+						strictExpectStatus(t, "principal REPORT with Depth: 1", resp, 400)
 					}
 					return nil
 				},
@@ -228,27 +241,60 @@ func registerACL(r *harness.Runner) {
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := mkDavCol(ctx, t, "col-3-14")
-					if err := putText(ctx, t, col+"/s.txt", "secret"); err != nil {
+					obj := col + "/s.txt"
+					if err := putText(ctx, t, obj, "secret"); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:all/></D:principal><D:deny><D:privilege><D:read/></D:privilege></D:deny></D:ace><D:ace><D:principal><D:all/></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
-					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
+					grant := `<D:ace><D:principal><D:all/></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace>`
+					deny := `<D:ace><D:principal><D:all/></D:principal><D:deny><D:privilege><D:read/></D:privilege></D:deny></D:ace>`
+					bodyFor := func(first, second string) []byte {
+						return []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:">` + first + second + `</D:acl>`)
+					}
+					ms, _, err := t.Fixtures.Propfind(ctx, col, "0", false, "<D:acl-restrictions/>")
 					if err != nil {
 						return err
 					}
-					if resp.Status != 200 && resp.Status != 204 {
-						return nil
+					restricted := false
+					if r := ms.FindHrefSuffix("/" + col); r != nil && r.Prop() != nil {
+						restricted = strings.Contains(r.Prop().InnerXML, "deny-before-grant")
 					}
-					get, err := t.Fixtures.GET(ctx, col+"/s.txt")
+					if !restricted {
+						resp, err := t.Fixtures.Request(ctx, "ACL", col, bodyFor(grant, deny), nil)
+						if err != nil {
+							return err
+						}
+						strictExpectStatus(t, "ACL grant before deny", resp, 200, 204)
+						get, err := t.Fixtures.GET(ctx, obj)
+						if err != nil {
+							return err
+						}
+						strictExpectStatus(t, "completed grant precedes later deny", get, 200)
+						if string(get.Body) != "secret" {
+							t.Errorf("grant-before-deny GET body = %q, want secret", get.Body)
+						}
+						_, propResp, err := t.Fixtures.Propfind(ctx, col, "0", false, "<D:acl/>")
+						if err != nil {
+							return err
+						}
+						strictExpectACLOrder(t, "grant-before-deny ACL", propResp.Body, "grant", "deny")
+					} else {
+						t.Notef("server advertises DAV:deny-before-grant; grant-before-deny ACL is not accepted for evaluation")
+					}
+					resp, err := t.Fixtures.Request(ctx, "ACL", col, bodyFor(deny, grant), nil)
 					if err != nil {
 						return err
 					}
-					if get.Status == 403 {
-						return nil
+					strictExpectStatus(t, "ACL deny before grant", resp, 200, 204)
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
 					}
-					if get.Status == 200 {
-						t.Errorf("deny-before-grant not honored: GET succeeded despite leading deny ACE")
+					strictExpectStatus(t, "leading deny stops ACE evaluation", get, 403, 404)
+					_, propResp, err := t.Fixtures.Propfind(ctx, col, "0", false, "<D:acl/>")
+					if err != nil {
+						return err
 					}
+					strictExpectACLOrder(t, "deny-before-grant ACL", propResp.Body, "deny", "grant")
 					return nil
 				},
 			},
@@ -270,12 +316,21 @@ func registerACL(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "3.17-need-privileges-403", Group: "acl", Kind: harness.Positive,
+				ID: "3.17-need-privileges", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := mkDavCol(ctx, t, "col-3-17")
-					// RFC 3744 §7.1.1: a 403 caused by missing privileges
-					// SHOULD carry a DAV:need-privileges precondition body.
+					pb := userBPrincipal(ctx, t)
+					if pb == "" {
+						t.Errorf("could not resolve user B principal")
+						return nil
+					}
+					denyWrite := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>` + pb + `</D:href></D:principal><D:deny><D:privilege><D:write/></D:privilege></D:deny></D:ace></D:acl>`)
+					aclResp, err := t.Fixtures.Request(ctx, "ACL", col, denyWrite, nil)
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "ACL denying user B write", aclResp, 200, 204)
 					resp, err := t.Client2.Do(ctx, client.Request{Method: "PUT", Path: "/" + col + "/denied.txt", Body: []byte("x"),
 						Headers: map[string]string{"Content-Type": "text/plain"}})
 					if err != nil {
@@ -283,13 +338,14 @@ func registerACL(r *harness.Runner) {
 					}
 					if resp.Status >= 200 && resp.Status < 300 {
 						t.Fixtures.Track(col + "/denied.txt")
-						return nil
+						t.Errorf("user B PUT succeeded despite an explicit write deny")
 					}
-					t.ExpectStatusIn(resp.Status, 403, 404)
-					if resp.Status == 403 && len(bytes.TrimSpace(resp.Body)) > 0 && strings.Contains(string(resp.Body), "error") &&
-						!strings.Contains(string(resp.Body), "need-privileges") {
-						t.Errorf("403 DAV:error body lacks need-privileges: %.120s", resp.Body)
+					strictExpectNeedPrivileges(t, "user B PUT without write", resp)
+					get, err := t.Fixtures.GET(ctx, col+"/denied.txt")
+					if err != nil {
+						return err
 					}
+					t.ExpectStatus(get.Status, 404)
 					return nil
 				},
 			},
@@ -351,22 +407,27 @@ func registerACL(r *harness.Runner) {
 					if err := putText(ctx, t, col+"/secret.txt", "secret"); err != nil {
 						return err
 					}
-					bGet, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: col + "/secret.txt"})
+					pb := userBPrincipal(ctx, t)
+					if pb == "" {
+						t.Errorf("could not resolve user B principal")
+						return nil
+					}
+					denyRead := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>` + pb + `</D:href></D:principal><D:deny><D:privilege><D:read/></D:privilege></D:deny></D:ace></D:acl>`)
+					aclResp, err := t.Fixtures.Request(ctx, "ACL", col, denyRead, nil)
 					if err != nil {
 						return err
 					}
-					if bGet.Status != 403 && bGet.Status != 404 {
-						t.ExpectStatusIn(bGet.Status, 403, 404)
+					strictExpectStatus(t, "ACL denying user B read", aclResp, 200, 204)
+					bGet, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: "/" + col + "/secret.txt"})
+					if err != nil {
+						return err
 					}
+					strictExpectNeedPrivileges(t, "user B GET without read", bGet)
 					bPF, err := t.Client2.Do(ctx, client.Request{Method: "PROPFIND", Path: col, Body: propfindProps("<D:displayname/>"), Headers: map[string]string{"Depth": "0"}})
 					if err != nil {
 						return err
 					}
-					if bPF.Status == 207 {
-						// some servers allow collection listing but deny object reads; object GET check above covers it
-						return nil
-					}
-					t.ExpectStatusIn(bPF.Status, 403, 404)
+					strictExpectNeedPrivileges(t, "user B PROPFIND without read", bPF)
 					return nil
 				},
 			},
@@ -388,14 +449,12 @@ func registerACL(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					if resp.Status != 200 && resp.Status != 204 {
-						return nil
-					}
-					bGet, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: col + "/shared.txt"})
+					strictExpectStatus(t, "ACL grant read to user B", resp, 200, 204)
+					bGet, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: "/" + col + "/shared.txt"})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(bGet.Status, 200, 207)
+					strictExpectStatus(t, "user B GET after read grant", bGet, 200)
 					if bGet.Status == 200 && strings.TrimSpace(string(bGet.Body)) != "shared" {
 						t.Errorf("user B GET returned %q, want shared content", bGet.Body)
 					}
@@ -417,10 +476,10 @@ func registerACL(r *harness.Runner) {
 					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>` + pb + `</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
 					if resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil); err != nil {
 						return err
-					} else if resp.Status != 200 && resp.Status != 204 {
-						return nil
+					} else {
+						strictExpectStatus(t, "ACL read-only grant to user B", resp, 200, 204)
 					}
-					bPut, err := t.Client2.Do(ctx, client.Request{Method: "PUT", Path: col + "/ro.txt", Body: []byte("hacked"),
+					bPut, err := t.Client2.Do(ctx, client.Request{Method: "PUT", Path: "/" + col + "/ro.txt", Body: []byte("hacked"),
 						Headers: map[string]string{"Content-Type": "text/plain; charset=utf-8"}})
 					if err != nil {
 						return err
@@ -429,7 +488,8 @@ func registerACL(r *harness.Runner) {
 						t.Fixtures.Track(col + "/ro.txt")
 						t.Errorf("user B PUT succeeded with only read grant")
 					}
-					t.ExpectStatusIn(bPut.Status, 403, 401)
+					strictExpectNeedPrivileges(t, "user B PUT with only read grant", bPut)
+					strictExpectGETBody(ctx, t, col+"/ro.txt", "ro", "denied user B PUT rollback")
 					return nil
 				},
 			},
@@ -461,11 +521,17 @@ func registerACL(r *harness.Runner) {
 						return nil
 					}
 					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>` + pb + `</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
-					bACL, err := t.Client2.Do(ctx, client.Request{Method: "ACL", Path: col, Body: body})
+					denyWriteACL := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>` + pb + `</D:href></D:principal><D:deny><D:privilege><D:write-acl/></D:privilege></D:deny></D:ace></D:acl>`)
+					ownerResp, err := t.Fixtures.Request(ctx, "ACL", col, denyWriteACL, nil)
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(bACL.Status, 403, 401)
+					strictExpectStatus(t, "ACL denying user B write-acl", ownerResp, 200, 204)
+					bACL, err := t.Client2.Do(ctx, client.Request{Method: "ACL", Path: "/" + col, Body: body})
+					if err != nil {
+						return err
+					}
+					strictExpectNeedPrivileges(t, "user B ACL without write-acl", bACL)
 					return nil
 				},
 			},
@@ -495,6 +561,176 @@ func registerACL(r *harness.Runner) {
 					if !strings.Contains(string(resp.Body), "read") {
 						t.Errorf("user B current-user-privilege-set lacks read after grant")
 					}
+					return nil
+				},
+			},
+			{
+				ID: "3.23-principal-match-owner", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-23")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					owned := col + "/owned.txt"
+					if err := putText(ctx, t, owned, "owned"); err != nil {
+						return err
+					}
+					ownerResp, err := t.Fixtures.Request(ctx, "PROPFIND", owned, propfindProps("<D:owner/>"), map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					if !strictExpectStatus(t, "principal-match owner fixture", ownerResp, 207) {
+						return nil
+					}
+					root, err := strictParseXML(ownerResp.Body)
+					if err != nil {
+						t.Errorf("principal-match owner fixture: malformed PROPFIND response: %v", err)
+						return nil
+					}
+					response := strictXMLResponse(root, owned)
+					if response == nil {
+						t.Errorf("principal-match owner fixture: multistatus missing %s", owned)
+						return nil
+					}
+					owner := strictXMLProperty(response, davNamespace, "owner", 200)
+					if owner == nil || !strictHrefSetContains(strictXMLHrefs(owner), ownPrincipal(t)) {
+						return fmt.Errorf("fixture DAV:owner does not directly identify the current principal: %w", fixtures.ErrUnsupported)
+					}
+					body := []byte(`<?xml version="1.0" encoding="utf-8"?><D:principal-match xmlns:D="DAV:"><D:principal-property><D:owner/></D:principal-property><D:prop><D:resourcetype/></D:prop></D:principal-match>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					if !strictExpectStatus(t, "principal-match DAV:owner", resp, 207) {
+						return nil
+					}
+					strictPrincipalMatchResponse(t, "principal-match DAV:owner", owned, resp.Body)
+					return nil
+				},
+			},
+			{
+				ID: "3.24-principal-match-nonzero-depth-400", Group: "acl", Kind: harness.Negative,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-24")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					child := col + "/child.txt"
+					if err := putText(ctx, t, child, "unchanged"); err != nil {
+						return err
+					}
+					if !strictSetDeadProperty(ctx, t, child, "color", "blue") {
+						return nil
+					}
+					body := []byte(`<?xml version="1.0" encoding="utf-8"?><D:principal-match xmlns:D="DAV:"><D:self/><D:prop><D:resourcetype/></D:prop></D:principal-match>`)
+					for _, depth := range []string{"1", "infinity"} {
+						resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": depth})
+						if err != nil {
+							return err
+						}
+						strictExpectStatus(t, "principal-match with Depth: "+depth, resp, 400)
+					}
+					strictExpectGETBody(ctx, t, child, "unchanged", "principal-match nonzero Depth preserved content")
+					ms, _, err := t.Fixtures.Propfind(ctx, col, "1", false, "<D:resourcetype/>")
+					if err != nil {
+						return err
+					}
+					if len(ms.Responses) != 2 || ms.FindHrefSuffix("/"+child) == nil {
+						t.Errorf("principal-match nonzero Depth changed collection membership: %+v", ms.Responses)
+					}
+					propfind, err := t.Fixtures.Request(ctx, "PROPFIND", child, propfindProps(`<X:color xmlns:X="`+testNamespace+`"/>`), map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					if !strictExpectStatus(t, "principal-match dead property preservation", propfind, 207) {
+						return nil
+					}
+					root, err := strictParseXML(propfind.Body)
+					if err != nil {
+						t.Errorf("principal-match dead property preservation: malformed PROPFIND response: %v", err)
+						return nil
+					}
+					response := strictXMLResponse(root, child)
+					if response == nil {
+						t.Errorf("principal-match dead property preservation: multistatus missing %s", child)
+						return nil
+					}
+					property := strictXMLProperty(response, testNamespace, "color", 200)
+					if property == nil || strictXMLText(property) != "blue" {
+						t.Errorf("principal-match nonzero Depth changed dead property: %s", strictXMLText(property))
+					}
+					return nil
+				},
+			},
+			{
+				ID: "3.25-principal-match-nonmatch", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					otherPrincipal := userBPrincipal(ctx, t)
+					if otherPrincipal == "" {
+						t.Errorf("could not resolve second user principal")
+						return nil
+					}
+					if strictSameHref(otherPrincipal, ownPrincipal(t)) {
+						t.Errorf("second user principal %q matches the current principal", otherPrincipal)
+						return nil
+					}
+					col := davCol(t, "col-3-25")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					members := []struct {
+						path      string
+						principal string
+					}{
+						{path: col + "/matching.txt", principal: ownPrincipal(t)},
+						{path: col + "/nonmatching.txt", principal: otherPrincipal},
+					}
+					for _, fixture := range members {
+						if err := putText(ctx, t, fixture.path, "principal-match"); err != nil {
+							return err
+						}
+						value := `<D:href xmlns:D="DAV:">` + xmlEsc(fixture.principal) + `</D:href>`
+						if !strictSetDeadProperty(ctx, t, fixture.path, "principal", value) {
+							return nil
+						}
+					}
+					for _, fixture := range members {
+						resp, err := t.Fixtures.Request(ctx, "PROPFIND", fixture.path, propfindProps(`<X:principal xmlns:X="`+testNamespace+`"/>`), map[string]string{"Depth": "0"})
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, "principal-match property fixture", resp, 207) {
+							return nil
+						}
+						root, err := strictParseXML(resp.Body)
+						if err != nil {
+							t.Errorf("principal-match property fixture: malformed PROPFIND response: %v", err)
+							return nil
+						}
+						response := strictXMLResponse(root, fixture.path)
+						if response == nil {
+							t.Errorf("principal-match property fixture: multistatus missing %s", fixture.path)
+							return nil
+						}
+						property := strictXMLProperty(response, testNamespace, "principal", 200)
+						hrefs := strictXMLHrefs(property)
+						if property == nil || len(hrefs) != 1 || !strictSameHref(hrefs[0], fixture.principal) {
+							t.Errorf("principal-match property fixture on %s has hrefs %q, want %q", fixture.path, hrefs, fixture.principal)
+							return nil
+						}
+					}
+					body := []byte(`<?xml version="1.0" encoding="utf-8"?><D:principal-match xmlns:D="DAV:" xmlns:X="` + testNamespace + `"><D:principal-property><X:principal/></D:principal-property><D:prop><D:resourcetype/></D:prop></D:principal-match>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					if !strictExpectStatus(t, "principal-match with nonmatching member", resp, 207) {
+						return nil
+					}
+					strictPrincipalMatchResponse(t, "principal-match with nonmatching member", members[0].path, resp.Body)
 					return nil
 				},
 			},
@@ -540,17 +776,22 @@ func registerACL(r *harness.Runner) {
 					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:ace><D:principal><D:href>` + pb + `</D:href></D:principal><D:grant><D:privilege><C:read-free-busy/></D:privilege></D:grant></D:ace></D:acl>`)
 					if resp, err := t.Fixtures.Request(ctx, "ACL", cal, body, nil); err != nil {
 						return err
-					} else if resp.Status != 200 && resp.Status != 204 {
-						return nil
+					} else {
+						strictExpectStatus(t, "ACL read-free-busy grant to user B", resp, 200, 204)
 					}
-					bGet, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: cal + "/e.ics"})
+					bGet, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: "/" + cal + "/e.ics"})
 					if err != nil {
 						return err
 					}
 					if bGet.Status == 200 {
 						t.Errorf("user B GET succeeded with only read-free-busy grant")
 					}
-					t.ExpectStatusIn(bGet.Status, 403, 404)
+					strictExpectNeedPrivileges(t, "user B GET with only read-free-busy", bGet)
+					ownerGet, err := t.Fixtures.GET(ctx, cal+"/e.ics")
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "owner GET after denied user B read", ownerGet, 200)
 					return nil
 				},
 			},

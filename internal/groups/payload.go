@@ -103,24 +103,61 @@ func registerPayload(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "10.5-orphan-recurrence-id", Group: "payload", Kind: harness.Negative,
+				ID: "10.5-orphan-recurrence-id-accepted", Group: "payload", Kind: harness.Positive,
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-10-5", "VEVENT")
-					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/orphan.ics", testdata.MustGet("ical/valid/recurrence-override-only.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					obj := cal + "/orphan.ics"
+					original := testdata.MustGet("ical/valid/recurrence-override-only.ics")
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, original, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 					if err != nil {
 						return err
 					}
-					if resp.Status >= 200 && resp.Status < 300 {
-						t.Fixtures.Track(cal + "/orphan.ics")
-					}
-					ms, _, err := t.Fixtures.REPORT(ctx, cal, "1", dav.CalendarQueryBody(
-						`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter>`))
-					if err != nil {
-						t.Errorf("calendar-query after orphan RECURRENCE-ID failed: %v", err)
+					strictNoteStatus(t, "PUT recurrence override without master", resp)
+					if resp.Status < 200 || resp.Status >= 300 {
+						t.Errorf("recurrence override without master was rejected with HTTP %d", resp.Status)
 						return nil
 					}
-					_ = ms
+					t.Fixtures.Track(obj)
+					for _, query := range []struct {
+						name   string
+						data   string
+						filter string
+					}{
+						{name: "calendar-query", data: "<C:calendar-data/>", filter: `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter>`},
+						{name: "recurrence expansion", data: `<C:calendar-data><C:expand start="20260605T000000Z" end="20260606T000000Z"/></C:calendar-data>`, filter: `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260605T000000Z" end="20260606T000000Z"/></C:comp-filter></C:comp-filter></C:comp-filter>`},
+					} {
+						body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop>` + query.data + `</D:prop><C:filter>` + query.filter + `</C:filter></C:calendar-query>`)
+						report, err := t.Fixtures.Request(ctx, "REPORT", cal, body, map[string]string{"Depth": "1"})
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, query.name+" for override without master", report, 207) {
+							continue
+						}
+						ms := t.ExpectMultistatus(report)
+						if ms == nil {
+							continue
+						}
+						if len(ms.Responses) != 1 {
+							t.Errorf("%s returned %d responses, want exactly the one override", query.name, len(ms.Responses))
+							continue
+						}
+						root, xmlErr := strictParseXML(report.Body)
+						if xmlErr != nil {
+							t.Errorf("%s returned malformed XML: %v", query.name, xmlErr)
+							continue
+						}
+						response := strictXMLResponse(root, obj)
+						if response == nil {
+							t.Errorf("%s omitted the override href %s", query.name, obj)
+							continue
+						}
+						data := strictXMLProperty(response, caldavNamespace, "calendar-data", 200)
+						if data == nil || !ical.EqualUnordered([]byte(strictXMLText(data)), original) {
+							t.Errorf("%s did not return exactly the represented override instance", query.name)
+						}
+					}
 					return nil
 				},
 			},
@@ -288,9 +325,10 @@ func registerPayload(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
+						strictExpectStatus(t, "GET accepted long-line calendar object", get, 200)
 						for _, line := range strings.Split(string(get.Body), "\r\n") {
 							if len(line) > 75 {
-								t.Errorf("server stored unfolded %d-octet line (must fold on ingest or reject)", len(line))
+								t.Notef("SHOULD: server returned an unfolded %d-octet content line", len(line))
 								break
 							}
 						}
@@ -340,26 +378,59 @@ func registerPayload(r *harness.Runner) {
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-10-14", "VEVENT")
-					mk := func(dtstart string) []byte {
+					component := func(uid, dtstart string) []byte {
 						return ical.Component("VEVENT", []ical.Property{
-							{Name: "UID", Value: "dup-in-resource@caldavtest.local"},
+							{Name: "UID", Value: uid},
 							{Name: "DTSTAMP", Value: "20260101T000000Z"},
 							{Name: "DTSTART", Value: dtstart},
 							{Name: "DTEND", Value: "20260601T110000Z"},
 						})
 					}
-					lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
-					lines = append(lines, ical.SplitLines(string(mk("20260601T100000Z")))...)
-					lines = append(lines, ical.SplitLines(string(mk("20260602T100000Z")))...)
-					lines = append(lines, "END:VCALENDAR")
-					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/dup.ics", ical.Serialize(lines), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					wrap := func(components ...[]byte) []byte {
+						lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//caldavtest//EN"}
+						for _, comp := range components {
+							lines = append(lines, ical.SplitLines(string(comp))...)
+						}
+						lines = append(lines, "END:VCALENDAR")
+						return ical.Serialize(lines)
+					}
+					for i, payload := range [][]byte{
+						wrap(component("dup-in-resource-a@caldavtest.local", "20260601T100000Z"), component("dup-in-resource-b@caldavtest.local", "20260602T100000Z")),
+						wrap(component("dup-in-resource@caldavtest.local", "20260601T100000Z"), component("dup-in-resource@caldavtest.local", "20260602T100000Z")),
+					} {
+						obj := cal + "/dup-" + strconv.Itoa(i) + ".ics"
+						resp, err := t.Fixtures.Request(ctx, "PUT", obj, payload, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+						if err != nil {
+							return err
+						}
+						strictExpectErrorIn(t, "invalid same-type components in calendar object", resp, caldavNamespace, "valid-calendar-object-resource", 403, 409)
+						if resp.Status >= 200 && resp.Status < 300 {
+							t.Fixtures.Track(obj)
+						}
+						get, err := t.Fixtures.GET(ctx, obj)
+						if err != nil {
+							return err
+						}
+						t.ExpectStatus(get.Status, 404)
+					}
+					obj := cal + "/overwrite.ics"
+					original := wrap(component("original-uid@caldavtest.local", "20260601T100000Z"))
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", original); err != nil {
+						return err
+					}
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, wrap(component("changed-uid@caldavtest.local", "20260601T100000Z")), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 					if err != nil {
 						return err
 					}
-					if resp.Status >= 200 && resp.Status < 300 {
-						t.Fixtures.Track(cal + "/dup.ics")
-					} else if resp.Status != 400 && resp.Status != 403 && resp.Status != 415 {
-						t.Errorf("duplicate UID in one resource: status %d, want 400/403/415 or 2xx (documented)", resp.Status)
+					strictExpectErrorIn(t, "overwrite changing calendar UID", resp, caldavNamespace, "no-uid-conflict", 403, 409)
+					strictNoteConflictHref(t, "no-uid-conflict on UID-changing overwrite", resp.Body, caldavNamespace, "no-uid-conflict")
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "original object after UID-changing overwrite", get, 200)
+					if !ical.EqualUnordered(get.Body, original) {
+						t.Errorf("UID-changing overwrite replaced the original calendar object")
 					}
 					return nil
 				},

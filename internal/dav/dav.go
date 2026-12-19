@@ -3,28 +3,30 @@ package dav
 import (
 	"encoding/xml"
 	"fmt"
+	"io"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
 type Empty struct{}
 
 type Multistatus struct {
-	XMLName   xml.Name   `xml:"multistatus"`
-	Responses []Response `xml:"response"`
-	SyncToken string     `xml:"sync-token"`
+	XMLName   xml.Name   `xml:"DAV: multistatus"`
+	Responses []Response `xml:"DAV: response"`
+	SyncToken string     `xml:"DAV: sync-token"`
 }
 
 type Response struct {
-	Href      string     `xml:"href"`
-	Propstats []Propstat `xml:"propstat"`
-	Status    string     `xml:"status"`
+	Href      string     `xml:"DAV: href"`
+	Propstats []Propstat `xml:"DAV: propstat"`
+	Status    string     `xml:"DAV: status"`
 }
 
 type Propstat struct {
-	Prop   Prop   `xml:"prop"`
-	Status string `xml:"status"`
+	Prop   Prop   `xml:"DAV: prop"`
+	Status string `xml:"DAV: status"`
 }
 
 type Resourcetype struct {
@@ -53,8 +55,11 @@ type Comp struct {
 }
 
 type Prop struct {
-	XMLName                       xml.Name     `xml:"prop"`
+	XMLName                       xml.Name     `xml:"DAV: prop"`
 	InnerXML                      string       `xml:",innerxml"`
+	ChildNames                    []xml.Name   `xml:"-"`
+	ChildEmpty                    []bool       `xml:"-"`
+	ChildTexts                    []string     `xml:"-"`
 	Resourcetype                  Resourcetype `xml:"resourcetype"`
 	Getetag                       string       `xml:"getetag"`
 	Getcontenttype                string       `xml:"getcontenttype"`
@@ -85,7 +90,95 @@ func ParseMultistatus(body []byte) (*Multistatus, error) {
 	if err := xml.Unmarshal(body, &ms); err != nil {
 		return nil, fmt.Errorf("parse multistatus: %w", err)
 	}
+	root, err := parseXMLNames(body)
+	if err != nil {
+		return nil, fmt.Errorf("parse multistatus property names: %w", err)
+	}
+	for i, responseNode := range xmlChildren(root, "DAV:", "response") {
+		if i >= len(ms.Responses) {
+			break
+		}
+		for j, propstatNode := range xmlChildren(responseNode, "DAV:", "propstat") {
+			if j >= len(ms.Responses[i].Propstats) {
+				break
+			}
+			props := xmlChildren(propstatNode, "DAV:", "prop")
+			if len(props) == 0 {
+				continue
+			}
+			for _, child := range props[0].Children {
+				ms.Responses[i].Propstats[j].Prop.ChildNames = append(ms.Responses[i].Propstats[j].Prop.ChildNames, child.Name)
+				ms.Responses[i].Propstats[j].Prop.ChildEmpty = append(ms.Responses[i].Propstats[j].Prop.ChildEmpty, len(child.Children) == 0 && strings.TrimSpace(child.Text) == "")
+				ms.Responses[i].Propstats[j].Prop.ChildTexts = append(ms.Responses[i].Propstats[j].Prop.ChildTexts, child.Text)
+			}
+		}
+	}
 	return &ms, nil
+}
+
+type xmlNameNode struct {
+	Name     xml.Name
+	Text     string
+	Children []*xmlNameNode
+}
+
+func parseXMLNames(body []byte) (*xmlNameNode, error) {
+	dec := xml.NewDecoder(strings.NewReader(string(body)))
+	var root *xmlNameNode
+	var stack []*xmlNameNode
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			if err == io.EOF {
+				if len(stack) != 0 {
+					return nil, io.ErrUnexpectedEOF
+				}
+				if root == nil {
+					return nil, fmt.Errorf("empty XML document")
+				}
+				return root, nil
+			}
+			return nil, err
+		}
+		switch v := tok.(type) {
+		case xml.StartElement:
+			node := &xmlNameNode{Name: v.Name}
+			if len(stack) == 0 {
+				if root != nil {
+					return nil, fmt.Errorf("multiple XML root elements")
+				}
+				root = node
+			} else {
+				parent := stack[len(stack)-1]
+				parent.Children = append(parent.Children, node)
+			}
+			stack = append(stack, node)
+		case xml.CharData:
+			if len(stack) > 0 {
+				stack[len(stack)-1].Text += string(v)
+			} else if strings.TrimSpace(string(v)) != "" {
+				return nil, fmt.Errorf("character data outside the XML root")
+			}
+		case xml.EndElement:
+			if len(stack) == 0 {
+				return nil, fmt.Errorf("unexpected XML end element")
+			}
+			stack = stack[:len(stack)-1]
+		}
+	}
+}
+
+func xmlChildren(node *xmlNameNode, space, local string) []*xmlNameNode {
+	if node == nil {
+		return nil
+	}
+	var out []*xmlNameNode
+	for _, child := range node.Children {
+		if child.Name.Space == space && child.Name.Local == local {
+			out = append(out, child)
+		}
+	}
+	return out
 }
 
 func canonHref(s string) string {
@@ -144,14 +237,26 @@ func (p *Prop) HasResourcetype(name string) bool {
 	return false
 }
 
+var statusHTTPVersion = regexp.MustCompile(`^HTTP/[0-9]+(?:\.[0-9]+)?$`)
+
+func StatusCode(status string) (int, error) {
+	fields := strings.Fields(status)
+	if len(fields) < 2 || !statusHTTPVersion.MatchString(fields[0]) || len(fields[1]) != 3 {
+		return 0, fmt.Errorf("unparseable status line %q", status)
+	}
+	code, err := strconv.Atoi(fields[1])
+	if err != nil || code < 100 || code > 599 {
+		return 0, fmt.Errorf("unparseable status line %q", status)
+	}
+	return code, nil
+}
+
 func (r *Response) Prop() *Prop {
 	for i := range r.Propstats {
-		if strings.Contains(r.Propstats[i].Status, "200") {
+		code, err := StatusCode(r.Propstats[i].Status)
+		if err == nil && code == 200 {
 			return &r.Propstats[i].Prop
 		}
-	}
-	if len(r.Propstats) > 0 {
-		return &r.Propstats[0].Prop
 	}
 	return nil
 }

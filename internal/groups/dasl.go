@@ -236,14 +236,77 @@ func registerDASL(r *harness.Runner) {
 							return err
 						}
 					}
-					_, resp, err := daslReport(ctx, t, col, basicsearchBody(col, matchAll, "", 1))
+					filesOnly := `<D:not><D:is-collection/></D:not>`
+					ms, resp, err := daslReport(ctx, t, col, basicsearchBody(col, filesOnly, "", 1))
 					if err != nil {
 						return err
 					}
-					if resp.Status == 507 {
+					strictExpectStatus(t, "basicsearch with nresults=1", resp, 207)
+					if ms == nil {
 						return nil
 					}
-					t.ExpectStatus(resp.Status, 207)
+					expected := map[string]bool{
+						strictHrefPath("/" + col + "/a.txt"): true,
+						strictHrefPath("/" + col + "/b.txt"): true,
+						strictHrefPath("/" + col + "/c.txt"): true,
+					}
+					seen := map[string]bool{}
+					truncated := false
+					requestResponse := ms.FindHrefSuffix("/" + col)
+					for i := range ms.Responses {
+						r := &ms.Responses[i]
+						code, statusErr := dav.StatusCode(r.Status)
+						if statusErr == nil && code == 507 {
+							if requestResponse != r {
+								t.Errorf("basicsearch truncation 507 is on %q instead of the search arbiter", r.Href)
+								continue
+							}
+							if len(r.Propstats) != 0 {
+								t.Errorf("basicsearch search-arbiter 507 response contains propstats")
+							}
+							truncated = true
+							continue
+						}
+						if r.Status != "" {
+							t.Errorf("basicsearch member %q has unexpected response-level status %q", r.Href, r.Status)
+							continue
+						}
+						if len(r.Propstats) == 0 {
+							t.Errorf("basicsearch member %q omitted DAV:propstat", r.Href)
+						}
+						href := strictHrefPath(r.Href)
+						if href == "" || seen[href] {
+							t.Errorf("basicsearch returned a duplicate or empty member href %q", r.Href)
+							continue
+						}
+						if !expected[href] {
+							t.Errorf("basicsearch returned non-matching or out-of-scope href %q", r.Href)
+						}
+						seen[href] = true
+					}
+					members := len(seen)
+					complete := members == len(expected)
+					for href := range expected {
+						if members == len(expected) && !seen[href] {
+							t.Errorf("basicsearch complete-sized result is missing %s", href)
+							complete = false
+						}
+					}
+					if members > len(expected) {
+						t.Errorf("basicsearch returned %d unique members for a 3-resource fixture", members)
+					}
+					if complete {
+						if truncated {
+							t.Errorf("basicsearch marked a complete result set as truncated")
+						}
+						t.Notef("server disregarded nresults=1 and returned the complete result set")
+					} else if !truncated {
+						t.Errorf("basicsearch returned %d of 3 matches without a search-arbiter 507", members)
+					} else if members == 0 {
+						t.Notef("SHOULD: basicsearch truncation omitted partial results")
+					} else if members > 1 {
+						t.Notef("server did not apply nresults=1 to the partial result set")
+					}
 					return nil
 				},
 			},

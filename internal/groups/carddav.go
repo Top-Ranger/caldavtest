@@ -464,7 +464,7 @@ func registerCardDAV(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "8.17-query-limit-exceeded", Group: "carddav", Kind: harness.Negative,
+				ID: "8.17-query-limit-exceeded", Group: "carddav", Kind: harness.Positive,
 				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-17")
@@ -479,17 +479,65 @@ func registerCardDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 207, 507)
-					if resp.Status == 207 {
-						// RFC 6352 §10.6.1: the server MAY disregard the limit; §8.6.1:
-						// when it truncates the result set it MUST report 507 for the
-						// Request-URI.
-						n := strings.Count(string(resp.Body), ".vcf<")
-						if n == 0 {
-							t.Errorf("addressbook-query returned no matches for 3 stored cards")
-						} else if n < 3 && !strings.Contains(string(resp.Body), "507") {
-							t.Errorf("result set truncated to %d of 3 cards without a 507 status for the Request-URI", n)
+					ms := t.ExpectMultistatus(resp)
+					if ms == nil {
+						return nil
+					}
+					seen := map[string]bool{}
+					members := 0
+					truncated := false
+					requestResponse := ms.FindHrefSuffix("/" + ab)
+					for i := range ms.Responses {
+						r := &ms.Responses[i]
+						code, statusErr := dav.StatusCode(r.Status)
+						if statusErr == nil && code == 507 {
+							if requestResponse != r {
+								t.Errorf("addressbook-query truncation 507 is on %q instead of the request-URI", r.Href)
+								continue
+							}
+							if truncated {
+								t.Errorf("addressbook-query returned multiple request-URI 507 responses")
+							}
+							truncated = true
+							root, xmlErr := strictParseXML(resp.Body)
+							if xmlErr == nil && strictXMLDescendant(root, davNamespace, "number-of-matches-within-limits") == nil {
+								t.Notef("SHOULD: truncation response omitted DAV:number-of-matches-within-limits")
+							}
+							continue
 						}
+						if r.Status != "" {
+							t.Errorf("addressbook-query member %q has unexpected response-level status %q", r.Href, r.Status)
+							continue
+						}
+						href := strictHrefPath(r.Href)
+						if href == "" || seen[href] {
+							t.Errorf("addressbook-query returned a duplicate or empty member href %q", r.Href)
+							continue
+						}
+						if r.Prop() == nil {
+							t.Errorf("addressbook-query member %q has no successful propstat", r.Href)
+						}
+						seen[href] = true
+						members++
+					}
+					if members == 3 {
+						if truncated {
+							t.Errorf("addressbook-query marked a complete result set as truncated")
+						}
+						t.Notef("server disregarded nresults=1 and returned the complete result set")
+					} else {
+						if !truncated {
+							t.Errorf("addressbook-query returned %d of 3 matches without a request-URI 507", members)
+						}
+						if truncated && members > 1 {
+							t.Errorf("addressbook-query returned %d partial member responses for nresults=1", members)
+						}
+					}
+					if members > 3 {
+						t.Errorf("addressbook-query returned %d members for a 3-card fixture", members)
+					}
+					if truncated && members == 0 {
+						t.Notef("SHOULD: truncation response omitted partial results")
 					}
 					return nil
 				},
@@ -664,18 +712,52 @@ func registerCardDAV(r *harness.Runner) {
 				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-25")
-					if err := t.Fixtures.PUT(ctx, ab+"/a.vcf", "text/vcard; charset=utf-8; version=3.0", testdata.MustGet("vcard/valid/vcard30-alice.vcf")); err != nil {
+					original := testdata.MustGet("vcard/valid/vcard30-alice.vcf")
+					if err := t.Fixtures.PUT(ctx, ab+"/a.vcf", "text/vcard; charset=utf-8; version=3.0", original); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/b.vcf", testdata.MustGet("vcard/valid/vcard30-alice.vcf"), map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=3.0"})
+					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/b.vcf", original, map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=3.0"})
 					if err != nil {
 						return err
 					}
+					strictExpectError(t, "duplicate vCard UID at another href", resp, 0, carddavNamespace, "no-uid-conflict")
+					strictNoteConflictHref(t, "address-data no-uid-conflict", resp.Body, carddavNamespace, "no-uid-conflict")
 					if resp.Status >= 200 && resp.Status < 300 {
 						t.Fixtures.Track(ab + "/b.vcf")
-					} else if resp.Status != 403 && resp.Status != 409 {
-						// RFC 4791 1.3: failed preconditions are 403 or 409.
-						t.Errorf("duplicate UID: status %d, want 403/409 or 2xx (documented)", resp.Status)
+					}
+					get, err := t.Fixtures.GET(ctx, ab+"/b.vcf")
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 404)
+					second := []byte(strings.ReplaceAll(string(original), "card-1@caldavtest.local", "card-2@caldavtest.local"))
+					multi := append(append([]byte{}, original...), second...)
+					resp, err = t.Fixtures.Request(ctx, "PUT", ab+"/multi.vcf", multi, map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=3.0"})
+					if err != nil {
+						return err
+					}
+					strictExpectError(t, "multiple vCards in one resource", resp, 0, carddavNamespace, "valid-address-data")
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(ab + "/multi.vcf")
+					}
+					get, err = t.Fixtures.GET(ctx, ab+"/multi.vcf")
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 404)
+					resp, err = t.Fixtures.Request(ctx, "PUT", ab+"/a.vcf", second, map[string]string{"Content-Type": "text/vcard; charset=utf-8; version=3.0"})
+					if err != nil {
+						return err
+					}
+					strictExpectError(t, "overwrite changing vCard UID", resp, 0, carddavNamespace, "no-uid-conflict")
+					strictNoteConflictHref(t, "address-data no-uid-conflict on overwrite", resp.Body, carddavNamespace, "no-uid-conflict")
+					get, err = t.Fixtures.GET(ctx, ab+"/a.vcf")
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "original vCard after UID-changing overwrite", get, 200)
+					if !ical.EqualUnordered(get.Body, original) {
+						t.Errorf("UID-changing overwrite replaced the original vCard")
 					}
 					return nil
 				},
@@ -809,21 +891,21 @@ func registerCardDAV(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "8.32-text-match-unadvertised-collation-403", Group: "carddav", Kind: harness.Negative,
+				ID: "8.32-text-match-unsupported-collation", Group: "carddav", Kind: harness.Negative,
 				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-32")
-					body := dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match collation="i;unadvertised-bogus">x</C:text-match></C:prop-filter>`)
+					collation := "i;unadvertised-bogus"
+					if !strictValidCollationIdentifier(collation) {
+						t.Errorf("client fixture uses a wildcard collation identifier")
+						return nil
+					}
+					body := dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match collation="` + collation + `">x</C:text-match></C:prop-filter>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
 					if err != nil {
 						return err
 					}
-					if resp.Status != 403 && resp.Status != 400 {
-						t.Errorf("status: got %d, want 403 (supported-collation precondition) or 400", resp.Status)
-					}
-					if resp.Status == 403 && !strings.Contains(normalizeWS(string(resp.Body)), "supported-collation") {
-						t.Errorf("403 body lacks CARDDAV:supported-collation precondition: %.200s", resp.Body)
-					}
+					strictExpectError(t, "addressbook-query with unsupported collation", resp, 0, carddavNamespace, "supported-collation")
 					return nil
 				},
 			},

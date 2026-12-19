@@ -44,12 +44,16 @@ func hasToken(toks []string, want string) bool {
 }
 
 func propfindReq(path, depth string, body []byte) client.Request {
-	return client.Request{
+	req := client.Request{
 		Method:  "PROPFIND",
 		Path:    path,
 		Body:    body,
-		Headers: map[string]string{"Depth": depth},
+		Headers: map[string]string{},
 	}
+	if depth != "" {
+		req.Headers["Depth"] = depth
+	}
+	return req
 }
 
 func propfindProps(props ...string) []byte {
@@ -102,23 +106,11 @@ func registerCore(r *harness.Runner) {
 					if principal == "" {
 						principal = "/"
 					}
-					resp, err := t.Client.Do(ctx, propfindReq(principal, "0", propfindProps("<D:current-user-principal/>")))
+					resp, err := t.Client.Do(ctx, propfindReq(principal, "0", propfindProps("<D:current-user-principal/>", "<D:principal-URL/>", "<D:alternate-URI-set/>")))
 					if err != nil {
 						return err
 					}
-					ms := t.ExpectMultistatus(resp)
-					if ms == nil {
-						return nil
-					}
-					if len(ms.Responses) == 0 {
-						t.Errorf("multistatus has no responses")
-						return nil
-					}
-					for _, r := range ms.Responses {
-						if r.Href == "" {
-							t.Errorf("response missing href")
-						}
-					}
+					strictCurrentPrincipal(t, "authenticated current-user-principal", resp, principal, true)
 					return nil
 				},
 			},
@@ -146,9 +138,30 @@ func registerCore(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					// RFC 4918 §9.1: servers MAY reject Depth: infinity (403 with
-					// propfind-finite-depth); one that supports it answers 207.
-					t.ExpectStatusIn(resp.Status, 207, 400, 403)
+					switch resp.Status {
+					case 207:
+						ms := t.ExpectMultistatus(resp)
+						if ms != nil && len(ms.Responses) == 0 {
+							t.Errorf("Depth: infinity returned an empty multistatus")
+						}
+					case 403:
+						strictNoteStatus(t, "PROPFIND Depth: infinity rejection", resp)
+						if found, err := strictHasXMLElement(resp.Body, davNamespace, "propfind-finite-depth"); err != nil {
+							t.Errorf("Depth: infinity rejection has malformed XML: %v", err)
+						} else if !found {
+							t.Notef("SHOULD: 403 rejection omitted DAV:propfind-finite-depth")
+						}
+						finite, err := t.Client.Do(ctx, propfindReq(davRoot(t), "0", propfindProps("<D:resourcetype/>")))
+						if err != nil {
+							return err
+						}
+						if finite.Status != 207 {
+							t.Notef("SHOULD: finite Depth: 0 probe returned HTTP %d instead of 207", finite.Status)
+						}
+					default:
+						strictNoteStatus(t, "PROPFIND Depth: infinity", resp)
+						t.Errorf("Depth: infinity: status %d, want 207 or 403", resp.Status)
+					}
 					return nil
 				},
 			},
@@ -297,30 +310,70 @@ func registerCore(r *harness.Runner) {
 			{
 				ID: "0.12-propfind-allprop", Group: "discovery", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					bodies := [][]byte{
-						dav.PropfindBody(true),
-						[]byte(`<?xml version="1.0" encoding="utf-8"?><propfind xmlns="DAV:"><allprop/><include><resourcetype/><displayname/></include></propfind>`),
+					col := davCol(t, "col-0-12")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
 					}
-					for i, body := range bodies {
-						resp, err := t.Client.Do(ctx, propfindReq(davRoot(t), "0", body))
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "allprop"); err != nil {
+						return err
+					}
+					if !strictSetDeadProperty(ctx, t, obj, "color", "blue") {
+						return nil
+					}
+					propname := []byte(`<?xml version="1.0"?><propfind xmlns="DAV:"><propname/></propfind>`)
+					resp, err := t.Client.Do(ctx, propfindReq("/"+obj, "0", propname))
+					if err != nil {
+						return err
+					}
+					ms := t.ExpectMultistatus(resp)
+					r := strictResponse(t, ms, obj, "propname")
+					if r == nil {
+						return nil
+					}
+					if p := r.Prop(); p == nil {
+						t.Errorf("propname returned no successful propstat")
+					} else {
+						if strictPropstat(r, testNamespace, "color", 200) == nil || strictPropstat(r, davNamespace, "resourcetype", 200) == nil {
+							t.Errorf("propname omitted the dead property or DAV:resourcetype")
+						}
+						for i, name := range p.ChildNames {
+							if i < len(p.ChildEmpty) && !p.ChildEmpty[i] {
+								t.Errorf("propname returned a value for {%s}%s", name.Space, name.Local)
+							}
+						}
+					}
+					for i, body := range [][]byte{
+						dav.PropfindBody(true),
+						[]byte(`<?xml version="1.0" encoding="utf-8"?><propfind xmlns="DAV:" xmlns:X="urn:caldavtest:test"><allprop/><include><resourcetype/><supportedlock/><X:color/></include></propfind>`),
+					} {
+						resp, err := t.Client.Do(ctx, propfindReq("/"+obj, "0", body))
 						if err != nil {
 							return err
 						}
 						ms := t.ExpectMultistatus(resp)
-						if ms == nil {
-							continue
-						}
-						if i == 1 && len(ms.Responses) > 0 {
-							foundRT := false
-							for _, r := range ms.Responses {
-								if p := r.Prop(); p != nil && (p.Resourcetype.Collection != nil || p.Displayname != "" || p.InnerXML != "") {
-									foundRT = true
-								}
-							}
-							if !foundRT {
-								t.Errorf("allprop+include: no properties returned")
+						r := strictResponse(t, ms, obj, "allprop")
+						strictExpectPropstat(t, "allprop dead property", r, testNamespace, "color", 200)
+						strictExpectPropstat(t, "allprop resourcetype", r, davNamespace, "resourcetype", 200)
+						if i == 1 {
+							strictExpectPropstat(t, "allprop include resourcetype", r, davNamespace, "resourcetype", 200)
+							strictExpectPropstat(t, "allprop include color", r, testNamespace, "color", 200)
+							if t.Feats.Allow["LOCK"] {
+								strictExpectPropstat(t, "allprop include supportedlock", r, davNamespace, "supportedlock", 200)
 							}
 						}
+					}
+					resp, err = t.Client.Do(ctx, propfindReq("/"+col, "", propfindProps("<D:resourcetype/>")))
+					if err != nil {
+						return err
+					}
+					if resp.Status == 403 {
+						strictNoteStatus(t, "PROPFIND default depth rejection", resp)
+						return nil
+					}
+					ms = t.ExpectMultistatus(resp)
+					if ms != nil && ms.FindHrefSuffix("/"+obj) == nil {
+						t.Errorf("PROPFIND without Depth did not default to infinity: missing %s", obj)
 					}
 					return nil
 				},
@@ -401,17 +454,28 @@ func registerCore(r *harness.Runner) {
 			{
 				ID: "0.16-propfind-empty-body-allprop", Group: "discovery", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-0-16")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					obj := col + "/f.txt"
+					if err := putText(ctx, t, obj, "empty body"); err != nil {
+						return err
+					}
+					if !strictSetDeadProperty(ctx, t, obj, "color", "blue") {
+						return nil
+					}
 					for i, body := range [][]byte{nil, {}} {
-						resp, err := t.Client.Do(ctx, propfindReq(davRoot(t), "0", body))
+						resp, err := t.Client.Do(ctx, propfindReq("/"+obj, "0", body))
 						if err != nil {
 							return err
 						}
-						if resp.Status != 207 {
-							t.Errorf("variant %d: status: got %d, want 207", i, resp.Status)
-							continue
-						}
-						if _, err := dav.ParseMultistatus(resp.Body); err != nil {
-							t.Errorf("variant %d: response is not a multistatus: %v", i, err)
+						ms := t.ExpectMultistatus(resp)
+						r := strictResponse(t, ms, obj, "empty PROPFIND body")
+						strictExpectPropstat(t, "empty body allprop dead property", r, testNamespace, "color", 200)
+						strictExpectPropstat(t, "empty body allprop resourcetype", r, davNamespace, "resourcetype", 200)
+						if resp.Status == 207 && i > 0 {
+							strictNoteStatus(t, "empty PROPFIND variant", resp)
 						}
 					}
 					return nil

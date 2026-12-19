@@ -2,12 +2,15 @@ package groups
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
+	"caldavtest/internal/ical"
 )
 
 func schedulingRequired(f *discovery.Features) bool {
@@ -24,9 +27,80 @@ func outboxRequired(f *discovery.Features) bool {
 
 func inboxRequired(f *discovery.Features) bool { return f.ScheduleInboxURL != "" }
 
+func strictScheduleTagValue(t *harness.T, label, value string) string {
+	raw := strings.TrimSpace(value)
+	if len(raw) < 2 || raw[0] != '"' || raw[len(raw)-1] != '"' {
+		t.Errorf("%s: schedule tag %q is not a quoted opaque-tag", label, value)
+		return ""
+	}
+	tag := raw[1 : len(raw)-1]
+	if tag == "" {
+		t.Errorf("%s: empty schedule tag", label)
+	}
+	return tag
+}
+
+func scheduleTagProperty(ctx context.Context, t *harness.T, obj string) (string, error) {
+	_, resp, err := t.Fixtures.Propfind(ctx, obj, "0", false, `<C:schedule-tag xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+	if err != nil {
+		return "", err
+	}
+	strictExpectStatus(t, "schedule-tag PROPFIND", resp, 207)
+	root, err := strictParseXML(resp.Body)
+	if err != nil {
+		t.Errorf("schedule-tag PROPFIND for %s: malformed XML: %v", obj, err)
+		return "", nil
+	}
+	for _, response := range strictXMLChildren(root, davNamespace, "response") {
+		href := strictXMLText(strictXMLFirst(response, davNamespace, "href"))
+		if !strings.HasSuffix(strictHrefPath(href), strictHrefPath("/"+obj)) {
+			continue
+		}
+		for _, propstat := range strictXMLChildren(response, davNamespace, "propstat") {
+			status := strictXMLText(strictXMLFirst(propstat, davNamespace, "status"))
+			code, statusErr := dav.StatusCode(status)
+			if statusErr != nil || code != 200 {
+				continue
+			}
+			prop := strictXMLFirst(propstat, davNamespace, "prop")
+			node := strictXMLFirst(prop, caldavNamespace, "schedule-tag")
+			if node == nil {
+				continue
+			}
+			return strictScheduleTagValue(t, "schedule-tag property", strictXMLText(node)), nil
+		}
+	}
+	t.Errorf("schedule-tag property missing from successful PROPFIND for %s", obj)
+	return "", nil
+}
+
+func strictScheduleTagHeader(t *harness.T, label string, resp *client.Response, propertyTag string) string {
+	tag := strictScheduleTagValue(t, label+" Schedule-Tag header", resp.Headers.Get("Schedule-Tag"))
+	if tag == "" {
+		return ""
+	}
+	if propertyTag == "" {
+		t.Errorf("%s: cannot compare Schedule-Tag with a missing property", label)
+		return tag
+	}
+	if tag != propertyTag {
+		t.Errorf("%s: Schedule-Tag header %q != property %q", label, tag, propertyTag)
+	}
+	return tag
+}
+
+func skipGeneralOutboxProfile(resp *client.Response) error {
+	switch resp.Status {
+	case 400, 403, 405, 501:
+		return fmt.Errorf("general scheduling POST profile returned HTTP %d: %w", resp.Status, fixtures.ErrUnsupported)
+	default:
+		return nil
+	}
+}
+
 // schedPost POSTs an iTIP message to a scheduling collection. {SELF} in the
-// body is replaced by the outbox owner's calendar user address (required by
-// RFC 6638 §5.2.2 valid-organizer) and {OTHER} by an external recipient.
+// body is replaced by the outbox owner's calendar user address and {OTHER} by
+// an external recipient.
 func schedPost(ctx context.Context, t *harness.T, target string, body []byte, hdr map[string]string) (*client.Response, error) {
 	self := ""
 	if len(t.Feats.CalendarUserAddresses) > 0 {
@@ -137,6 +211,9 @@ func registerScheduling(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
+					if err := skipGeneralOutboxProfile(resp); err != nil {
+						return err
+					}
 					t.ExpectStatusIn(resp.Status, 200, 204)
 					return nil
 				},
@@ -154,7 +231,7 @@ func registerScheduling(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 415, 403)
+					strictExpectError(t, "malformed scheduling message", resp, 400, caldavNamespace, "valid-scheduling-message")
 					return nil
 				},
 			},
@@ -162,11 +239,12 @@ func registerScheduling(r *harness.Runner) {
 				ID: "6.5-post-text-plain-to-outbox", Group: "scheduling", Kind: harness.Negative,
 				RequiresFunc: outboxRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					resp, err := schedPost(ctx, t, outbox(t), []byte("hello"), map[string]string{"Content-Type": "text/plain"})
+					body := []byte("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VFREEBUSY\r\nUID:itip-6-5\r\nDTSTAMP:20260101T000000Z\r\nORGANIZER:{SELF}\r\nATTENDEE:{OTHER}\r\nDTSTART:20260202T000000Z\r\nDTEND:20260203T000000Z\r\nEND:VFREEBUSY\r\nEND:VCALENDAR\r\n")
+					resp, err := schedPost(ctx, t, outbox(t), body, map[string]string{"Content-Type": "text/plain"})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 415)
+					strictExpectErrorIn(t, "free-busy POST with unsupported media type", resp, caldavNamespace, "supported-calendar-data", 403, 409)
 					return nil
 				},
 			},
@@ -203,7 +281,7 @@ func registerScheduling(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403)
+					strictExpectError(t, "invalid iTIP method/component combination", resp, 400, caldavNamespace, "valid-scheduling-message")
 					return nil
 				},
 			},
@@ -244,12 +322,12 @@ func registerScheduling(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					// RFC 6638 §5.2.2 valid-organizer: ORGANIZER must be one of the
 					// outbox owner's calendar user addresses.
-					body := strings.ReplaceAll(string(itipRequest("itip-6-9")), "{SELF}", "{OTHER}")
-					resp, err := schedPost(ctx, t, outbox(t), []byte(body), nil)
+					body := []byte("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VFREEBUSY\r\nUID:itip-6-9\r\nDTSTAMP:20260101T000000Z\r\nORGANIZER:{OTHER}\r\nATTENDEE:{SELF}\r\nDTSTART:20260202T000000Z\r\nDTEND:20260203T000000Z\r\nEND:VFREEBUSY\r\nEND:VCALENDAR\r\n")
+					resp, err := schedPost(ctx, t, outbox(t), body, nil)
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 403)
+					strictExpectError(t, "scheduling message with non-owner ORGANIZER", resp, 403, caldavNamespace, "valid-organizer")
 					return nil
 				},
 			},
@@ -301,6 +379,9 @@ func registerScheduling(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
+						if err := skipGeneralOutboxProfile(resp); err != nil {
+							return err
+						}
 						t.ExpectStatusIn(resp.Status, 200, 204)
 					}
 					return nil
@@ -313,14 +394,14 @@ func registerScheduling(r *harness.Runner) {
 					if t.Feats.ScheduleOutboxURL == "" {
 						return nil
 					}
-					body := []byte("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:itip-6-13\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nSEQUENCE:2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+					body := []byte("BEGIN:VCALENDAR\r\nMETHOD:COUNTER\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VFREEBUSY\r\nUID:itip-6-13\r\nDTSTAMP:20260101T000000Z\r\nORGANIZER:{OTHER}\r\nATTENDEE:{SELF}\r\nDTSTART:20260202T000000Z\r\nDTEND:20260203T000000Z\r\nFREEBUSY:20260202T090000Z/20260202T100000Z\r\nEND:VFREEBUSY\r\nEND:VCALENDAR\r\n")
 					resp, err := schedPost(ctx, t, outbox(t), body, map[string]string{
 						"Content-Type": "text/calendar; charset=utf-8",
 					})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403)
+					strictExpectError(t, "COUNTER with VFREEBUSY method/component mismatch", resp, 400, caldavNamespace, "valid-scheduling-message")
 					return nil
 				},
 			},
@@ -329,12 +410,15 @@ func registerScheduling(r *harness.Runner) {
 				RequiresFunc: outboxRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					// RFC 5546 §3.3.1: a free/busy request is METHOD:REQUEST with a VFREEBUSY.
-					body := []byte("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VFREEBUSY\r\nUID:itip-6-14\r\nDTSTAMP:20260101T000000Z\r\nORGANIZER:{SELF}\r\nATTENDEE:{OTHER}\r\nDTSTART:20260202T000000Z\r\nDTEND:20260203T000000Z\r\nEND:VFREEBUSY\r\nEND:VCALENDAR\r\n")
+					body := []byte("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VFREEBUSY\r\nUID:itip-6-14\r\nDTSTAMP:20260101T000000Z\r\nORGANIZER:{SELF}\r\nATTENDEE:{SELF}\r\nATTENDEE:{OTHER}\r\nDTSTART:20260202T000000Z\r\nDTEND:20260203T000000Z\r\nEND:VFREEBUSY\r\nEND:VCALENDAR\r\n")
 					resp, err := schedPost(ctx, t, outbox(t), body, nil)
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 200, 204)
+					strictExpectScheduleResponse(t, "free-busy POST with valid and unknown recipients", resp, map[string]bool{
+						t.Feats.CalendarUserAddresses[0]:              true,
+						"mailto:caldavtest-recipient@example.invalid": false,
+					})
 					return nil
 				},
 			},
@@ -345,14 +429,14 @@ func registerScheduling(r *harness.Runner) {
 					if t.Feats.ScheduleOutboxURL == "" {
 						return nil
 					}
-					body := []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:itip-6-18\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+					body := []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VFREEBUSY\r\nUID:itip-6-18\r\nDTSTAMP:20260101T000000Z\r\nORGANIZER:{SELF}\r\nATTENDEE:{OTHER}\r\nDTSTART:20260202T000000Z\r\nDTEND:20260203T000000Z\r\nEND:VFREEBUSY\r\nEND:VCALENDAR\r\n")
 					resp, err := schedPost(ctx, t, outbox(t), body, map[string]string{
 						"Content-Type": "text/calendar; charset=utf-8",
 					})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403)
+					strictExpectError(t, "scheduling message without METHOD", resp, 400, caldavNamespace, "valid-scheduling-message")
 					return nil
 				},
 			},
@@ -387,31 +471,17 @@ func registerScheduling(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatusIn(resp.Status, 200, 201, 204)
-					tag := strings.Trim(strings.TrimSpace(resp.Headers.Get("Schedule-Tag")), `"`)
-					if tag == "" {
-						t.Errorf("PUT of scheduling object (ORGANIZER+ATTENDEE) returned no Schedule-Tag header")
-						return nil
-					}
-					ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false, `<C:schedule-tag xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					propertyTag, err := scheduleTagProperty(ctx, t, obj)
 					if err != nil {
 						return err
 					}
-					r := ms.FindHrefSuffix("/" + obj)
-					if r == nil || r.Prop() == nil {
-						t.Errorf("no prop for /%s", obj)
-						return nil
+					strictScheduleTagHeader(t, "PUT scheduling object", resp, propertyTag)
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
 					}
-					inner := r.Prop().InnerXML
-					if i := strings.Index(inner, ">"); i >= 0 {
-						inner = inner[i+1:]
-					}
-					if i := strings.LastIndex(inner, "<"); i >= 0 {
-						inner = inner[:i]
-					}
-					propTag := strings.Trim(strings.TrimSpace(inner), `"`)
-					if propTag == "" || propTag != tag {
-						t.Errorf("schedule-tag property %q != Schedule-Tag header %q", propTag, tag)
-					}
+					strictExpectStatus(t, "GET scheduling object", get, 200)
+					strictScheduleTagHeader(t, "GET scheduling object", get, propertyTag)
 					return nil
 				},
 			},
@@ -426,18 +496,37 @@ func registerScheduling(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatusIn(resp.Status, 200, 201, 204)
-					tag := strings.TrimSpace(resp.Headers.Get("Schedule-Tag"))
-					if tag == "" {
+					oldPropertyTag, err := scheduleTagProperty(ctx, t, obj)
+					if err != nil {
+						return err
+					}
+					oldTag := strictScheduleTagHeader(t, "initial scheduling PUT", resp, oldPropertyTag)
+					if oldTag == "" {
 						return nil
 					}
-					resp2, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-22"), map[string]string{
+					changed := []byte(strings.Replace(string(schedObj(t, "stag-6-22")), "SUMMARY:iTIP request", "SUMMARY:direct client change", 1))
+					resp2, err := t.Fixtures.Request(ctx, "PUT", obj, changed, map[string]string{
 						"Content-Type":          "text/calendar; charset=utf-8",
-						"If-Schedule-Tag-Match": tag,
+						"If-Schedule-Tag-Match": resp.Headers.Get("Schedule-Tag"),
 					})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp2.Status, 200, 204)
+					strictExpectStatus(t, "PUT with matching Schedule-Tag", resp2, 200, 204)
+					newPropertyTag, err := scheduleTagProperty(ctx, t, obj)
+					if err != nil {
+						return err
+					}
+					newTag := strictScheduleTagHeader(t, "direct scheduling PUT", resp2, newPropertyTag)
+					if newTag != "" && newTag == oldTag {
+						t.Errorf("direct PUT did not change the organizer's schedule-tag")
+					}
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "GET after direct scheduling PUT", get, 200)
+					strictScheduleTagHeader(t, "GET after direct scheduling PUT", get, newPropertyTag)
 					return nil
 				},
 			},
@@ -447,29 +536,75 @@ func registerScheduling(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-6-23", "VEVENT")
 					obj := cal + "/sched.ics"
-					resp, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-23"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					original := schedObj(t, "stag-6-23")
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, original, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 					if err != nil {
 						return err
 					}
 					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					originalTag, err := scheduleTagProperty(ctx, t, obj)
+					if err != nil {
+						return err
+					}
+					stale := `"stale-tag-0000"`
 					resp2, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-23"), map[string]string{
 						"Content-Type":          "text/calendar; charset=utf-8",
-						"If-Schedule-Tag-Match": `"stale-tag-0000"`,
+						"If-Schedule-Tag-Match": stale,
 					})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp2.Status, 412)
+					strictExpectStatus(t, "PUT with stale Schedule-Tag", resp2, 412)
+					for _, method := range []string{"DELETE", "COPY", "MOVE"} {
+						destination := cal + "/" + strings.ToLower(method) + ".ics"
+						headers := map[string]string{"If-Schedule-Tag-Match": stale}
+						if method != "DELETE" {
+							headers["Destination"] = t.Client.Root() + "/" + destination
+						}
+						resp2, err = t.Fixtures.Request(ctx, method, obj, nil, headers)
+						if err != nil {
+							return err
+						}
+						strictExpectStatus(t, method+" with stale Schedule-Tag", resp2, 412)
+						if method != "DELETE" {
+							get, err := t.Fixtures.GET(ctx, destination)
+							if err != nil {
+								return err
+							}
+							t.ExpectStatus(get.Status, 404)
+						}
+						get, err := t.Fixtures.GET(ctx, obj)
+						if err != nil {
+							return err
+						}
+						strictExpectStatus(t, "source after stale "+method, get, 200)
+						if !ical.EqualUnordered(get.Body, original) {
+							t.Errorf("stale %s changed the source scheduling object", method)
+						}
+					}
+					currentTag, err := scheduleTagProperty(ctx, t, obj)
+					if err != nil {
+						return err
+					}
+					if currentTag != originalTag {
+						t.Errorf("stale requests changed schedule-tag from %q to %q", originalTag, currentTag)
+					}
 					return nil
 				},
 			},
 			{
-				ID: "6.24-proppatch-schedule-tag-403", Group: "scheduling", Kind: harness.Negative,
+				ID: "6.24-proppatch-schedule-tag-protected", Group: "scheduling", Kind: harness.Negative,
 				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) && schedulingRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-6-24", "VEVENT")
 					obj := cal + "/sched.ics"
-					if _, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-24"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"}); err != nil {
+					put, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-24"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "scheduling PUT before protected schedule-tag PROPPATCH", put, 200, 201, 204)
+					originalTag, err := scheduleTagProperty(ctx, t, obj)
+					if err != nil {
 						return err
 					}
 					// RFC 6638 §9.3: schedule-tag is a protected property
@@ -478,25 +613,26 @@ func registerScheduling(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					if resp.Status == 207 {
-						ok := false
-						ms, perr := dav.ParseMultistatus(resp.Body)
-						if perr != nil {
-							t.Errorf("207 body not multistatus: %v", perr)
-							return nil
-						}
-						for _, r := range ms.Responses {
-							for _, ps := range r.Propstats {
-								if strings.Contains(ps.Status, "403") {
-									ok = true
-								}
-							}
-						}
-						if !ok {
-							t.Errorf("207 without 403 propstat for protected schedule-tag")
-						}
-					} else if resp.Status != 403 && resp.Status != 409 {
-						t.Errorf("status: got %d, want 207-with-403-propstat or 403/409", resp.Status)
+					r := strictProtectedPropupdateResponse(t, "protected schedule-tag PROPPATCH", obj, resp)
+					if r != nil {
+						strictExpectNo200Propstats(t, "protected schedule-tag PROPPATCH", r)
+						strictExpectFailedPropstat(t, "protected schedule-tag", r, caldavNamespace, "schedule-tag", 403)
+					}
+					strictNoteXMLElement(t, "protected schedule-tag PROPPATCH", resp.Body, davNamespace, "cannot-modify-protected-property")
+					currentTag, err := scheduleTagProperty(ctx, t, obj)
+					if err != nil {
+						return err
+					}
+					if currentTag != originalTag {
+						t.Errorf("protected PROPPATCH changed schedule-tag from %q to %q", originalTag, currentTag)
+					}
+					allprop, _, err := t.Fixtures.Propfind(ctx, obj, "0", true)
+					if err != nil {
+						return err
+					}
+					allR := strictResponse(t, allprop, obj, "schedule-tag allprop")
+					if strictPropstat(allR, caldavNamespace, "schedule-tag", 200) != nil {
+						t.Notef("SHOULD: allprop included protected schedule-tag")
 					}
 					return nil
 				},
@@ -511,17 +647,56 @@ func registerScheduling(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 200, 201, 204)
-					tag := strings.TrimSpace(resp.Headers.Get("Schedule-Tag"))
-					if tag == "" {
-						return nil
-					}
-					del, err := t.Fixtures.Request(ctx, "DELETE", obj, nil, map[string]string{"If-Schedule-Tag-Match": tag})
+					strictExpectStatus(t, "initial scheduling PUT", resp, 200, 201, 204)
+					originalTag, err := scheduleTagProperty(ctx, t, obj)
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(del.Status, 200, 204)
+					tag := strictScheduleTagHeader(t, "initial scheduling PUT", resp, originalTag)
+					if tag == "" {
+						return nil
+					}
+					copyPath := cal + "/copy.ics"
+					copyResp, err := t.Fixtures.Request(ctx, "COPY", obj, nil, map[string]string{"Destination": t.Client.Root() + "/" + copyPath})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "COPY scheduling object", copyResp, 201, 204)
+					t.Fixtures.Track(copyPath)
+					copyTag, err := scheduleTagProperty(ctx, t, copyPath)
+					if err != nil {
+						return err
+					}
+					copyHeaderTag := strictScheduleTagHeader(t, "COPY scheduling object", copyResp, copyTag)
+					if copyHeaderTag != "" && copyTag == originalTag {
+						t.Errorf("direct COPY did not change the organizer's schedule-tag")
+					}
+					movePath := cal + "/moved.ics"
+					moveResp, err := t.Fixtures.Request(ctx, "MOVE", copyPath, nil, map[string]string{"Destination": t.Client.Root() + "/" + movePath})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "MOVE scheduling object", moveResp, 201, 204)
+					t.Fixtures.Track(movePath)
+					moveTag, err := scheduleTagProperty(ctx, t, movePath)
+					if err != nil {
+						return err
+					}
+					moveHeaderTag := strictScheduleTagHeader(t, "MOVE scheduling object", moveResp, moveTag)
+					if moveHeaderTag != "" && moveTag == copyTag {
+						t.Errorf("direct MOVE did not change the organizer's schedule-tag")
+					}
+					del, err := t.Fixtures.Request(ctx, "DELETE", obj, nil, map[string]string{"If-Schedule-Tag-Match": resp.Headers.Get("Schedule-Tag")})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "DELETE with matching Schedule-Tag", del, 200, 204)
 					t.Fixtures.Track(obj)
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 404)
 					return nil
 				},
 			},

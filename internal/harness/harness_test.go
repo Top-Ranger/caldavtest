@@ -3,11 +3,13 @@ package harness
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 )
 
 func testFeatures() *discovery.Features {
@@ -102,6 +104,33 @@ func TestRunErrorAndPanic(t *testing.T) {
 	}
 }
 
+func TestRunFailurePrecedesCaseError(t *testing.T) {
+	for _, probe := range []struct {
+		name string
+		err  error
+	}{
+		{name: "unsupported", err: fixtures.ErrUnsupported},
+		{name: "ordinary error", err: errors.New("case failed")},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			results := &Results{}
+			r := New(Options{Features: testFeatures(), Results: results})
+			r.Register(Group{Name: "g", Cases: []Case{{ID: "failure", Group: "g", Run: func(ctx context.Context, tt *T) error {
+				tt.Errorf("recorded assertion")
+				return probe.err
+			}}}})
+			r.Run(context.Background())
+			items := results.Snapshot()
+			if len(items) != 1 || items[0].Status != StatusFail {
+				t.Fatalf("result = %+v, want FAIL", items)
+			}
+			if !strings.Contains(items[0].Detail, "recorded assertion") || !strings.Contains(items[0].Detail, probe.err.Error()) {
+				t.Fatalf("detail = %q, want assertion and case error", items[0].Detail)
+			}
+		})
+	}
+}
+
 func TestRequiresFuncGating(t *testing.T) {
 	results := &Results{}
 	feats := testFeatures()
@@ -136,11 +165,18 @@ func TestNoFailuresWhenAllPass(t *testing.T) {
 	results := &Results{}
 	r := New(Options{Features: testFeatures(), Results: results})
 	r.Register(Group{Name: "g", Cases: []Case{
-		{ID: "ok", Group: "g", Run: func(ctx context.Context, tt *T) error { return nil }},
+		{ID: "ok", Group: "g", Run: func(ctx context.Context, tt *T) error {
+			tt.Notef("actual status %d", 403)
+			return nil
+		}},
 	}})
 	r.Run(context.Background())
 	if results.HasFailures() {
 		t.Fatal("HasFailures = true, want false")
+	}
+	items := results.Snapshot()
+	if len(items) != 1 || items[0].Detail != "notes: actual status 403" {
+		t.Fatalf("notes not preserved: %+v", items)
 	}
 }
 

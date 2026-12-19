@@ -2,9 +2,11 @@
 
 Guide for humans and AI coding assistants. Read [README.md](README.md) first,
 then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design,
-[docs/ROADMAP.md](docs/ROADMAP.md) for the test plan (18 active sections), and
-[docs/FEATURES.md](docs/FEATURES.md) for the tests already implemented, each
-mapped to its case ID.
+[docs/ROADMAP.md](docs/ROADMAP.md) for the test plan (sections 0–19), and
+[docs/FEATURES.md](docs/FEATURES.md) for the existing case inventory, each
+mapped to its case ID. Roadmap section 19 lists missing tests and existing
+cases that must be tightened; inclusion in FEATURES.md alone does not establish
+strict standards coverage.
 
 ## Rules of the road
 
@@ -62,6 +64,24 @@ Conventions for cases:
 - Assert with `t.ExpectStatus` / `t.ExpectStatusIn` / `t.ExpectHeader` /
   `t.ExpectBodyContains` / `t.ExpectMultistatus` / `t.ExpectHref` /
   `t.ExpectResourcetype`; assertions record failures instead of aborting.
+- For section 19 compliance cases, assert the exact status and named
+  DAV/CS/CALDAV/CARDDAV precondition where the specification defines them.
+  Where rejection is required but no unique status is assigned, require non-2xx
+  with the named XML error when one is specified and record the actual status;
+  do not invent a status or error element. Verify that negative
+  requests cause no state change except specification-defined partial success,
+  and demand atomic rollback only where normative. Handle RFC 7232's verified
+  already-succeeded 2xx exception and validator restriction explicitly; never
+  accept a generic 2xx for a required rejection. Report SHOULD-level checks
+  separately from MUST-level failures and feature-gate MAY/optional behavior.
+  Entries marked **Tighten** replace the older permissive case rather than
+  duplicating it.
+- PROPPATCH property-processing failures use 207 with failing propstat(s), commonly
+  424 for dependent instructions; top-level 403 is for high-level rejection, not
+  the default property-error shape. Compare payload semantics and decoded binary
+  values rather than lexical storage or raw encoded bytes. Controlled DNS/Digest
+  cases use injected resolver/transport fixtures so the suite still needs only a
+  live server and credentials.
 - Golden payloads live in `internal/testdata/data/...` and are loaded with
   `testdata.MustGet("...")`; generated payloads via `ical.EventAt` /
   `vcard.Card`. Add new golden files under `data/<format>/{valid,invalid}/` —

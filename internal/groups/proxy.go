@@ -2,13 +2,14 @@ package groups
 
 import (
 	"context"
-	"regexp"
+	"fmt"
 	"strings"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
+	"caldavtest/internal/ical"
 )
 
 // proxyRequired gates roadmap section 7 (Calendar Proxy) on the
@@ -32,44 +33,43 @@ func ownPrincipal(t *harness.T) string {
 	return "/"
 }
 
-var hrefRe = regexp.MustCompile(`(?i)<(?:[A-Za-z0-9_.-]+:)?href[^>]*>([^<]+)<`)
-
-// hrefsIn extracts all href values from a property's inner XML.
-func hrefsIn(inner string) []string {
-	var out []string
-	for _, m := range hrefRe.FindAllStringSubmatch(inner, -1) {
-		out = append(out, strings.TrimSpace(m[1]))
-	}
-	return out
-}
-
 // proxyChildren PROPFINDs the own principal with Depth:1 and returns the
 // hrefs (as sent, leading slash kept) of the calendar-proxy-read and
 // calendar-proxy-write child principals, per caldav-proxy.txt §5.2.
 func proxyChildren(ctx context.Context, t *harness.T) (read, write string, err error) {
 	p := ownPrincipal(t)
-	ms, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(p, "/"), "1", false, "<D:resourcetype/>")
+	_, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(p, "/"), "1", false, "<D:resourcetype/>")
 	if err != nil {
 		return "", "", err
 	}
-	t.ExpectMultistatus(resp)
-	norm := func(s string) string { return strings.TrimSuffix(strings.ReplaceAll(s, "//", "/"), "/") }
-	own := norm(p)
-	for i := range ms.Responses {
-		r := &ms.Responses[i]
-		if norm(r.Href) == own {
+	if resp.Status != 207 {
+		return "", "", fmt.Errorf("proxy principal PROPFIND returned HTTP %d", resp.Status)
+	}
+	root, err := strictParseXML(resp.Body)
+	if err != nil {
+		return "", "", err
+	}
+	own := strictXMLResponse(root, p)
+	for _, response := range strictXMLChildren(root, davNamespace, "response") {
+		if response == own {
 			continue
 		}
-		prop := r.Prop()
-		if prop == nil || !prop.HasResourcetype("principal") {
+		resourcetype := strictXMLProperty(response, davNamespace, "resourcetype", 200)
+		if strictXMLFirst(resourcetype, davNamespace, "principal") == nil {
 			continue
 		}
-		folded := normalizeWS(prop.InnerXML)
-		if strings.Contains(folded, "calendar-proxy-read") && read == "" {
-			read = r.Href
+		href := collectionHref(response)
+		if strictXMLFirst(resourcetype, calendarserverNS, "calendar-proxy-read") != nil {
+			if read != "" {
+				t.Errorf("multiple calendar-proxy-read child principals found")
+			}
+			read = href
 		}
-		if strings.Contains(folded, "calendar-proxy-write") && write == "" {
-			write = r.Href
+		if strictXMLFirst(resourcetype, calendarserverNS, "calendar-proxy-write") != nil {
+			if write != "" {
+				t.Errorf("multiple calendar-proxy-write child principals found")
+			}
+			write = href
 		}
 	}
 	return read, write, nil
@@ -77,21 +77,70 @@ func proxyChildren(ctx context.Context, t *harness.T) (read, write string, err e
 
 // groupMembers reads DAV:group-member-set of a proxy principal.
 func groupMembers(ctx context.Context, t *harness.T, proxyHref string) ([]string, error) {
-	ms, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(proxyHref, "/"), "0", false, "<D:group-member-set/>")
+	_, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(proxyHref, "/"), "0", false, "<D:group-member-set/>")
 	if err != nil {
 		return nil, err
 	}
 	if resp.Status != 207 {
-		return nil, nil
+		return nil, fmt.Errorf("group-member-set PROPFIND returned HTTP %d", resp.Status)
 	}
-	for i := range ms.Responses {
-		for _, ps := range ms.Responses[i].Propstats {
-			if strings.Contains(ps.Status, "200") && strings.Contains(ps.Prop.InnerXML, "group-member-set") {
-				return hrefsIn(ps.Prop.InnerXML), nil
-			}
+	root, err := strictParseXML(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	property := strictXMLProperty(strictXMLResponse(root, proxyHref), davNamespace, "group-member-set", 200)
+	if property == nil {
+		return nil, fmt.Errorf("group-member-set missing from successful PROPFIND for %s", proxyHref)
+	}
+	seen := map[string]bool{}
+	var members []string
+	for _, href := range strictXMLChildren(property, davNamespace, "href") {
+		value := strictXMLText(href)
+		if value == "" {
+			t.Errorf("group-member-set contains an empty href")
+			continue
 		}
+		canonical := strictHrefPath(value)
+		if seen[canonical] {
+			t.Errorf("group-member-set contains duplicate href %s", value)
+			continue
+		}
+		seen[canonical] = true
+		members = append(members, value)
 	}
-	return nil, nil
+	return members, nil
+}
+
+func proxyForHrefs(ctx context.Context, t *harness.T, principal, property string) ([]string, bool, error) {
+	_, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(principal, "/"), "0", false, `<CS:`+property+` xmlns:CS="`+csNS+`"/>`)
+	if err != nil {
+		return nil, false, err
+	}
+	if resp.Status != 207 {
+		return nil, false, fmt.Errorf("%s PROPFIND returned HTTP %d", property, resp.Status)
+	}
+	root, err := strictParseXML(resp.Body)
+	if err != nil {
+		return nil, false, err
+	}
+	response := strictXMLResponse(root, principal)
+	success := strictXMLProperty(response, calendarserverNS, property, 200)
+	missing := strictXMLProperty(response, calendarserverNS, property, 404)
+	if success == nil && missing == nil || success != nil && missing != nil {
+		return nil, false, fmt.Errorf("%s has an invalid propstat shape", property)
+	}
+	if missing != nil {
+		return nil, false, nil
+	}
+	var hrefs []string
+	for _, href := range strictXMLChildren(success, davNamespace, "href") {
+		value := strictXMLText(href)
+		if value == "" {
+			return nil, false, fmt.Errorf("%s contains an empty href", property)
+		}
+		hrefs = append(hrefs, value)
+	}
+	return hrefs, true, nil
 }
 
 // setGroupMembers PROPPATCHes DAV:group-member-set on a proxy principal.
@@ -105,6 +154,19 @@ func setGroupMembers(ctx context.Context, t *harness.T, proxyHref string, member
 	return t.Fixtures.Request(ctx, "PROPPATCH", strings.TrimPrefix(proxyHref, "/"), body, nil)
 }
 
+func strictSetGroupMembers(ctx context.Context, t *harness.T, proxyHref string, members []string) (bool, error) {
+	resp, err := setGroupMembers(ctx, t, proxyHref, members)
+	if err != nil {
+		return false, err
+	}
+	if !strictExpectStatus(t, "group-member-set PROPPATCH", resp, 207) {
+		return false, nil
+	}
+	ms := t.ExpectMultistatus(resp)
+	r := strictResponse(t, ms, proxyHref, "group-member-set PROPPATCH")
+	return strictExpectPropstat(t, "group-member-set PROPPATCH", r, davNamespace, "group-member-set", 200), nil
+}
+
 // removeGroupMember rewrites DAV:group-member-set of a proxy principal
 // without the given member href.
 func removeGroupMember(ctx context.Context, t *harness.T, proxyHref, member string) error {
@@ -114,12 +176,18 @@ func removeGroupMember(ctx context.Context, t *harness.T, proxyHref, member stri
 	}
 	updated := make([]string, 0, len(members))
 	for _, m := range members {
-		if m != member {
+		if !strictSameHref(m, member) {
 			updated = append(updated, m)
 		}
 	}
-	_, err = setGroupMembers(ctx, t, proxyHref, updated)
-	return err
+	ok, err := strictSetGroupMembers(ctx, t, proxyHref, updated)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("group-member-set removal was rejected")
+	}
+	return nil
 }
 
 // registerProxy wires roadmap section 7 (Calendar Proxy, Apple caldav-proxy
@@ -135,26 +203,25 @@ func registerProxy(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					// caldav-proxy.txt §5.2: a principal must also be a collection.
 					p := ownPrincipal(t)
-					ms, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(p, "/"), "0", false, "<D:resourcetype/>")
+					_, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(p, "/"), "0", false, "<D:resourcetype/>")
 					if err != nil {
 						return err
 					}
-					t.ExpectMultistatus(resp)
-					r := ms.FindHrefSuffix(p)
-					if r == nil {
-						r = ms.FindHrefSuffix("/" + strings.TrimPrefix(p, "/"))
-					}
-					if r == nil && len(ms.Responses) > 0 {
-						r = &ms.Responses[0]
-					}
-					if r == nil || r.Prop() == nil {
-						t.Errorf("principal %s not found in PROPFIND response", p)
+					strictExpectStatus(t, "principal resourcetype PROPFIND", resp, 207)
+					root, err := strictParseXML(resp.Body)
+					if err != nil {
+						t.Errorf("principal resourcetype returned malformed XML: %v", err)
 						return nil
 					}
-					if !r.Prop().HasResourcetype("principal") {
+					resourcetype := strictXMLProperty(strictXMLResponse(root, p), davNamespace, "resourcetype", 200)
+					if resourcetype == nil {
+						t.Errorf("principal %s not found with a successful resourcetype propstat", p)
+						return nil
+					}
+					if strictXMLFirst(resourcetype, davNamespace, "principal") == nil {
 						t.Errorf("principal resourcetype missing DAV:principal")
 					}
-					if !r.Prop().HasResourcetype("collection") {
+					if strictXMLFirst(resourcetype, davNamespace, "collection") == nil {
 						t.Errorf("principal resourcetype missing DAV:collection (caldav-proxy.txt §5.2)")
 					}
 					return nil
@@ -189,32 +256,34 @@ func registerProxy(r *harness.Runner) {
 					// propstat with a well-formed href list, or a 404 propstat
 					// when the principal is not a proxy.
 					p := ownPrincipal(t)
-					ms, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(p, "/"), "0", false,
+					_, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(p, "/"), "0", false,
 						`<CS:calendar-proxy-read-for xmlns:CS="`+csNS+`"/>`,
 						`<CS:calendar-proxy-write-for xmlns:CS="`+csNS+`"/>`)
 					if err != nil {
 						return err
 					}
-					t.ExpectMultistatus(resp)
+					strictExpectStatus(t, "proxy-for PROPFIND", resp, 207)
+					root, err := strictParseXML(resp.Body)
+					if err != nil {
+						t.Errorf("proxy-for PROPFIND returned malformed XML: %v", err)
+						return nil
+					}
+					response := strictXMLResponse(root, p)
 					for _, prop := range []string{"calendar-proxy-read-for", "calendar-proxy-write-for"} {
-						found := false
-						for i := range ms.Responses {
-							for _, ps := range ms.Responses[i].Propstats {
-								if !strings.Contains(ps.Prop.InnerXML, prop) {
-									continue
-								}
-								if strings.Contains(ps.Status, "200") {
-									if len(hrefsIn(ps.Prop.InnerXML)) == 0 {
-										t.Errorf("%s returned 200 without a well-formed href list", prop)
-									}
-									found = true
-								} else if strings.Contains(ps.Status, "404") {
-									found = true
-								}
-							}
+						success := strictXMLProperty(response, calendarserverNS, prop, 200)
+						missing := strictXMLProperty(response, calendarserverNS, prop, 404)
+						if success == nil && missing == nil || success != nil && missing != nil {
+							t.Errorf("%s must have exactly one 200 or 404 propstat", prop)
+							continue
 						}
-						if !found {
-							t.Errorf("%s missing from response or returned an unexpected propstat status", prop)
+						if success == nil {
+							continue
+						}
+						for _, href := range strictXMLChildren(success, davNamespace, "href") {
+							value := strictXMLText(href)
+							if _, valid := strictHTTPURL(value); !valid {
+								t.Errorf("%s contains invalid principal URL %q", prop, value)
+							}
 						}
 					}
 					return nil
@@ -255,13 +324,9 @@ func registerProxy(r *harness.Runner) {
 					if !found {
 						updated = append(updated, user2)
 					}
-					resp, err := setGroupMembers(ctx, t, write, updated)
-					if err != nil {
+					ok, err := strictSetGroupMembers(ctx, t, write, updated)
+					if err != nil || !ok {
 						return err
-					}
-					if resp.Status < 200 || resp.Status >= 300 {
-						t.Errorf("PROPPATCH group-member-set: status %d, want 2xx", resp.Status)
-						return nil
 					}
 					after, err := groupMembers(ctx, t, write)
 					if err != nil {
@@ -315,8 +380,12 @@ func registerProxy(r *harness.Runner) {
 					if !found {
 						updated = append(updated, user2)
 					}
-					if _, err := setGroupMembers(ctx, t, write, updated); err != nil {
+					ok, err := strictSetGroupMembers(ctx, t, write, updated)
+					if err != nil {
 						return err
+					}
+					if !ok {
+						return nil
 					}
 					owner := ownPrincipal(t)
 					resp, err := t.Client2.Do(ctx, client.Request{
@@ -330,40 +399,19 @@ func registerProxy(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 207)
-					ms, perr := dav.ParseMultistatus(resp.Body)
-					if perr != nil {
-						t.Errorf("parse: %v", perr)
+					strictExpectStatus(t, "user2 reverse proxy membership PROPFIND", resp, 207)
+					root, err := strictParseXML(resp.Body)
+					if err != nil {
+						t.Errorf("user2 reverse proxy membership returned malformed XML: %v", err)
 						return nil
 					}
-					normWrite := strings.TrimSuffix(write, "/")
-					inMembership := false
-					writeForOwner := false
-					for i := range ms.Responses {
-						for _, ps := range ms.Responses[i].Propstats {
-							if !strings.Contains(ps.Status, "200") {
-								continue
-							}
-							if strings.Contains(ps.Prop.InnerXML, "group-membership") {
-								for _, h := range hrefsIn(ps.Prop.InnerXML) {
-									if strings.TrimSuffix(h, "/") == normWrite {
-										inMembership = true
-									}
-								}
-							}
-							if strings.Contains(ps.Prop.InnerXML, "calendar-proxy-write-for") {
-								for _, h := range hrefsIn(ps.Prop.InnerXML) {
-									if strings.TrimSuffix(h, "/") == strings.TrimSuffix(owner, "/") {
-										writeForOwner = true
-									}
-								}
-							}
-						}
-					}
-					if !inMembership {
+					response := strictXMLResponse(root, user2)
+					membership := strictXMLProperty(response, davNamespace, "group-membership", 200)
+					writeFor := strictXMLProperty(response, calendarserverNS, "calendar-proxy-write-for", 200)
+					if !strictHrefSetContains(strictXMLHrefs(membership), write) {
 						t.Errorf("user2 DAV:group-membership does not contain owner proxy-write URI %s", write)
 					}
-					if !writeForOwner {
+					if !strictHrefSetContains(strictXMLHrefs(writeFor), owner) {
 						t.Errorf("user2 CS:calendar-proxy-write-for does not list owner %s", owner)
 					}
 					return nil
@@ -404,8 +452,12 @@ func registerProxy(r *harness.Runner) {
 					if !found {
 						updated = append(updated, user2)
 					}
-					if _, err := setGroupMembers(ctx, t, write, updated); err != nil {
+					ok, err := strictSetGroupMembers(ctx, t, write, updated)
+					if err != nil {
 						return err
+					}
+					if !ok {
+						return nil
 					}
 					cal := mkCal(ctx, t, "cal-7-6", "VEVENT")
 					evt := icalEvent("proxy-7-6@caldavtest.local", "20260603T100000Z", "20260603T110000Z", "proxy write event")
@@ -419,19 +471,15 @@ func registerProxy(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					if put.Status != 201 && put.Status != 204 && put.Status != 200 {
-						t.Errorf("proxy-write delegate PUT: status %d, want 201", put.Status)
-						return nil
-					}
+					strictExpectStatus(t, "proxy-write delegate PUT", put, 200, 201, 204)
 					t.Fixtures.Track(obj)
-					ms, resp, err := t.Fixtures.Propfind(ctx, obj, "0", false, `<C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					get, err := t.Fixtures.GET(ctx, obj)
 					if err != nil {
 						return err
 					}
-					t.ExpectMultistatus(resp)
-					r := ms.FindHrefSuffix("/" + obj)
-					if r == nil || r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "proxy write event") {
-						t.Errorf("event not readable back via calendar-data after proxy-write PUT")
+					strictExpectStatus(t, "owner GET after proxy-write PUT", get, 200)
+					if !ical.EqualUnordered(get.Body, evt) {
+						t.Errorf("proxy-write PUT did not store the expected calendar data")
 					}
 					return nil
 				},
@@ -471,8 +519,12 @@ func registerProxy(r *harness.Runner) {
 					if !found {
 						updated = append(updated, user2)
 					}
-					if _, err := setGroupMembers(ctx, t, read, updated); err != nil {
+					ok, err := strictSetGroupMembers(ctx, t, read, updated)
+					if err != nil {
 						return err
+					}
+					if !ok {
+						return nil
 					}
 					cal := mkCal(ctx, t, "cal-7-7", "VEVENT")
 					obj := cal + "/event-7-7.ics"
@@ -484,20 +536,31 @@ func registerProxy(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					if g.Status != 200 {
-						t.Errorf("proxy-read delegate GET: status %d, want 200", g.Status)
+					strictExpectStatus(t, "proxy-read delegate GET", g, 200)
+					if !ical.EqualUnordered(g.Body, evt) {
+						t.Errorf("proxy-read delegate GET returned different calendar data")
 					}
 					pf, err := t.Client2.Do(ctx, client.Request{
 						Method:  "PROPFIND",
 						Path:    "/" + obj,
-						Body:    dav.PropfindBody(false, "<D:getetag/>", `<C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav"/>`),
+						Body:    dav.PropfindBody(false, "<D:getetag/>", "<D:current-user-privilege-set/>", `<C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav"/>`),
 						Headers: map[string]string{"Depth": "0"},
 					})
 					if err != nil {
 						return err
 					}
-					if pf.Status != 207 {
-						t.Errorf("proxy-read delegate PROPFIND: status %d, want 207", pf.Status)
+					strictExpectStatus(t, "proxy-read delegate PROPFIND", pf, 207)
+					root, err := strictParseXML(pf.Body)
+					if err != nil {
+						t.Errorf("proxy-read PROPFIND returned malformed XML: %v", err)
+						return nil
+					}
+					privileges := strictXMLProperty(strictXMLResponse(root, obj), davNamespace, "current-user-privilege-set", 200)
+					if strictXMLFirst(privileges, davNamespace, "read") == nil {
+						t.Errorf("proxy-read delegate lacks DAV:read on %s", obj)
+					}
+					if strictXMLFirst(privileges, davNamespace, "write") != nil {
+						t.Notef("read-only proxy profile also advertises DAV:write; operation denial is tested separately")
 					}
 					return nil
 				},
@@ -538,27 +601,51 @@ func registerProxy(r *harness.Runner) {
 					if !found {
 						updated = append(updated, user2)
 					}
-					if _, err := setGroupMembers(ctx, t, write, updated); err != nil {
-						return err
-					}
-					resp, err := t.Client2.Do(ctx, client.Request{
-						Method:  "PROPFIND",
-						Path:    strings.TrimPrefix(t.Feats.ScheduleOutboxURL, "/"),
-						Body:    dav.PropfindBody(false, "<D:current-user-privilege-set/>"),
-						Headers: map[string]string{"Depth": "0"},
-					})
+					ok, err := strictSetGroupMembers(ctx, t, write, updated)
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 207)
-					if !strings.Contains(normalizeWS(string(resp.Body)), "schedule") {
-						t.Errorf("current-user-privilege-set on owner outbox lacks CALDAV:schedule for proxy-write delegate")
+					if !ok {
+						return nil
+					}
+					if t.Feats.ScheduleInboxURL == "" {
+						t.Errorf("scheduling Inbox URL was not discovered")
+					}
+					for _, resource := range []string{t.Feats.ScheduleInboxURL, t.Feats.ScheduleOutboxURL} {
+						if resource == "" {
+							continue
+						}
+						resp, err := t.Client2.Do(ctx, client.Request{
+							Method:  "PROPFIND",
+							Path:    resource,
+							Body:    dav.PropfindBody(false, "<D:current-user-privilege-set/>"),
+							Headers: map[string]string{"Depth": "0"},
+						})
+						if err != nil {
+							return err
+						}
+						strictExpectStatus(t, "proxy-write privilege PROPFIND on "+resource, resp, 207)
+						root, err := strictParseXML(resp.Body)
+						if err != nil {
+							t.Errorf("proxy-write privilege response returned malformed XML: %v", err)
+							continue
+						}
+						privileges := strictXMLProperty(strictXMLResponse(root, resource), davNamespace, "current-user-privilege-set", 200)
+						if privileges == nil {
+							t.Errorf("%s omitted successful DAV:current-user-privilege-set", resource)
+							continue
+						}
+						for _, want := range []struct{ space, local string }{{davNamespace, "read"}, {davNamespace, "write"}, {caldavNamespace, "schedule"}} {
+							if strictXMLFirst(privileges, want.space, want.local) == nil {
+								t.Errorf("%s lacks {%s}%s for proxy-write delegate", resource, want.space, want.local)
+							}
+						}
 					}
 					return nil
 				},
 			},
 			{
-				ID: "7.9-proxy-read-put-403", Group: "calendar-proxy", Kind: harness.Negative,
+				ID: "7.9-proxy-read-put-denied", Group: "calendar-proxy", Kind: harness.Negative,
 				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
 				Run: func(ctx context.Context, t *harness.T) error {
 					// §5.4: DAV:write is granted only to read-write proxies; a
@@ -599,8 +686,12 @@ func registerProxy(r *harness.Runner) {
 					if !found {
 						updated = append(updated, user2)
 					}
-					if _, err := setGroupMembers(ctx, t, read, updated); err != nil {
+					ok, err := strictSetGroupMembers(ctx, t, read, updated)
+					if err != nil {
 						return err
+					}
+					if !ok {
+						return nil
 					}
 					cal := mkCal(ctx, t, "cal-7-9", "VEVENT")
 					evt := icalEvent("proxy-7-9@caldavtest.local", "20260605T100000Z", "20260605T110000Z", "should be refused")
@@ -613,12 +704,18 @@ func registerProxy(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 403)
+					strictExpectNeedPrivileges(t, "read-only proxy PUT", resp)
+					obj := cal + "/event-7-9.ics"
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 404)
 					return nil
 				},
 			},
 			{
-				ID: "7.10-non-proxy-principal-403", Group: "calendar-proxy", Kind: harness.Negative,
+				ID: "7.10-non-proxy-principal-denied", Group: "calendar-proxy", Kind: harness.Negative,
 				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
 				Run: func(ctx context.Context, t *harness.T) error {
 					// §5.4: all-or-nothing — a principal in no proxy group is
@@ -657,12 +754,17 @@ func registerProxy(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(pf.Status, 403)
+					strictExpectNeedPrivileges(t, "non-proxy PROPFIND", pf)
 					g, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: "/" + obj})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(g.Status, 403)
+					strictExpectNeedPrivileges(t, "non-proxy GET", g)
+					ownerGet, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "owner object after non-proxy denials", ownerGet, 200)
 					return nil
 				},
 			},
@@ -700,8 +802,12 @@ func registerProxy(r *harness.Runner) {
 					if !found {
 						updated = append(updated, user2)
 					}
-					if _, err := setGroupMembers(ctx, t, write, updated); err != nil {
+					ok, err := strictSetGroupMembers(ctx, t, write, updated)
+					if err != nil {
 						return err
+					}
+					if !ok {
+						return nil
 					}
 					cal := mkCal(ctx, t, "cal-7-11", "VEVENT")
 					obj := cal + "/event-7-11.ics"
@@ -713,12 +819,7 @@ func registerProxy(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					if g.Status == 403 {
-						// grant did not take effect on this server; still
-						// verify the removal keeps access revoked below.
-					} else if g.Status != 200 {
-						t.Errorf("proxy-write delegate GET before removal: status %d, want 200", g.Status)
-					}
+					strictExpectStatus(t, "proxy-write delegate GET before removal", g, 200)
 					// revoke
 					if err := removeGroupMember(ctx, t, write, user2); err != nil {
 						return err
@@ -732,17 +833,23 @@ func registerProxy(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(g2.Status, 403)
+					strictExpectNeedPrivileges(t, "GET after proxy membership removal", g2)
+					ownerGet, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "owner object after proxy membership removal", ownerGet, 200)
 					return nil
 				},
 			},
 			{
-				ID: "7.12-non-owner-proppatch-proxy-principal-403", Group: "calendar-proxy", Kind: harness.Negative,
+				ID: "7.12-non-owner-proppatch-proxy-principal-denied", Group: "calendar-proxy", Kind: harness.Negative,
 				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
 				Run: func(ctx context.Context, t *harness.T) error {
 					// only the owner may modify the proxy principal's
 					// DAV:group-member-set; user2's PROPPATCH must be refused.
 					user2, err := user2Principal(ctx, t)
+
 					if err != nil {
 						return err
 					}
@@ -757,6 +864,10 @@ func registerProxy(r *harness.Runner) {
 						t.Errorf("no calendar-proxy-write child principal found")
 						return nil
 					}
+					members, err := groupMembers(ctx, t, write)
+					if err != nil {
+						return err
+					}
 					body := []byte(`<?xml version="1.0" encoding="utf-8"?><D:propertyupdate xmlns:D="DAV:">` +
 						`<D:set><D:prop><D:group-member-set><D:href>` + user2 + `</D:href></D:group-member-set></D:prop></D:set></D:propertyupdate>`)
 					resp, err := t.Client2.Do(ctx, client.Request{
@@ -767,49 +878,75 @@ func registerProxy(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 403)
-					return nil
-				},
-			},
-			{
-				ID: "7.13-proppatch-proxy-write-for-protected-403", Group: "calendar-proxy", Kind: harness.Negative,
-				Requires: []string{"calendar-proxy"}, RequiresFunc: proxyRequired,
-				Run: func(ctx context.Context, t *harness.T) error {
-					// §5.3: CS:calendar-proxy-write-for is protected; a direct
-					// PROPPATCH must be refused (403, or a 403 propstat in 207).
-					p := ownPrincipal(t)
-					body := []byte(`<?xml version="1.0" encoding="utf-8"?>` +
-						`<D:propertyupdate xmlns:D="DAV:" xmlns:CS="` + csNS + `">` +
-						`<D:set><D:prop><CS:calendar-proxy-write-for><D:href>` + p + `</D:href></CS:calendar-proxy-write-for></D:prop></D:set></D:propertyupdate>`)
-					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", strings.TrimPrefix(p, "/"), body, nil)
+					switch resp.Status {
+					case 403:
+						strictExpectNeedPrivileges(t, "non-owner group-member-set PROPPATCH", resp)
+					case 207:
+						ms := t.ExpectMultistatus(resp)
+						r := strictResponse(t, ms, write, "non-owner group-member-set PROPPATCH")
+						ps := strictPropstat(r, davNamespace, "group-member-set")
+						if ps == nil {
+							t.Errorf("non-owner group-member-set PROPPATCH omitted its propstat")
+						} else if code, statusErr := dav.StatusCode(ps.Status); statusErr != nil || code >= 200 && code < 300 {
+							t.Errorf("non-owner group-member-set update was not refused: status %q, error %v", ps.Status, statusErr)
+						}
+					default:
+						t.Errorf("non-owner group-member-set PROPPATCH returned HTTP %d, want 403 or 207 with a failing propstat", resp.Status)
+					}
+					after, err := groupMembers(ctx, t, write)
 					if err != nil {
 						return err
 					}
-					if resp.Status == 207 {
-						ms, perr := dav.ParseMultistatus(resp.Body)
-						if perr != nil {
-							t.Errorf("parse: %v", perr)
-							return nil
-						}
-						refused := false
-						for i := range ms.Responses {
-							for _, ps := range ms.Responses[i].Propstats {
-								if strings.Contains(ps.Status, "403") && strings.Contains(ps.Prop.InnerXML, "calendar-proxy-write-for") {
-									refused = true
-								}
-							}
-						}
-						if !refused {
-							t.Errorf("PROPPATCH of protected CS:calendar-proxy-write-for not refused with 403 propstat")
-						}
-						return nil
+					if !strictHrefSetEqual(members, after) {
+						t.Errorf("unauthorized group-member-set update changed the member set")
 					}
-					t.ExpectStatus(resp.Status, 403)
 					return nil
 				},
 			},
 			{
-				ID: "7.14-group-member-non-principal-400", Group: "calendar-proxy", Kind: harness.Negative,
+				ID: "7.13-proppatch-proxy-for-protected", Group: "calendar-proxy", Kind: harness.Negative,
+				Requires: []string{"calendar-proxy"}, RequiresFunc: proxyRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					p := ownPrincipal(t)
+					for _, property := range []string{"calendar-proxy-read-for", "calendar-proxy-write-for"} {
+						before, beforePresent, err := proxyForHrefs(ctx, t, p, property)
+						if err != nil {
+							return err
+						}
+						body := []byte(`<?xml version="1.0" encoding="utf-8"?>` +
+							`<D:propertyupdate xmlns:D="DAV:" xmlns:CS="` + csNS + `">` +
+							`<D:set><D:prop><CS:` + property + `><D:href>` + p + `</D:href></CS:` + property + `></D:prop></D:set></D:propertyupdate>`)
+						resp, err := t.Fixtures.Request(ctx, "PROPPATCH", strings.TrimPrefix(p, "/"), body, nil)
+						if err != nil {
+							return err
+						}
+						r := strictProtectedPropupdateResponse(t, "protected "+property+" PROPPATCH", p, resp)
+						if r != nil {
+							ps := strictPropstat(r, calendarserverNS, property)
+							if ps == nil {
+								t.Errorf("protected %s PROPPATCH omitted its propstat", property)
+							} else if code, statusErr := dav.StatusCode(ps.Status); statusErr != nil {
+								t.Errorf("protected %s propstat: %v", property, statusErr)
+							} else if code >= 200 && code < 300 {
+								t.Errorf("protected %s unexpectedly succeeded with propstat %d", property, code)
+							} else if code != 403 {
+								t.Notef("protected %s failure used propstat %d instead of the usual 403", property, code)
+							}
+						}
+						strictNoteXMLElement(t, "protected "+property+" PROPPATCH", resp.Body, davNamespace, "cannot-modify-protected-property")
+						after, afterPresent, err := proxyForHrefs(ctx, t, p, property)
+						if err != nil {
+							return err
+						}
+						if beforePresent != afterPresent || !strictHrefSetEqual(before, after) {
+							t.Errorf("protected PROPPATCH changed %s", property)
+						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "7.14-group-member-non-principal", Group: "calendar-proxy", Kind: harness.Negative,
 				Requires: []string{"calendar-proxy"}, RequiresFunc: proxyRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					// group-member-set entries must be principals; a non-
@@ -832,7 +969,28 @@ func registerProxy(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 409)
+					if !strictExpectStatus(t, "non-principal group-member-set PROPPATCH", resp, 207) {
+						return nil
+					}
+					ms := t.ExpectMultistatus(resp)
+					r := strictResponse(t, ms, write, "non-principal group-member-set PROPPATCH")
+					ps := strictPropstat(r, davNamespace, "group-member-set")
+					if ps == nil {
+						t.Errorf("non-principal group-member-set PROPPATCH omitted its propstat")
+					} else if code, statusErr := dav.StatusCode(ps.Status); statusErr != nil {
+						t.Errorf("non-principal group-member-set propstat: %v", statusErr)
+					} else if code >= 200 && code < 300 {
+						t.Errorf("non-principal group member unexpectedly succeeded with propstat %d", code)
+					} else {
+						t.Notef("non-principal group-member-set failure used propstat %d", code)
+					}
+					after, err := groupMembers(ctx, t, write)
+					if err != nil {
+						return err
+					}
+					if !strictHrefSetEqual(members, after) {
+						t.Errorf("rejected group-member-set update changed the old member set: before %v, after %v", members, after)
+					}
 					return nil
 				},
 			},
@@ -853,7 +1011,7 @@ func registerProxy(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "7.16-allprop-omits-proxy-for", Group: "calendar-proxy", Kind: harness.Negative,
+				ID: "7.16-allprop-proxy-for", Group: "calendar-proxy", Kind: harness.Positive,
 				Requires: []string{"calendar-proxy"}, RequiresFunc: proxyRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					// §5.3: CS:calendar-proxy-read-for/-write-for SHOULD NOT
@@ -863,14 +1021,14 @@ func registerProxy(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectMultistatus(resp)
+					strictExpectStatus(t, "proxy-for allprop", resp, 207)
 					if ms == nil {
 						return nil
 					}
-					folded := normalizeWS(string(resp.Body))
+					r := strictResponse(t, ms, p, "proxy-for allprop")
 					for _, prop := range []string{"calendar-proxy-read-for", "calendar-proxy-write-for"} {
-						if strings.Contains(folded, prop) {
-							t.Errorf("allprop on principal returned protected %s (§5.3: SHOULD NOT appear in allprop)", prop)
+						if strictPropstat(r, calendarserverNS, prop, 200) != nil {
+							t.Notef("SHOULD NOT: allprop on principal returned CS:%s", prop)
 						}
 					}
 					return nil

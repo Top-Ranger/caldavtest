@@ -10,6 +10,7 @@ import (
 	"caldavtest/internal/dav"
 	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
+	"caldavtest/internal/ical"
 )
 
 const strictAttendeeLimitFixtureCap = 32
@@ -200,6 +201,82 @@ func strictAttendeeLimitAllpropNote(ctx context.Context, t *harness.T, path stri
 	return nil
 }
 
+func strictRunAttendeeLimitExceeded(ctx context.Context, t *harness.T) error {
+	fixture, err := strictCreateAttendeeLimitFixture(ctx, t, "attendee-exceeded")
+	if err != nil {
+		return err
+	}
+	defer strictCleanupSecondUserSchedulingCalendar(ctx, t, fixture.CalendarPath)
+	baselineUID := fmt.Sprintf("strict-attendee-baseline-%x@caldavtest.local", t.Fixtures.RNG().Uint64())
+	baselineBody := strictAttendeeLimitBody(baselineUID, fixture.Organizer, fixture.Attendee, fixture.Limit, fixture.Limit)
+	baselinePath := fixtures.JoinPath(fixture.CalendarPath, "baseline.ics")
+	resp, err := strictPutSecondUserSchedulingObject(ctx, t, baselinePath, baselineBody)
+	if err != nil {
+		return err
+	}
+	if resp.Status != 201 {
+		return fmt.Errorf("valid exact-limit baseline PUT returned HTTP %d, want 201", resp.Status)
+	}
+	baseline, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: baselinePath})
+	if err != nil {
+		return err
+	}
+	if baseline.Status != 200 {
+		return fmt.Errorf("valid exact-limit baseline GET returned HTTP %d", baseline.Status)
+	}
+	strictExpectAttendeeInstanceCounts(t, "valid exact-limit baseline", baseline.Body, 2, fixture.Limit)
+	before, err := strictDefaultCalendarObjectState(ctx, t)
+	if err != nil {
+		return err
+	}
+	added := strictTrackCalendarChanges(t, fixture.DeliveryState, before)
+	if len(added) != 1 {
+		t.Errorf("valid exact-limit baseline created %d attendee objects, want 1", len(added))
+	}
+	createUID := fmt.Sprintf("strict-attendee-exceeded-%x@caldavtest.local", t.Fixtures.RNG().Uint64())
+	for _, probe := range []struct {
+		name   string
+		path   string
+		uid    string
+		create bool
+	}{
+		{name: "create", path: fixtures.JoinPath(fixture.CalendarPath, "exceeded.ics"), uid: createUID, create: true},
+		{name: "overwrite", path: baselinePath, uid: baselineUID},
+	} {
+		body := strictAttendeeLimitBody(probe.uid, fixture.Organizer, fixture.Attendee, fixture.Limit, fixture.Limit+1)
+		resp, err := strictPutSecondUserSchedulingObject(ctx, t, probe.path, body)
+		if err != nil {
+			return err
+		}
+		label := "above-limit attendee " + probe.name
+		strictExpectErrorIn(t, label, resp, caldavNamespace, "max-attendees-per-instance", 403, 409)
+		after, err := strictDefaultCalendarObjectState(ctx, t)
+		if err != nil {
+			return err
+		}
+		strictExpectCalendarObjectState(t, label, before, after)
+		stored, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: probe.path})
+		if err != nil {
+			return err
+		}
+		if probe.create {
+			if stored.Status != 404 {
+				t.Errorf("%s: target GET returned HTTP %d, want 404", label, stored.Status)
+			}
+			continue
+		}
+		if stored.Status != 200 {
+			t.Errorf("%s: source GET returned HTTP %d, want 200", label, stored.Status)
+			continue
+		}
+		if !ical.EqualUnordered(baseline.Body, stored.Body) {
+			t.Errorf("%s: source calendar object changed semantically", label)
+		}
+		strictExpectAttendeeInstanceCounts(t, label+" preserved source", stored.Body, 2, fixture.Limit)
+	}
+	return nil
+}
+
 func registerStrictLimits(r *harness.Runner) {
 	r.Register(harness.Group{
 		Name: "strict-limits",
@@ -249,6 +326,11 @@ func registerStrictLimits(r *harness.Runner) {
 					}
 					return nil
 				},
+			},
+			{
+				ID: "19d.6-max-attendees-exceeded", Group: "strict-limits", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: strictSchedulingObjectRequired,
+				Run: strictRunAttendeeLimitExceeded,
 			},
 		},
 	})

@@ -27,6 +27,41 @@ func TestStrictAttendeeLimitPerInstance(t *testing.T) {
 	}
 }
 
+func TestStrictAttendeeExceededEndToEnd(t *testing.T) {
+	for _, probe := range []struct {
+		name         string
+		limit        int
+		accept       bool
+		want         harness.Status
+		wantDetail   string
+		wantRejected int
+		wantDelivery int
+	}{
+		{name: "compliant", limit: 2, want: harness.StatusPass, wantRejected: 2, wantDelivery: 1},
+		{name: "accepted invalid writes fail", limit: 2, accept: true, want: harness.StatusFail, wantDelivery: 3},
+		{name: "absent property skips", want: harness.StatusSkip, wantDetail: "does not define"},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			fake, items := runStrictSchedulingFakeCase(t, "19d.6-max-attendees-exceeded", func(fake *strictSchedulingFake) {
+				fake.secondUser = true
+				fake.maxAttendees = probe.limit
+				fake.acceptLimitInvalid = probe.accept
+			})
+			if len(items) != 1 || items[0].Status != probe.want || probe.wantDetail != "" && !strings.Contains(items[0].Detail, probe.wantDetail) {
+				t.Fatalf("attendee exceeded result = %+v, want %s containing %q", items, probe.want, probe.wantDetail)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if fake.rejected != probe.wantRejected || fake.deliveries != probe.wantDelivery {
+				t.Fatalf("rejected=%d deliveries=%d; want %d and %d", fake.rejected, fake.deliveries, probe.wantRejected, probe.wantDelivery)
+			}
+			if len(fake.calendars) != 1 || !fake.calendars["/calendars/original"] || len(fake.objects) != 0 {
+				t.Fatalf("attendee-limit fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+			}
+		})
+	}
+}
+
 func TestStrictAttendeeBoundaryEndToEnd(t *testing.T) {
 	for _, probe := range []struct {
 		name         string

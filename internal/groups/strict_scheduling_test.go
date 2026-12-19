@@ -50,6 +50,7 @@ type strictSchedulingFake struct {
 	acceptSchedulingInvalid bool
 	maxAttendees            int
 	includeLimitAllprop     bool
+	acceptLimitInvalid      bool
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
@@ -156,7 +157,7 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			strictSchedulingWritePutError(w, precondition)
 			return
 		}
-		if precondition := strictSchedulingAttendeeLimitPrecondition(payload, f.maxAttendees); precondition.local != "" {
+		if precondition := strictSchedulingAttendeeLimitPrecondition(payload, f.maxAttendees); precondition.local != "" && !f.acceptLimitInvalid {
 			f.rejected++
 			strictSchedulingWritePutError(w, precondition)
 			return

@@ -51,4 +51,5 @@ func Register(r *harness.Runner) {
 	registerProxy(r)
 	registerPPS(r)
 	registerStrictConditionals(r)
+	registerStrictETags(r)
 }

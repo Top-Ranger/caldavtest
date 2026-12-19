@@ -618,3 +618,11 @@ without one they report `SKIP`.
 |---|------|------|----------|---------|
 | 19b.8 | P | RFC 7232 §3.1/§3.2 true wildcard preconditions: `If-Match: *` on existing resources across advertised core methods, and `If-None-Match: *` on missing GET/HEAD/PUT resources | True conditions permit the method; missing-resource PUT returns 201 and stores the representation, while GET/HEAD follow the normal 404 path without creation | `19b.8-true-wildcard-preconditions` |
 | 19b.8a | N | RFC 7232 §3.1/§3.2/§6 false wildcard preconditions across advertised methods with successful unconditional controls, including creation, read, write, property, namespace, locking, PATCH/POST, and feature-profiled REPORT variants | Missing-resource `If-Match: *` returns 412 without creation; existing-resource `If-None-Match: *` returns 304 for GET/HEAD and 412 for other methods, with representation, ETag, property, member, destination, lock, and sync-token state preserved; normal request failures retain precedence | `19b.8a-false-wildcard-preconditions` |
+
+---
+
+## 19d. CalDAV, scheduling, and synchronization strict compliance
+
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 19d.30 | P | RFC 4791 §5.3.4 and RFC 6352 §6.3.2.3 strong entity tags on VEVENT, VTODO, vCard 3.0, and vCard 4.0 objects, including folded input and stale/weak-validator negative variants | GET `ETag` and `DAV:getetag` are strong and agree; a current If-Match write succeeds and changes the tag, while stale/weak writes return 412 without state changes; PUT strong ETags are checked against actual stored octets, with octet-equivalent omissions/weak tags reported at SHOULD level and strong tags after normalization forbidden | `19d.30-strong-calendar-address-entity-tags` |

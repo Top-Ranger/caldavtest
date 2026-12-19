@@ -44,7 +44,7 @@ func strictLimitFormatDate(value time.Time) string {
 	return value.UTC().Format(strictLimitDateLayout)
 }
 
-func strictReadCalendarLimits(ctx context.Context, t *harness.T, calendar string) (*strictCalendarLimitState, error) {
+func strictReadOptionalCalendarLimits(ctx context.Context, t *harness.T, calendar string) (*strictCalendarLimitState, error) {
 	state := &strictCalendarLimitState{
 		Calendar: calendar,
 		Values:   map[string]string{},
@@ -83,6 +83,14 @@ func strictReadCalendarLimits(ctx context.Context, t *harness.T, calendar string
 			t.Errorf("advertised min-date-time %s is after max-date-time %s", min, max)
 			return nil, fmt.Errorf("invalid advertised date range")
 		}
+	}
+	return state, nil
+}
+
+func strictReadCalendarLimits(ctx context.Context, t *harness.T, calendar string) (*strictCalendarLimitState, error) {
+	state, err := strictReadOptionalCalendarLimits(ctx, t, calendar)
+	if err != nil {
+		return nil, err
 	}
 	if len(state.Values) == 0 {
 		return nil, fmt.Errorf("calendar does not advertise any collection limits: %w", fixtures.ErrUnsupported)
@@ -259,6 +267,9 @@ func strictLimitSafeDocument(state *strictCalendarLimitState, uid string, attend
 		return nil, false
 	}
 	start := strictLimitSafeStart(state)
+	if start.Year() < 1 || start.Year() > 9999 {
+		return nil, false
+	}
 	var end *time.Time
 	candidate := start.Add(time.Second)
 	if max, present := state.Dates["max-date-time"]; !present || candidate.Before(max) {
@@ -439,6 +450,10 @@ func strictLimitRunInstances(ctx context.Context, t *harness.T, state *strictCal
 		if max, exists := state.Dates["max-date-time"]; exists {
 			start = max.Add(-time.Duration(limit) * time.Second)
 		}
+	}
+	if start.Year() < 1 || start.Year() > 9999 {
+		t.Notef("max-instances exact boundary skipped because the fixture start is outside the iCalendar range")
+		return nil
 	}
 	if max, present := state.Dates["max-date-time"]; present && start.Add(time.Duration(limit)*time.Second).After(max) {
 		t.Notef("max-instances exact boundary skipped because %d one-second instances do not fit the advertised date range", limit)

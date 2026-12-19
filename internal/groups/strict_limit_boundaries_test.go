@@ -24,7 +24,11 @@ type strictLimitFake struct {
 	calendars        map[string]bool
 	objects          map[string][]byte
 	limits           map[string]string
+	sourceLimits     map[string]map[string]string
 	fault            string
+	acceptInvalid    bool
+	acceptTransfers  bool
+	normalizeSource  bool
 	maxExactReject   bool
 	highLevelProtect bool
 	includeAllprop   bool
@@ -34,6 +38,7 @@ type strictLimitFake struct {
 	puts             int
 	rejections       int
 	reports          int
+	transfers        int
 }
 
 func newStrictLimitFake() *strictLimitFake {
@@ -47,6 +52,23 @@ func newStrictLimitFake() *strictLimitFake {
 			"max-attendees-per-instance": "2",
 		},
 	}
+}
+
+func strictLimitFakeParent(path string) string {
+	index := strings.LastIndex(path, "/")
+	if index <= 0 {
+		return "/"
+	}
+	return path[:index]
+}
+
+func (f *strictLimitFake) limitsFor(path string) map[string]string {
+	for _, target := range strictLimitPropertyNames {
+		if limits, present := f.sourceLimits[target]; present && strings.Contains(path, "limit-rejection-source-"+target) {
+			return limits
+		}
+	}
+	return f.limits
 }
 
 func strictLimitFakePath(path string) string {
@@ -133,27 +155,39 @@ func strictLimitFakeDateProperties(body []byte) []time.Time {
 	return values
 }
 
-func (f *strictLimitFake) rejectPut(w http.ResponseWriter, body []byte) bool {
-	if limit := strictLimitFakeNumber(f.limits, "max-resource-size"); limit > 0 {
+func (f *strictLimitFake) reject(w http.ResponseWriter, status int, name string) {
+	f.rejections++
+	if f.fault == "wrong-precondition" {
+		name = "valid-calendar-data"
+	}
+	if f.fault == "wrong-status" {
+		status = 400
+	}
+	strictLimitFakeError(w, status, name)
+}
+
+func (f *strictLimitFake) rejectPut(w http.ResponseWriter, path string, body []byte) bool {
+	if f.acceptInvalid {
+		return false
+	}
+	limits := f.limitsFor(strictLimitFakeParent(path))
+	if limit := strictLimitFakeNumber(limits, "max-resource-size"); limit > 0 {
 		if len(body) > limit || f.fault == "reject-exact-size" && len(body) == limit {
-			f.rejections++
-			strictLimitFakeError(w, 403, "max-resource-size")
+			f.reject(w, 403, "max-resource-size")
 			return true
 		}
 	}
 	count := strictLimitFakeRecurrenceCount(body)
-	if limit := strictLimitFakeNumber(f.limits, "max-instances"); limit > 0 {
+	if limit := strictLimitFakeNumber(limits, "max-instances"); limit > 0 {
 		if count > limit || f.fault == "reject-exact-instances" && count == limit {
-			f.rejections++
-			strictLimitFakeError(w, 403, "max-instances")
+			f.reject(w, 403, "max-instances")
 			return true
 		}
 	}
 	attendees := strictLimitFakeAttendeeCount(body)
-	if limit := strictLimitFakeNumber(f.limits, "max-attendees-per-instance"); limit > 0 {
+	if limit := strictLimitFakeNumber(limits, "max-attendees-per-instance"); limit > 0 {
 		if attendees > limit || f.fault == "reject-exact-attendees" && attendees == limit {
-			f.rejections++
-			strictLimitFakeError(w, 403, "max-attendees-per-instance")
+			f.reject(w, 403, "max-attendees-per-instance")
 			return true
 		}
 	}
@@ -162,27 +196,23 @@ func (f *strictLimitFake) rejectPut(w http.ResponseWriter, body []byte) bool {
 		recurringException = false
 	}
 	for _, value := range strictLimitFakeDateProperties(body) {
-		if min, present := strictLimitFakeDate(f.limits, "min-date-time"); present && !recurringException {
+		if min, present := strictLimitFakeDate(limits, "min-date-time"); present && !recurringException {
 			if value.Before(min) || f.fault == "reject-min-inclusive" && value.Equal(min) && !strings.Contains(string(body), strictLimitPaddingPropertyName) {
-				f.rejections++
-				strictLimitFakeError(w, 403, "min-date-time")
+				f.reject(w, 403, "min-date-time")
 				return true
 			}
 		}
-		if max, present := strictLimitFakeDate(f.limits, "max-date-time"); present && !recurringException {
+		if max, present := strictLimitFakeDate(limits, "max-date-time"); present && !recurringException {
 			if value.After(max) {
-				f.rejections++
-				strictLimitFakeError(w, 403, "max-date-time")
+				f.reject(w, 403, "max-date-time")
 				return true
 			}
 			if value.Equal(max) && f.maxExactReject {
-				f.rejections++
-				strictLimitFakeError(w, 403, "max-date-time")
+				f.reject(w, 403, "max-date-time")
 				return true
 			}
 			if value.Equal(max) && f.fault == "wrong-max-exact-status" {
-				f.rejections++
-				strictLimitFakeError(w, 400, "max-date-time")
+				f.reject(w, 400, "max-date-time")
 				return true
 			}
 		}
@@ -204,11 +234,62 @@ func strictLimitFakeFold(body []byte) []byte {
 	return []byte(result.String())
 }
 
+func strictLimitFakeResource(w http.ResponseWriter, path string, collection, calendar, whitespace bool) {
+	href := path
+	if whitespace {
+		href = "  " + path + "  "
+	}
+	_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:propstat><D:prop><D:resourcetype>`, href)
+	if collection {
+		_, _ = fmt.Fprint(w, `<D:collection/>`)
+	}
+	if calendar {
+		_, _ = fmt.Fprint(w, `<C:calendar/>`)
+	}
+	_, _ = fmt.Fprint(w, `</D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`)
+}
+
+func (f *strictLimitFake) propfindResources(w http.ResponseWriter, r *http.Request, path string) {
+	home := path == "/calendars"
+	if !home && !f.calendars[path] && f.objects[path] == nil {
+		w.WriteHeader(404)
+		return
+	}
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(207)
+	_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`)
+	if home {
+		strictLimitFakeResource(w, path, true, false, f.whitespace)
+		for candidate := range f.calendars {
+			if strictLimitFakeParent(candidate) == path {
+				strictLimitFakeResource(w, candidate, true, true, f.whitespace)
+			}
+		}
+	} else if f.calendars[path] {
+		strictLimitFakeResource(w, path, true, true, f.whitespace)
+		if r.Header.Get("Depth") == "1" {
+			for candidate := range f.objects {
+				if strictLimitFakeParent(candidate) == path {
+					strictLimitFakeResource(w, candidate, false, false, f.whitespace)
+				}
+			}
+		}
+	} else {
+		strictLimitFakeResource(w, path, false, false, f.whitespace)
+	}
+	_, _ = fmt.Fprint(w, `</D:multistatus>`)
+}
+
 func (f *strictLimitFake) propfind(w http.ResponseWriter, r *http.Request, path string, payload []byte) {
+	if strings.Contains(string(payload), "resourcetype") {
+		f.propfindResources(w, r, path)
+		return
+	}
 	if !f.calendars[path] {
 		w.WriteHeader(404)
 		return
 	}
+	limits := f.limitsFor(path)
 	allprop := strings.Contains(string(payload), "allprop")
 	type property struct {
 		name  string
@@ -220,7 +301,7 @@ func (f *strictLimitFake) propfind(w http.ResponseWriter, r *http.Request, path 
 		if !allprop && !strings.Contains(string(payload), name) {
 			continue
 		}
-		value, present := f.limits[name]
+		value, present := limits[name]
 		if allprop && (!present || !f.includeAllprop) {
 			continue
 		}
@@ -271,7 +352,7 @@ func (f *strictLimitFake) proppatch(w http.ResponseWriter, path string, payload 
 	if f.fault == "mutable-limit" {
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 		w.WriteHeader(207)
-		_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href>%s</D:href><D:propstat><D:prop><C:%s>%s</C:%s></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`, path, name, f.limits[name], name)
+		_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href>%s</D:href><D:propstat><D:prop><C:%s>%s</C:%s></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`, path, name, f.limitsFor(path)[name], name)
 		return
 	}
 	if f.highLevelProtect {
@@ -334,6 +415,45 @@ func (f *strictLimitFake) remove(path string) {
 	}
 }
 
+func (f *strictLimitFake) transfer(w http.ResponseWriter, r *http.Request, path string) {
+	f.transfers++
+	body := f.objects[path]
+	if body == nil {
+		w.WriteHeader(404)
+		return
+	}
+	destinationHeader := strings.TrimSpace(r.Header.Get("Destination"))
+	if destinationHeader == "" {
+		w.WriteHeader(400)
+		return
+	}
+	destination := strictLimitFakePath(strictHrefPath(destinationHeader))
+	if !f.calendars[strictLimitFakeParent(destination)] {
+		w.WriteHeader(409)
+		return
+	}
+	_, exists := f.objects[destination]
+	if exists && r.Header.Get("Overwrite") == "F" {
+		w.WriteHeader(412)
+		return
+	}
+	if !f.acceptTransfers && f.rejectPut(w, destination, body) {
+		if f.fault == "move-on-reject" && r.Method == "MOVE" {
+			f.remove(path)
+		}
+		return
+	}
+	f.objects[destination] = body
+	if r.Method == "MOVE" {
+		f.remove(path)
+	}
+	if exists {
+		w.WriteHeader(204)
+		return
+	}
+	w.WriteHeader(201)
+}
+
 func (f *strictLimitFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -351,11 +471,31 @@ func (f *strictLimitFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "PUT":
 		payload, _ := io.ReadAll(r.Body)
 		f.puts++
-		if f.rejectPut(w, payload) {
+		_, exists := f.objects[path]
+		if f.fault == "corrupt-on-reject" && exists {
+			f.objects[path] = []byte(strings.Replace(string(f.objects[path]), "SUMMARY:", "SUMMARY:CORRUPT ", 1))
+		}
+		if f.rejectPut(w, path, payload) {
 			return
 		}
-		f.objects[path] = payload
+		stored := payload
+		if f.normalizeSource && strings.Contains(path, "limit-rejection-source-max-resource-size") {
+			var lines []string
+			for _, line := range ical.Unfold(string(payload)) {
+				if !strings.HasPrefix(line, strictLimitPaddingPropertyName) {
+					lines = append(lines, line)
+				}
+			}
+			stored = []byte(strings.Join(lines, "\r\n") + "\r\n")
+		}
+		f.objects[path] = stored
+		if exists {
+			w.WriteHeader(204)
+			return
+		}
 		w.WriteHeader(201)
+	case "COPY", "MOVE":
+		f.transfer(w, r, path)
 	case "REPORT":
 		payload, _ := io.ReadAll(r.Body)
 		f.report(w, path, payload)

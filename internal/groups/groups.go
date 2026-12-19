@@ -65,6 +65,7 @@ func Register(r *harness.Runner) {
 	registerStrictCalendarData(r)
 	registerStrictLimits(r)
 	registerStrictLimitBoundaries(r)
+	registerStrictLimitRejection(r)
 	registerStrictFilters(r)
 	registerStrictReports(r)
 	registerStrictTimezone(r)

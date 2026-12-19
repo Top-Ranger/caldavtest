@@ -641,6 +641,76 @@ func registerACL(r *harness.Runner) {
 				},
 			},
 			{
+				ID: "3.25-principal-match-nonmatch", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
+				Run: func(ctx context.Context, t *harness.T) error {
+					otherPrincipal := userBPrincipal(ctx, t)
+					if otherPrincipal == "" {
+						t.Errorf("could not resolve second user principal")
+						return nil
+					}
+					if strictSameHref(otherPrincipal, ownPrincipal(t)) {
+						t.Errorf("second user principal %q matches the current principal", otherPrincipal)
+						return nil
+					}
+					col := davCol(t, "col-3-25")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					members := []struct {
+						path      string
+						principal string
+					}{
+						{path: col + "/matching.txt", principal: ownPrincipal(t)},
+						{path: col + "/nonmatching.txt", principal: otherPrincipal},
+					}
+					for _, fixture := range members {
+						if err := putText(ctx, t, fixture.path, "principal-match"); err != nil {
+							return err
+						}
+						value := `<D:href xmlns:D="DAV:">` + xmlEsc(fixture.principal) + `</D:href>`
+						if !strictSetDeadProperty(ctx, t, fixture.path, "principal", value) {
+							return nil
+						}
+					}
+					for _, fixture := range members {
+						resp, err := t.Fixtures.Request(ctx, "PROPFIND", fixture.path, propfindProps(`<X:principal xmlns:X="`+testNamespace+`"/>`), map[string]string{"Depth": "0"})
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, "principal-match property fixture", resp, 207) {
+							return nil
+						}
+						root, err := strictParseXML(resp.Body)
+						if err != nil {
+							t.Errorf("principal-match property fixture: malformed PROPFIND response: %v", err)
+							return nil
+						}
+						response := strictXMLResponse(root, fixture.path)
+						if response == nil {
+							t.Errorf("principal-match property fixture: multistatus missing %s", fixture.path)
+							return nil
+						}
+						property := strictXMLProperty(response, testNamespace, "principal", 200)
+						hrefs := strictXMLHrefs(property)
+						if property == nil || len(hrefs) != 1 || !strictSameHref(hrefs[0], fixture.principal) {
+							t.Errorf("principal-match property fixture on %s has hrefs %q, want %q", fixture.path, hrefs, fixture.principal)
+							return nil
+						}
+					}
+					body := []byte(`<?xml version="1.0" encoding="utf-8"?><D:principal-match xmlns:D="DAV:" xmlns:X="` + testNamespace + `"><D:principal-property><X:principal/></D:principal-property><D:prop><D:resourcetype/></D:prop></D:principal-match>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					if !strictExpectStatus(t, "principal-match with nonmatching member", resp, 207) {
+						return nil
+					}
+					strictPrincipalMatchResponse(t, "principal-match with nonmatching member", members[0].path, resp.Body)
+					return nil
+				},
+			},
+			{
 				ID: "3.19-read-free-busy-grant", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && calRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {

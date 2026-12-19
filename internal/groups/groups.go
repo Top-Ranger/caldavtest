@@ -55,4 +55,5 @@ func Register(r *harness.Runner) {
 	registerStrictSync(r)
 	registerStrictScheduling(r)
 	registerStrictReports(r)
+	registerStrictTimezone(r)
 }

@@ -121,29 +121,38 @@ func strictCalendarQueryResponses(ctx context.Context, t *harness.T, calendar, l
 	if resp.Status != 207 {
 		return nil, fmt.Errorf("%s: REPORT returned HTTP %d, want 207", label, resp.Status)
 	}
-	root, err := strictParseXML(resp.Body)
+	responses, _, err := strictCalendarQueryResponseDocument(t, label, resp.Body, want)
+	return responses, err
+}
+
+func strictCalendarQueryResponseDocument(t *harness.T, label string, body []byte, want []string) (map[string]*strictXMLNode, bool, error) {
+	root, err := strictParseXML(body)
 	if err != nil {
-		return nil, fmt.Errorf("%s: malformed multistatus: %w", label, err)
+		return nil, false, fmt.Errorf("%s: malformed multistatus: %w", label, err)
 	}
 	if root.Name.Space != davNamespace || root.Name.Local != "multistatus" {
-		return nil, fmt.Errorf("%s: response root = {%s}%s, want DAV:multistatus", label, root.Name.Space, root.Name.Local)
+		return nil, false, fmt.Errorf("%s: response root = {%s}%s, want DAV:multistatus", label, root.Name.Space, root.Name.Local)
 	}
+	valid := true
 	var got []string
 	responses := map[string]*strictXMLNode{}
 	for _, response := range strictXMLChildren(root, davNamespace, "response") {
 		href := strictXMLText(strictXMLFirst(response, davNamespace, "href"))
 		if href == "" {
 			t.Errorf("%s: response omitted DAV:href", label)
+			valid = false
 			continue
 		}
 		for _, previous := range got {
 			if strictSameHref(previous, href) {
 				t.Errorf("%s: duplicate response href %q", label, href)
+				valid = false
 			}
 		}
 		if status := strictXMLText(strictXMLFirst(response, davNamespace, "status")); status != "" {
 			if code, statusErr := dav.StatusCode(status); statusErr != nil || code >= 400 {
 				t.Errorf("%s: matching response %q has error status %q", label, href, status)
+				valid = false
 			}
 		}
 		got = append(got, href)
@@ -151,8 +160,9 @@ func strictCalendarQueryResponses(ctx context.Context, t *harness.T, calendar, l
 	}
 	if !strictHrefSetEqual(got, want) {
 		t.Errorf("%s: response hrefs = %q, want exactly %q", label, got, want)
+		valid = false
 	}
-	return responses, nil
+	return responses, valid, nil
 }
 
 func strictRunFloatingQuery(ctx context.Context, t *harness.T, fixture *strictFloatingFixture, label, start, end, timezone string, cdata bool, wantNames ...string) error {
@@ -416,6 +426,7 @@ func registerStrictFilters(r *harness.Runner) {
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: strictRunFilterMatrix,
 			},
+			strictOptionalFilterCase(),
 		},
 	})
 }

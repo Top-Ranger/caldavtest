@@ -43,6 +43,10 @@ type strictFiltersFake struct {
 	absentPropertyMatchesParam bool
 	ignoreFreeBusyLimit        bool
 	ignoreFreeBusyFilter       bool
+	rejectOptional             map[string]bool
+	optionalMode               string
+	optionalStatus             int
+	rejectExtensionPUT         bool
 }
 
 func newStrictFiltersFake() *strictFiltersFake {
@@ -163,8 +167,8 @@ func strictFakeEventMatches(body []byte, calendarTimezone, requestTimezone strin
 }
 
 func strictFakeHasComponent(body []byte, component string) bool {
-	for _, property := range strictICalProperties(body, "UID") {
-		if property.Component == component {
+	for _, line := range ical.Unfold(string(body)) {
+		if strings.EqualFold(strings.TrimSpace(line), "BEGIN:"+component) {
 			return true
 		}
 	}
@@ -369,6 +373,47 @@ func (f *strictFiltersFake) writeReportResponse(w http.ResponseWriter, r *http.R
 	_, _ = fmt.Fprint(w, `</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`)
 }
 
+func strictFakeOptionalFilter(inner *strictXMLNode) (string, string, string, bool) {
+	name := strictXMLAttr(inner, "", "name")
+	if strings.HasPrefix(strings.ToUpper(name), "X-") {
+		return "component", "comp-filter", name, true
+	}
+	for _, propFilter := range strictXMLChildren(inner, caldavNamespace, "prop-filter") {
+		propertyName := strictXMLAttr(propFilter, "", "name")
+		if strings.HasPrefix(strings.ToUpper(propertyName), "X-") {
+			return "property", "prop-filter", propertyName, true
+		}
+		for _, paramFilter := range strictXMLChildren(propFilter, caldavNamespace, "param-filter") {
+			parameterName := strictXMLAttr(paramFilter, "", "name")
+			if strings.HasPrefix(strings.ToUpper(parameterName), "X-") {
+				return "parameter", "param-filter", parameterName, true
+			}
+		}
+	}
+	return "", "", "", false
+}
+
+func (f *strictFiltersFake) writeOptionalFilterError(w http.ResponseWriter, element, name string) {
+	precondition := "supported-filter"
+	if f.optionalMode == "wrong-precondition" {
+		precondition = "valid-filter"
+	}
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	status := f.optionalStatus
+	if status == 0 {
+		status = 403
+	}
+	w.WriteHeader(status)
+	_, _ = fmt.Fprintf(w, `<D:error xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><C:%s>`, precondition)
+	if precondition == "supported-filter" && f.optionalMode != "omit-name" {
+		if f.optionalMode == "wrong-name" {
+			name = "X-CALDAVTEST-WRONG"
+		}
+		_, _ = fmt.Fprintf(w, `<C:%s name="%s"/>`, element, xmlEsc(name))
+	}
+	_, _ = fmt.Fprintf(w, `</C:%s></D:error>`, precondition)
+}
+
 func (f *strictFiltersFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -404,6 +449,10 @@ func (f *strictFiltersFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		payload, _ := io.ReadAll(r.Body)
+		if f.rejectExtensionPUT && strings.Contains(string(payload), "X-CALDAVTEST-FILTER") {
+			w.WriteHeader(403)
+			return
+		}
 		f.objects[path] = append([]byte(nil), payload...)
 		w.WriteHeader(201)
 	case "PROPFIND":
@@ -441,6 +490,17 @@ func (f *strictFiltersFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(400)
 			return
 		}
+		optionalKind, optionalElement, optionalName, optional := strictFakeOptionalFilter(inner)
+		if optional && f.optionalMode == "empty" {
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(207)
+			_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:"/>`)
+			return
+		}
+		if optional && f.rejectOptional[optionalKind] {
+			f.writeOptionalFilterError(w, optionalElement, optionalName)
+			return
+		}
 		requestTimezone := strictXMLText(strictXMLFirst(root, caldavNamespace, "timezone"))
 		includeData := strictXMLDescendant(root, caldavNamespace, "calendar-data") != nil
 		limit := strictXMLDescendant(root, caldavNamespace, "limit-freebusy-set")
@@ -450,10 +510,14 @@ func (f *strictFiltersFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if parent != path {
 				continue
 			}
-			matches, err := strictFakeFilterMatches(body, inner, calendar.timezone, requestTimezone, f)
-			if err != nil {
-				w.WriteHeader(400)
-				return
+			matches := optional && f.optionalMode == "ignore"
+			if !matches {
+				var err error
+				matches, err = strictFakeFilterMatches(body, inner, calendar.timezone, requestTimezone, f)
+				if err != nil {
+					w.WriteHeader(400)
+					return
+				}
 			}
 			if matches {
 				matched = append(matched, objectPath)
@@ -482,6 +546,14 @@ func (f *strictFiltersFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.writeReportResponse(w, r, "/calendars/extra.ics", "", false)
 		}
 		_, _ = fmt.Fprint(w, `</D:multistatus>`)
+	case "GET":
+		body, ok := f.objects[path]
+		if !ok {
+			w.WriteHeader(404)
+			return
+		}
+		w.WriteHeader(200)
+		_, _ = w.Write(body)
 	case "DELETE":
 		delete(f.calendars, path)
 		prefix := path + "/"

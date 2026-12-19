@@ -427,6 +427,7 @@ func registerStrictFilters(r *harness.Runner) {
 				Run: strictRunFilterMatrix,
 			},
 			strictOptionalFilterCase(),
+			strictOpenEndedTimeRangeCase(),
 		},
 	})
 }

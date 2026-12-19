@@ -46,6 +46,7 @@ type strictFiltersFake struct {
 	rejectOptional             map[string]bool
 	optionalMode               string
 	optionalStatus             int
+	openEndedMode              string
 	rejectExtensionPUT         bool
 }
 
@@ -243,13 +244,22 @@ func strictFakePropFilterMatches(body []byte, component string, filter *strictXM
 		}
 		return false
 	}
-	if len(paramFilters) == 0 || fake.ignoreParamFilters {
-		return true
-	}
 	for _, property := range properties {
+		if timeRange := strictXMLFirst(filter, caldavNamespace, "time-range"); timeRange != nil {
+			start, end, err := strictFakeTimeRange(timeRange, fake.openEndedMode)
+			if err != nil {
+				return false
+			}
+			value, err := time.Parse("20060102T150405Z", strings.TrimSpace(property.Value))
+			if err != nil || value.Before(start) || !value.Before(end) {
+				continue
+			}
+		}
 		matches := true
-		for _, paramFilter := range paramFilters {
-			matches = matches && strictFakeParamFilterMatches(property, paramFilter)
+		if !fake.ignoreParamFilters {
+			for _, paramFilter := range paramFilters {
+				matches = matches && strictFakeParamFilterMatches(property, paramFilter)
+			}
 		}
 		if matches {
 			return true
@@ -258,19 +268,50 @@ func strictFakePropFilterMatches(body []byte, component string, filter *strictXM
 	return false
 }
 
+func strictFakeTimeRange(filter *strictXMLNode, mode string) (time.Time, time.Time, error) {
+	start := time.Time{}
+	end := time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
+	startValue := strictXMLAttr(filter, "", "start")
+	endValue := strictXMLAttr(filter, "", "end")
+	if startValue == "" && endValue == "" || mode == "require-both" && (startValue == "" || endValue == "") {
+		return start, end, fmt.Errorf("invalid open time-range")
+	}
+	var err error
+	if startValue != "" {
+		start, err = time.Parse("20060102T150405Z", startValue)
+		if err != nil {
+			return start, end, err
+		}
+	}
+	if endValue != "" {
+		end, err = time.Parse("20060102T150405Z", endValue)
+		if err != nil {
+			return start, end, err
+		}
+	}
+	if startValue != "" && endValue != "" && !end.After(start) {
+		return start, end, fmt.Errorf("time-range end is not after start")
+	}
+	if mode == "ignore-start" {
+		start = time.Time{}
+	}
+	if mode == "ignore-end" {
+		end = time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
+	}
+	return start, end, nil
+}
+
 func strictFakeFilterMatches(body []byte, filter *strictXMLNode, calendarTimezone, requestTimezone string, fake *strictFiltersFake) (bool, error) {
 	component := strings.ToUpper(strictXMLAttr(filter, "", "name"))
 	if !strictFakeHasComponent(body, component) {
 		return false, nil
 	}
 	if timeRange := strictXMLFirst(filter, caldavNamespace, "time-range"); timeRange != nil {
-		start, startErr := time.Parse("20060102T150405Z", strictXMLAttr(timeRange, "", "start"))
-		end, endErr := time.Parse("20060102T150405Z", strictXMLAttr(timeRange, "", "end"))
-		if startErr != nil || endErr != nil {
-			return false, fmt.Errorf("invalid time-range")
+		start, end, err := strictFakeTimeRange(timeRange, fake.openEndedMode)
+		if err != nil {
+			return false, err
 		}
 		matches := false
-		var err error
 		switch component {
 		case "VEVENT":
 			matches, err = strictFakeEventMatches(body, calendarTimezone, requestTimezone, start, end, fake)

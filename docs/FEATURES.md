@@ -670,6 +670,8 @@ without one they report `SKIP`.
 
 | 19d.32a | P | RFC 4791 §7.5/§9.7.5, RFC 4790, and RFC 5051: mandatory CalDAV collations, defaults, and Unicode vectors | Requires advertised `i;ascii-casemap` and `i;octet`, rejects wildcard/invalid identifiers, and verifies substring match sets for ASCII case folding, byte-exact octet matching, and both absent and explicit `default` resolving to ASCII. Non-ASCII and decomposition negative probes have exact-octet positive controls; optional advertised Unicode coverage checks simple case folding, recursive decomposition, U+01C4/U+01C5/U+01C6 titlecase behavior, and the RFC 5051 decomposed-output asymmetry. Exact href sets reject over/under-return and duplicates, while fourteen reference/loopback profiles guard compliance and faults | `19d.32a-caldav-mandatory-collations` |
 
+| 19d.32b | P | RFC 6352 §8.3/§10.5.4, RFC 4790, and RFC 5051: mandatory CardDAV collations, defaults, match types, and Unicode vectors | Requires advertised `i;ascii-casemap` and `i;unicode-casemap` and verifies 21 mandatory probes across equals, contains, starts-with, and ends-with, including multi-href results and positive-controlled negative cases. Absent and explicit `default` resolve to Unicode, optional advertised `i;octet` adds byte-exact probes, and vCard 3.0/4.0 fixtures follow `supported-address-data`. Unicode vectors cover case folding, recursive decomposition, U+01C4/U+01C5/U+01C6 titlecase behavior, and decomposed-output asymmetry; seventeen reference/loopback profiles reject advertisement, default, match-type, Unicode, over/under-return, and duplicate-response faults | `19d.32b-carddav-mandatory-collations` |
+
 ---
 
 ## 19e. CardDAV strict compliance

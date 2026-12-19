@@ -107,9 +107,9 @@ func strictTestCollationProbes(t *testing.T, prefix, defaultCollation string, pr
 	t.Helper()
 	for i, probe := range probes {
 		marker := strictCollationMarker(prefix, i)
-		query := strictCollationValue(marker, probe.query)
+		query := strictCollationProbeQuery(probe, marker)
 		for _, value := range probe.values {
-			target := strictCollationValue(marker, value)
+			target := strictCollationProbeValue(probe, marker, value)
 			if got := strictTestMatch(probe.collation, defaultCollation, probe.matchType, query, target); got != probe.wantMatch {
 				t.Errorf("%s value %q: reference match = %v, want %v (query %q target %q)", probe.name, value, got, probe.wantMatch, query, target)
 			}

@@ -16,13 +16,14 @@ const (
 )
 
 type strictCollationProbe struct {
-	name      string
-	collation string
-	matchType string
-	values    []string
-	query     string
-	wantMatch bool
-	cdata     bool
+	name         string
+	collation    string
+	matchType    string
+	values       []string
+	query        string
+	wantMatch    bool
+	cdata        bool
+	suffixMarker bool
 }
 
 func strictCollationIdentifierSyntaxValid(identifier string) bool {
@@ -99,6 +100,20 @@ func strictCollationMarker(prefix string, index int) string {
 
 func strictCollationValue(marker, value string) string {
 	return marker + " " + value
+}
+
+func strictCollationProbeValue(probe strictCollationProbe, marker, value string) string {
+	if probe.suffixMarker {
+		return value + " " + marker
+	}
+	return strictCollationValue(marker, value)
+}
+
+func strictCollationProbeQuery(probe strictCollationProbe, marker string) string {
+	if probe.suffixMarker {
+		return probe.query + " " + marker
+	}
+	return strictCollationValue(marker, probe.query)
 }
 
 func strictCollationReport(ctx context.Context, t *harness.T, collection string, body []byte, want []string, label string) (bool, error) {

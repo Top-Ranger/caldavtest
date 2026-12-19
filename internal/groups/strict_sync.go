@@ -547,6 +547,93 @@ func registerStrictSync(r *harness.Runner) {
 					})
 				},
 			},
+			{
+				ID: "19d.21a-stale-sync-token-if-header", Group: "strict-sync", Kind: harness.Negative,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					return strictRunSyncProfiles(ctx, t, "if-stale", func(ctx context.Context, t *harness.T, profile strictSyncProfile, col string) error {
+						original := strictSyncIfMember(profile, col, "original", "original value")
+						if err := strictPutSyncIfMember(ctx, t, profile, original); err != nil {
+							return err
+						}
+						stale, supported, err := strictSyncToken(ctx, t, profile.name+" stale token capture", col)
+						if err != nil {
+							return err
+						}
+						if !supported || stale == "" {
+							return nil
+						}
+						advance := strictSyncIfMember(profile, col, "advance", "advance value")
+						if err := strictPutSyncIfMember(ctx, t, profile, advance); err != nil {
+							return err
+						}
+						current, _, err := strictSyncToken(ctx, t, profile.name+" current token after advance", col)
+						if err != nil {
+							return err
+						}
+						if current == stale {
+							t.Errorf("%s: collection token did not advance from %q; stale variants are inconclusive", profile.name, stale)
+							return nil
+						}
+						expectUnchanged := func(label string) error {
+							after, _, err := strictSyncToken(ctx, t, label+" token rollback", col)
+							if err != nil {
+								return err
+							}
+							if after != current {
+								t.Errorf("%s: rejected request changed collection token from %q to %q", label, current, after)
+							}
+							return nil
+						}
+						created := strictSyncIfMember(profile, col, "stale-created", "must not exist")
+						t.Fixtures.Track(created.path)
+						resp, err := t.Fixtures.Request(ctx, "PUT", created.path, created.payload, map[string]string{
+							"Content-Type": strictSyncIfContentType(profile),
+							"If":           strictSyncIfHeader(col, stale),
+						})
+						if err != nil {
+							return err
+						}
+						label := profile.name + " stale sync-token PUT create"
+						strictExpectStatus(t, label, resp, 412)
+						strictExpectMissing(ctx, t, label+" non-creation", created.path)
+						if err := expectUnchanged(label); err != nil {
+							return err
+						}
+						replacement := strictSyncIfMember(profile, col, "original", "replacement value")
+						t.Fixtures.Track(replacement.path)
+						resp, err = t.Fixtures.Request(ctx, "PUT", replacement.path, replacement.payload, map[string]string{
+							"Content-Type": strictSyncIfContentType(profile),
+							"If":           strictSyncIfHeader(col, stale),
+						})
+						if err != nil {
+							return err
+						}
+						label = profile.name + " stale sync-token PUT overwrite"
+						strictExpectStatus(t, label, resp, 412)
+						if err := strictExpectSyncMember(ctx, t, label+" original content", original, original.path); err != nil {
+							return err
+						}
+						if err := expectUnchanged(label); err != nil {
+							return err
+						}
+						if profile.kind != "plain" {
+							t.Notef("%s stale MKCOL variant skipped because nested plain collections are not valid in this profile", profile.name)
+							return nil
+						}
+						child := col + "/stale-child"
+						t.Fixtures.Track(child)
+						resp, err = t.Fixtures.Request(ctx, "MKCOL", child, nil, map[string]string{"If": strictSyncIfHeader(col, stale)})
+						if err != nil {
+							return err
+						}
+						label = profile.name + " stale sync-token MKCOL"
+						strictExpectStatus(t, label, resp, 412)
+						strictExpectMissing(ctx, t, label+" non-creation", child)
+						return expectUnchanged(label)
+					})
+				},
+			},
 		},
 	})
 }

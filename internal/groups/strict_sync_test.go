@@ -39,6 +39,8 @@ type strictSyncFake struct {
 	dead        map[string]map[string]string
 	created     int
 	patches     int
+	puts        int
+	mkcols      int
 	revisions   int
 }
 
@@ -95,6 +97,9 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, objectExists := f.objects[path]
 	switch r.Method {
 	case "MKCALENDAR", "MKCOL":
+		if r.Method == "MKCOL" {
+			f.mkcols++
+		}
 		matches, err := f.ifMatches(r.Header.Get("If"))
 		if err != nil {
 			w.WriteHeader(400)
@@ -112,6 +117,7 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(201)
 	case "PUT":
+		f.puts++
 		matches, err := f.ifMatches(r.Header.Get("If"))
 		if err != nil {
 			w.WriteHeader(400)
@@ -341,6 +347,21 @@ func TestStrictCurrentSyncTokenIfEndToEnd(t *testing.T) {
 	defer fake.mu.Unlock()
 	if fake.created != 4 || fake.patches != 0 {
 		t.Fatalf("created collections = %d, PROPPATCH requests = %d; want 4 and 0", fake.created, fake.patches)
+	}
+	if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
+		t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)
+	}
+}
+
+func TestStrictStaleSyncTokenIfEndToEnd(t *testing.T) {
+	fake, items := runStrictSyncFakeCase(t, "19d.21a-stale-sync-token-if-header")
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("stale sync-token If result = %+v", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.created != 3 || fake.patches != 0 || fake.puts != 12 || fake.mkcols != 3 {
+		t.Fatalf("created=%d patches=%d puts=%d mkcols=%d; want 3, 0, 12, 3", fake.created, fake.patches, fake.puts, fake.mkcols)
 	}
 	if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
 		t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)

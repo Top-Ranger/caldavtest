@@ -9,12 +9,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/config"
+	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 )
@@ -32,23 +34,62 @@ func TestStrictValidSyncToken(t *testing.T) {
 	}
 }
 
+func TestStrictExpectInitialSyncResponses(t *testing.T) {
+	for _, probe := range []struct {
+		name string
+		body string
+		want harness.Status
+	}{
+		{
+			name: "property 404 is not a removed member",
+			body: `<D:multistatus xmlns:D="DAV:"><D:response><D:href> https://example.test/col/a </D:href><D:propstat><D:prop><D:getetag/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response></D:multistatus>`,
+			want: harness.StatusPass,
+		},
+		{
+			name: "response 404 is removed",
+			body: `<D:multistatus xmlns:D="DAV:"><D:response><D:href>/col/a</D:href><D:status>HTTP/1.1 404 Not Found</D:status></D:response></D:multistatus>`,
+			want: harness.StatusFail,
+		},
+		{
+			name: "wrong member set",
+			body: `<D:multistatus xmlns:D="DAV:"><D:response><D:href>/col/b</D:href><D:propstat><D:prop><D:getetag>"x"</D:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`,
+			want: harness.StatusFail,
+		},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			ms, err := dav.ParseMultistatus([]byte(probe.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := runStrictHelper(t, func(ht *harness.T) {
+				strictExpectInitialSyncResponses(ht, "initial", ms, "/col/a")
+			})
+			if result.Status != probe.want {
+				t.Fatalf("result = %+v, want %s", result, probe.want)
+			}
+		})
+	}
+}
+
 type strictSyncFake struct {
-	mu          sync.Mutex
-	collections map[string]string
-	objects     map[string][]byte
-	dead        map[string]map[string]string
-	created     int
-	patches     int
-	puts        int
-	mkcols      int
-	revisions   int
+	mu           sync.Mutex
+	collections  map[string]string
+	objects      map[string][]byte
+	dead         map[string]map[string]string
+	created      int
+	patches      int
+	puts         int
+	mkcols       int
+	revisions    int
+	reportLevels map[string]int
 }
 
 func newStrictSyncFake() *strictSyncFake {
 	return &strictSyncFake{
-		collections: map[string]string{},
-		objects:     map[string][]byte{},
-		dead:        map[string]map[string]string{},
+		collections:  map[string]string{},
+		objects:      map[string][]byte{},
+		dead:         map[string]map[string]string{},
+		reportLevels: map[string]int{},
 	}
 }
 
@@ -229,12 +270,14 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		payload, _ := io.ReadAll(r.Body)
 		var request struct {
 			Token string `xml:"sync-token"`
+			Level string `xml:"sync-level"`
 		}
 		if err := xml.Unmarshal(payload, &request); err != nil {
 			w.WriteHeader(400)
 			return
 		}
-		if request.Token != token {
+		f.reportLevels[request.Level]++
+		if request.Token != "" && request.Token != token {
 			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 			w.WriteHeader(403)
 			_, _ = fmt.Fprint(w, `<D:error xmlns:D="DAV:"><D:valid-sync-token/></D:error>`)
@@ -242,7 +285,32 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 		w.WriteHeader(207)
-		_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:"><D:sync-token>`+token+`</D:sync-token></D:multistatus>`)
+		_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:"><D:sync-token>`+token+`</D:sync-token>`)
+		if request.Token == "" {
+			prefix := path + "/"
+			var hrefs []string
+			for candidate := range f.objects {
+				if strings.HasPrefix(candidate, prefix) {
+					remainder := strings.TrimPrefix(candidate, prefix)
+					if request.Level == "infinite" || !strings.Contains(remainder, "/") {
+						hrefs = append(hrefs, candidate)
+					}
+				}
+			}
+			for candidate := range f.collections {
+				if candidate != path && strings.HasPrefix(candidate, prefix) {
+					remainder := strings.TrimPrefix(candidate, prefix)
+					if request.Level == "infinite" || !strings.Contains(remainder, "/") {
+						hrefs = append(hrefs, candidate)
+					}
+				}
+			}
+			sort.Strings(hrefs)
+			for _, href := range hrefs {
+				_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:propstat><D:prop><D:getetag>"member"</D:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`, href)
+			}
+		}
+		_, _ = fmt.Fprint(w, `</D:multistatus>`)
 	case "GET":
 		if objectExists {
 			w.WriteHeader(200)
@@ -362,6 +430,21 @@ func TestStrictStaleSyncTokenIfEndToEnd(t *testing.T) {
 	defer fake.mu.Unlock()
 	if fake.created != 3 || fake.patches != 0 || fake.puts != 12 || fake.mkcols != 3 {
 		t.Fatalf("created=%d patches=%d puts=%d mkcols=%d; want 3, 0, 12, 3", fake.created, fake.patches, fake.puts, fake.mkcols)
+	}
+	if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
+		t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)
+	}
+}
+
+func TestStrictInitialFullSyncEndToEnd(t *testing.T) {
+	fake, items := runStrictSyncFakeCase(t, "19d.23-initial-full-synchronization")
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("initial full sync result = %+v", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.created != 4 || fake.reportLevels["1"] != 3 || fake.reportLevels["infinite"] != 3 {
+		t.Fatalf("created=%d report levels=%v; want 4 and three reports at each level", fake.created, fake.reportLevels)
 	}
 	if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
 		t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/fixtures"
@@ -261,6 +262,40 @@ func strictPutSyncIfMember(ctx context.Context, t *harness.T, profile strictSync
 		return putText(ctx, t, member.path, string(member.payload))
 	}
 	return t.Fixtures.PUT(ctx, member.path, strictSyncIfContentType(profile), member.payload)
+}
+
+func strictSyncReportLevel(ctx context.Context, t *harness.T, path, token, level string) (*dav.Multistatus, *client.Response, error) {
+	body := dav.SyncCollectionBody(token, 0)
+	body = bytes.Replace(body, []byte(`<D:sync-level>1</D:sync-level>`), []byte(`<D:sync-level>`+level+`</D:sync-level>`), 1)
+	return syncReport(ctx, t, path, body)
+}
+
+func strictExpectInitialSyncResponses(t *harness.T, label string, ms *dav.Multistatus, want ...string) {
+	if ms == nil {
+		t.Errorf("%s: missing multistatus", label)
+		return
+	}
+	hrefs := make([]string, 0, len(ms.Responses))
+	for i := range ms.Responses {
+		r := &ms.Responses[i]
+		hrefs = append(hrefs, r.Href)
+		if code, err := dav.StatusCode(r.Status); err == nil && code == 404 {
+			t.Errorf("%s: initial synchronization returned removed member %s", label, r.Href)
+		}
+		if strings.TrimSpace(r.Status) != "" {
+			t.Errorf("%s: member %s has unexpected response-level status %q", label, r.Href, r.Status)
+		}
+		if len(r.Propstats) == 0 {
+			t.Errorf("%s: changed member %s has no propstat", label, r.Href)
+		}
+	}
+	normalizedWant := make([]string, len(want))
+	for i, path := range want {
+		normalizedWant[i] = "/" + strings.TrimPrefix(path, "/")
+	}
+	if !strictHrefSetEqual(hrefs, normalizedWant) {
+		t.Errorf("%s: member hrefs = %v, want %v", label, hrefs, normalizedWant)
+	}
 }
 
 func registerStrictSync(r *harness.Runner) {
@@ -631,6 +666,64 @@ func registerStrictSync(r *harness.Runner) {
 						strictExpectStatus(t, label, resp, 412)
 						strictExpectMissing(ctx, t, label+" non-creation", child)
 						return expectUnchanged(label)
+					})
+				},
+			},
+			{
+				ID: "19d.23-initial-full-synchronization", Group: "strict-sync", Kind: harness.Positive,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					return strictRunSyncProfiles(ctx, t, "initial-full", func(ctx context.Context, t *harness.T, profile strictSyncProfile, col string) error {
+						member, err := strictPutSyncMember(ctx, t, profile, col)
+						if err != nil {
+							return err
+						}
+						levelOne := []string{member.path}
+						infinite := append([]string{}, levelOne...)
+						runInfinite := true
+						if profile.kind == "plain" {
+							child := col + "/child"
+							if err := t.Fixtures.MKCOL(ctx, child); err != nil {
+								return err
+							}
+							nested := strictSyncIfMember(profile, child, "nested", "nested value")
+							if err := strictPutSyncIfMember(ctx, t, profile, nested); err != nil {
+								return err
+							}
+							levelOne = append(levelOne, child)
+							_, supported, err := strictSyncToken(ctx, t, profile.name+" initial full child discovery", child)
+							if err != nil {
+								return err
+							}
+							if supported {
+								infinite = append(infinite, child, nested.path)
+							} else {
+								runInfinite = false
+								t.Notef("%s infinite initial sync skipped because the child collection does not support sync; unsupported-child behavior belongs to 19d.18a", profile.name)
+							}
+						}
+						for _, probe := range []struct {
+							level string
+							want  []string
+						}{{level: "1", want: levelOne}, {level: "infinite", want: infinite}} {
+							if probe.level == "infinite" && !runInfinite {
+								continue
+							}
+							label := profile.name + " initial full sync-level " + probe.level
+							ms, resp, err := strictSyncReportLevel(ctx, t, col, "", probe.level)
+							if err != nil {
+								return err
+							}
+							if !strictExpectStatus(t, label, resp, 207) {
+								continue
+							}
+							strictSyncResponseShapes(t, label, resp.Body, false)
+							strictExpectInitialSyncResponses(t, label, ms, probe.want...)
+							if ms != nil && !strictValidSyncToken(strings.TrimSpace(ms.SyncToken)) {
+								t.Errorf("%s: invalid new sync-token %q", label, ms.SyncToken)
+							}
+						}
+						return nil
 					})
 				},
 			},

@@ -54,4 +54,5 @@ func Register(r *harness.Runner) {
 	registerStrictETags(r)
 	registerStrictSync(r)
 	registerStrictScheduling(r)
+	registerStrictReports(r)
 }

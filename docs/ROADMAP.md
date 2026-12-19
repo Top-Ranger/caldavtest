@@ -297,7 +297,6 @@ full DeltaV compliance or invent expectations for unadvertised packages.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19d.1 | P | RFC 4791 §7/§7.1: `supported-report-set` and `expand-property` on calendar collections and object resources | Required reports are advertised on both resource kinds; `expand-property` returns the requested expanded properties |
 | 19d.5 | P | RFC 4791 §5.2.9/§5.3.2.1: `max-attendees-per-instance` boundary | Exactly the advertised limit succeeds; the property is protected and has a positive integer value |
 | 19d.6 | N | RFC 4791 §5.2.9/§5.3.2.1: attendees above `max-attendees-per-instance` | 403/409 with `max-attendees-per-instance` under RFC 4791 §1.3; no object or scheduling message is created |
 | 19d.7 | N | RFC 4791 §5.2.2/§5.3.1 and RFC 4918 §9.2: invalid `calendar-timezone` in PROPPATCH | Property processing returns 207 with failing propstat(s) and `valid-calendar-data` where the error body is used; any previous timezone remains unchanged, and top-level 403 is reserved for high-level rejection before body processing rather than being the default property-error shape |

@@ -144,6 +144,115 @@ func strictMKCALENDARRequired(f *discovery.Features) bool {
 	return calRequired(f) && f.Allow["MKCALENDAR"]
 }
 
+func strictMKCALENDARTimezoneBody(value string) []byte {
+	return []byte(`<?xml version="1.0"?><C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:X="urn:caldavtest:test"><D:set><D:prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype><D:displayname>strict-timezone-mkcalendar</D:displayname>` + strictCalendarTimezoneProperty(value) + `<X:after>dependent</X:after></D:prop></D:set></C:mkcalendar>`)
+}
+
+func strictCalendarResourceExists(ctx context.Context, t *harness.T, path string) (bool, error) {
+	resp, err := t.Fixtures.Request(ctx, "PROPFIND", path, dav.PropfindBody(false, "<D:resourcetype/>"), map[string]string{"Depth": "0"})
+	if err != nil {
+		return false, err
+	}
+	if resp.Status == 404 {
+		return false, nil
+	}
+	if resp.Status != 207 {
+		return false, fmt.Errorf("PROPFIND %s returned HTTP %d", path, resp.Status)
+	}
+	return true, nil
+}
+
+func strictExpectMKCALENDARError(t *harness.T, label, path string, resp *client.Response) {
+	strictExpectNoCache(t, label, resp)
+	switch resp.Status {
+	case 207:
+		root, err := strictParseXML(resp.Body)
+		if err != nil {
+			t.Errorf("%s: malformed MKCALENDAR error XML: %v", label, err)
+			return
+		}
+		response := strictXMLResponse(root, path)
+		if response == nil {
+			t.Errorf("%s: error multistatus missing %s", label, path)
+			return
+		}
+		found := false
+		for _, propstat := range strictXMLChildren(response, davNamespace, "propstat") {
+			status := strictXMLText(strictXMLFirst(propstat, davNamespace, "status"))
+			code, statusErr := dav.StatusCode(status)
+			if statusErr == nil && code >= 200 && code < 300 {
+				t.Errorf("%s: atomic MKCALENDAR failure contains successful propstat %d", label, code)
+			}
+			prop := strictXMLFirst(propstat, davNamespace, "prop")
+			if strictXMLFirst(prop, caldavNamespace, "calendar-timezone") == nil {
+				if statusErr == nil && code != 424 {
+					t.Notef("%s: dependent propstat used HTTP %d instead of 424", label, code)
+				}
+				continue
+			}
+			found = true
+			if statusErr != nil || code != 403 && code != 409 {
+				t.Errorf("%s: calendar-timezone propstat = %q, want 403 or 409", label, status)
+			}
+		}
+		if !found {
+			t.Errorf("%s: missing calendar-timezone propstat", label)
+		}
+		strictExpectXMLElement(t, label, resp.Body, caldavNamespace, "valid-calendar-data")
+	case 403, 409:
+		strictExpectErrorIn(t, label, resp, caldavNamespace, "valid-calendar-data", resp.Status)
+	default:
+		t.Errorf("%s: status %d, want 207 property failure or high-level 403/409", label, resp.Status)
+	}
+}
+
+func strictExpectMKCALENDARSuccess(ctx context.Context, t *harness.T, label, path, timezone string, resp *client.Response) error {
+	strictNoteStatus(t, label, resp)
+	if resp.Status < 200 || resp.Status >= 300 {
+		t.Errorf("%s: status %d, want a successful 2xx", label, resp.Status)
+		return nil
+	}
+	strictExpectNoCache(t, label, resp)
+	if strings.TrimSpace(string(resp.Body)) != "" {
+		root, err := strictParseXML(resp.Body)
+		if err != nil {
+			t.Errorf("%s: malformed success body: %v", label, err)
+		} else if root == nil || root.Name.Space != caldavNamespace || root.Name.Local != "mkcalendar-response" {
+			t.Errorf("%s: success body root is not CALDAV:mkcalendar-response", label)
+		}
+	}
+	exists, err := strictCalendarCollectionExists(ctx, t, label+" resource", path)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		t.Errorf("%s: calendar collection was not created", label)
+		return nil
+	}
+	storedTimezone, present, err := strictReadCalendarProperty(ctx, t, path, caldavNamespace, "calendar-timezone")
+	if err != nil {
+		return err
+	}
+	if !present || !strictTimezoneSemanticEqual(storedTimezone, timezone) {
+		t.Errorf("%s: stored timezone differs from the submitted valid value", label)
+	}
+	displayname, present, err := strictReadCalendarProperty(ctx, t, path, davNamespace, "displayname")
+	if err != nil {
+		return err
+	}
+	if !present || displayname != "strict-timezone-mkcalendar" {
+		t.Errorf("%s: displayname = %q, want strict-timezone-mkcalendar", label, displayname)
+	}
+	after, present, err := strictReadCalendarProperty(ctx, t, path, testNamespace, "after")
+	if err != nil {
+		return err
+	}
+	if !present || after != "dependent" {
+		t.Errorf("%s: dependent property = %q, want dependent", label, after)
+	}
+	return nil
+}
+
 func registerStrictTimezone(r *harness.Runner) {
 	r.Register(harness.Group{
 		Name: "strict-timezone",
@@ -197,6 +306,39 @@ func registerStrictTimezone(r *harness.Runner) {
 						}
 						if !strictTimezoneSemanticEqual(after, baseline) {
 							t.Errorf("%s: stored timezone differs from the valid baseline", label)
+						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "19d.7a-invalid-calendar-timezone-mkcalendar", Group: "strict-timezone", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: strictMKCALENDARRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					validPath := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, "strict-timezone-mkcalendar-valid"), "/")
+					t.Fixtures.Track(validPath)
+					resp, err := t.Fixtures.Request(ctx, "MKCALENDAR", validPath, strictMKCALENDARTimezoneBody(strictValidCalendarTimezone()), nil)
+					if err != nil {
+						return err
+					}
+					if err := strictExpectMKCALENDARSuccess(ctx, t, "valid MKCALENDAR control", validPath, strictValidCalendarTimezone(), resp); err != nil {
+						return err
+					}
+					for i, probe := range strictInvalidCalendarTimezones() {
+						path := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, fmt.Sprintf("strict-timezone-mkcalendar-%d", i)), "/")
+						t.Fixtures.Track(path)
+						label := "invalid MKCALENDAR timezone " + probe.name
+						resp, err := t.Fixtures.Request(ctx, "MKCALENDAR", path, strictMKCALENDARTimezoneBody(probe.value), nil)
+						if err != nil {
+							return err
+						}
+						strictExpectMKCALENDARError(t, label, path, resp)
+						exists, err := strictCalendarResourceExists(ctx, t, path)
+						if err != nil {
+							return err
+						}
+						if exists {
+							t.Errorf("%s: calendar or partial properties remain after failed MKCALENDAR", label)
 						}
 					}
 					return nil

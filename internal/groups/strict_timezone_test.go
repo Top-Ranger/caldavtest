@@ -33,7 +33,9 @@ type strictTimezoneFake struct {
 	mkcalendarHighLevel bool
 	acceptInvalid       bool
 	cacheOmit           bool
+	responseBody        bool
 	patches             int
+	mkcalendars         int
 }
 
 func newStrictTimezoneFake() *strictTimezoneFake {
@@ -121,6 +123,7 @@ func (f *strictTimezoneFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	switch r.Method {
 	case "MKCALENDAR":
+		f.mkcalendars++
 		payload, _ := io.ReadAll(r.Body)
 		if f.cacheOmit == false {
 			w.Header().Set("Cache-Control", "no-cache")
@@ -144,6 +147,12 @@ func (f *strictTimezoneFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.calendars[path] = &strictTimezoneFakeCalendar{timezone: request.Set.Prop.Timezone, displayname: request.Set.Prop.Displayname, after: request.Set.Prop.After}
+		if f.responseBody {
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(201)
+			_, _ = fmt.Fprint(w, `<C:mkcalendar-response xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+			return
+		}
 		w.WriteHeader(201)
 	case "PROPPATCH":
 		f.patches++
@@ -298,6 +307,60 @@ func TestStrictInvalidCalendarTimezoneProppatchEndToEnd(t *testing.T) {
 			defer fake.mu.Unlock()
 			if fake.patches != 6 || len(fake.calendars) != 0 {
 				t.Fatalf("patches=%d calendars=%v; want six patches and complete cleanup", fake.patches, fake.calendars)
+			}
+		})
+	}
+}
+
+func TestStrictInvalidCalendarTimezoneMKCALENDAREndToEnd(t *testing.T) {
+	for _, probe := range []struct {
+		name  string
+		setup func(*strictTimezoneFake)
+		want  harness.Status
+	}{
+		{name: "property error response", want: harness.StatusPass},
+		{
+			name: "high-level error response",
+			setup: func(fake *strictTimezoneFake) {
+				fake.mkcalendarHighLevel = true
+			},
+			want: harness.StatusPass,
+		},
+		{
+			name: "success response body",
+			setup: func(fake *strictTimezoneFake) {
+				fake.responseBody = true
+			},
+			want: harness.StatusPass,
+		},
+		{
+			name: "missing cache header",
+			setup: func(fake *strictTimezoneFake) {
+				fake.cacheOmit = true
+			},
+			want: harness.StatusFail,
+		},
+		{
+			name: "invalid values accepted",
+			setup: func(fake *strictTimezoneFake) {
+				fake.acceptInvalid = true
+			},
+			want: harness.StatusFail,
+		},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			var setups []func(*strictTimezoneFake)
+			if probe.setup != nil {
+				setups = append(setups, probe.setup)
+			}
+			fake, items := runStrictTimezoneFakeCase(t, "19d.7a-invalid-calendar-timezone-mkcalendar", setups...)
+			if len(items) != 1 || items[0].Status != probe.want {
+				t.Fatalf("timezone MKCALENDAR result = %+v, want %s", items, probe.want)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if fake.mkcalendars != 6 || len(fake.calendars) != 0 {
+				t.Fatalf("MKCALENDAR requests=%d calendars=%v; want six requests and complete cleanup", fake.mkcalendars, fake.calendars)
 			}
 		})
 	}

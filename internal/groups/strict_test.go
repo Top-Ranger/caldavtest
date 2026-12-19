@@ -219,6 +219,38 @@ func TestStrictLockTokens(t *testing.T) {
 	}
 }
 
+func TestStrictExpectActivelock(t *testing.T) {
+	valid := `<D:multistatus xmlns:D="DAV:"><D:response><D:href>/locked</D:href><D:propstat><D:prop><D:lockdiscovery><D:activelock><D:locktype><D:write/></D:locktype><D:lockscope><D:exclusive/></D:lockscope><D:depth>0</D:depth><D:owner><D:href>child-owner</D:href></D:owner><D:timeout>Second-300</D:timeout><D:locktoken><D:href>urn:uuid:child</D:href></D:locktoken><D:lockroot><D:href>/locked</D:href></D:lockroot></D:activelock></D:lockdiscovery></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`
+	for _, probe := range []struct {
+		name       string
+		body       string
+		wantStatus harness.Status
+		wantNote   bool
+	}{
+		{name: "valid", body: valid, wantStatus: harness.StatusPass},
+		{name: "wrong token", body: strings.Replace(valid, "urn:uuid:child", "urn:uuid:other", 1), wantStatus: harness.StatusFail},
+		{name: "wrong scope", body: strings.Replace(valid, "<D:exclusive/>", "<D:shared/>", 1), wantStatus: harness.StatusFail},
+		{name: "wrong depth", body: strings.Replace(valid, "<D:depth>0</D:depth>", "<D:depth>infinity</D:depth>", 1), wantStatus: harness.StatusFail},
+		{name: "wrong owner", body: strings.Replace(valid, "child-owner", "other-owner", 1), wantStatus: harness.StatusFail},
+		{name: "wrong root", body: strings.Replace(valid, "<D:lockroot><D:href>/locked</D:href></D:lockroot>", "<D:lockroot><D:href>/other</D:href></D:lockroot>", 1), wantStatus: harness.StatusFail},
+		{name: "owner omitted", body: strings.Replace(valid, "<D:owner><D:href>child-owner</D:href></D:owner>", "", 1), wantStatus: harness.StatusPass},
+		{name: "root omitted", body: strings.Replace(valid, "<D:lockroot><D:href>/locked</D:href></D:lockroot>", "", 1), wantStatus: harness.StatusPass, wantNote: true},
+		{name: "multiple locks", body: strings.Replace(valid, "</D:activelock>", "</D:activelock><D:activelock/>", 1), wantStatus: harness.StatusFail},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			result := runStrictHelper(t, func(ht *harness.T) {
+				strictExpectActivelock(ht, "test activelock", "/locked", []byte(probe.body), "urn:uuid:child", "exclusive", "child-owner", "0", "/locked")
+			})
+			if result.Status != probe.wantStatus {
+				t.Fatalf("result = %+v, want %s", result, probe.wantStatus)
+			}
+			if probe.wantNote && !strings.Contains(result.Detail, "SHOULD") {
+				t.Fatalf("detail = %q, want SHOULD note", result.Detail)
+			}
+		})
+	}
+}
+
 func TestStrictLockTimeout(t *testing.T) {
 	for _, probe := range []struct {
 		name    string

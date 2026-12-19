@@ -516,15 +516,13 @@ func registerLocking(r *harness.Runner) {
 						if !strictExpectStatus(t, "lockdiscovery after failed parent LOCK on "+path, propfind, 207) {
 							continue
 						}
-						tokens, ok := strictLockTokens(t, "lockdiscovery after failed parent LOCK on "+path, path, propfind.Body)
-						if !ok {
+						label := "lockdiscovery after failed parent LOCK on " + path
+						if path == locked {
+							strictExpectActivelock(t, label, path, propfind.Body, childToken, "exclusive", "child-owner", "0", locked)
 							continue
 						}
-						if path == locked {
-							if len(tokens) != 1 || tokens[0] != childToken {
-								t.Errorf("descendant lock tokens = %q, want only original %q", tokens, childToken)
-							}
-						} else if len(tokens) != 0 {
+						tokens, ok := strictLockTokens(t, label, path, propfind.Body)
+						if ok && len(tokens) != 0 {
 							t.Errorf("%s has partial lock tokens %q after failed parent LOCK", path, tokens)
 						}
 					}

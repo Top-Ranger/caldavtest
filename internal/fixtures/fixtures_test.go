@@ -1,6 +1,7 @@
 package fixtures
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 
@@ -54,5 +55,17 @@ func TestRunNamespaceFormat(t *testing.T) {
 func TestDoNormalizesDoubleSlash(t *testing.T) {
 	if got := normalizePath("/" + "/home/ns/cal"); got != "/home/ns/cal" {
 		t.Errorf("normalizePath double-slash = %q", got)
+	}
+}
+
+func TestTrackLockRetainsTokenFromMultistatus(t *testing.T) {
+	r := &Run{}
+	r.trackLock(client.Request{Method: "LOCK", Path: "/locked"}, &client.Response{
+		Status:  207,
+		Headers: http.Header{"Lock-Token": []string{"<urn:uuid:test>"}},
+	})
+	tokens := r.locks["/locked"]
+	if len(tokens) != 1 || tokens[0] != "urn:uuid:test" {
+		t.Fatalf("tracked tokens = %q, want urn:uuid:test", tokens)
 	}
 }

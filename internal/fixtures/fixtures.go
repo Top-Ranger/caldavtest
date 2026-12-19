@@ -122,9 +122,6 @@ func (r *Run) do(ctx context.Context, req client.Request) (*client.Response, err
 func (r *Run) trackLock(req client.Request, resp *client.Response) {
 	switch req.Method {
 	case "LOCK":
-		if resp.Status != 200 && resp.Status != 201 {
-			return
-		}
 		tok := strings.Trim(strings.TrimSpace(resp.Headers.Get("Lock-Token")), "<>")
 		if tok == "" {
 			tok = dav.LockToken(resp.Body)

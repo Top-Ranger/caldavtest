@@ -1098,20 +1098,27 @@ func strictCheckLock(t *harness.T, label string, resp *client.Response, scope, o
 	return token, ok
 }
 
-func strictLockTokens(t *harness.T, label, path string, body []byte) ([]string, bool) {
+func strictLockDiscovery(t *harness.T, label, path string, body []byte) *strictXMLNode {
 	root, err := strictParseXML(body)
 	if err != nil {
 		t.Errorf("%s: malformed multistatus: %v", label, err)
-		return nil, false
+		return nil
 	}
 	response := strictXMLResponse(root, path)
 	if response == nil {
 		t.Errorf("%s: multistatus missing %s", label, path)
-		return nil, false
+		return nil
 	}
 	discovery := strictXMLProperty(response, davNamespace, "lockdiscovery", 200)
 	if discovery == nil {
 		t.Errorf("%s: missing 200 propstat for DAV:lockdiscovery", label)
+	}
+	return discovery
+}
+
+func strictLockTokens(t *harness.T, label, path string, body []byte) ([]string, bool) {
+	discovery := strictLockDiscovery(t, label, path, body)
+	if discovery == nil {
 		return nil, false
 	}
 	var tokens []string
@@ -1127,6 +1134,61 @@ func strictLockTokens(t *harness.T, label, path string, body []byte) ([]string, 
 		tokens = append(tokens, token)
 	}
 	return tokens, ok
+}
+
+func strictExpectActivelock(t *harness.T, label, path string, body []byte, token, scope, owner, depth, lockroot string) bool {
+	discovery := strictLockDiscovery(t, label, path, body)
+	if discovery == nil {
+		return false
+	}
+	active := strictXMLChildren(discovery, davNamespace, "activelock")
+	if len(active) != 1 {
+		t.Errorf("%s: got %d activelock elements, want exactly 1", label, len(active))
+		return false
+	}
+	lock := active[0]
+	ok := true
+	gotToken := strictXMLText(strictXMLFirst(strictXMLFirst(lock, davNamespace, "locktoken"), davNamespace, "href"))
+	if gotToken != token {
+		t.Errorf("%s: lock token = %q, want %q", label, gotToken, token)
+		ok = false
+	}
+	if strictXMLFirst(strictXMLFirst(lock, davNamespace, "locktype"), davNamespace, "write") == nil {
+		t.Errorf("%s: activelock is not a write lock", label)
+		ok = false
+	}
+	lockscope := strictXMLFirst(lock, davNamespace, "lockscope")
+	if strictXMLFirst(lockscope, davNamespace, scope) == nil {
+		t.Errorf("%s: activelock scope is not %s", label, scope)
+		ok = false
+	}
+	otherScope := "shared"
+	if scope == "shared" {
+		otherScope = "exclusive"
+	}
+	if strictXMLFirst(lockscope, davNamespace, otherScope) != nil {
+		t.Errorf("%s: activelock also has %s scope", label, otherScope)
+		ok = false
+	}
+	if got := strictXMLText(strictXMLFirst(lock, davNamespace, "depth")); got != depth {
+		t.Errorf("%s: lock depth = %q, want %q", label, got, depth)
+		ok = false
+	}
+	if ownerNode := strictXMLFirst(lock, davNamespace, "owner"); ownerNode != nil {
+		gotOwner := strictXMLText(strictXMLFirst(ownerNode, davNamespace, "href"))
+		if gotOwner != owner {
+			t.Errorf("%s: lock owner = %q, want %q", label, gotOwner, owner)
+			ok = false
+		}
+	}
+	rootNode := strictXMLFirst(lock, davNamespace, "lockroot")
+	if rootNode == nil {
+		t.Notef("SHOULD: %s omitted DAV:lockroot", label)
+	} else if gotRoot := strictXMLText(strictXMLFirst(rootNode, davNamespace, "href")); !strictSameHref(gotRoot, lockroot) {
+		t.Errorf("%s: lock root = %q, want %q", label, gotRoot, lockroot)
+		ok = false
+	}
+	return ok
 }
 
 func strictLockTimeout(t *harness.T, label string, resp *client.Response, token string) string {

@@ -129,7 +129,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 2.15 | N | `LOCK` with `Depth: 1` (only 0 or infinity allowed, RFC 4918 §6.3.1) | 400 | `2.15-lock-depth1-400` |
 | 2.16 | N | `UNLOCK` on a resource that was never locked | 409; `lock-token-matches-request-uri` is a SHOULD-level observation | `2.16-unlock-never-locked` |
 | 2.17 | P | Lock refresh with `Timeout: Infinite` succeeds and returns the server-selected timeout; the server MAY ignore the requested value | 200 with valid lockdiscovery and parsed timeout | `2.17-lock-refresh-infinite` |
-| 2.18 | N | Depth-infinity `LOCK` on a collection with a conflicting locked descendant; verify the original lock and content survive and no partial hierarchy lock remains | 423; `no-conflicting-lock` is a SHOULD-level observation | `2.18-lock-conflicting-descendant-423` |
+| 2.18 | N | Depth-infinity `LOCK` on a collection with a conflicting locked descendant; verify content, the original token/type/scope/depth, owner and lockroot when present, and no partial hierarchy lock | 423; `no-conflicting-lock` and lockroot emission are SHOULD-level observations | `2.18-lock-conflicting-descendant-423` |
 
 ---
 

@@ -100,6 +100,69 @@ func strictExpectCollectionMembers(ctx context.Context, t *harness.T, col string
 	return nil
 }
 
+type copyMoveDestinationProbe struct {
+	name  string
+	query string
+}
+
+func runCopyMoveDestination(ctx context.Context, t *harness.T, col string, probe copyMoveDestinationProbe) error {
+	for _, method := range []string{"COPY", "MOVE"} {
+		src := col + "/" + strings.ToLower(method) + "-src.txt"
+		dst := col + "/" + strings.ToLower(method) + "-dst.txt"
+		if err := putText(ctx, t, src, "data"); err != nil {
+			return err
+		}
+		t.Fixtures.Track(dst)
+		dstURL := t.Client.Root() + "/" + dst + probe.query
+		if probe.query != "" {
+			defer func(rawurl string) {
+				resp, err := t.Client.Do(context.Background(), client.Request{Method: "DELETE", Path: rawurl})
+				if err != nil {
+					t.Errorf("cleanup DELETE %s: %v", rawurl, err)
+					return
+				}
+				if (resp.Status < 200 || resp.Status >= 300) && resp.Status != 404 {
+					t.Errorf("cleanup DELETE %s: status %d", rawurl, resp.Status)
+				}
+			}(dstURL)
+		}
+		label := method + " " + probe.name + " Destination"
+		resp, err := t.Fixtures.Request(ctx, method, src, nil, map[string]string{"Destination": "/" + dst + probe.query})
+		if err != nil {
+			return err
+		}
+		if probe.query != "" && (resp.Status < 200 || resp.Status >= 300) {
+			strictNoteStatus(t, label, resp)
+			return fmt.Errorf("server refused query Destination with HTTP %d: %w", resp.Status, fixtures.ErrUnsupported)
+		}
+		if !strictExpectStatus(t, label, resp, 201) {
+			return nil
+		}
+		var get *client.Response
+		if probe.query != "" {
+			get, err = t.Client.Do(ctx, client.Request{Method: "GET", Path: dstURL})
+		} else {
+			get, err = t.Fixtures.GET(ctx, dst)
+		}
+		if err != nil {
+			return err
+		}
+		if strictExpectStatus(t, label+" destination GET", get, 200) && string(get.Body) != "data" {
+			t.Errorf("%s destination body = %q, want data", label, get.Body)
+		}
+		source, err := t.Fixtures.GET(ctx, src)
+		if err != nil {
+			return err
+		}
+		if method == "MOVE" {
+			strictExpectStatus(t, label+" source removal", source, 404)
+		} else if strictExpectStatus(t, label+" source preservation", source, 200) && string(source.Body) != "data" {
+			t.Errorf("%s source body = %q, want data", label, source.Body)
+		}
+	}
+	return nil
+}
+
 // registerWebDAV wires roadmap section 1 (core WebDAV, RFC 4918). Cases are
 // added one roadmap test at a time.
 func registerWebDAV(r *harness.Runner) {
@@ -2231,6 +2294,16 @@ func registerWebDAV(r *harness.Runner) {
 						}
 					}
 					return nil
+				},
+			},
+			{
+				ID: "1.59-copy-move-absolute-path-destination", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-59")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					return runCopyMoveDestination(ctx, t, col, copyMoveDestinationProbe{name: "absolute-path"})
 				},
 			},
 			{

@@ -1,25 +1,76 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
-  <ellipse cx="120" cy="150" rx="62" ry="58" fill="#6fc7de"/>
-  <ellipse cx="120" cy="168" rx="38" ry="34" fill="#c9ecf5"/>
-  <circle cx="78" cy="70" r="14" fill="#6fc7de"/>
-  <circle cx="162" cy="70" r="14" fill="#6fc7de"/>
-  <circle cx="120" cy="95" r="48" fill="#6fc7de"/>
-  <circle cx="103" cy="88" r="9" fill="#ffffff"/>
-  <circle cx="137" cy="88" r="9" fill="#ffffff"/>
-  <circle cx="105" cy="90" r="4" fill="#222222"/>
-  <circle cx="139" cy="90" r="4" fill="#222222"/>
-  <ellipse cx="120" cy="106" rx="7" ry="5" fill="#3a6b78"/>
-  <rect x="110" y="115" width="9" height="13" rx="2" fill="#ffffff" stroke="#d0d0d0"/>
-  <rect x="121" y="115" width="9" height="13" rx="2" fill="#ffffff" stroke="#d0d0d0"/>
-  <ellipse cx="60" cy="142" rx="12" ry="20" fill="#6fc7de" transform="rotate(20 60 142)"/>
-  <ellipse cx="180" cy="142" rx="12" ry="20" fill="#6fc7de" transform="rotate(-20 180 142)"/>
-  <ellipse cx="92" cy="205" rx="18" ry="9" fill="#5ab5cc"/>
-  <ellipse cx="148" cy="205" rx="18" ry="9" fill="#5ab5cc"/>
-  <g transform="translate(120 160)">
-    <rect x="-27" y="-22" width="54" height="46" rx="6" fill="#ffffff" stroke="#3a6b78" stroke-width="3"/>
-    <path d="M-27 -16 a6 6 0 0 1 6 -6 h42 a6 6 0 0 1 6 6 v6 h-54 z" fill="#e05555"/>
-    <rect x="-15" y="-28" width="6" height="11" rx="3" fill="#3a6b78"/>
-    <rect x="9" y="-28" width="6" height="11" rx="3" fill="#3a6b78"/>
-    <path d="M-13 4 l8 8 l17 -17" stroke="#4caf7d" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- ===== Huge magnifying glass, tucked close behind the gopher ===== -->
+  <!-- Handle -->
+  <rect x="178" y="133" width="12" height="77" rx="6" fill="#795548"/>
+  <!-- Connector between lens and handle -->
+  <rect x="175" y="123" width="18" height="14" rx="3" fill="#2C3E50"/>
+  <!-- Lens outer ring -->
+  <circle cx="184" cy="82" r="51" fill="#2C3E50"/>
+  <!-- Lens glass -->
+  <circle cx="184" cy="82" r="42" fill="#E8F4F8"/>
+  <!-- Lens shine (on the visible part of the glass) -->
+  <ellipse cx="202" cy="52" rx="8" ry="16" fill="#FFFFFF" opacity="0.55" transform="rotate(-35 202 52)"/>
+  <circle cx="216" cy="104" r="4" fill="#FFFFFF" opacity="0.45"/>
+
+  <!-- ===== Gopher (unchanged coordinates) ===== -->
+  <!-- Body: vertical capsule -->
+  <rect x="65" y="35" width="110" height="170" rx="55" fill="#5DC9E2"/>
+
+  <!-- Ears: small nubs on upper sides, cream inner -->
+  <ellipse cx="78" cy="55" rx="7" ry="8" fill="#5DC9E2" transform="rotate(-25 78 55)"/>
+  <ellipse cx="162" cy="55" rx="7" ry="8" fill="#5DC9E2" transform="rotate(25 162 55)"/>
+  <ellipse cx="78" cy="55" rx="3" ry="4" fill="#FFF5E6" transform="rotate(-25 78 55)"/>
+  <ellipse cx="162" cy="55" rx="3" ry="4" fill="#FFF5E6" transform="rotate(25 162 55)"/>
+
+  <!-- Eyes: large white circles with highlights -->
+  <circle cx="103" cy="82" r="17" fill="#FFFFFF"/>
+  <circle cx="137" cy="82" r="17" fill="#FFFFFF"/>
+  <circle cx="107" cy="84" r="6" fill="#1A1A1A"/>
+  <circle cx="133" cy="84" r="6" fill="#1A1A1A"/>
+  <circle cx="105" cy="82" r="2" fill="#FFFFFF"/>
+  <circle cx="131" cy="82" r="2" fill="#FFFFFF"/>
+
+  <!-- Snout: small subtle muzzle -->
+  <ellipse cx="120" cy="112" rx="7" ry="6" fill="#FFF5E6"/>
+  <ellipse cx="120" cy="107" rx="4" ry="3" fill="#8B7355"/>
+  <rect x="116.5" y="116" width="3" height="6" rx="0.5" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="0.5"/>
+  <rect x="120.5" y="116" width="3" height="6" rx="0.5" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="0.5"/>
+
+  <!-- Left arm: tiny thin stick at mid-body -->
+  <ellipse cx="66" cy="140" rx="3" ry="8" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5" transform="rotate(10 66 140)"/>
+
+  <!-- Feet: two small stubs at the bottom -->
+  <ellipse cx="98" cy="200" rx="12" ry="6" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5"/>
+  <ellipse cx="142" cy="200" rx="12" ry="6" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5"/>
+
+  <!-- Testing clipboard with CalDAV/CardDAV/WebDAV icons -->
+  <g transform="translate(120 162)">
+    <rect x="-30" y="-22" width="60" height="46" rx="4" fill="#FFFFFF" stroke="#2C3E50" stroke-width="2.5"/>
+    <rect x="-9" y="-28" width="18" height="9" rx="2" fill="#2C3E50"/>
+    <rect x="-5" y="-25" width="10" height="4" rx="1.5" fill="#5D6D7E"/>
+
+    <!-- Row 1: CalDAV (calendar icon) - PASS -->
+    <rect x="-23" y="-14" width="10" height="10" rx="2" fill="#27AE60"/>
+    <path d="M-20.5 -9 l2 2 l4.5 -4.5" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="-8" y="-14" width="14" height="12" rx="1.5" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.2"/>
+    <rect x="-8" y="-14" width="14" height="4" rx="1.5" fill="#E74C3C"/>
+    <rect x="-5.5" y="-7" width="2.5" height="2.5" fill="#7F8C8D"/>
+    <rect x="-1.5" y="-7" width="2.5" height="2.5" fill="#7F8C8D"/>
+    <rect x="2.5" y="-7" width="2.5" height="2.5" fill="#7F8C8D"/>
+
+    <!-- Row 2: CardDAV (contact card icon) - FAIL -->
+    <rect x="-23" y="0" width="10" height="10" rx="2" fill="#E74C3C"/>
+    <path d="M-20.5 2.5 l4 4 M-16.5 2.5 l-4 4" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+    <rect x="-8" y="0" width="14" height="12" rx="1.5" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.2"/>
+    <circle cx="-1" cy="4" r="2.5" fill="#7F8C8D"/>
+    <path d="M -5 10 Q -1 6.5 3 10" stroke="#7F8C8D" stroke-width="1.2" fill="none"/>
+
+    <!-- Row 3: WebDAV (folder icon) - PASS -->
+    <rect x="-23" y="14" width="10" height="10" rx="2" fill="#27AE60"/>
+    <path d="M-20.5 19 l2 2 l4.5 -4.5" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -8 16 h 5 l 1.5 2.5 h 7.5 v 7 h -14 z" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.2" stroke-linejoin="round"/>
   </g>
+
+  <!-- Right arm: same stub as the left, angled up to hold the handle (no fist) -->
+  <ellipse cx="174" cy="144" rx="3" ry="8" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5" transform="rotate(60 174 144)"/>
 </svg>

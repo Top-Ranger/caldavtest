@@ -38,6 +38,7 @@ type strictSchedulingFake struct {
 	mutable                  bool
 	state                    strictDefaultCalendarState
 	calendars                map[string]bool
+	plainCollections         map[string]bool
 	objects                  map[string][]byte
 	patches                  int
 	defaultDeleteRefusals    int
@@ -59,14 +60,23 @@ type strictSchedulingFake struct {
 	omitUnknownStatus        bool
 	deliverUnchanged         bool
 	suppressForceDelivery    bool
+	scheduleReplyModel       bool
+	suppressScheduleReply    bool
+	ignoreScheduleReplyF     bool
+	copySendsScheduleReply   bool
+	keepPartstatOnReply      bool
+	ignoreAgentOnRemoval     bool
+	movePreservesSource      bool
+	deletePreservesSource    bool
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
 	return &strictSchedulingFake{
-		mutable:   true,
-		state:     strictDefaultCalendarState{Present: true, Href: "https://example.test/calendars/original/"},
-		calendars: map[string]bool{"/calendars/original": true},
-		objects:   map[string][]byte{},
+		mutable:          true,
+		state:            strictDefaultCalendarState{Present: true, Href: "https://example.test/calendars/original/"},
+		calendars:        map[string]bool{"/calendars/original": true},
+		plainCollections: map[string]bool{},
+		objects:          map[string][]byte{},
 	}
 }
 
@@ -158,6 +168,9 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	case "MKCALENDAR":
 		f.calendars[path] = true
 		w.WriteHeader(201)
+	case "MKCOL":
+		f.plainCollections[path] = true
+		w.WriteHeader(201)
 	case "PUT":
 		payload, _ := io.ReadAll(r.Body)
 		if precondition := strictSchedulingPayloadPrecondition(payload); precondition.local != "" && !f.acceptSchedulingInvalid {
@@ -240,6 +253,43 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		} else {
 			w.WriteHeader(201)
 		}
+	case "COPY", "MOVE":
+		payload := f.objects[path]
+		if payload == nil {
+			w.WriteHeader(404)
+			return
+		}
+		destination, ok := strictScheduleReplyDestination(r.Header.Get("Destination"))
+		if !ok {
+			w.WriteHeader(400)
+			return
+		}
+		_, destinationExists := f.objects[destination]
+		if destinationExists && r.Header.Get("Overwrite") == "F" {
+			w.WriteHeader(412)
+			return
+		}
+		f.objects[destination] = payload
+		username, _, _ := r.BasicAuth()
+		sourceCalendar := f.calendars[strictScheduleReplyParent(path)]
+		destinationPlain := f.plainCollections[strictScheduleReplyParent(destination)]
+		if f.scheduleReplyModel && sourceCalendar && destinationPlain {
+			if r.Method == "MOVE" {
+				f.strictScheduleReplyRemoval(username, r.Header.Get("Schedule-Reply"), payload)
+				if !f.movePreservesSource {
+					delete(f.objects, path)
+				}
+			} else if f.copySendsScheduleReply {
+				f.strictScheduleReplyRemoval(username, r.Header.Get("Schedule-Reply"), payload)
+			}
+		} else if r.Method == "MOVE" {
+			delete(f.objects, path)
+		}
+		if destinationExists {
+			w.WriteHeader(204)
+		} else {
+			w.WriteHeader(201)
+		}
 	case "PROPFIND":
 		payload, _ := io.ReadAll(r.Body)
 		username, _, _ := r.BasicAuth()
@@ -284,7 +334,7 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		home := path == "/calendars" || path == "/calendars/bob"
-		if !home && !f.calendars[path] && f.objects[path] == nil {
+		if !home && !f.calendars[path] && !f.plainCollections[path] && f.objects[path] == nil {
 			w.WriteHeader(404)
 			return
 		}
@@ -297,8 +347,8 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 					strictSchedulingWriteResource(w, candidate, true, true)
 				}
 			}
-		} else if f.calendars[path] {
-			strictSchedulingWriteResource(w, path, true, true)
+		} else if f.calendars[path] || f.plainCollections[path] {
+			strictSchedulingWriteResource(w, path, true, f.calendars[path])
 			if r.Header.Get("Depth") == "1" {
 				for candidate := range f.objects {
 					if strictSchedulingImmediate(path, candidate) {
@@ -373,12 +423,25 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			_, _ = fmt.Fprint(w, `<D:error xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><C:default-calendar-needed/></D:error>`)
 			return
 		}
+		sourceCalendar := f.calendars[strictScheduleReplyParent(path)]
+		username, _, _ := r.BasicAuth()
+		if payload := f.objects[path]; payload != nil && sourceCalendar {
+			f.strictScheduleReplyRemoval(username, r.Header.Get("Schedule-Reply"), payload)
+		}
 		delete(f.calendars, path)
-		delete(f.objects, path)
+		delete(f.plainCollections, path)
+		if !f.deletePreservesSource || !sourceCalendar || username != "alice" {
+			delete(f.objects, path)
+		}
 		prefix := path + "/"
 		for candidate := range f.calendars {
 			if strings.HasPrefix(candidate, prefix) {
 				delete(f.calendars, candidate)
+			}
+		}
+		for candidate := range f.plainCollections {
+			if strings.HasPrefix(candidate, prefix) {
+				delete(f.plainCollections, candidate)
 			}
 		}
 		for candidate := range f.objects {
@@ -409,6 +472,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 		HasCalendar:           true,
 		CalendarHome:          "/calendars/",
 		CalendarHomeSet:       []string{"/calendars/"},
+		PlainHome:             "/plain/",
 		ScheduleInboxURL:      "/inbox/",
 		ScheduleOutboxURL:     "/outbox/",
 		CalendarUserAddresses: []string{"mailto:alice@example.test"},
@@ -416,7 +480,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	results := &harness.Results{}
 	options := harness.Options{
 		Client: cl, Features: features, Results: results, Seed: 34,
-		FixturePrefixes: []string{"/calendars/", "/inbox/"},
+		FixturePrefixes: []string{"/calendars/", "/inbox/", "/plain/"},
 	}
 	if fake.secondUser {
 		cl2, err := client.New(config.ClientConfig{Server: srv.URL, User: "bob", Password: "secret2"})
@@ -429,6 +493,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	runner := harness.New(options)
 	registerStrictScheduling(runner)
 	registerStrictForceSend(runner)
+	registerStrictScheduleReply(runner)
 	registerStrictRecurrence(runner)
 	registerStrictLimits(runner)
 	runner.RunSelected(context.Background(), []string{id})

@@ -128,10 +128,10 @@ func strictForceSendDelivery(t *harness.T, label string, before, after map[strin
 	changes := strictForceSendDiff(t, before, after, track...)
 	got := len(changes.added) + len(changes.changed)
 	if len(changes.removed) != 0 {
-		t.Errorf("%s: attendee objects removed during delivery check: %q", label, changes.removed)
+		t.Errorf("%s: calendar objects removed during delivery check: %q", label, changes.removed)
 	}
 	if got != want {
-		t.Errorf("%s: observed %d added/changed attendee objects (%d added, %d changed), want %d", label, got, len(changes.added), len(changes.changed), want)
+		t.Errorf("%s: observed %d added/changed calendar objects (%d added, %d changed), want %d", label, got, len(changes.added), len(changes.changed), want)
 		return nil
 	}
 	if want == 0 {

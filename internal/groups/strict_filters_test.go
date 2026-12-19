@@ -47,6 +47,9 @@ type strictFiltersFake struct {
 	optionalMode               string
 	optionalStatus             int
 	openEndedMode              string
+	ignoreRangeValidation      bool
+	rangeErrorStatus           int
+	rangeErrorPrecondition     string
 	rejectExtensionPUT         bool
 }
 
@@ -455,6 +458,54 @@ func (f *strictFiltersFake) writeOptionalFilterError(w http.ResponseWriter, elem
 	_, _ = fmt.Fprintf(w, `</C:%s></D:error>`, precondition)
 }
 
+func strictFakeXMLDescendants(node *strictXMLNode, space, local string) []*strictXMLNode {
+	if node == nil {
+		return nil
+	}
+	var matches []*strictXMLNode
+	if node.Name.Space == space && node.Name.Local == local {
+		matches = append(matches, node)
+	}
+	for _, child := range node.Children {
+		matches = append(matches, strictFakeXMLDescendants(child, space, local)...)
+	}
+	return matches
+}
+
+func (f *strictFiltersFake) validRangeRequest(w http.ResponseWriter, root *strictXMLNode) bool {
+	if f.ignoreRangeValidation {
+		return true
+	}
+	valid := true
+	for _, timeRange := range strictFakeXMLDescendants(root, caldavNamespace, "time-range") {
+		if _, _, err := strictFakeTimeRange(timeRange, ""); err != nil {
+			valid = false
+		}
+	}
+	for _, local := range []string{"expand", "limit-recurrence-set", "limit-freebusy-set"} {
+		for _, element := range strictFakeXMLDescendants(root, caldavNamespace, local) {
+			if _, _, err := strictFakeTimeRange(element, "require-both"); err != nil {
+				valid = false
+			}
+		}
+	}
+	if valid {
+		return true
+	}
+	status := f.rangeErrorStatus
+	if status == 0 {
+		status = 403
+	}
+	precondition := f.rangeErrorPrecondition
+	if precondition == "" {
+		precondition = "valid-filter"
+	}
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = fmt.Fprintf(w, `<D:error xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><C:%s/></D:error>`, precondition)
+	return false
+}
+
 func (f *strictFiltersFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -522,6 +573,9 @@ func (f *strictFiltersFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		root, err := strictParseXML(payload)
 		if err != nil {
 			w.WriteHeader(400)
+			return
+		}
+		if !f.validRangeRequest(w, root) {
 			return
 		}
 		filter := strictXMLFirst(root, caldavNamespace, "filter")

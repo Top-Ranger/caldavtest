@@ -428,6 +428,7 @@ func registerStrictFilters(r *harness.Runner) {
 			},
 			strictOptionalFilterCase(),
 			strictOpenEndedTimeRangeCase(),
+			strictMalformedRangeCase(),
 		},
 	})
 }

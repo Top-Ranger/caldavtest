@@ -71,11 +71,57 @@ func TestStrictExpectInitialSyncResponses(t *testing.T) {
 	}
 }
 
+func TestStrictExpectRemovedSyncResponses(t *testing.T) {
+	for _, probe := range []struct {
+		name   string
+		body   string
+		want   []string
+		status harness.Status
+	}{
+		{
+			name: "single collection tombstone",
+			body: `<D:multistatus xmlns:D="DAV:"><D:response><D:href> https://example.test/col/child </D:href><D:status>HTTP/1.1 404 Not Found</D:status></D:response></D:multistatus>`,
+			want: []string{"/col/child"}, status: harness.StatusPass,
+		},
+		{
+			name: "descendant tombstone is extra",
+			body: `<D:multistatus xmlns:D="DAV:"><D:response><D:href>/col/child</D:href><D:status>HTTP/1.1 404 Not Found</D:status></D:response><D:response><D:href>/col/child/nested</D:href><D:status>HTTP/1.1 404 Not Found</D:status></D:response></D:multistatus>`,
+			want: []string{"/col/child"}, status: harness.StatusFail,
+		},
+		{
+			name: "tombstone with propstat",
+			body: `<D:multistatus xmlns:D="DAV:"><D:response><D:href>/col/child</D:href><D:propstat><D:prop><D:getetag/></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat><D:status>HTTP/1.1 404 Not Found</D:status></D:response></D:multistatus>`,
+			want: []string{"/col/child"}, status: harness.StatusFail,
+		},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			ms, err := dav.ParseMultistatus([]byte(probe.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := runStrictHelper(t, func(ht *harness.T) {
+				strictExpectRemovedSyncResponses(ht, "removed", ms, probe.want...)
+			})
+			if result.Status != probe.status {
+				t.Fatalf("result = %+v, want %s", result, probe.status)
+			}
+		})
+	}
+}
+
+type strictSyncEvent struct {
+	revision int
+	href     string
+	removed  bool
+}
+
 type strictSyncFake struct {
 	mu           sync.Mutex
 	collections  map[string]string
 	objects      map[string][]byte
 	dead         map[string]map[string]string
+	events       map[string][]strictSyncEvent
+	issued       map[string]map[string]int
 	created      int
 	patches      int
 	puts         int
@@ -89,6 +135,8 @@ func newStrictSyncFake() *strictSyncFake {
 		collections:  map[string]string{},
 		objects:      map[string][]byte{},
 		dead:         map[string]map[string]string{},
+		events:       map[string][]strictSyncEvent{},
+		issued:       map[string]map[string]int{},
 		reportLevels: map[string]int{},
 	}
 }
@@ -98,14 +146,25 @@ func (f *strictSyncFake) nextToken() string {
 	return fmt.Sprintf("urn:uuid:sync-%d", f.revisions)
 }
 
-func (f *strictSyncFake) advanceParent(path string) {
+func (f *strictSyncFake) issueToken(path string) string {
+	token := f.nextToken()
+	f.collections[path] = token
+	if f.issued[path] == nil {
+		f.issued[path] = map[string]int{}
+	}
+	f.issued[path][token] = f.revisions
+	return token
+}
+
+func (f *strictSyncFake) advanceParent(path, href string, removed bool) {
 	index := strings.LastIndex(path, "/")
 	if index <= 0 {
 		return
 	}
 	parent := path[:index]
 	if _, exists := f.collections[parent]; exists {
-		f.collections[parent] = f.nextToken()
+		f.issueToken(parent)
+		f.events[parent] = append(f.events[parent], strictSyncEvent{revision: f.revisions, href: href, removed: removed})
 	}
 }
 
@@ -151,10 +210,10 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.created++
-		f.collections[path] = f.nextToken()
+		f.issueToken(path)
 		f.dead[path] = map[string]string{}
 		if r.Method == "MKCOL" {
-			f.advanceParent(path)
+			f.advanceParent(path, path, false)
 		}
 		w.WriteHeader(201)
 	case "PUT":
@@ -174,7 +233,7 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.objects[path] = payload
-		f.advanceParent(path)
+		f.advanceParent(path, path, false)
 		if objectExists {
 			w.WriteHeader(204)
 		} else {
@@ -244,7 +303,7 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.created++
-		f.collections[destination] = f.nextToken()
+		f.issueToken(destination)
 		f.dead[destination] = map[string]string{}
 		prefix := path + "/"
 		moved := []string{}
@@ -277,11 +336,16 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.reportLevels[request.Level]++
-		if request.Token != "" && request.Token != token {
-			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-			w.WriteHeader(403)
-			_, _ = fmt.Fprint(w, `<D:error xmlns:D="DAV:"><D:valid-sync-token/></D:error>`)
-			return
+		revision := 0
+		if request.Token != "" {
+			var valid bool
+			revision, valid = f.issued[path][request.Token]
+			if !valid {
+				w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+				w.WriteHeader(403)
+				_, _ = fmt.Fprint(w, `<D:error xmlns:D="DAV:"><D:valid-sync-token/></D:error>`)
+				return
+			}
 		}
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 		w.WriteHeader(207)
@@ -309,6 +373,25 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			for _, href := range hrefs {
 				_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:propstat><D:prop><D:getetag>"member"</D:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`, href)
 			}
+		} else {
+			latest := map[string]strictSyncEvent{}
+			for _, event := range f.events[path] {
+				if event.revision > revision {
+					latest[event.href] = event
+				}
+			}
+			hrefs := make([]string, 0, len(latest))
+			for href := range latest {
+				hrefs = append(hrefs, href)
+			}
+			sort.Strings(hrefs)
+			for _, href := range hrefs {
+				if latest[href].removed {
+					_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:status>HTTP/1.1 404 Not Found</D:status></D:response>`, href)
+				} else {
+					_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:propstat><D:prop><D:getetag>"member"</D:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`, href)
+				}
+			}
 		}
 		_, _ = fmt.Fprint(w, `</D:multistatus>`)
 	case "GET":
@@ -323,6 +406,9 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(200)
 	case "DELETE":
+		if collectionExists || objectExists {
+			f.advanceParent(path, path, true)
+		}
 		delete(f.collections, path)
 		delete(f.objects, path)
 		delete(f.dead, path)
@@ -445,6 +531,21 @@ func TestStrictInitialFullSyncEndToEnd(t *testing.T) {
 	defer fake.mu.Unlock()
 	if fake.created != 4 || fake.reportLevels["1"] != 3 || fake.reportLevels["infinite"] != 3 {
 		t.Fatalf("created=%d report levels=%v; want 4 and three reports at each level", fake.created, fake.reportLevels)
+	}
+	if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
+		t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)
+	}
+}
+
+func TestStrictInfiniteSyncCollectionDeletionEndToEnd(t *testing.T) {
+	fake, items := runStrictSyncFakeCase(t, "19d.25-infinite-sync-collection-deletion")
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("infinite sync deletion result = %+v", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.created != 4 || fake.reportLevels["infinite"] != 2 {
+		t.Fatalf("created=%d report levels=%v; want 4 and two infinite reports", fake.created, fake.reportLevels)
 	}
 	if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
 		t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)

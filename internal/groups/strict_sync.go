@@ -298,6 +298,32 @@ func strictExpectInitialSyncResponses(t *harness.T, label string, ms *dav.Multis
 	}
 }
 
+func strictExpectRemovedSyncResponses(t *harness.T, label string, ms *dav.Multistatus, want ...string) {
+	if ms == nil {
+		t.Errorf("%s: missing multistatus", label)
+		return
+	}
+	hrefs := make([]string, 0, len(ms.Responses))
+	for i := range ms.Responses {
+		r := &ms.Responses[i]
+		hrefs = append(hrefs, r.Href)
+		code, err := dav.StatusCode(r.Status)
+		if err != nil || code != 404 {
+			t.Errorf("%s: removed member %s has response status %q, want 404", label, r.Href, r.Status)
+		}
+		if len(r.Propstats) != 0 {
+			t.Errorf("%s: removed member %s unexpectedly has propstats", label, r.Href)
+		}
+	}
+	normalizedWant := make([]string, len(want))
+	for i, path := range want {
+		normalizedWant[i] = "/" + strings.TrimPrefix(path, "/")
+	}
+	if !strictHrefSetEqual(hrefs, normalizedWant) {
+		t.Errorf("%s: removed hrefs = %v, want only %v", label, hrefs, normalizedWant)
+	}
+}
+
 func registerStrictSync(r *harness.Runner) {
 	r.Register(harness.Group{
 		Name: "strict-sync",
@@ -721,6 +747,78 @@ func registerStrictSync(r *harness.Runner) {
 							strictExpectInitialSyncResponses(t, label, ms, probe.want...)
 							if ms != nil && !strictValidSyncToken(strings.TrimSpace(ms.SyncToken)) {
 								t.Errorf("%s: invalid new sync-token %q", label, ms.SyncToken)
+							}
+						}
+						return nil
+					})
+				},
+			},
+			{
+				ID: "19d.25-infinite-sync-collection-deletion", Group: "strict-sync", Kind: harness.Positive,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					return strictRunSyncProfiles(ctx, t, "delete-subtree", func(ctx context.Context, t *harness.T, profile strictSyncProfile, col string) error {
+						if profile.kind != "plain" {
+							return fmt.Errorf("%s nested-collection deletion profile is not applicable: %w", profile.name, fixtures.ErrUnsupported)
+						}
+						root, err := strictPutSyncMember(ctx, t, profile, col)
+						if err != nil {
+							return err
+						}
+						child := col + "/child"
+						if err := t.Fixtures.MKCOL(ctx, child); err != nil {
+							return err
+						}
+						nested := strictSyncIfMember(profile, child, "nested", "nested value")
+						if err := strictPutSyncIfMember(ctx, t, profile, nested); err != nil {
+							return err
+						}
+						baseline, resp, err := strictSyncReportLevel(ctx, t, col, "", "infinite")
+						if err != nil {
+							return err
+						}
+						label := profile.name + " infinite sync collection deletion"
+						if !strictExpectStatus(t, label+" baseline", resp, 207) {
+							return nil
+						}
+						strictSyncResponseShapes(t, label+" baseline", resp.Body, false)
+						strictExpectInitialSyncResponses(t, label+" baseline", baseline, root.path, child, nested.path)
+						if baseline == nil {
+							return nil
+						}
+						token := strings.TrimSpace(baseline.SyncToken)
+						if !strictValidSyncToken(token) {
+							t.Errorf("%s: invalid baseline token %q", label, baseline.SyncToken)
+							return nil
+						}
+						resp, err = t.Fixtures.Request(ctx, "DELETE", child, nil, nil)
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, label+" DELETE child", resp, 200, 204) {
+							return nil
+						}
+						strictExpectMissing(ctx, t, label+" child removal", child)
+						strictExpectMissing(ctx, t, label+" descendant removal", nested.path)
+						if err := strictExpectSyncMember(ctx, t, label+" root preservation", root, root.path); err != nil {
+							return err
+						}
+						ms, resp, err := strictSyncReportLevel(ctx, t, col, token, "infinite")
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, label+" subsequent report", resp, 207) {
+							return nil
+						}
+						strictSyncResponseShapes(t, label+" subsequent report", resp.Body, false)
+						strictExpectRemovedSyncResponses(t, label+" subsequent report", ms, child)
+						if ms != nil {
+							newToken := strings.TrimSpace(ms.SyncToken)
+							if !strictValidSyncToken(newToken) {
+								t.Errorf("%s: invalid new token %q", label, ms.SyncToken)
+							}
+							if newToken == token {
+								t.Errorf("%s: sync-token did not advance after subtree deletion", label)
 							}
 						}
 						return nil

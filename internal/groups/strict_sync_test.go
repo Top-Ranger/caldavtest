@@ -39,6 +39,7 @@ type strictSyncFake struct {
 	dead        map[string]map[string]string
 	created     int
 	patches     int
+	revisions   int
 }
 
 func newStrictSyncFake() *strictSyncFake {
@@ -49,6 +50,43 @@ func newStrictSyncFake() *strictSyncFake {
 	}
 }
 
+func (f *strictSyncFake) nextToken() string {
+	f.revisions++
+	return fmt.Sprintf("urn:uuid:sync-%d", f.revisions)
+}
+
+func (f *strictSyncFake) advanceParent(path string) {
+	index := strings.LastIndex(path, "/")
+	if index <= 0 {
+		return
+	}
+	parent := path[:index]
+	if _, exists := f.collections[parent]; exists {
+		f.collections[parent] = f.nextToken()
+	}
+}
+
+func (f *strictSyncFake) ifMatches(header string) (bool, error) {
+	if header == "" {
+		return true, nil
+	}
+	if !strings.HasPrefix(header, "<") {
+		return false, fmt.Errorf("missing resource tag")
+	}
+	tagEnd := strings.Index(header, ">")
+	if tagEnd < 0 {
+		return false, fmt.Errorf("unterminated resource tag")
+	}
+	collection := strings.TrimSuffix(header[1:tagEnd], "/")
+	rest := strings.TrimSpace(header[tagEnd+1:])
+	if len(rest) < 4 || !strings.HasPrefix(rest, "(<") || !strings.HasSuffix(rest, ">)") {
+		return false, fmt.Errorf("invalid tagged condition")
+	}
+	token := rest[2 : len(rest)-2]
+	current, exists := f.collections[collection]
+	return exists && token != "" && current == token, nil
+}
+
 func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -57,18 +95,44 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, objectExists := f.objects[path]
 	switch r.Method {
 	case "MKCALENDAR", "MKCOL":
+		matches, err := f.ifMatches(r.Header.Get("If"))
+		if err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		if !matches {
+			w.WriteHeader(412)
+			return
+		}
 		f.created++
-		f.collections[path] = fmt.Sprintf("urn:uuid:sync-%d", f.created)
+		f.collections[path] = f.nextToken()
 		f.dead[path] = map[string]string{}
+		if r.Method == "MKCOL" {
+			f.advanceParent(path)
+		}
 		w.WriteHeader(201)
 	case "PUT":
+		matches, err := f.ifMatches(r.Header.Get("If"))
+		if err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		if !matches {
+			w.WriteHeader(412)
+			return
+		}
 		payload, err := io.ReadAll(r.Body)
 		if err != nil {
 			w.WriteHeader(400)
 			return
 		}
 		f.objects[path] = payload
-		w.WriteHeader(201)
+		f.advanceParent(path)
+		if objectExists {
+			w.WriteHeader(204)
+		} else {
+			w.WriteHeader(201)
+		}
 	case "PROPFIND":
 		if !collectionExists && !objectExists {
 			w.WriteHeader(404)
@@ -80,7 +144,7 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(207)
 		_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:X="urn:caldavtest:test"><D:response><D:href> %s </D:href>`, path)
 		if collectionExists {
-			_, _ = fmt.Fprint(w, `<D:propstat><D:prop><D:supported-report-set><D:supported-report><D:report><D:sync-collection/></D:report></D:supported-report></D:supported-report-set>`)
+			_, _ = fmt.Fprint(w, `<D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype><D:supported-report-set><D:supported-report><D:report><D:sync-collection/></D:report></D:supported-report></D:supported-report-set>`)
 			if !allprop {
 				_, _ = fmt.Fprint(w, `<D:sync-token>`+token+`</D:sync-token>`)
 			}
@@ -133,7 +197,7 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.created++
-		f.collections[destination] = fmt.Sprintf("urn:uuid:sync-%d", f.created)
+		f.collections[destination] = f.nextToken()
 		f.dead[destination] = map[string]string{}
 		prefix := path + "/"
 		moved := []string{}
@@ -230,6 +294,14 @@ func runStrictSyncFakeCase(t *testing.T, id string) (*strictSyncFake, []harness.
 	return fake, results.Snapshot()
 }
 
+func TestStrictSyncIfHeader(t *testing.T) {
+	got := strictSyncIfHeader(" /dav/collection/ ", "urn:uuid:current")
+	want := "</dav/collection/> (<urn:uuid:current>)"
+	if got != want {
+		t.Fatalf("If header = %q, want %q", got, want)
+	}
+}
+
 func TestStrictProtectedSyncTokenEndToEnd(t *testing.T) {
 	fake, items := runStrictSyncFakeCase(t, "19d.34a-proppatch-sync-token-protected")
 	if len(items) != 1 || items[0].Status != harness.StatusPass {
@@ -254,6 +326,21 @@ func TestStrictSyncCopyMoveEndToEnd(t *testing.T) {
 	defer fake.mu.Unlock()
 	if fake.created != 12 || fake.patches != 0 {
 		t.Fatalf("created collections = %d, PROPPATCH requests = %d; want 12 and 0", fake.created, fake.patches)
+	}
+	if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
+		t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)
+	}
+}
+
+func TestStrictCurrentSyncTokenIfEndToEnd(t *testing.T) {
+	fake, items := runStrictSyncFakeCase(t, "19d.21-current-sync-token-if-header")
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("current sync-token If result = %+v", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.created != 4 || fake.patches != 0 {
+		t.Fatalf("created collections = %d, PROPPATCH requests = %d; want 4 and 0", fake.created, fake.patches)
 	}
 	if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
 		t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)

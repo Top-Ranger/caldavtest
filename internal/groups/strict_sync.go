@@ -221,6 +221,48 @@ func strictExpectSyncMember(ctx context.Context, t *harness.T, label string, mem
 	return nil
 }
 
+func strictSyncIfHeader(col, token string) string {
+	tag := "/" + strings.Trim(strings.TrimSpace(col), "/") + "/"
+	return "<" + tag + "> (<" + token + ">)"
+}
+
+func strictSyncIfMember(profile strictSyncProfile, col, name, value string) strictSyncMember {
+	member := strictSyncMember{value: value}
+	switch profile.kind {
+	case "calendar":
+		member.path = col + "/" + name + ".ics"
+		member.property = "SUMMARY"
+		member.payload = icalEvent(name+"@caldavtest.local", "20260202T090000Z", "20260202T100000Z", value)
+	case "addressbook":
+		member.path = col + "/" + name + ".vcf"
+		member.property = "FN"
+		member.payload = bytes.Replace(testdata.MustGet("vcard/valid/vcard30-alice.vcf"), []byte("card-1@caldavtest.local"), []byte(name+"@caldavtest.local"), 1)
+		member.payload = bytes.Replace(member.payload, []byte("FN:Alice Example"), []byte("FN:"+value), 1)
+	case "plain":
+		member.path = col + "/" + name + ".txt"
+		member.payload = []byte(value)
+	}
+	return member
+}
+
+func strictSyncIfContentType(profile strictSyncProfile) string {
+	switch profile.kind {
+	case "calendar":
+		return "text/calendar; charset=utf-8"
+	case "addressbook":
+		return "text/vcard; charset=utf-8; version=3.0"
+	default:
+		return "text/plain; charset=utf-8"
+	}
+}
+
+func strictPutSyncIfMember(ctx context.Context, t *harness.T, profile strictSyncProfile, member strictSyncMember) error {
+	if profile.kind == "plain" {
+		return putText(ctx, t, member.path, string(member.payload))
+	}
+	return t.Fixtures.PUT(ctx, member.path, strictSyncIfContentType(profile), member.payload)
+}
+
 func registerStrictSync(r *harness.Runner) {
 	r.Register(harness.Group{
 		Name: "strict-sync",
@@ -415,6 +457,91 @@ func registerStrictSync(r *harness.Runner) {
 							if !strictValidSyncToken(newToken) {
 								t.Errorf("%s: current sync report returned invalid new token %q", label, ms.SyncToken)
 							}
+						}
+						return nil
+					})
+				},
+			},
+			{
+				ID: "19d.21-current-sync-token-if-header", Group: "strict-sync", Kind: harness.Positive,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					return strictRunSyncProfiles(ctx, t, "if-current", func(ctx context.Context, t *harness.T, profile strictSyncProfile, col string) error {
+						putCurrent := func(member strictSyncMember, expected ...int) error {
+							label := profile.name + " current sync-token PUT " + member.path
+							token, supported, err := strictSyncToken(ctx, t, label+" before", col)
+							if err != nil {
+								return err
+							}
+							if !supported || token == "" {
+								return nil
+							}
+							t.Fixtures.Track(member.path)
+							resp, err := t.Fixtures.Request(ctx, "PUT", member.path, member.payload, map[string]string{
+								"Content-Type": strictSyncIfContentType(profile),
+								"If":           strictSyncIfHeader(col, token),
+							})
+							if err != nil {
+								return err
+							}
+							if !strictExpectStatus(t, label, resp, expected...) {
+								return nil
+							}
+							if err := strictExpectSyncMember(ctx, t, label+" stored member", member, member.path); err != nil {
+								return err
+							}
+							after, _, err := strictSyncToken(ctx, t, label+" after", col)
+							if err != nil {
+								return err
+							}
+							if after == token {
+								t.Errorf("%s: collection sync-token did not advance from %q", label, token)
+							}
+							return nil
+						}
+						created := strictSyncIfMember(profile, col, "created", "created value")
+						if err := putCurrent(created, 201); err != nil {
+							return err
+						}
+						updated := strictSyncIfMember(profile, col, "created", "updated value")
+						if err := putCurrent(updated, 200, 204); err != nil {
+							return err
+						}
+						if profile.kind != "plain" {
+							t.Notef("%s MKCOL variant skipped because nested plain collections are not valid in this profile", profile.name)
+							return nil
+						}
+						child := col + "/child"
+						token, supported, err := strictSyncToken(ctx, t, profile.name+" current sync-token MKCOL before", col)
+						if err != nil {
+							return err
+						}
+						if !supported || token == "" {
+							return nil
+						}
+						t.Fixtures.Track(child)
+						resp, err := t.Fixtures.Request(ctx, "MKCOL", child, nil, map[string]string{"If": strictSyncIfHeader(col, token)})
+						if err != nil {
+							return err
+						}
+						label := profile.name + " current sync-token MKCOL"
+						if !strictExpectStatus(t, label, resp, 201) {
+							return nil
+						}
+						ms, _, err := t.Fixtures.Propfind(ctx, child, "0", false, "<D:resourcetype/>")
+						if err != nil {
+							return err
+						}
+						r := strictResponse(t, ms, child, label+" collection verification")
+						if r == nil || r.Prop() == nil || !r.Prop().HasResourcetype("collection") {
+							t.Errorf("%s: child was not created as a DAV:collection", label)
+						}
+						after, _, err := strictSyncToken(ctx, t, label+" after", col)
+						if err != nil {
+							return err
+						}
+						if after == token {
+							t.Errorf("%s: collection sync-token did not advance from %q", label, token)
 						}
 						return nil
 					})

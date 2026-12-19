@@ -641,3 +641,11 @@ without one they report `SKIP`.
 | 19d.20a | N | RFC 6578 §3.6/§3.7/§3.12 client sync limits that overflow three changes, across initial and subsequent tokens and limits 1 and 2 on every supporting profile | An inapplicable limit fails with non-2xx `DAV:number-of-matches-within-limits` and no complete multistatus, with the actual status recorded rather than assuming 507; a server that honors the limit instead returns request-URI 507, only the expected changed-member subset within the limit, and an advancing partial-state token, in which case the negative variant is SKIP rather than a vacuous pass | `19d.20a-sync-limit-cannot-apply` |
 | 19d.34 | P | RFC 6578 §4 sync-token discovery and allprop/COPY/MOVE behavior on calendar, address book, plain collections, and sync-supporting member resources | Explicit PROPFIND returns an absolute-URI token on every discovered supporting resource; allprop inclusion is SHOULD-NOT-level; COPY/MOVE returns 201 with member/source state intact, a destination-state token that succeeds with zero changes, and rejection of the foreign source token with `valid-sync-token` | `19d.34-sync-token-allprop-copy-move` |
 | 19d.34a | N | RFC 6578 §4 and RFC 4918 §9.2 client PROPPATCH of `DAV:sync-token` on discovered calendar, address book, and plain sync collections: set, remove, and atomic mixed dead-property/protected-property instructions | 207 with failing sync-token propstat and no successful propstats, or high-level 4xx before body processing; 403 is usual and `cannot-modify-protected-property` is SHOULD-level; token, original dead property, and dependent-property state remain unchanged, with dependent 424 propstats verified | `19d.34a-proppatch-sync-token-protected` |
+
+---
+
+## 19e. CardDAV strict compliance
+
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 19e.1 | P | RFC 6352 §7.1.2/§8/§8.1 and RFC 3253 §3.8 principal-address, report advertisement, and expansion on address books and address objects | `principal-address` contains exactly one valid resource URI and its allprop inclusion is SHOULD-NOT-level; `addressbook-query`, `addressbook-multiget`, and `expand-property` are advertised on both resource kinds; one- and two-href dead properties expand to the exact nested href set with successful `resourcetype` and no unexpanded href | `19e.1-carddav-report-discovery` |

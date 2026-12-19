@@ -7,8 +7,10 @@ import (
 	"strings"
 
 	"caldavtest/internal/dav"
+	"caldavtest/internal/discovery"
 	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
+	"caldavtest/internal/testdata"
 )
 
 type strictReportName struct {
@@ -27,6 +29,10 @@ var strictCardDAVReports = []strictReportName{
 	{space: carddavNamespace, local: "addressbook-query"},
 	{space: carddavNamespace, local: "addressbook-multiget"},
 	{space: davNamespace, local: "expand-property"},
+}
+
+func strictCardDAVReportsRequired(f *discovery.Features) bool {
+	return abRequired(f) && f.CurrentPrincipal != ""
 }
 
 func strictReportPath(href string) string {
@@ -227,6 +233,47 @@ func registerStrictReports(r *harness.Runner) {
 						}
 					}
 					return nil
+				},
+			},
+			{
+				ID: "19e.1-carddav-report-discovery", Group: "strict-reports", Kind: harness.Positive,
+				Requires: []string{"addressbook"}, RequiresFunc: strictCardDAVReportsRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					collection := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.AddressbookHome, "strict-carddav-reports"), "/")
+					resp, err := t.Fixtures.Request(ctx, "MKCOL", collection, dav.MkcolAddressbookBody("strict-carddav-reports"), nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 403 || resp.Status == 405 || resp.Status == 501 {
+						return fmt.Errorf("address book report fixture returned HTTP %d: %w", resp.Status, fixtures.ErrUnsupported)
+					}
+					if resp.Status != 201 {
+						return fmt.Errorf("address book report MKCOL returned HTTP %d", resp.Status)
+					}
+					t.Fixtures.Track(collection)
+					object := collection + "/card.vcf"
+					if err := t.Fixtures.PUT(ctx, object, "text/vcard; charset=utf-8; version=3.0", testdata.MustGet("vcard/valid/vcard30-alice.vcf")); err != nil {
+						return err
+					}
+					for _, target := range []struct {
+						path  string
+						links []string
+					}{
+						{path: collection, links: []string{"/" + collection, "/" + object}},
+						{path: object, links: []string{"/" + collection}},
+					} {
+						label := "CardDAV reports on " + target.path
+						if err := strictExpectSupportedReports(ctx, t, label, target.path, strictCardDAVReports); err != nil {
+							return err
+						}
+						if err := strictSetReportLinks(ctx, t, target.path, target.links); err != nil {
+							return err
+						}
+						if err := strictVerifyReportExpansion(ctx, t, label+" expand-property", target.path, target.links); err != nil {
+							return err
+						}
+					}
+					return strictCheckPrincipalAddress(ctx, t)
 				},
 			},
 		},

@@ -18,15 +18,16 @@ import (
 )
 
 type strictReportsFake struct {
-	mu                 sync.Mutex
-	collections        map[string]string
-	objects            map[string]string
-	links              map[string][]string
-	principalHref      string
-	omitReport         string
-	skipExpansion      bool
-	expandReports      int
-	expandedHrefCounts []int
+	mu                      sync.Mutex
+	collections             map[string]string
+	objects                 map[string]string
+	links                   map[string][]string
+	principalHref           string
+	omitReport              string
+	skipExpansion           bool
+	includePrincipalAllprop bool
+	expandReports           int
+	expandedHrefCounts      []int
 }
 
 func newStrictReportsFake() *strictReportsFake {
@@ -81,7 +82,16 @@ func (f *strictReportsFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(201)
 	case "PUT":
-		f.objects[path] = "object"
+		kind := "object"
+		if index := strings.LastIndex(path, "/"); index > 0 {
+			parent := f.collections[path[:index]]
+			if parent == "addressbook" {
+				kind = "addressbook-object"
+			} else if parent == "calendar" {
+				kind = "calendar-object"
+			}
+		}
+		f.objects[path] = kind
 		w.WriteHeader(201)
 	case "PROPFIND":
 		payload, _ := io.ReadAll(r.Body)
@@ -89,7 +99,7 @@ func (f *strictReportsFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if path == "/principals/alice" {
 			w.WriteHeader(207)
 			_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:" xmlns:A="urn:ietf:params:xml:ns:carddav"><D:response><D:href> /principals/alice/ </D:href><D:propstat><D:prop>`)
-			if strings.Contains(string(payload), "principal-address") && !strings.Contains(string(payload), "allprop") {
+			if strings.Contains(string(payload), "principal-address") || f.includePrincipalAllprop && strings.Contains(string(payload), "allprop") {
 				_, _ = fmt.Fprintf(w, `<A:principal-address><D:href> %s </D:href></A:principal-address>`, f.principalHref)
 			} else {
 				_, _ = fmt.Fprint(w, `<D:displayname>Alice</D:displayname>`)
@@ -110,7 +120,7 @@ func (f *strictReportsFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(string(payload), "supported-report-set") {
 			_, _ = fmt.Fprint(w, `<D:supported-report-set><D:supported-report><D:report>`)
 			reports := strictCalDAVReports
-			if kind == "addressbook" {
+			if strings.HasPrefix(kind, "addressbook") {
 				reports = strictCardDAVReports
 			}
 			for _, report := range reports {
@@ -240,6 +250,71 @@ func TestStrictCalDAVReportDiscoveryEndToEnd(t *testing.T) {
 			})
 			if len(items) != 1 || items[0].Status != probe.want {
 				t.Fatalf("CalDAV report result = %+v, want %s", items, probe.want)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if fake.expandReports != 2 || len(fake.expandedHrefCounts) != 2 || fake.expandedHrefCounts[0] != 2 || fake.expandedHrefCounts[1] != 1 {
+				t.Fatalf("expand reports=%d href counts=%v; want two reports with counts 2 and 1", fake.expandReports, fake.expandedHrefCounts)
+			}
+			if len(fake.collections) != 0 || len(fake.objects) != 0 || len(fake.links) != 0 {
+				t.Fatalf("report fixtures leaked: collections=%v objects=%v links=%v", fake.collections, fake.objects, fake.links)
+			}
+		})
+	}
+}
+
+func TestStrictValidPrincipalAddress(t *testing.T) {
+	for _, value := range []string{"/addressbooks/alice.vcf", "https://example.test/addressbooks/alice.vcf"} {
+		if !strictValidPrincipalAddress(value) {
+			t.Errorf("valid principal address %q was rejected", value)
+		}
+	}
+	for _, value := range []string{"", "relative.vcf", "https:///missing-host", "https://example.test/a b", "://bad"} {
+		if strictValidPrincipalAddress(value) {
+			t.Errorf("invalid principal address %q was accepted", value)
+		}
+	}
+}
+
+func TestStrictCardDAVReportDiscoveryEndToEnd(t *testing.T) {
+	for _, probe := range []struct {
+		name  string
+		setup func(*strictReportsFake)
+		want  harness.Status
+		note  string
+	}{
+		{name: "compliant", want: harness.StatusPass},
+		{
+			name: "missing required report",
+			setup: func(fake *strictReportsFake) {
+				fake.omitReport = "addressbook-query"
+			},
+			want: harness.StatusFail,
+		},
+		{
+			name: "invalid principal address",
+			setup: func(fake *strictReportsFake) {
+				fake.principalHref = "https:///missing-host"
+			},
+			want: harness.StatusFail,
+		},
+		{
+			name: "principal address in allprop",
+			setup: func(fake *strictReportsFake) {
+				fake.includePrincipalAllprop = true
+			},
+			want: harness.StatusPass,
+			note: "SHOULD NOT",
+		},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			var setups []func(*strictReportsFake)
+			if probe.setup != nil {
+				setups = append(setups, probe.setup)
+			}
+			fake, items := runStrictReportsFakeCase(t, "19e.1-carddav-report-discovery", setups...)
+			if len(items) != 1 || items[0].Status != probe.want || probe.note != "" && !strings.Contains(items[0].Detail, probe.note) {
+				t.Fatalf("CardDAV report result = %+v, want %s and note %q", items, probe.want, probe.note)
 			}
 			fake.mu.Lock()
 			defer fake.mu.Unlock()

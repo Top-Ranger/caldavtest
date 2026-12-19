@@ -338,7 +338,6 @@ covered by 19d.28a.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19e.1 | P | RFC 6352 §7.1.2/§8/§8.1: `principal-address`, `supported-report-set`, and `expand-property` | Principal address is a valid URI; required reports are advertised on address books and objects; expanded properties are returned |
 | 19e.3 | P | RFC 6352 §5.1.1/§8.7: advertised address-data formats and possible conversions through GET and REPORT | Every advertised input format MUST be accepted for storage; when the server can perform a requested output conversion, 200/207 returns that media type/version with semantically identical vCard data; conversion is required only “if possible”, with impossible cases handled by 19e.4 |
 | 19e.4 | N | RFC 6352 §5.1.1/§8.7: impossible conversion and unadvertised address-data format | Impossible conversion carries `supported-address-data-conversion` in the appropriate top-level or per-href error; an unadvertised storage format uses `supported-address-data`; no data is returned for the failed target and the actual status is recorded |
 | 19e.4a | N | RFC 6352 §8.7: addressbook-multiget href outside the target collection or inaccessible | The corresponding DAV:response carries the appropriate per-href error status and no address data; other accessible hrefs may still be returned as the report specification permits |

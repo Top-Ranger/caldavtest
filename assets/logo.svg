@@ -1,6 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" width="360" height="240">
-  <!-- Go gopher body: perfect vertical capsule via rect with rx=width/2 -->
-  <!-- 110 wide x 170 tall, ratio ~0.65 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 240" width="270" height="240">
+  <!-- ===== Huge magnifying glass, tucked partly behind the gopher ===== -->
+  <!-- Handle -->
+  <rect x="189" y="144" width="12" height="72" rx="6" fill="#795548"/>
+  <!-- Connector between lens and handle -->
+  <rect x="186" y="132" width="18" height="16" rx="3" fill="#2C3E50"/>
+  <!-- Lens outer ring -->
+  <circle cx="195" cy="85" r="55" fill="#2C3E50"/>
+  <!-- Lens glass -->
+  <circle cx="195" cy="85" r="46" fill="#E8F4F8"/>
+  <!-- Lens shine (on the visible part of the glass) -->
+  <ellipse cx="212" cy="55" rx="8" ry="17" fill="#FFFFFF" opacity="0.55" transform="rotate(-35 212 55)"/>
+  <circle cx="228" cy="108" r="4" fill="#FFFFFF" opacity="0.45"/>
+
+  <!-- ===== Gopher (unchanged coordinates) ===== -->
+  <!-- Body: vertical capsule -->
   <rect x="65" y="35" width="110" height="170" rx="55" fill="#5DC9E2"/>
 
   <!-- Ears: small nubs on upper sides, cream inner -->
@@ -9,7 +22,7 @@
   <ellipse cx="78" cy="55" rx="3" ry="4" fill="#FFF5E6" transform="rotate(-25 78 55)"/>
   <ellipse cx="162" cy="55" rx="3" ry="4" fill="#FFF5E6" transform="rotate(25 162 55)"/>
 
-  <!-- Eyes: large white circles, close together, at ~27% from top -->
+  <!-- Eyes: large white circles with highlights -->
   <circle cx="103" cy="82" r="17" fill="#FFFFFF"/>
   <circle cx="137" cy="82" r="17" fill="#FFFFFF"/>
   <circle cx="107" cy="84" r="6" fill="#1A1A1A"/>
@@ -17,20 +30,16 @@
   <circle cx="105" cy="82" r="2" fill="#FFFFFF"/>
   <circle cx="131" cy="82" r="2" fill="#FFFFFF"/>
 
-  <!-- Snout: small subtle muzzle just below the eyes -->
+  <!-- Snout: small subtle muzzle -->
   <ellipse cx="120" cy="112" rx="7" ry="6" fill="#FFF5E6"/>
-
-  <!-- Nose: small grayish-brown oval at the top of the muzzle -->
   <ellipse cx="120" cy="107" rx="4" ry="3" fill="#8B7355"/>
-
-  <!-- Two tiny buck teeth hanging below the muzzle -->
   <rect x="116.5" y="116" width="3" height="6" rx="0.5" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="0.5"/>
   <rect x="120.5" y="116" width="3" height="6" rx="0.5" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="0.5"/>
 
-  <!-- Left arm: tiny thin stick at mid-body, cream colored like reference -->
+  <!-- Left arm: tiny thin stick at mid-body -->
   <ellipse cx="66" cy="140" rx="3" ry="8" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5" transform="rotate(10 66 140)"/>
 
-  <!-- Feet: two small stubs at the bottom, cream colored -->
+  <!-- Feet: two small stubs at the bottom -->
   <ellipse cx="98" cy="200" rx="12" ry="6" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5"/>
   <ellipse cx="142" cy="200" rx="12" ry="6" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5"/>
 
@@ -43,7 +52,6 @@
     <!-- Row 1: CalDAV (calendar icon) - PASS -->
     <rect x="-23" y="-14" width="10" height="10" rx="2" fill="#27AE60"/>
     <path d="M-20.5 -9 l2 2 l4.5 -4.5" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-    <!-- Calendar icon -->
     <rect x="-8" y="-14" width="14" height="12" rx="1.5" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.2"/>
     <rect x="-8" y="-14" width="14" height="4" rx="1.5" fill="#E74C3C"/>
     <rect x="-5.5" y="-7" width="2.5" height="2.5" fill="#7F8C8D"/>
@@ -53,7 +61,6 @@
     <!-- Row 2: CardDAV (contact card icon) - FAIL -->
     <rect x="-23" y="0" width="10" height="10" rx="2" fill="#E74C3C"/>
     <path d="M-20.5 2.5 l4 4 M-16.5 2.5 l-4 4" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-    <!-- Contact card icon -->
     <rect x="-8" y="0" width="14" height="12" rx="1.5" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.2"/>
     <circle cx="-1" cy="4" r="2.5" fill="#7F8C8D"/>
     <path d="M -5 10 Q -1 6.5 3 10" stroke="#7F8C8D" stroke-width="1.2" fill="none"/>
@@ -61,26 +68,12 @@
     <!-- Row 3: WebDAV (folder icon) - PASS -->
     <rect x="-23" y="14" width="10" height="10" rx="2" fill="#27AE60"/>
     <path d="M-20.5 19 l2 2 l4.5 -4.5" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-    <!-- Folder icon -->
     <path d="M -8 16 h 5 l 1.5 2.5 h 7.5 v 7 h -14 z" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.2" stroke-linejoin="round"/>
   </g>
 
-  <!-- ===== Huge magnifying glass, standing vertically beside the gopher ===== -->
-  <!-- Handle -->
-  <rect x="284" y="144" width="12" height="72" rx="6" fill="#795548"/>
-  <!-- Connector between lens and handle -->
-  <rect x="281" y="132" width="18" height="16" rx="3" fill="#2C3E50"/>
-  <!-- Lens outer ring -->
-  <circle cx="290" cy="85" r="55" fill="#2C3E50"/>
-  <!-- Lens glass -->
-  <circle cx="290" cy="85" r="46" fill="#E8F4F8"/>
-  <!-- Lens shine -->
-  <ellipse cx="270" cy="63" rx="9" ry="19" fill="#FFFFFF" opacity="0.55" transform="rotate(-35 270 63)"/>
-  <circle cx="308" cy="110" r="4" fill="#FFFFFF" opacity="0.45"/>
-
-  <!-- ===== Right arm: extended, gripping the magnifying glass handle ===== -->
-  <path d="M 172 135 Q 230 150 283 180" stroke="#E8DCC8" stroke-width="8" fill="none" stroke-linecap="round"/>
-  <path d="M 172 135 Q 230 150 283 180" stroke="#FFF5E6" stroke-width="6.5" fill="none" stroke-linecap="round"/>
-  <!-- Paw wrapped around the handle -->
-  <ellipse cx="284" cy="180" rx="5.5" ry="7" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5"/>
+  <!-- ===== Right arm: small hand reaching the nearby handle ===== -->
+  <path d="M 171 136 Q 180 146 190 158" stroke="#E8DCC8" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <path d="M 171 136 Q 180 146 190 158" stroke="#FFF5E6" stroke-width="6.5" fill="none" stroke-linecap="round"/>
+  <!-- Paw gripping the handle -->
+  <ellipse cx="191" cy="159" rx="4.5" ry="6" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5"/>
 </svg>

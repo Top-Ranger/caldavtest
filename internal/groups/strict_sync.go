@@ -324,6 +324,58 @@ func strictExpectRemovedSyncResponses(t *harness.T, label string, ms *dav.Multis
 	}
 }
 
+func strictExpectSubsequentSyncResponses(t *harness.T, label string, ms *dav.Multistatus, changed, removed []string) {
+	if ms == nil {
+		t.Errorf("%s: missing multistatus", label)
+		return
+	}
+	expected := map[string]string{}
+	want := make([]string, 0, len(changed)+len(removed))
+	for _, path := range changed {
+		canonical := strictHrefPath("/" + strings.TrimPrefix(path, "/"))
+		expected[canonical] = "changed"
+		want = append(want, canonical)
+	}
+	for _, path := range removed {
+		canonical := strictHrefPath("/" + strings.TrimPrefix(path, "/"))
+		expected[canonical] = "removed"
+		want = append(want, canonical)
+	}
+	hrefs := make([]string, 0, len(ms.Responses))
+	seen := map[string]bool{}
+	for i := range ms.Responses {
+		r := &ms.Responses[i]
+		canonical := strictHrefPath(r.Href)
+		hrefs = append(hrefs, r.Href)
+		if seen[canonical] {
+			t.Errorf("%s: duplicate response for %s", label, canonical)
+		}
+		seen[canonical] = true
+		switch expected[canonical] {
+		case "changed":
+			if strings.TrimSpace(r.Status) != "" {
+				t.Errorf("%s: changed member %s has response-level status %q", label, canonical, r.Status)
+			}
+			if len(r.Propstats) == 0 {
+				t.Errorf("%s: changed member %s has no propstat", label, canonical)
+			}
+		case "removed":
+			code, err := dav.StatusCode(r.Status)
+			if err != nil || code != 404 {
+				t.Errorf("%s: removed member %s has response status %q, want 404", label, canonical, r.Status)
+			}
+			if len(r.Propstats) != 0 {
+				t.Errorf("%s: removed member %s unexpectedly has propstats", label, canonical)
+			}
+		default:
+			t.Errorf("%s: unexpected member response %s", label, canonical)
+		}
+	}
+	if !strictHrefSetEqual(hrefs, want) {
+		t.Errorf("%s: response hrefs = %v, want %v", label, hrefs, want)
+	}
+}
+
 func registerStrictSync(r *harness.Runner) {
 	r.Register(harness.Group{
 		Name: "strict-sync",
@@ -819,6 +871,160 @@ func registerStrictSync(r *harness.Runner) {
 							}
 							if newToken == token {
 								t.Errorf("%s: sync-token did not advance after subtree deletion", label)
+							}
+						}
+						return nil
+					})
+				},
+			},
+			{
+				ID: "19d.24-subsequent-sync-coalescing", Group: "strict-sync", Kind: harness.Positive,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					return strictRunSyncProfiles(ctx, t, "coalescing", func(ctx context.Context, t *harness.T, profile strictSyncProfile, col string) error {
+						put := func(member strictSyncMember) error {
+							return strictPutSyncIfMember(ctx, t, profile, member)
+						}
+						remove := func(path string) error {
+							resp, err := t.Fixtures.Request(ctx, "DELETE", path, nil, nil)
+							if err != nil {
+								return err
+							}
+							strictExpectStatus(t, profile.name+" coalescing DELETE "+path, resp, 200, 204)
+							return nil
+						}
+						remapped := strictSyncIfMember(profile, col, "remapped", "before")
+						modified := strictSyncIfMember(profile, col, "modified", "before")
+						unchanged := strictSyncIfMember(profile, col, "unchanged", "same")
+						removedOnly := strictSyncIfMember(profile, col, "removed-only", "gone")
+						initial := []strictSyncMember{remapped, modified, unchanged, removedOnly}
+						for _, member := range initial {
+							if err := put(member); err != nil {
+								return err
+							}
+						}
+						label := profile.name + " subsequent sync coalescing"
+						baseline, resp, err := strictSyncReportLevel(ctx, t, col, "", "1")
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, label+" baseline", resp, 207) {
+							return nil
+						}
+						strictSyncResponseShapes(t, label+" baseline", resp.Body, false)
+						strictExpectInitialSyncResponses(t, label+" baseline", baseline, remapped.path, modified.path, unchanged.path, removedOnly.path)
+						if baseline == nil {
+							return nil
+						}
+						token := strings.TrimSpace(baseline.SyncToken)
+						if !strictValidSyncToken(token) {
+							t.Errorf("%s: invalid baseline token %q", label, baseline.SyncToken)
+							return nil
+						}
+						addedRemoved := strictSyncIfMember(profile, col, "added-removed", "temporary")
+						if err := put(addedRemoved); err != nil {
+							return err
+						}
+						if err := remove(addedRemoved.path); err != nil {
+							return err
+						}
+						if err := remove(removedOnly.path); err != nil {
+							return err
+						}
+						if err := remove(remapped.path); err != nil {
+							return err
+						}
+						remappedUpdated := strictSyncIfMember(profile, col, "remapped", "after")
+						if err := put(remappedUpdated); err != nil {
+							return err
+						}
+						modifiedUpdated := strictSyncIfMember(profile, col, "modified", "after")
+						if err := put(modifiedUpdated); err != nil {
+							return err
+						}
+						ms, resp, err := strictSyncReportLevel(ctx, t, col, token, "1")
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, label+" subsequent", resp, 207) {
+							return nil
+						}
+						strictSyncResponseShapes(t, label+" subsequent", resp.Body, false)
+						strictExpectSubsequentSyncResponses(t, label+" subsequent", ms,
+							[]string{remapped.path, modified.path},
+							[]string{addedRemoved.path, removedOnly.path},
+						)
+						for _, member := range []strictSyncMember{remappedUpdated, modifiedUpdated, unchanged} {
+							if err := strictExpectSyncMember(ctx, t, label+" stored "+member.path, member, member.path); err != nil {
+								return err
+							}
+						}
+						if ms != nil {
+							newToken := strings.TrimSpace(ms.SyncToken)
+							if !strictValidSyncToken(newToken) {
+								t.Errorf("%s: invalid new token %q", label, ms.SyncToken)
+							}
+							if newToken == token {
+								t.Errorf("%s: sync-token did not advance after coalesced changes", label)
+							}
+						}
+						if profile.kind != "plain" || !t.Feats.HasBind {
+							t.Notef("%s mapped-alias variant skipped because BIND is not advertised for this profile", profile.name)
+							return nil
+						}
+						shared := strictSyncIfMember(profile, col, "shared", "before")
+						if err := put(shared); err != nil {
+							return err
+						}
+						alias := col + "/alias.txt"
+						t.Fixtures.Track(alias)
+						bindBody := []byte(`<?xml version="1.0"?><D:bind xmlns:D="DAV:"><D:segment>alias.txt</D:segment><D:href>/` + shared.path + `</D:href></D:bind>`)
+						resp, err = t.Fixtures.Request(ctx, "BIND", col, bindBody, nil)
+						if err != nil {
+							return err
+						}
+						if resp.Status == 403 || resp.Status == 405 || resp.Status == 501 {
+							t.Notef("%s mapped-alias variant skipped because BIND returned HTTP %d on the fixture collection", profile.name, resp.Status)
+							return nil
+						}
+						if !strictExpectStatus(t, label+" BIND alias", resp, 200, 201) {
+							return nil
+						}
+						if err := strictExpectSyncMember(ctx, t, label+" alias before", shared, alias); err != nil {
+							return err
+						}
+						aliasToken, supported, err := strictSyncToken(ctx, t, label+" alias baseline", col)
+						if err != nil {
+							return err
+						}
+						if !supported || aliasToken == "" {
+							return nil
+						}
+						sharedUpdated := strictSyncIfMember(profile, col, "shared", "after")
+						if err := put(sharedUpdated); err != nil {
+							return err
+						}
+						ms, resp, err = strictSyncReportLevel(ctx, t, col, aliasToken, "1")
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, label+" mapped aliases", resp, 207) {
+							return nil
+						}
+						strictSyncResponseShapes(t, label+" mapped aliases", resp.Body, false)
+						strictExpectSubsequentSyncResponses(t, label+" mapped aliases", ms, []string{shared.path, alias}, nil)
+						for _, path := range []string{shared.path, alias} {
+							if err := strictExpectSyncMember(ctx, t, label+" updated alias "+path, sharedUpdated, path); err != nil {
+								return err
+							}
+						}
+						if ms != nil {
+							newToken := strings.TrimSpace(ms.SyncToken)
+							if !strictValidSyncToken(newToken) {
+								t.Errorf("%s: invalid alias report token %q", label, ms.SyncToken)
+							}
+							if newToken == aliasToken {
+								t.Errorf("%s: sync-token did not advance after mapped-resource change", label)
 							}
 						}
 						return nil

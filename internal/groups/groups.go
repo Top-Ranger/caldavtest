@@ -52,4 +52,5 @@ func Register(r *harness.Runner) {
 	registerPPS(r)
 	registerStrictConditionals(r)
 	registerStrictETags(r)
+	registerStrictSync(r)
 }

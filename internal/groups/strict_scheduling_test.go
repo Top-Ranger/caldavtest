@@ -34,25 +34,31 @@ type strictSchedulingFakePatch struct {
 }
 
 type strictSchedulingFake struct {
-	mu                      sync.Mutex
-	mutable                 bool
-	state                   strictDefaultCalendarState
-	calendars               map[string]bool
-	objects                 map[string][]byte
-	patches                 int
-	defaultDeleteRefusals   int
-	acceptInvalid           bool
-	secondUser              bool
-	deliveries              int
-	emptyOnRemove           bool
-	suppressDelivery        bool
-	rejected                int
-	acceptSchedulingInvalid bool
-	disablePrivacy          bool
-	suppressEXDATE          bool
-	maxAttendees            int
-	includeLimitAllprop     bool
-	acceptLimitInvalid      bool
+	mu                       sync.Mutex
+	mutable                  bool
+	state                    strictDefaultCalendarState
+	calendars                map[string]bool
+	objects                  map[string][]byte
+	patches                  int
+	defaultDeleteRefusals    int
+	acceptInvalid            bool
+	secondUser               bool
+	deliveries               int
+	emptyOnRemove            bool
+	suppressDelivery         bool
+	rejected                 int
+	acceptSchedulingInvalid  bool
+	disablePrivacy           bool
+	suppressEXDATE           bool
+	maxAttendees             int
+	includeLimitAllprop      bool
+	acceptLimitInvalid       bool
+	forceSendModel           bool
+	deliverInitialReply      bool
+	preserveSchedulingParams bool
+	omitUnknownStatus        bool
+	deliverUnchanged         bool
+	suppressForceDelivery    bool
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
@@ -164,29 +170,69 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			strictSchedulingWritePutError(w, precondition)
 			return
 		}
-		_, exists := f.objects[path]
-		f.objects[path] = payload
+		storedPayload, forceRequest := strictForceSendRewrite(payload, false)
+		forceReply := strictForceSendReplyRequested(payload)
+		if f.preserveSchedulingParams {
+			storedPayload = payload
+		}
+		if f.omitUnknownStatus {
+			storedPayload, _ = strictForceSendRewrite(storedPayload, true)
+		}
+		previous, exists := f.objects[path]
+		changed := !exists || !strictForceSendSemanticEqual(previous, storedPayload)
+		f.objects[path] = storedPayload
 		username, _, _ := r.BasicAuth()
 		organizerMatch := false
-		for _, organizer := range strictICalProperties(payload, "ORGANIZER") {
-			organizerMatch = organizerMatch || organizer.Value == "mailto:bob@example.test"
+		organizerServer := false
+		for _, organizer := range strictICalProperties(storedPayload, "ORGANIZER") {
+			if organizer.Value == "mailto:bob@example.test" {
+				organizerMatch = true
+				organizerServer = organizerServer || strictICalScheduleAgent(organizer) == "SERVER"
+			}
 		}
 		attendeeMatch := false
-		for _, attendee := range strictICalProperties(payload, "ATTENDEE") {
+		for _, attendee := range strictICalProperties(storedPayload, "ATTENDEE") {
 			attendeeMatch = attendeeMatch || attendee.Value == "mailto:alice@example.test" && strictICalScheduleAgent(attendee) == "SERVER"
 		}
-		if username == "bob" && organizerMatch && attendeeMatch {
+		forward := username == "bob" && organizerMatch && attendeeMatch
+		reverse := f.forceSendModel && username == "alice" && organizerMatch && organizerServer && attendeeMatch
+		shouldDeliver := forward || reverse
+		if f.forceSendModel {
+			if reverse {
+				replyChange := exists && strictForceSendReplySignature(previous) != strictForceSendReplySignature(storedPayload)
+				initialReply := !exists && f.deliverInitialReply
+				shouldDeliver = shouldDeliver && (replyChange || initialReply || forceReply || f.deliverUnchanged)
+			} else {
+				shouldDeliver = shouldDeliver && (changed || forceRequest || f.deliverUnchanged)
+			}
+			if f.suppressForceDelivery && (forceRequest || forceReply) {
+				shouldDeliver = false
+			}
+		}
+		if shouldDeliver {
 			f.deliveries++
 			target := "/calendars/original"
-			if f.state.Present && f.state.Href != "" {
+			if reverse {
+				target = "/calendars/bob/replies"
+				f.calendars[target] = true
+			} else if f.state.Present && f.state.Href != "" {
 				target = strictDefaultCalendarHref(f.state.Href)
 			}
 			if !f.suppressDelivery {
-				deliveryBody := payload
-				if !f.disablePrivacy {
-					deliveryBody = strictSchedulingDeliveryBody(payload, "mailto:alice@example.test", !f.suppressEXDATE)
+				deliveryBody := storedPayload
+				if f.preserveSchedulingParams {
+					deliveryBody = payload
+				} else {
+					deliveryBody, _ = strictForceSendRewrite(deliveryBody, true)
 				}
-				f.objects[strictSchedulingDeliveryPath(target, payload)] = deliveryBody
+				if !f.disablePrivacy {
+					deliveryBody = strictSchedulingDeliveryBody(deliveryBody, "mailto:alice@example.test", !f.suppressEXDATE)
+				}
+				deliveryPath := strictSchedulingDeliveryPath(target, storedPayload)
+				if f.forceSendModel && f.objects[deliveryPath] != nil {
+					deliveryBody = strictForceSendNextDTSTAMP(deliveryBody)
+				}
+				f.objects[deliveryPath] = deliveryBody
 			}
 		}
 		if exists {
@@ -382,6 +428,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	}
 	runner := harness.New(options)
 	registerStrictScheduling(runner)
+	registerStrictForceSend(runner)
 	registerStrictRecurrence(runner)
 	registerStrictLimits(runner)
 	runner.RunSelected(context.Background(), []string{id})

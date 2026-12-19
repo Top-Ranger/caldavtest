@@ -609,3 +609,11 @@ Section 7 is pinned by Apple's frozen
 (November 2012, `CS:` namespace), implemented by Apple CalendarServer and
 sabre/dav ≥ 1.4. Delegate cases need a second account (`-user2`/`-pass2`);
 without one they report `SKIP`.
+
+---
+
+## 19b. HTTP and core WebDAV strict compliance
+
+| # | Type | Test | Expected | Case ID |
+|---|------|------|----------|---------|
+| 19b.8 | P | RFC 7232 §3.1/§3.2 true wildcard preconditions: `If-Match: *` on existing resources across advertised core methods, and `If-None-Match: *` on missing GET/HEAD/PUT resources | True conditions permit the method; missing-resource PUT returns 201 and stores the representation, while GET/HEAD follow the normal 404 path without creation | `19b.8-true-wildcard-preconditions` |

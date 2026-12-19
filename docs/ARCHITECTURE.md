@@ -43,8 +43,8 @@ Data flow: `config -> client -> discovery -> harness -> (fixtures, dav/ical/vcar
 
 ## Execution model
 
-- **Groups** implement roadmap sections 0–18; section 19 is the audit backlog and
-  does not yet have registered groups. Each group declares its `Requires`
+- **Groups** implement roadmap sections 0–18 and completed section 19 strict
+  cases; unimplemented section 19 rows remain the audit backlog. Each group declares its `Requires`
   (feature predicate over `Features`) and a list of test cases.
 - A **test case** is a struct: ID, kind (P/N), fixture dependencies, and a
   `func(t *T, ctx *Context) error` where `T` exposes assertion helpers

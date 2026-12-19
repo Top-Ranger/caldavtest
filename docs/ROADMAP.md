@@ -200,8 +200,8 @@ levels) are out of scope. Sharee-side cases need a second account
 
 The feature audit compared every normative reference in `README.md` with the
 case IDs **and request/assertion bodies** in `internal/groups/`, not just with
-`docs/FEATURES.md`. The 410 existing cases remain documented in
-`docs/FEATURES.md`; this section is the unimplemented backlog. Thirty-one
+`docs/FEATURES.md`. The original 410 cases and newly implemented strict cases are
+documented in `docs/FEATURES.md`; this section contains the remaining backlog. Thirty-one
 `(tighten …)` rows and two reclassification/replacement rows were implemented
 in those existing cases and removed here. The other 29 direct-audit rows were
 broader than their existing fixtures, so only their remaining matrices stay
@@ -253,7 +253,6 @@ violation per fixture.
 | 19b.3 | P | RFC 4918 §9.8/§9.9 and property-specific rules: remaining live-property COPY/MOVE matrix | Basic content, dead-property, and default-depth checks are implemented in 1.17–1.21/1.24/1.49. Still verify every live property's specific COPY/MOVE rule on resources and collections; COPY of dead properties is SHOULD and MOVE preservation is MUST |
 | 19b.4 | N | RFC 4918 §10.2/§10.6/§9.8/§9.9: invalid `Overwrite` and `Depth` values | Missing, malformed, and duplicate Destination probes are implemented in 1.51/1.52/1.58 with actual statuses and SHOULD-level 400 notes. Valid absolute-path Destination references are covered in 1.59/1.60, including the query profile. For invalid Overwrite and Depth, record the actual status rather than asserting a universal 400; verify source/destination byte, property, and namespace consistency after rejection. COPY collections support Depth 0/infinity, MOVE collections require infinity, and Depth is ignored for resources without internal members |
 | 19b.7 | N | RFC 7232 §2.3.2/§3.1/§3.4: verified already-succeeded exception and validator emission | Basic strong/weak comparison and rollback are implemented in 1.32/1.33. A 2xx is valid only when the server verifies that the requested final state already exists, and it MUST NOT send a validator unless the request is verified as a duplicate of an immediately prior change by the same user agent |
-| 19b.8 | P | RFC 7232 §3.1/§3.2: true wildcard preconditions | `If-Match: *` on an existing resource permits the method; `If-None-Match: *` on a missing resource permits GET/HEAD and returns 201 for PUT |
 | 19b.8a | N | RFC 7232 §3.1/§3.2: false wildcard preconditions | `If-Match: *` on a missing resource returns 412 without creation (the already-succeeded exception cannot apply); `If-None-Match: *` on an existing resource returns 304 for GET/HEAD and 412 for every other method, including PUT, without overwrite |
 | 19b.9 | N | RFC 7232 §3.3/§3.4/§5/§6: complete conditional-header precedence and date matrix | Evaluate If-Match, If-Unmodified-Since, If-None-Match, If-Modified-Since, and If-Range in §6 order across methods. Cover false date conditions, ignored invalid dates, ignored If-Modified-Since on non-GET/HEAD, precedence when multiple headers are present, and the already-succeeded exception without accepting a generic 2xx |
 | 19b.10 | P | RFC 7240 §2/§3/§4: unknown and duplicate preferences, `Preference-Applied`, and cache variation | Servers MAY ignore preference tokens; unknown tokens MUST be ignored, the first duplicate is considered and later duplicates **SHOULD** be ignored; `Preference-Applied` is optional but MUST be truthful when emitted; a cache-varying response for a supported preference carries `Vary: Prefer` or `Vary: *` |

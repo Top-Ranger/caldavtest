@@ -1,6 +1,7 @@
 package groups
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
+	"caldavtest/internal/testdata"
 )
 
 type strictSyncProfile struct {
@@ -150,6 +152,75 @@ func strictRunSyncProfiles(ctx context.Context, t *harness.T, suffix string, run
 	return nil
 }
 
+func strictSyncTokenAllprop(ctx context.Context, t *harness.T, label, path string) error {
+	ms, _, err := t.Fixtures.Propfind(ctx, path, "0", true)
+	if err != nil {
+		return err
+	}
+	r := strictResponse(t, ms, path, label+" allprop")
+	if strictPropstat(r, davNamespace, "sync-token") != nil {
+		t.Notef("SHOULD NOT: %s allprop included DAV:sync-token", label)
+	}
+	return nil
+}
+
+type strictSyncMember struct {
+	path     string
+	property string
+	value    string
+	payload  []byte
+}
+
+func strictPutSyncMember(ctx context.Context, t *harness.T, profile strictSyncProfile, col string) (strictSyncMember, error) {
+	member := strictSyncMember{}
+	switch profile.kind {
+	case "calendar":
+		member.path = col + "/event.ics"
+		member.property = "SUMMARY"
+		member.value = "Valid event"
+		member.payload = testdata.MustGet("ical/valid/event.ics")
+		if err := t.Fixtures.PUT(ctx, member.path, "text/calendar; charset=utf-8", member.payload); err != nil {
+			return member, err
+		}
+	case "addressbook":
+		member.path = col + "/card.vcf"
+		member.property = "FN"
+		member.value = "Alice Example"
+		member.payload = testdata.MustGet("vcard/valid/vcard30-alice.vcf")
+		if err := t.Fixtures.PUT(ctx, member.path, "text/vcard; charset=utf-8; version=3.0", member.payload); err != nil {
+			return member, err
+		}
+	case "plain":
+		member.path = col + "/file.txt"
+		member.value = "sync member"
+		member.payload = []byte(member.value)
+		if err := putText(ctx, t, member.path, member.value); err != nil {
+			return member, err
+		}
+	default:
+		return member, fmt.Errorf("unknown sync member profile %q", profile.kind)
+	}
+	return member, nil
+}
+
+func strictExpectSyncMember(ctx context.Context, t *harness.T, label string, member strictSyncMember, path string) error {
+	resp, err := t.Fixtures.GET(ctx, path)
+	if err != nil {
+		return err
+	}
+	if !strictExpectStatus(t, label, resp, 200) {
+		return nil
+	}
+	if member.property == "" {
+		if !bytes.Equal(resp.Body, member.payload) {
+			t.Errorf("%s: body = %q, want %q", label, resp.Body, member.payload)
+		}
+	} else {
+		strictExpectContentLine(t, label, resp.Body, member.property, member.value)
+	}
+	return nil
+}
+
 func registerStrictSync(r *harness.Runner) {
 	r.Register(harness.Group{
 		Name: "strict-sync",
@@ -228,6 +299,123 @@ func registerStrictSync(r *harness.Runner) {
 							t.Errorf("%s: original dead property = %q, want old", label, value)
 						}
 						strictExpectPropstat(t, label+" dependent property rollback", propertyResponse, testNamespace, "after", 404)
+						return nil
+					})
+				},
+			},
+			{
+				ID: "19d.34-sync-token-allprop-copy-move", Group: "strict-sync", Kind: harness.Positive,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					return strictRunSyncProfiles(ctx, t, "copy-move", func(ctx context.Context, t *harness.T, profile strictSyncProfile, col string) error {
+						for _, method := range []string{"COPY", "MOVE"} {
+							source := col
+							if method == "MOVE" {
+								var err error
+								source, err = strictCreateSyncCollection(ctx, t, profile, "copy-move-move")
+								if err != nil {
+									return err
+								}
+								_, supported, err := strictSyncToken(ctx, t, profile.name+" MOVE source discovery", source)
+								if err != nil {
+									return err
+								}
+								if !supported {
+									t.Notef("%s MOVE source does not advertise sync-collection; variant skipped", profile.name)
+									continue
+								}
+							}
+							member, err := strictPutSyncMember(ctx, t, profile, source)
+							if err != nil {
+								return err
+							}
+							label := profile.name + " " + method + " sync-token"
+							if err := strictSyncTokenAllprop(ctx, t, label+" source collection", source); err != nil {
+								return err
+							}
+							_, memberSupported, err := strictSyncToken(ctx, t, label+" source member discovery", member.path)
+							if err != nil {
+								return err
+							}
+							if memberSupported {
+								if err := strictSyncTokenAllprop(ctx, t, label+" source member", member.path); err != nil {
+									return err
+								}
+							}
+							sourceToken, supported, err := strictSyncToken(ctx, t, label+" source", source)
+							if err != nil {
+								return err
+							}
+							if !supported || sourceToken == "" {
+								continue
+							}
+							destination := source + "-" + strings.ToLower(method) + "-destination"
+							t.Fixtures.Track(destination)
+							resp, err := t.Fixtures.Request(ctx, method, source, nil, map[string]string{
+								"Destination": t.Client.Root() + "/" + destination,
+								"Depth":       "infinity",
+								"Overwrite":   "F",
+							})
+							if err != nil {
+								return err
+							}
+							if !strictExpectStatus(t, label, resp, 201) {
+								continue
+							}
+							if method == "COPY" {
+								afterSource, _, err := strictSyncToken(ctx, t, label+" source preservation", source)
+								if err != nil {
+									return err
+								}
+								if afterSource != sourceToken {
+									t.Errorf("%s: COPY changed source token from %q to %q", label, sourceToken, afterSource)
+								}
+							} else {
+								strictExpectMissing(ctx, t, label+" source removal", source)
+							}
+							destinationMember := strictSyncMember{path: destination + strings.TrimPrefix(member.path, source), property: member.property, value: member.value, payload: member.payload}
+							if err := strictExpectSyncMember(ctx, t, label+" destination member", destinationMember, destinationMember.path); err != nil {
+								return err
+							}
+							destinationToken, supported, err := strictSyncToken(ctx, t, label+" destination", destination)
+							if err != nil {
+								return err
+							}
+							if !supported || destinationToken == "" {
+								t.Errorf("%s: destination does not expose a valid sync-token", label)
+								continue
+							}
+							if err := strictSyncTokenAllprop(ctx, t, label+" destination collection", destination); err != nil {
+								return err
+							}
+							if destinationToken == sourceToken {
+								t.Errorf("%s: destination preserved source token %q instead of describing its final state", label, sourceToken)
+							} else {
+								_, foreignResp, err := syncReport(ctx, t, destination, dav.SyncCollectionBody(sourceToken, 0))
+								if err != nil {
+									return err
+								}
+								strictExpectError(t, label+" foreign source token", foreignResp, 0, davNamespace, "valid-sync-token")
+							}
+							ms, currentResp, err := syncReport(ctx, t, destination, dav.SyncCollectionBody(destinationToken, 0))
+							if err != nil {
+								return err
+							}
+							if !strictExpectStatus(t, label+" current destination token", currentResp, 207) {
+								continue
+							}
+							strictSyncResponseShapes(t, label+" current destination token", currentResp.Body, false)
+							if ms == nil {
+								continue
+							}
+							if len(ms.Responses) != 0 {
+								t.Errorf("%s: current destination token reported %d changes, want none", label, len(ms.Responses))
+							}
+							newToken := strings.TrimSpace(ms.SyncToken)
+							if !strictValidSyncToken(newToken) {
+								t.Errorf("%s: current sync report returned invalid new token %q", label, ms.SyncToken)
+							}
+						}
 						return nil
 					})
 				},

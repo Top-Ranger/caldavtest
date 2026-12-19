@@ -1,11 +1,14 @@
 package groups
 
 import (
+	"bytes"
 	"context"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -29,76 +32,185 @@ func TestStrictValidSyncToken(t *testing.T) {
 	}
 }
 
-func TestStrictProtectedSyncTokenEndToEnd(t *testing.T) {
-	var mu sync.Mutex
-	collections := map[string]string{}
-	dead := map[string]map[string]string{}
-	created := 0
-	patches := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		path := strings.TrimSuffix(r.URL.Path, "/")
-		token, exists := collections[path]
-		switch r.Method {
-		case "MKCALENDAR", "MKCOL":
-			created++
-			collections[path] = fmt.Sprintf("urn:uuid:sync-%d", created)
-			dead[path] = map[string]string{}
-			w.WriteHeader(201)
-		case "PROPFIND":
-			if !exists {
-				w.WriteHeader(404)
-				return
+type strictSyncFake struct {
+	mu          sync.Mutex
+	collections map[string]string
+	objects     map[string][]byte
+	dead        map[string]map[string]string
+	created     int
+	patches     int
+}
+
+func newStrictSyncFake() *strictSyncFake {
+	return &strictSyncFake{
+		collections: map[string]string{},
+		objects:     map[string][]byte{},
+		dead:        map[string]map[string]string{},
+	}
+}
+
+func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	path := strings.TrimSuffix(r.URL.Path, "/")
+	token, collectionExists := f.collections[path]
+	body, objectExists := f.objects[path]
+	switch r.Method {
+	case "MKCALENDAR", "MKCOL":
+		f.created++
+		f.collections[path] = fmt.Sprintf("urn:uuid:sync-%d", f.created)
+		f.dead[path] = map[string]string{}
+		w.WriteHeader(201)
+	case "PUT":
+		payload, err := io.ReadAll(r.Body)
+		if err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		f.objects[path] = payload
+		w.WriteHeader(201)
+	case "PROPFIND":
+		if !collectionExists && !objectExists {
+			w.WriteHeader(404)
+			return
+		}
+		payload, _ := io.ReadAll(r.Body)
+		allprop := bytes.Contains(payload, []byte("allprop"))
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(207)
+		_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:X="urn:caldavtest:test"><D:response><D:href> %s </D:href>`, path)
+		if collectionExists {
+			_, _ = fmt.Fprint(w, `<D:propstat><D:prop><D:supported-report-set><D:supported-report><D:report><D:sync-collection/></D:report></D:supported-report></D:supported-report-set>`)
+			if !allprop {
+				_, _ = fmt.Fprint(w, `<D:sync-token>`+token+`</D:sync-token>`)
 			}
-			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-			w.WriteHeader(207)
-			_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:X="urn:caldavtest:test"><D:response><D:href> %s </D:href>`, path)
-			_, _ = fmt.Fprint(w, `<D:propstat><D:prop><D:supported-report-set><D:supported-report><D:report><D:sync-collection/></D:report></D:supported-report></D:supported-report-set><D:sync-token>`+token+`</D:sync-token></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>`)
+			_, _ = fmt.Fprint(w, `</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>`)
 			for _, property := range []string{"before", "after"} {
-				value, present := dead[path][property]
+				value, present := f.dead[path][property]
 				status := "HTTP/1.1 404 Not Found"
 				if present {
 					status = "HTTP/1.1 200 OK"
 				}
 				_, _ = fmt.Fprintf(w, `<D:propstat><D:prop><X:%s>%s</X:%s></D:prop><D:status>%s</D:status></D:propstat>`, property, value, property, status)
 			}
-			_, _ = fmt.Fprint(w, `</D:response></D:multistatus>`)
-		case "PROPPATCH":
-			patches++
-			payload, _ := io.ReadAll(r.Body)
-			body := string(payload)
-			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-			w.WriteHeader(207)
-			_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:X="urn:caldavtest:test"><D:response><D:href>%s</D:href>`, path)
-			if strings.Contains(body, "sync-token") {
-				_, _ = fmt.Fprint(w, `<D:propstat><D:prop><D:sync-token/></D:prop><D:status>HTTP/1.1 403 Forbidden</D:status><D:error><D:cannot-modify-protected-property/></D:error></D:propstat>`)
-				if strings.Contains(body, "X:before") {
-					_, _ = fmt.Fprint(w, `<D:propstat><D:prop><X:before/></D:prop><D:status>HTTP/1.1 424 Failed Dependency</D:status></D:propstat>`)
-				}
-				if strings.Contains(body, "X:after") {
-					_, _ = fmt.Fprint(w, `<D:propstat><D:prop><X:after/></D:prop><D:status>HTTP/1.1 424 Failed Dependency</D:status></D:propstat>`)
-				}
-			} else {
-				dead[path]["before"] = "old"
-				_, _ = fmt.Fprint(w, `<D:propstat><D:prop><X:before>old</X:before></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>`)
-			}
-			_, _ = fmt.Fprint(w, `</D:response></D:multistatus>`)
-		case "GET":
-			if !exists {
-				w.WriteHeader(404)
-				return
-			}
-			w.WriteHeader(200)
-		case "DELETE":
-			delete(collections, path)
-			delete(dead, path)
-			w.WriteHeader(204)
-		default:
-			w.WriteHeader(405)
+		} else {
+			_, _ = fmt.Fprint(w, `<D:propstat><D:prop><D:supported-report-set/><D:sync-token/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat>`)
 		}
-	}))
-	defer srv.Close()
+		_, _ = fmt.Fprint(w, `</D:response></D:multistatus>`)
+	case "PROPPATCH":
+		f.patches++
+		payload, _ := io.ReadAll(r.Body)
+		requestBody := string(payload)
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(207)
+		_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:X="urn:caldavtest:test"><D:response><D:href>%s</D:href>`, path)
+		if strings.Contains(requestBody, "sync-token") {
+			_, _ = fmt.Fprint(w, `<D:propstat><D:prop><D:sync-token/></D:prop><D:status>HTTP/1.1 403 Forbidden</D:status><D:error><D:cannot-modify-protected-property/></D:error></D:propstat>`)
+			if strings.Contains(requestBody, "X:before") {
+				_, _ = fmt.Fprint(w, `<D:propstat><D:prop><X:before/></D:prop><D:status>HTTP/1.1 424 Failed Dependency</D:status></D:propstat>`)
+			}
+			if strings.Contains(requestBody, "X:after") {
+				_, _ = fmt.Fprint(w, `<D:propstat><D:prop><X:after/></D:prop><D:status>HTTP/1.1 424 Failed Dependency</D:status></D:propstat>`)
+			}
+		} else {
+			f.dead[path]["before"] = "old"
+			_, _ = fmt.Fprint(w, `<D:propstat><D:prop><X:before>old</X:before></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>`)
+		}
+		_, _ = fmt.Fprint(w, `</D:response></D:multistatus>`)
+	case "COPY", "MOVE":
+		if !collectionExists {
+			w.WriteHeader(404)
+			return
+		}
+		destinationURL, err := url.Parse(r.Header.Get("Destination"))
+		if err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		destination := strings.TrimSuffix(destinationURL.Path, "/")
+		if _, present := f.collections[destination]; present {
+			w.WriteHeader(412)
+			return
+		}
+		f.created++
+		f.collections[destination] = fmt.Sprintf("urn:uuid:sync-%d", f.created)
+		f.dead[destination] = map[string]string{}
+		prefix := path + "/"
+		moved := []string{}
+		for candidate, payload := range f.objects {
+			if strings.HasPrefix(candidate, prefix) {
+				f.objects[destination+strings.TrimPrefix(candidate, path)] = payload
+				moved = append(moved, candidate)
+			}
+		}
+		if r.Method == "MOVE" {
+			for _, candidate := range moved {
+				delete(f.objects, candidate)
+			}
+			delete(f.collections, path)
+			delete(f.dead, path)
+		}
+		w.WriteHeader(201)
+	case "REPORT":
+		if !collectionExists {
+			w.WriteHeader(404)
+			return
+		}
+		payload, _ := io.ReadAll(r.Body)
+		var request struct {
+			Token string `xml:"sync-token"`
+		}
+		if err := xml.Unmarshal(payload, &request); err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		if request.Token != token {
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(403)
+			_, _ = fmt.Fprint(w, `<D:error xmlns:D="DAV:"><D:valid-sync-token/></D:error>`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(207)
+		_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:"><D:sync-token>`+token+`</D:sync-token></D:multistatus>`)
+	case "GET":
+		if objectExists {
+			w.WriteHeader(200)
+			_, _ = w.Write(body)
+			return
+		}
+		if !collectionExists {
+			w.WriteHeader(404)
+			return
+		}
+		w.WriteHeader(200)
+	case "DELETE":
+		delete(f.collections, path)
+		delete(f.objects, path)
+		delete(f.dead, path)
+		prefix := path + "/"
+		for candidate := range f.collections {
+			if strings.HasPrefix(candidate, prefix) {
+				delete(f.collections, candidate)
+				delete(f.dead, candidate)
+			}
+		}
+		for candidate := range f.objects {
+			if strings.HasPrefix(candidate, prefix) {
+				delete(f.objects, candidate)
+			}
+		}
+		w.WriteHeader(204)
+	default:
+		w.WriteHeader(405)
+	}
+}
+
+func runStrictSyncFakeCase(t *testing.T, id string) (*strictSyncFake, []harness.Result) {
+	t.Helper()
+	fake := newStrictSyncFake()
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
 	cl, err := client.New(config.ClientConfig{Server: srv.URL, User: "alice", Password: "secret"})
 	if err != nil {
 		t.Fatal(err)
@@ -114,17 +226,36 @@ func TestStrictProtectedSyncTokenEndToEnd(t *testing.T) {
 		FixturePrefixes: []string{"/calendars/", "/addressbooks/", "/plain/"},
 	})
 	registerStrictSync(runner)
-	runner.RunSelected(context.Background(), []string{"19d.34a-proppatch-sync-token-protected"})
-	items := results.Snapshot()
+	runner.RunSelected(context.Background(), []string{id})
+	return fake, results.Snapshot()
+}
+
+func TestStrictProtectedSyncTokenEndToEnd(t *testing.T) {
+	fake, items := runStrictSyncFakeCase(t, "19d.34a-proppatch-sync-token-protected")
 	if len(items) != 1 || items[0].Status != harness.StatusPass {
 		t.Fatalf("protected sync-token result = %+v", items)
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if created != 3 || patches != 12 {
-		t.Fatalf("created collections = %d, PROPPATCH requests = %d; want 3 and 12", created, patches)
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.created != 3 || fake.patches != 12 {
+		t.Fatalf("created collections = %d, PROPPATCH requests = %d; want 3 and 12", fake.created, fake.patches)
 	}
-	if len(collections) != 0 || len(dead) != 0 {
-		t.Fatalf("fixtures leaked: collections=%v dead=%v", collections, dead)
+	if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
+		t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)
+	}
+}
+
+func TestStrictSyncCopyMoveEndToEnd(t *testing.T) {
+	fake, items := runStrictSyncFakeCase(t, "19d.34-sync-token-allprop-copy-move")
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("sync COPY/MOVE result = %+v", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.created != 12 || fake.patches != 0 {
+		t.Fatalf("created collections = %d, PROPPATCH requests = %d; want 12 and 0", fake.created, fake.patches)
+	}
+	if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
+		t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)
 	}
 }

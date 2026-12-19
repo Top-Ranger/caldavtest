@@ -41,6 +41,10 @@ type strictSchedulingFake struct {
 	patches               int
 	defaultDeleteRefusals int
 	acceptInvalid         bool
+	secondUser            bool
+	deliveries            int
+	emptyOnRemove         bool
+	suppressDelivery      bool
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
@@ -67,6 +71,23 @@ func (f *strictSchedulingFake) writeDefaultProperty(w http.ResponseWriter, code 
 	_, _ = fmt.Fprint(w, `</D:propstat></D:response></D:multistatus>`)
 }
 
+func strictSchedulingImmediate(parent, candidate string) bool {
+	prefix := strings.TrimSuffix(parent, "/") + "/"
+	remainder := strings.TrimPrefix(candidate, prefix)
+	return candidate != parent && strings.HasPrefix(candidate, prefix) && remainder != "" && !strings.Contains(remainder, "/")
+}
+
+func strictSchedulingWriteResource(w http.ResponseWriter, path string, collection, calendar bool) {
+	_, _ = fmt.Fprintf(w, `<D:response><D:href> %s </D:href><D:propstat><D:prop><D:resourcetype>`, path)
+	if collection {
+		_, _ = fmt.Fprint(w, `<D:collection/>`)
+	}
+	if calendar {
+		_, _ = fmt.Fprint(w, `<C:calendar/>`)
+	}
+	_, _ = fmt.Fprint(w, `</D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`)
+}
+
 func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -79,13 +100,37 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		payload, _ := io.ReadAll(r.Body)
 		_, exists := f.objects[path]
 		f.objects[path] = payload
+		username, _, _ := r.BasicAuth()
+		if username == "bob" && strings.Contains(string(payload), "ORGANIZER:mailto:bob@example.test") && strings.Contains(string(payload), "ATTENDEE:mailto:alice@example.test") {
+			f.deliveries++
+			target := "/calendars/original"
+			if f.state.Present && f.state.Href != "" {
+				target = strictDefaultCalendarHref(f.state.Href)
+			}
+			if !f.suppressDelivery {
+				f.objects[strings.TrimSuffix(target, "/")+"/delivered.ics"] = payload
+			}
+		}
 		if exists {
 			w.WriteHeader(204)
 		} else {
 			w.WriteHeader(201)
 		}
 	case "PROPFIND":
+		payload, _ := io.ReadAll(r.Body)
+		username, _, _ := r.BasicAuth()
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		if username == "bob" && (path == "" || path == "/principals/bob") {
+			property := `<D:current-user-principal><D:href>/principals/bob/</D:href></D:current-user-principal>`
+			if strings.Contains(string(payload), "calendar-user-address-set") {
+				property = `<C:calendar-user-address-set><D:href>mailto:bob@example.test</D:href></C:calendar-user-address-set>`
+			} else if strings.Contains(string(payload), "calendar-home-set") {
+				property = `<C:calendar-home-set><D:href>/calendars/bob/</D:href></C:calendar-home-set>`
+			}
+			w.WriteHeader(207)
+			_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href>/principals/bob/</D:href><D:propstat><D:prop>%s</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`, property)
+			return
+		}
 		if path == "/inbox" {
 			code := 404
 			if f.state.Present {
@@ -99,16 +144,38 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			_, _ = fmt.Fprintf(w, `</C:schedule-default-calendar-URL></D:prop><D:status>HTTP/1.1 %d Status</D:status></D:propstat></D:response></D:multistatus>`, code)
 			return
 		}
-		if !f.calendars[path] && f.objects[path] == nil {
+		home := path == "/calendars" || path == "/calendars/bob"
+		if !home && !f.calendars[path] && f.objects[path] == nil {
 			w.WriteHeader(404)
 			return
 		}
 		w.WriteHeader(207)
-		_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href> %s </D:href><D:propstat><D:prop><D:resourcetype>`, path)
-		if f.calendars[path] {
-			_, _ = fmt.Fprint(w, `<D:collection/><C:calendar/>`)
+		_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`)
+		if home {
+			strictSchedulingWriteResource(w, path, true, false)
+			for candidate := range f.calendars {
+				if strictSchedulingImmediate(path, candidate) {
+					strictSchedulingWriteResource(w, candidate, true, true)
+				}
+			}
+		} else if f.calendars[path] {
+			strictSchedulingWriteResource(w, path, true, true)
+			if r.Header.Get("Depth") == "1" {
+				for candidate := range f.objects {
+					if strictSchedulingImmediate(path, candidate) {
+						strictSchedulingWriteResource(w, candidate, false, false)
+					}
+				}
+				for candidate := range f.calendars {
+					if strictSchedulingImmediate(path, candidate) {
+						strictSchedulingWriteResource(w, candidate, true, true)
+					}
+				}
+			}
+		} else {
+			strictSchedulingWriteResource(w, path, false, false)
 		}
-		_, _ = fmt.Fprint(w, `</D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`)
+		_, _ = fmt.Fprint(w, `</D:multistatus>`)
 	case "PROPPATCH":
 		f.patches++
 		payload, _ := io.ReadAll(r.Body)
@@ -123,6 +190,9 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		}
 		if patch.Remove != nil {
 			f.state = strictDefaultCalendarState{}
+			if f.emptyOnRemove {
+				f.state.Present = true
+			}
 			f.writeDefaultProperty(w, 200, strictDefaultCalendarPrecondition{})
 			return
 		}
@@ -143,6 +213,13 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		}
 		f.state = strictDefaultCalendarState{Present: true, Href: href}
 		f.writeDefaultProperty(w, 200, strictDefaultCalendarPrecondition{})
+	case "GET":
+		if f.objects[path] == nil {
+			w.WriteHeader(404)
+			return
+		}
+		w.WriteHeader(200)
+		_, _ = w.Write(f.objects[path])
 	case "DELETE":
 		if f.calendars[path] && f.state.Present && strictDefaultCalendarHref(f.state.Href) == strictDefaultCalendarHref(path) {
 			f.defaultDeleteRefusals++
@@ -192,10 +269,19 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 		CalendarUserAddresses: []string{"mailto:alice@example.test"},
 	}
 	results := &harness.Results{}
-	runner := harness.New(harness.Options{
+	options := harness.Options{
 		Client: cl, Features: features, Results: results, Seed: 34,
 		FixturePrefixes: []string{"/calendars/", "/inbox/"},
-	})
+	}
+	if fake.secondUser {
+		cl2, err := client.New(config.ClientConfig{Server: srv.URL, User: "bob", Password: "secret2"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		options.Client2 = cl2
+		features.HasSecondUser = true
+	}
+	runner := harness.New(options)
 	registerStrictScheduling(runner)
 	runner.RunSelected(context.Background(), []string{id})
 	return fake, results.Snapshot()
@@ -261,6 +347,108 @@ func TestStrictDefaultCalendarInvalidAndDeleteEndToEnd(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestStrictDefaultCalendarMutableRemovalEndToEnd(t *testing.T) {
+	for _, probe := range []struct {
+		name        string
+		setup       func(*strictSchedulingFake)
+		want        harness.Status
+		wantPatches int
+		wantState   strictDefaultCalendarState
+	}{
+		{
+			name:        "mutable with default",
+			want:        harness.StatusPass,
+			wantPatches: 2,
+			wantState:   strictDefaultCalendarState{Present: true, Href: "/calendars/original/"},
+		},
+		{
+			name: "mutable empty property",
+			setup: func(fake *strictSchedulingFake) {
+				fake.emptyOnRemove = true
+			},
+			want:        harness.StatusPass,
+			wantPatches: 2,
+			wantState:   strictDefaultCalendarState{Present: true, Href: "/calendars/original/"},
+		},
+		{
+			name: "protected with default",
+			setup: func(fake *strictSchedulingFake) {
+				fake.mutable = false
+			},
+			want:        harness.StatusSkip,
+			wantPatches: 1,
+			wantState:   strictDefaultCalendarState{Present: true, Href: "/calendars/original/"},
+		},
+		{
+			name: "mutable without default",
+			setup: func(fake *strictSchedulingFake) {
+				fake.state = strictDefaultCalendarState{}
+			},
+			want:        harness.StatusPass,
+			wantPatches: 3,
+			wantState:   strictDefaultCalendarState{},
+		},
+		{
+			name: "protected without default",
+			setup: func(fake *strictSchedulingFake) {
+				fake.mutable = false
+				fake.state = strictDefaultCalendarState{}
+			},
+			want:        harness.StatusSkip,
+			wantPatches: 1,
+			wantState:   strictDefaultCalendarState{},
+		},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			var setups []func(*strictSchedulingFake)
+			if probe.setup != nil {
+				setups = append(setups, probe.setup)
+			}
+			fake, items := runStrictSchedulingFakeCase(t, "19d.17a-default-calendar-mutable-removal", setups...)
+			if len(items) != 1 || items[0].Status != probe.want {
+				t.Fatalf("mutable removal result = %+v, want %s", items, probe.want)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if fake.patches != probe.wantPatches || !strictDefaultCalendarSameState(fake.state, probe.wantState) {
+				t.Fatalf("patches=%d state=%+v; want %d and %+v", fake.patches, fake.state, probe.wantPatches, probe.wantState)
+			}
+		})
+	}
+}
+
+func TestStrictDefaultCalendarDeliveryAfterRemovalEndToEnd(t *testing.T) {
+	fake, items := runStrictSchedulingFakeCase(t, "19d.17a-default-calendar-mutable-removal", func(fake *strictSchedulingFake) {
+		fake.secondUser = true
+	})
+	if len(items) != 1 || items[0].Status != harness.StatusPass || !strings.Contains(items[0].Detail, "server-chosen calendar") {
+		t.Fatalf("default calendar delivery result = %+v", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.deliveries != 1 || fake.patches != 2 || !strictDefaultCalendarSameState(fake.state, strictDefaultCalendarState{Present: true, Href: "/calendars/original/"}) {
+		t.Fatalf("deliveries=%d patches=%d state=%+v; want one delivery, two patches, and restored original state", fake.deliveries, fake.patches, fake.state)
+	}
+	if len(fake.calendars) != 1 || !fake.calendars["/calendars/original"] || len(fake.objects) != 0 {
+		t.Fatalf("delivery fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+	}
+}
+
+func TestStrictDefaultCalendarDeliveryRequiredAfterRemoval(t *testing.T) {
+	fake, items := runStrictSchedulingFakeCase(t, "19d.17a-default-calendar-mutable-removal", func(fake *strictSchedulingFake) {
+		fake.secondUser = true
+		fake.suppressDelivery = true
+	})
+	if len(items) != 1 || items[0].Status != harness.StatusFail || !strings.Contains(items[0].Detail, "created 0 new calendar objects") {
+		t.Fatalf("missing delivery result = %+v", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.deliveries != 1 || fake.patches != 2 || !strictDefaultCalendarSameState(fake.state, strictDefaultCalendarState{Present: true, Href: "/calendars/original/"}) {
+		t.Fatalf("deliveries=%d patches=%d state=%+v; want one attempted delivery and restored state", fake.deliveries, fake.patches, fake.state)
 	}
 }
 

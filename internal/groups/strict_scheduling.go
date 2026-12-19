@@ -3,12 +3,15 @@ package groups
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
+	"caldavtest/internal/ical"
 )
 
 const strictDefaultCalendarProperty = "schedule-default-calendar-URL"
@@ -193,7 +196,7 @@ func strictRestoreDefaultCalendar(ctx context.Context, t *harness.T, label, inbo
 
 func strictCalendarCollectionExists(ctx context.Context, t *harness.T, label, path string) (bool, error) {
 	path = strictDefaultCalendarRequestPath(path)
-	_, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(path, "/"), "0", false, "<D:resourcetype/>")
+	resp, err := t.Fixtures.Request(ctx, "PROPFIND", strings.TrimPrefix(path, "/"), dav.PropfindBody(false, "<D:resourcetype/>"), map[string]string{"Depth": "0"})
 	if err != nil {
 		return false, err
 	}
@@ -227,6 +230,165 @@ func strictCreateDefaultCalendarFixture(ctx context.Context, t *harness.T, suffi
 		return "", err
 	}
 	return path, nil
+}
+
+func strictDefaultCalendarDepthOne(ctx context.Context, t *harness.T, path string) (*strictXMLNode, error) {
+	path = strictDefaultCalendarRequestPath(path)
+	resp, err := t.Fixtures.Request(ctx, "PROPFIND", strings.TrimPrefix(path, "/"), dav.PropfindBody(false, "<D:resourcetype/>"), map[string]string{"Depth": "1"})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Status != 207 {
+		return nil, fmt.Errorf("PROPFIND %s returned HTTP %d", path, resp.Status)
+	}
+	return strictParseXML(resp.Body)
+}
+
+func strictDefaultCalendarObjects(ctx context.Context, t *harness.T) (map[string]bool, error) {
+	homes := append([]string{}, t.Feats.CalendarHomeSet...)
+	if len(homes) == 0 && t.Feats.CalendarHome != "" {
+		homes = append(homes, t.Feats.CalendarHome)
+	}
+	collections := map[string]string{}
+	for _, home := range homes {
+		root, err := strictDefaultCalendarDepthOne(ctx, t, home)
+		if err != nil {
+			return nil, err
+		}
+		homeCanonical := strictDefaultCalendarHref(home)
+		for _, response := range strictXMLChildren(root, davNamespace, "response") {
+			href := strictXMLText(strictXMLFirst(response, davNamespace, "href"))
+			canonical := strictDefaultCalendarHref(href)
+			if canonical == "" || canonical == homeCanonical {
+				continue
+			}
+			resourcetype := strictXMLProperty(response, davNamespace, "resourcetype", 200)
+			if strictXMLFirst(resourcetype, davNamespace, "collection") != nil && strictXMLFirst(resourcetype, caldavNamespace, "calendar") != nil {
+				collections[canonical] = strictDefaultCalendarRequestPath(href)
+			}
+		}
+	}
+	objects := map[string]bool{}
+	for canonical, collection := range collections {
+		root, err := strictDefaultCalendarDepthOne(ctx, t, collection)
+		if err != nil {
+			return nil, err
+		}
+		for _, response := range strictXMLChildren(root, davNamespace, "response") {
+			href := strictXMLText(strictXMLFirst(response, davNamespace, "href"))
+			member := strictDefaultCalendarHref(href)
+			if member == "" || member == canonical {
+				continue
+			}
+			resourcetype := strictXMLProperty(response, davNamespace, "resourcetype", 200)
+			if resourcetype == nil || strictXMLFirst(resourcetype, davNamespace, "collection") != nil {
+				continue
+			}
+			objects[member] = true
+		}
+	}
+	return objects, nil
+}
+
+func strictVerifyDefaultCalendarDelivery(ctx context.Context, t *harness.T) (bool, error) {
+	if t.Client2 == nil {
+		t.Notef("default calendar delivery variant skipped because no second user is configured")
+		return false, nil
+	}
+	if len(t.Feats.CalendarUserAddresses) == 0 {
+		t.Notef("default calendar delivery variant skipped because the first user has no calendar-user address")
+		return false, nil
+	}
+	organizer, err := user2Mailto(ctx, t)
+	if err != nil {
+		return false, err
+	}
+	if organizer == "" {
+		t.Notef("default calendar delivery variant skipped because the second user has no calendar-user address")
+		return false, nil
+	}
+	home, err := user2CalendarHome(ctx, t)
+	if err != nil {
+		return false, err
+	}
+	if home == "" {
+		t.Notef("default calendar delivery variant skipped because the second user has no calendar home")
+		return false, nil
+	}
+	before, err := strictDefaultCalendarObjects(ctx, t)
+	if err != nil {
+		return true, err
+	}
+	home = strictDefaultCalendarRequestPath(home)
+	calendarPath := fixtures.JoinPath(home, t.Fixtures.Path("strict-default-delivery"))
+	resp, err := t.Client2.Do(ctx, client.Request{Method: "MKCALENDAR", Path: calendarPath, Body: dav.MkcalendarBody("strict-default-delivery", "VEVENT")})
+	if err != nil {
+		return false, err
+	}
+	if resp.Status == 403 || resp.Status == 405 || resp.Status == 501 {
+		t.Notef("default calendar delivery variant skipped because the second-user calendar fixture returned HTTP %d", resp.Status)
+		return false, nil
+	}
+	if resp.Status != 201 {
+		return false, fmt.Errorf("second-user MKCALENDAR returned HTTP %d", resp.Status)
+	}
+	defer func() {
+		cleanup, err := t.Client2.Do(ctx, client.Request{Method: "DELETE", Path: calendarPath})
+		if err != nil {
+			t.Errorf("second-user calendar cleanup: %v", err)
+		} else if cleanup.Status != 204 && cleanup.Status != 404 {
+			t.Errorf("second-user calendar cleanup returned HTTP %d", cleanup.Status)
+		}
+	}()
+	uid := fmt.Sprintf("strict-default-%x@caldavtest.local", t.Fixtures.RNG().Uint64())
+	body := []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//caldavtest//EN\r\nBEGIN:VEVENT\r\nUID:" + uid + "\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nDTEND:20260202T100000Z\r\nORGANIZER:" + organizer + "\r\nATTENDEE:" + t.Feats.CalendarUserAddresses[0] + "\r\nSUMMARY:Default calendar delivery\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+	objectPath := fixtures.JoinPath(calendarPath, "delivery.ics")
+	resp, err = t.Client2.Do(ctx, client.Request{Method: "PUT", Path: objectPath, Body: body, Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8"}})
+	if err != nil {
+		return true, err
+	}
+	if resp.Status != 201 {
+		t.Errorf("second-user implicit scheduling PUT returned HTTP %d, want 201", resp.Status)
+		return true, nil
+	}
+	after, err := strictDefaultCalendarObjects(ctx, t)
+	if err != nil {
+		return true, err
+	}
+	var delivered []string
+	for href := range after {
+		if !before[href] {
+			delivered = append(delivered, href)
+		}
+	}
+	sort.Strings(delivered)
+	for _, href := range delivered {
+		t.Fixtures.Track(href)
+	}
+	if len(delivered) != 1 {
+		t.Errorf("default calendar delivery created %d new calendar objects %v, want exactly one", len(delivered), delivered)
+		return true, nil
+	}
+	get, err := t.Fixtures.GET(ctx, strings.TrimPrefix(delivered[0], "/"))
+	if err != nil {
+		return true, err
+	}
+	if !strictExpectStatus(t, "delivered default calendar object GET", get, 200) {
+		return true, nil
+	}
+	found := false
+	for _, line := range ical.Unfold(string(get.Body)) {
+		name, value, ok := strings.Cut(line, ":")
+		if ok && strings.EqualFold(name, "UID") && value == uid {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Errorf("delivered object %s does not contain UID %s", delivered[0], uid)
+	}
+	t.Notef("default calendar delivery created %s in a server-chosen calendar", delivered[0])
+	return true, nil
 }
 
 func registerStrictScheduling(r *harness.Runner) {
@@ -346,6 +508,89 @@ func registerStrictScheduling(r *harness.Runner) {
 					}
 					if !exists {
 						t.Errorf("default calendar %s no longer exists after rejected DELETE", currentDefault)
+					}
+					return nil
+				},
+			},
+			{
+				ID: "19d.17a-default-calendar-mutable-removal", Group: "strict-scheduling", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: strictDefaultCalendarRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					inbox := strings.TrimPrefix(strictDefaultCalendarRequestPath(t.Feats.ScheduleInboxURL), "/")
+					original, err := strictReadDefaultCalendar(ctx, t, "mutable removal original state", inbox)
+					if err != nil {
+						return err
+					}
+					restoreNeeded := false
+					defer func() {
+						if restoreNeeded {
+							if err := strictRestoreDefaultCalendar(ctx, t, "restore default after mutable removal", inbox, original); err != nil {
+								t.Errorf("restore default after mutable removal: %v", err)
+							}
+						}
+					}()
+					if !original.Present || original.Href == "" {
+						fresh, err := strictCreateDefaultCalendarFixture(ctx, t, "strict-default-remove")
+						if err != nil {
+							return err
+						}
+						resp, err := strictWriteDefaultCalendar(ctx, t, inbox, strictDefaultCalendarState{Present: true, Href: "/" + fresh})
+						if err != nil {
+							return err
+						}
+						outcome := strictDefaultCalendarPatch(t, "establish default for mutable removal", inbox, resp, strictDefaultCalendarValidURL, strictDefaultCalendarNeeded, strictDefaultCalendarProtected)
+						if !outcome.Success {
+							if outcome.Precondition == strictDefaultCalendarValidURL {
+								t.Errorf("valid calendar collection /%s was rejected while establishing the mutable-removal fixture", fresh)
+								return nil
+							}
+							if outcome.Precondition == strictDefaultCalendarNeeded || outcome.Precondition == strictDefaultCalendarProtected {
+								return fmt.Errorf("default calendar property is protected: %w", fixtures.ErrUnsupported)
+							}
+							return nil
+						}
+						restoreNeeded = true
+					}
+					before, err := strictReadDefaultCalendar(ctx, t, "mutable removal before", inbox)
+					if err != nil {
+						return err
+					}
+					if !before.Present || before.Href == "" {
+						t.Errorf("mutable removal fixture has no default calendar before PROPPATCH")
+						return nil
+					}
+					resp, err := strictWriteDefaultCalendar(ctx, t, inbox, strictDefaultCalendarState{})
+					if err != nil {
+						return err
+					}
+					outcome := strictDefaultCalendarPatch(t, "remove mutable default calendar", inbox, resp, strictDefaultCalendarNeeded, strictDefaultCalendarProtected)
+					if !outcome.Success {
+						if outcome.Precondition == strictDefaultCalendarNeeded || outcome.Precondition == strictDefaultCalendarProtected {
+							return fmt.Errorf("default calendar removal is protected: %w", fixtures.ErrUnsupported)
+						}
+						return nil
+					}
+					restoreNeeded = true
+					after, err := strictReadDefaultCalendar(ctx, t, "mutable removal after", inbox)
+					if err != nil {
+						return err
+					}
+					if after.Present && after.Href != "" {
+						t.Errorf("default calendar %s remains after successful mutable removal", after.Href)
+						return nil
+					}
+					attempted, err := strictVerifyDefaultCalendarDelivery(ctx, t)
+					if err != nil {
+						return err
+					}
+					if attempted {
+						final, err := strictReadDefaultCalendar(ctx, t, "default state after delivery", inbox)
+						if err != nil {
+							return err
+						}
+						if final.Present && final.Href != "" {
+							t.Errorf("default calendar %s reappeared after server-chosen delivery", final.Href)
+						}
 					}
 					return nil
 				},

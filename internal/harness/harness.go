@@ -379,19 +379,23 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 			}
 		}()
 	}
-	if err := c.Run(ctx, t); err != nil {
-		if errors.Is(err, fixtures.ErrUnsupported) {
-			res.Status = StatusSkip
-			res.Detail = "server refuses fixture: " + err.Error()
-			return res
-		}
-		res.Status = StatusError
-		res.Detail = err.Error()
-		return res
-	}
+	runErr := c.Run(ctx, t)
 	if len(t.failures) > 0 {
 		res.Status = StatusFail
 		res.Detail = fmt.Sprintf("%d assertion(s) failed: %v", len(t.failures), t.failures)
+		if runErr != nil {
+			res.Detail += fmt.Sprintf("; case error: %v", runErr)
+		}
+		return res
+	}
+	if runErr != nil {
+		if errors.Is(runErr, fixtures.ErrUnsupported) {
+			res.Status = StatusSkip
+			res.Detail = "server refuses fixture: " + runErr.Error()
+			return res
+		}
+		res.Status = StatusError
+		res.Detail = runErr.Error()
 		return res
 	}
 	res.Status = StatusPass

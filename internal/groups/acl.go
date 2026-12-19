@@ -588,7 +588,12 @@ func registerACL(r *harness.Runner) {
 						t.Errorf("principal-match owner fixture: malformed PROPFIND response: %v", err)
 						return nil
 					}
-					owner := strictXMLProperty(strictXMLResponse(root, owned), davNamespace, "owner", 200)
+					response := strictXMLResponse(root, owned)
+					if response == nil {
+						t.Errorf("principal-match owner fixture: multistatus missing %s", owned)
+						return nil
+					}
+					owner := strictXMLProperty(response, davNamespace, "owner", 200)
 					if owner == nil || !strictHrefSetContains(strictXMLHrefs(owner), ownPrincipal(t)) {
 						return fmt.Errorf("fixture DAV:owner does not directly identify the current principal: %w", fixtures.ErrUnsupported)
 					}

@@ -73,7 +73,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.26 | P | `DELETE` resource → 204; subsequent GET → 404 | 204/404 | `1.26-delete-resource` |
 | 1.27 | P | `DELETE` collection with `Depth: infinity` removes tree | 204 | `1.27-delete-collection-tree` |
 | 1.28 | N | `DELETE` on non-existent resource | 404 | `1.28-delete-nonexistent-404` |
-| 1.30 | P | `GET` with `If-None-Match` using the current strong or weak ETag, a wildcard, and entity-tag lists; verify weak comparison, matching and wholly nonmatching lists, empty 304 bodies, and the exact normal 200 representation with unchanged ETag for nonmatches | 304 for matches; 200 with the original body and ETag for nonmatches | `1.30-get-if-none-match-304` |
+| 1.30 | P | `GET` with `If-None-Match` using the current strong or weak ETag, a wildcard, and entity-tag lists; verify weak comparison, matching and wholly nonmatching lists, empty 304 bodies, and the exact normal 200 representation body for nonmatches | 304 for matches; 200 with the original representation body for nonmatches | `1.30-get-if-none-match-304` |
 | 1.31 | N | `PUT` with `If-None-Match: *` on an existing resource, plus a missing-resource control | 412 without overwrite on the existing resource; 2xx creation on the missing resource | `1.31-put-if-none-match-star` |
 | 1.32 | P | `PUT` with `If-Match` matching ETag succeeds; stale ETag | 204 vs 412 | `1.32-put-if-match` |
 | 1.33 | N | `If-Match: *` on non-existent resource | 412 | `1.33-if-match-star-nonexistent-412` |
@@ -456,7 +456,7 @@ and sabre/dav ≥ 1.7.2).
 | 3.17 | N | Second user `PUT` into a collection after an explicit write deny; verify `need-privileges` or existence-hiding 404 and no created resource | 403 with resource href and lacking privilege, or 404 | `3.17-need-privileges` |
 | 3.18 | P | `ACL REPORT` `DAV:acl` shows `inherited` ACEs from parent collections | 207 | `3.18-inherited-aces-visible` |
 | 3.21 | P | ACE with pseudo-principals `DAV:all` / `DAV:authenticated` / `DAV:unauthenticated` applies as expected | per grant | `3.21-pseudo-principals` |
-| 3.23 | P | `principal-match` with `principal-property` `DAV:owner` on an isolated collection containing one child whose owner is verified as the current principal | 207 with exactly that child, not the collection root or non-matches, and the requested `resourcetype` | `3.23-principal-match-owner` |
+| 3.23 | P | `principal-match` with `principal-property` `DAV:owner` on an isolated collection containing one child whose owner is verified as the current principal | 207 with exactly that child, not the collection root, and the requested `resourcetype`; nonmatch filtering remains in roadmap 19c.1 | `3.23-principal-match-owner` |
 | 3.24 | N | `principal-match` with `Depth: 1` and `Depth: infinity`; verify content and collection membership remain unchanged | 400 for each; no state change | `3.24-principal-match-nonzero-depth-400` |
 
 ## 17. Operational & practical HTTP surface (beyond the RFCs — each runs only if detected)

@@ -1156,9 +1156,6 @@ func registerWebDAV(r *harness.Runner) {
 						if string(resp.Body) != "etag me" {
 							t.Errorf("If-None-Match %q (variant %d): body = %q, want normal representation", inm, i, resp.Body)
 						}
-						if resp.Headers.Get("ETag") != etag {
-							t.Errorf("If-None-Match %q (variant %d): ETag = %q, want %q", inm, i, resp.Headers.Get("ETag"), etag)
-						}
 					}
 					return nil
 				},

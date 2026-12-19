@@ -3,11 +3,11 @@
   <!-- 110 wide x 170 tall, ratio ~0.65 -->
   <rect x="65" y="35" width="110" height="170" rx="55" fill="#5DC9E2"/>
 
-  <!-- Ears: small nubs on upper sides -->
+  <!-- Ears: small nubs on upper sides, cream inner -->
   <ellipse cx="78" cy="55" rx="7" ry="8" fill="#5DC9E2" transform="rotate(-25 78 55)"/>
   <ellipse cx="162" cy="55" rx="7" ry="8" fill="#5DC9E2" transform="rotate(25 162 55)"/>
-  <ellipse cx="78" cy="55" rx="3" ry="4" fill="#3AB5D4" transform="rotate(-25 78 55)"/>
-  <ellipse cx="162" cy="55" rx="3" ry="4" fill="#3AB5D4" transform="rotate(25 162 55)"/>
+  <ellipse cx="78" cy="55" rx="3" ry="4" fill="#FFF5E6" transform="rotate(-25 78 55)"/>
+  <ellipse cx="162" cy="55" rx="3" ry="4" fill="#FFF5E6" transform="rotate(25 162 55)"/>
 
   <!-- Eyes: large white circles, close together, at ~27% from top -->
   <circle cx="103" cy="82" r="17" fill="#FFFFFF"/>
@@ -22,33 +22,42 @@
   <rect x="115.5" y="113" width="4" height="7" rx="1" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="0.5"/>
   <rect x="120.5" y="113" width="4" height="7" rx="1" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="0.5"/>
 
-  <!-- Arms: tiny thin sticks at mid-body on the sides -->
-  <ellipse cx="66" cy="140" rx="3" ry="8" fill="#5DC9E2" transform="rotate(10 66 140)"/>
-  <ellipse cx="174" cy="140" rx="3" ry="8" fill="#5DC9E2" transform="rotate(-10 174 140)"/>
+  <!-- Arms: tiny thin sticks at mid-body, cream colored like reference -->
+  <ellipse cx="66" cy="140" rx="3" ry="8" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5" transform="rotate(10 66 140)"/>
+  <ellipse cx="174" cy="140" rx="3" ry="8" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5" transform="rotate(-10 174 140)"/>
 
-  <!-- Feet: two small stubs attached at the bottom of the body -->
-  <ellipse cx="98" cy="200" rx="12" ry="6" fill="#3AB5D4"/>
-  <ellipse cx="142" cy="200" rx="12" ry="6" fill="#3AB5D4"/>
+  <!-- Feet: two small stubs at the bottom, cream colored -->
+  <ellipse cx="98" cy="200" rx="12" ry="6" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5"/>
+  <ellipse cx="142" cy="200" rx="12" ry="6" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5"/>
 
-  <!-- Testing clipboard: small, held in front at belly level -->
+  <!-- Testing clipboard with CalDAV/CardDAV/WebDAV icons -->
   <g transform="translate(120 162)">
-    <rect x="-24" y="-18" width="48" height="38" rx="4" fill="#FFFFFF" stroke="#2C3E50" stroke-width="2.5"/>
-    <rect x="-8" y="-24" width="16" height="8" rx="2" fill="#2C3E50"/>
-    <rect x="-4" y="-21" width="8" height="3" rx="1.5" fill="#5D6D7E"/>
+    <rect x="-30" y="-22" width="60" height="46" rx="4" fill="#FFFFFF" stroke="#2C3E50" stroke-width="2.5"/>
+    <rect x="-9" y="-28" width="18" height="9" rx="2" fill="#2C3E50"/>
+    <rect x="-5" y="-25" width="10" height="4" rx="1.5" fill="#5D6D7E"/>
 
-    <!-- Row 1: PASS -->
-    <rect x="-17" y="-10" width="9" height="9" rx="1.5" fill="#27AE60"/>
-    <path d="M-14.5 -5.5 l1.8 1.8 l4 -4" stroke="#FFFFFF" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="-5" y="-7.5" width="22" height="4" rx="2" fill="#BDC3C7"/>
+    <!-- Row 1: CalDAV (calendar icon) - PASS -->
+    <rect x="-23" y="-14" width="10" height="10" rx="2" fill="#27AE60"/>
+    <path d="M-20.5 -9 l2 2 l4.5 -4.5" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Calendar icon -->
+    <rect x="-8" y="-14" width="14" height="12" rx="1.5" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.2"/>
+    <rect x="-8" y="-14" width="14" height="4" rx="1.5" fill="#E74C3C"/>
+    <rect x="-5.5" y="-7" width="2.5" height="2.5" fill="#7F8C8D"/>
+    <rect x="-1.5" y="-7" width="2.5" height="2.5" fill="#7F8C8D"/>
+    <rect x="2.5" y="-7" width="2.5" height="2.5" fill="#7F8C8D"/>
 
-    <!-- Row 2: FAIL -->
-    <rect x="-17" y="1" width="9" height="9" rx="1.5" fill="#E74C3C"/>
-    <path d="M-14.5 3.5 l3.5 3.5 M-11 3.5 l-3.5 3.5" stroke="#FFFFFF" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-    <rect x="-5" y="3.5" width="18" height="4" rx="2" fill="#BDC3C7"/>
+    <!-- Row 2: CardDAV (contact card icon) - FAIL -->
+    <rect x="-23" y="0" width="10" height="10" rx="2" fill="#E74C3C"/>
+    <path d="M-20.5 2.5 l4 4 M-16.5 2.5 l-4 4" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+    <!-- Contact card icon -->
+    <rect x="-8" y="0" width="14" height="12" rx="1.5" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.2"/>
+    <circle cx="-1" cy="4" r="2.5" fill="#7F8C8D"/>
+    <path d="M -5 10 Q -1 6.5 3 10" stroke="#7F8C8D" stroke-width="1.2" fill="none"/>
 
-    <!-- Row 3: PASS -->
-    <rect x="-17" y="12" width="9" height="9" rx="1.5" fill="#27AE60"/>
-    <path d="M-14.5 16.5 l1.8 1.8 l4 -4" stroke="#FFFFFF" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="-5" y="14.5" width="20" height="4" rx="2" fill="#BDC3C7"/>
+    <!-- Row 3: WebDAV (folder icon) - PASS -->
+    <rect x="-23" y="14" width="10" height="10" rx="2" fill="#27AE60"/>
+    <path d="M-20.5 19 l2 2 l4.5 -4.5" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Folder icon -->
+    <path d="M -8 16 h 5 l 1.5 2.5 h 7.5 v 7 h -14 z" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.2" stroke-linejoin="round"/>
   </g>
 </svg>

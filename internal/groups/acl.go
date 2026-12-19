@@ -621,6 +621,9 @@ func registerACL(r *harness.Runner) {
 					if err := putText(ctx, t, child, "unchanged"); err != nil {
 						return err
 					}
+					if !strictSetDeadProperty(ctx, t, child, "color", "blue") {
+						return nil
+					}
 					body := []byte(`<?xml version="1.0" encoding="utf-8"?><D:principal-match xmlns:D="DAV:"><D:self/><D:prop><D:resourcetype/></D:prop></D:principal-match>`)
 					for _, depth := range []string{"1", "infinity"} {
 						resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": depth})
@@ -636,6 +639,27 @@ func registerACL(r *harness.Runner) {
 					}
 					if len(ms.Responses) != 2 || ms.FindHrefSuffix("/"+child) == nil {
 						t.Errorf("principal-match nonzero Depth changed collection membership: %+v", ms.Responses)
+					}
+					propfind, err := t.Fixtures.Request(ctx, "PROPFIND", child, propfindProps(`<X:color xmlns:X="`+testNamespace+`"/>`), map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					if !strictExpectStatus(t, "principal-match dead property preservation", propfind, 207) {
+						return nil
+					}
+					root, err := strictParseXML(propfind.Body)
+					if err != nil {
+						t.Errorf("principal-match dead property preservation: malformed PROPFIND response: %v", err)
+						return nil
+					}
+					response := strictXMLResponse(root, child)
+					if response == nil {
+						t.Errorf("principal-match dead property preservation: multistatus missing %s", child)
+						return nil
+					}
+					property := strictXMLProperty(response, testNamespace, "color", 200)
+					if property == nil || strictXMLText(property) != "blue" {
+						t.Errorf("principal-match nonzero Depth changed dead property: %s", strictXMLText(property))
 					}
 					return nil
 				},

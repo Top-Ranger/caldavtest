@@ -459,7 +459,7 @@ and sabre/dav ≥ 1.7.2).
 | 3.18 | P | `ACL REPORT` `DAV:acl` shows `inherited` ACEs from parent collections | 207 | `3.18-inherited-aces-visible` |
 | 3.21 | P | ACE with pseudo-principals `DAV:all` / `DAV:authenticated` / `DAV:unauthenticated` applies as expected | per grant | `3.21-pseudo-principals` |
 | 3.23 | P | `principal-match` with `principal-property` `DAV:owner` on an isolated collection containing one child whose owner is verified as the current principal | 207 with exactly that child, not the collection root, and the requested `resourcetype` | `3.23-principal-match-owner` |
-| 3.24 | N | `principal-match` with `Depth: 1` and `Depth: infinity`; verify content and collection membership remain unchanged | 400 for each; no state change | `3.24-principal-match-nonzero-depth-400` |
+| 3.24 | N | `principal-match` with `Depth: 1` and `Depth: infinity`; verify content, an exact dead-property value, and collection membership remain unchanged | 400 for each; no content, dead-property, or membership change | `3.24-principal-match-nonzero-depth-400` |
 | 3.25 | P | `principal-match` with a custom `principal-property` containing `DAV:href` on two members, one identifying the current principal and one identifying a verified second-user principal | 207 with exactly the matching member and requested `resourcetype`; the nonmatching member and collection root are absent | `3.25-principal-match-nonmatch` |
 
 ## 17. Operational & practical HTTP surface (beyond the RFCs — each runs only if detected)

@@ -48,6 +48,7 @@ type strictSchedulingFake struct {
 	suppressDelivery        bool
 	rejected                int
 	acceptSchedulingInvalid bool
+	disablePrivacy          bool
 	maxAttendees            int
 	includeLimitAllprop     bool
 	acceptLimitInvalid      bool
@@ -180,7 +181,11 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 				target = strictDefaultCalendarHref(f.state.Href)
 			}
 			if !f.suppressDelivery {
-				f.objects[strings.TrimSuffix(target, "/")+"/delivered.ics"] = payload
+				deliveryBody := payload
+				if !f.disablePrivacy {
+					deliveryBody = strictSchedulingDeliveryBody(payload, "mailto:alice@example.test")
+				}
+				f.objects[strictSchedulingDeliveryPath(target, payload)] = deliveryBody
 			}
 		}
 		if exists {
@@ -376,6 +381,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	}
 	runner := harness.New(options)
 	registerStrictScheduling(runner)
+	registerStrictRecurrence(runner)
 	registerStrictLimits(runner)
 	runner.RunSelected(context.Background(), []string{id})
 	return fake, results.Snapshot()

@@ -106,7 +106,7 @@ func strictSchedulingAddEXDATE(lines []string, values []string) []string {
 	return result
 }
 
-func strictSchedulingDeliveryBody(payload []byte, attendee string) []byte {
+func strictSchedulingDeliveryBody(payload []byte, attendee string, includeEXDATE bool) []byte {
 	items := strictSchedulingItems(payload)
 	var excluded []string
 	for i, item := range items {
@@ -120,9 +120,11 @@ func strictSchedulingDeliveryBody(payload []byte, attendee string) []byte {
 			items[i].lines = nil
 		}
 	}
-	for i, item := range items {
-		if item.event && item.lines != nil && strictSchedulingEventRecurrenceID(item.lines) == "" && len(excluded) > 0 {
-			items[i].lines = strictSchedulingAddEXDATE(item.lines, excluded)
+	if includeEXDATE {
+		for i, item := range items {
+			if item.event && item.lines != nil && strictSchedulingEventRecurrenceID(item.lines) == "" && len(excluded) > 0 {
+				items[i].lines = strictSchedulingAddEXDATE(item.lines, excluded)
+			}
 		}
 	}
 	var lines []string
@@ -130,6 +132,38 @@ func strictSchedulingDeliveryBody(payload []byte, attendee string) []byte {
 		lines = append(lines, item.lines...)
 	}
 	return []byte(strings.Join(lines, "\r\n") + "\r\n")
+}
+
+func TestStrictExcludedInstancePrivacyEndToEnd(t *testing.T) {
+	for _, probe := range []struct {
+		name     string
+		disable  bool
+		suppress bool
+		want     harness.Status
+	}{
+		{name: "compliant EXDATE privacy", want: harness.StatusPass},
+		{name: "excluded override leaked", disable: true, want: harness.StatusFail},
+		{name: "override omitted without EXDATE", suppress: true, want: harness.StatusFail},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			fake, items := runStrictSchedulingFakeCase(t, "19d.34c-excluded-instance-privacy", func(fake *strictSchedulingFake) {
+				fake.secondUser = true
+				fake.disablePrivacy = probe.disable
+				fake.suppressEXDATE = probe.suppress
+			})
+			if len(items) != 1 || items[0].Status != probe.want {
+				t.Fatalf("excluded-instance privacy result = %+v, want %s", items, probe.want)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if fake.deliveries != 2 {
+				t.Fatalf("deliveries = %d, want 2", fake.deliveries)
+			}
+			if len(fake.calendars) != 1 || !fake.calendars["/calendars/original"] || len(fake.objects) != 0 {
+				t.Fatalf("recurrence fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+			}
+		})
+	}
 }
 
 func TestStrictOverrideOnlyAttendeeEndToEnd(t *testing.T) {

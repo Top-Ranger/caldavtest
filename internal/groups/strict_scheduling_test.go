@@ -49,6 +49,7 @@ type strictSchedulingFake struct {
 	rejected                int
 	acceptSchedulingInvalid bool
 	disablePrivacy          bool
+	suppressEXDATE          bool
 	maxAttendees            int
 	includeLimitAllprop     bool
 	acceptLimitInvalid      bool
@@ -183,7 +184,7 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			if !f.suppressDelivery {
 				deliveryBody := payload
 				if !f.disablePrivacy {
-					deliveryBody = strictSchedulingDeliveryBody(payload, "mailto:alice@example.test")
+					deliveryBody = strictSchedulingDeliveryBody(payload, "mailto:alice@example.test", !f.suppressEXDATE)
 				}
 				f.objects[strictSchedulingDeliveryPath(target, payload)] = deliveryBody
 			}

@@ -252,6 +252,27 @@ func registerStrictRecurrence(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "19d.34c-excluded-instance-privacy", Group: "strict-recurrence", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: strictSchedulingObjectRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					fixture, err := strictCreateRecurrenceFixture(ctx, t, "recurrence-excluded-instance")
+					if err != nil {
+						return err
+					}
+					defer strictCleanupSecondUserSchedulingCalendar(ctx, t, fixture.Calendar)
+					aliceServer := strictRecurrenceAttendee(fixture, "SERVER")
+					for _, probe := range []strictRecurrenceProbe{
+						{name: "excluded-override", masterAttendee: aliceServer, overrideAttendee: strictOtherAttendee(), wantMaster: true, wantEXDATE: []string{strictRecurrenceOverrideID}},
+						{name: "no-exclusion-control", masterAttendee: aliceServer, overrideAttendee: aliceServer, wantMaster: true, wantOverride: true},
+					} {
+						if err := fixture.runProbe(ctx, t, probe); err != nil {
+							return err
+						}
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

@@ -1,6 +1,7 @@
 package groups
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"fmt"
@@ -33,19 +34,20 @@ type strictSchedulingFakePatch struct {
 }
 
 type strictSchedulingFake struct {
-	mu                    sync.Mutex
-	mutable               bool
-	state                 strictDefaultCalendarState
-	calendars             map[string]bool
-	objects               map[string][]byte
-	patches               int
-	defaultDeleteRefusals int
-	acceptInvalid         bool
-	secondUser            bool
-	deliveries            int
-	emptyOnRemove         bool
-	suppressDelivery      bool
-	rejected              int
+	mu                      sync.Mutex
+	mutable                 bool
+	state                   strictDefaultCalendarState
+	calendars               map[string]bool
+	objects                 map[string][]byte
+	patches                 int
+	defaultDeleteRefusals   int
+	acceptInvalid           bool
+	secondUser              bool
+	deliveries              int
+	emptyOnRemove           bool
+	suppressDelivery        bool
+	rejected                int
+	acceptSchedulingInvalid bool
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
@@ -131,7 +133,7 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		w.WriteHeader(201)
 	case "PUT":
 		payload, _ := io.ReadAll(r.Body)
-		if precondition := strictSchedulingPayloadPrecondition(payload); precondition.local != "" {
+		if precondition := strictSchedulingPayloadPrecondition(payload); precondition.local != "" && !f.acceptSchedulingInvalid {
 			f.rejected++
 			strictSchedulingWritePutError(w, precondition)
 			return
@@ -463,6 +465,68 @@ func TestStrictDefaultCalendarMutableRemovalEndToEnd(t *testing.T) {
 				t.Fatalf("patches=%d state=%+v; want %d and %+v", fake.patches, fake.state, probe.wantPatches, probe.wantState)
 			}
 		})
+	}
+}
+
+func TestStrictSchedulingPayloadPrecondition(t *testing.T) {
+	organizer := func(value, agent string) string { return strictSchedulingAgentProperty("ORGANIZER", value, agent) }
+	attendee := func(value, agent string) string { return strictSchedulingAgentProperty("ATTENDEE", value, agent) }
+	bobServer := organizer("mailto:bob@example.test", "SERVER")
+	aliceServer := attendee("mailto:alice@example.test", "SERVER")
+	aliceDefault := attendee("mailto:alice@example.test", "")
+	for _, probe := range []struct {
+		name string
+		body []byte
+		want string
+	}{
+		{name: "default and explicit SERVER agree", body: strictSchedulingRecurrenceBody("uid", bobServer, bobServer, aliceDefault, aliceServer)},
+		{name: "different attendees may use different agents", body: strictSchedulingRecurrenceBody("uid", bobServer, bobServer, aliceServer, attendee("mailto:other@example.test", "CLIENT"))},
+		{name: "unknown agents agree", body: strictSchedulingRecurrenceBody("uid", bobServer, bobServer, attendee("mailto:alice@example.test", "X-UNKNOWN"), attendee("mailto:alice@example.test", "X-UNKNOWN"))},
+		{name: "matching attendee agents differ", body: strictSchedulingRecurrenceBody("uid", bobServer, bobServer, aliceServer, attendee("mailto:alice@example.test", "CLIENT")), want: "valid-calendar-data"},
+		{name: "organizer values differ", body: strictSchedulingRecurrenceBody("uid", bobServer, organizer("mailto:other@example.test", "CLIENT"), aliceServer, aliceServer), want: "same-organizer-in-all-components"},
+		{name: "folded default and explicit SERVER agree", body: bytes.Replace(strictSchedulingRecurrenceBody("uid", bobServer, bobServer, aliceDefault, aliceServer), []byte("ATTENDEE:mailto:alice@example.test"), []byte("ATTENDEE:\r\n mailto:alice@example.test"), 1)},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			precondition := strictSchedulingPayloadPrecondition(probe.body)
+			if precondition.local != probe.want {
+				t.Fatalf("precondition = %q, want %q", precondition.local, probe.want)
+			}
+		})
+	}
+}
+
+func TestStrictInconsistentScheduleAgentEndToEnd(t *testing.T) {
+	fake, items := runStrictSchedulingFakeCase(t, "19d.14a-inconsistent-schedule-agent", func(fake *strictSchedulingFake) {
+		fake.secondUser = true
+	})
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("inconsistent SCHEDULE-AGENT result = %+v", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.rejected != 4 || fake.deliveries != 1 {
+		t.Fatalf("rejected=%d deliveries=%d; want four rejections and only the valid baseline delivery", fake.rejected, fake.deliveries)
+	}
+	if len(fake.calendars) != 1 || !fake.calendars["/calendars/original"] || len(fake.objects) != 0 {
+		t.Fatalf("scheduling fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+	}
+}
+
+func TestStrictInconsistentScheduleAgentAccepted(t *testing.T) {
+	fake, items := runStrictSchedulingFakeCase(t, "19d.14a-inconsistent-schedule-agent", func(fake *strictSchedulingFake) {
+		fake.secondUser = true
+		fake.acceptSchedulingInvalid = true
+	})
+	if len(items) != 1 || items[0].Status != harness.StatusFail {
+		t.Fatalf("accepted inconsistent SCHEDULE-AGENT result = %+v", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.rejected != 0 || fake.deliveries != 5 {
+		t.Fatalf("rejected=%d deliveries=%d; want zero rejections and five accepted writes", fake.rejected, fake.deliveries)
+	}
+	if len(fake.calendars) != 1 || !fake.calendars["/calendars/original"] || len(fake.objects) != 0 {
+		t.Fatalf("accepted-write fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
 	}
 }
 

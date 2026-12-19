@@ -561,7 +561,7 @@ func strictExpectCalendarObjectState(t *harness.T, label string, before, after m
 		t.Errorf("%s: calendar object count changed from %d to %d", label, len(before), len(after))
 	}
 	for href := range before {
-		if after[href] == nil {
+		if _, exists := after[href]; !exists {
 			t.Errorf("%s: calendar object %s disappeared", label, href)
 		}
 	}
@@ -873,6 +873,69 @@ func registerStrictScheduling(r *harness.Runner) {
 							}
 						} else if !strictExpectStatus(t, label+" stored target", stored, 404) {
 							continue
+						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "19d.14a-inconsistent-schedule-agent", Group: "strict-scheduling", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: strictSchedulingObjectRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					fixture, err := strictCreateSchedulingSourceFixture(ctx, t, "strict-schedule-agent")
+					if err != nil {
+						return err
+					}
+					defer strictCleanupSecondUserSchedulingCalendar(ctx, t, fixture.CalendarPath)
+					organizerServer := strictSchedulingAgentProperty("ORGANIZER", fixture.Organizer, "SERVER")
+					organizerClient := strictSchedulingAgentProperty("ORGANIZER", fixture.Organizer, "CLIENT")
+					attendeeServer := strictSchedulingAgentProperty("ATTENDEE", fixture.Attendee, "SERVER")
+					attendeeClient := strictSchedulingAgentProperty("ATTENDEE", fixture.Attendee, "CLIENT")
+					for variantIndex, variant := range []struct {
+						name                               string
+						masterOrganizer, overrideOrganizer string
+						masterAttendee, overrideAttendee   string
+					}{
+						{name: "ORGANIZER", masterOrganizer: organizerServer, overrideOrganizer: organizerClient, masterAttendee: attendeeServer, overrideAttendee: attendeeServer},
+						{name: "matching ATTENDEE", masterOrganizer: organizerServer, overrideOrganizer: organizerServer, masterAttendee: attendeeServer, overrideAttendee: attendeeClient},
+					} {
+						createUID := fmt.Sprintf("strict-agent-%d-%x@caldavtest.local", variantIndex, t.Fixtures.RNG().Uint64())
+						for _, probe := range []struct {
+							name      string
+							path      string
+							body      []byte
+							overwrite bool
+						}{
+							{name: "create", path: fixtures.JoinPath(fixture.CalendarPath, fmt.Sprintf("invalid-agent-%d-create.ics", variantIndex)), body: strictSchedulingRecurrenceBody(createUID, variant.masterOrganizer, variant.overrideOrganizer, variant.masterAttendee, variant.overrideAttendee)},
+							{name: "overwrite", path: fixture.SourcePath, body: strictSchedulingRecurrenceBody(fixture.UID, variant.masterOrganizer, variant.overrideOrganizer, variant.masterAttendee, variant.overrideAttendee), overwrite: true},
+						} {
+							label := "inconsistent SCHEDULE-AGENT " + variant.name + " " + probe.name
+							before := fixture.DeliveryState
+							resp, err := strictPutSecondUserSchedulingObject(ctx, t, probe.path, probe.body)
+							if err != nil {
+								return err
+							}
+							strictExpectErrorIn(t, label, resp, caldavNamespace, "valid-calendar-data", 403, 409)
+							after, err := strictDefaultCalendarObjectState(ctx, t)
+							if err != nil {
+								return err
+							}
+							strictExpectCalendarObjectState(t, label+" delivery rollback", before, after)
+							fixture.DeliveryState = after
+							stored, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: probe.path})
+							if err != nil {
+								return err
+							}
+							if probe.overwrite {
+								if !strictExpectStatus(t, label+" stored source", stored, 200) {
+									continue
+								}
+								if !ical.EqualUnordered(fixture.SourceBody, stored.Body) {
+									t.Errorf("%s: stored source changed after rejected overwrite", label)
+								}
+							} else if !strictExpectStatus(t, label+" stored target", stored, 404) {
+								continue
+							}
 						}
 					}
 					return nil

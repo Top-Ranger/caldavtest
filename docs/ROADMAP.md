@@ -299,7 +299,6 @@ full DeltaV compliance or invent expectations for unadvertised packages.
 |---|------|------|----------|
 | 19d.12 | N | RFC 6638 §3/§5/§5.2: invalid scheduling messages at the actual entry points, with delivery and state verification | Free-busy POST cases 6.4/6.5/6.7/6.9/6.13/6.18 now assert their applicable `supported-calendar-data`, `valid-scheduling-message`, or `valid-organizer` precondition. General REQUEST/REPLY/CANCEL outbox POST probes are implementation-specific: §5.2 does not assign its free-busy preconditions to them. Complete the separate implicit PUT/DELETE and free-busy POST method/component matrices and prove that every rejected message causes no delivery or stored-object change |
 | 19d.26 | P | RFC 4791 §9.9: complete time-range matrix for VEVENT, VTODO, VJOURNAL, VFREEBUSY, and VALARM | Table-drive every normative component/property row, DTSTART/DTEND/DUE/DURATION/COMPLETED/CREATED/FREEBUSY/TRIGGER variants, floating and zoned values, recurrence expansion and overrides, nested alarms, and exact inclusive/exclusive start/end boundaries; return precisely the matching hrefs and expanded instances |
-| 19d.28 | P | RFC 4791 §5.2.5–§5.2.9/§5.3.2.1: advertised collection-limit boundaries | Exactly max-resource-size, max-instances, and max-attendees-per-instance succeeds; min-date-time is inclusive; unoverridden recurring instances beyond min/max date limits MUST be accepted and may be omitted from reports; evaluate the max-date-time exact boundary under the specification-conflict note below |
 | 19d.28a | N | RFC 4791 §5.2.5–§5.2.9/§5.3.2.1: explicit values beyond each advertised collection limit, including COPY/MOVE targets | Require 403/409 with `max-resource-size`, `min-date-time`, `max-date-time`, `max-instances`, or `max-attendees-per-instance` as applicable under RFC 4791 §1.3; source and destination objects and scheduling state remain unchanged. Date-limit rejection fixtures use explicit out-of-range values or overridden instances; unoverridden recurring instances beyond min/max MUST be accepted under 19d.28 and may be omitted from reports |
 | 19d.31 | P | RFC 4791 §5.3.3/§7.7 and RFC 6352 §6.3.2.2/§8.5: non-standard components, properties, and parameters | Servers MUST accept and preserve X- extension data within each format's rules and support non-standard component/property/parameter selection in `calendar-data` and non-standard vCard property/parameter selection in `address-data`. Filter support is separate and optional: unsupported non-standard filter names fail with `supported-filter` under 19d.10/19e.7; only documented private-extension restrictions may reject stored extension data |
 | 19d.32 | P | RFC 4791 §7.5/§9.7.5, RFC 6352 §8.3, RFC 4790, and RFC 5051: mandatory collations, defaults, and Unicode vectors | CalDAV advertises and supports `i;ascii-casemap` and `i;octet` with `i;ascii-casemap` as default; CardDAV advertises and supports `i;ascii-casemap` and `i;unicode-casemap` with `i;unicode-casemap` as default; exact-match, case-fold, titlecase, recursive-decomposition, and RFC 5051 U+01C4 fixtures produce the specified match sets |
@@ -310,10 +309,10 @@ full DeltaV compliance or invent expectations for unadvertised packages.
 
 **CalDAV limit-boundary contradiction:** RFC 4791 §5.2.7 calls max-date-time
 the inclusive latest accepted value, while §5.3.2.1 says each recurring
-instance must be less than that value. Record this as a specification blocker
-for the exact-boundary fixture; do not silently turn either wording into a
-universal pass/fail requirement. Values beyond the limit are unambiguously
-covered by 19d.28a.
+instance must be less than that value. Implemented case 19d.28 in FEATURES.md
+records either outcome without turning either wording into a universal
+pass/fail requirement. Values beyond the limit are unambiguously covered by
+19d.28a.
 
 ### 19e. CardDAV, payload, iTIP, and alternate-format compliance
 

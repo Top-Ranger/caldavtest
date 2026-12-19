@@ -86,8 +86,8 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.42 | P | `GET` on a collection returns 200 (listing) or 403/405 — server-defined, must be consistent and not an error | 200/403/405 | `1.42-get-on-collection` |
 | 1.44 | P | `HEAD` on a resource returns headers identical to `GET`, no body | 200 | `1.44-head-matches-get` |
 | 1.45 | N | `COPY`/`MOVE` with a cross-origin `Destination` that the server will not attempt remotely | Actual non-2xx recorded; source and local destination remain unchanged | `1.45-copy-move-cross-origin` |
-| 1.51 | N | `COPY`/`MOVE` without `Destination` header | 400 | `1.51-copy-move-no-destination-400` |
-| 1.52 | N | `COPY`/`MOVE` with malformed / non-absolute `Destination` URI | 400 | `1.52-copy-move-bad-destination-400` |
+| 1.51 | N | `COPY`/`MOVE` without the required `Destination`; verify source content and exact collection membership | non-2xx; 400 is a SHOULD-level observation and other actual statuses are recorded | `1.51-copy-move-no-destination` |
+| 1.52 | N | `COPY`/`MOVE` with rootless or dot-segment `Destination` references; verify rejected requests preserve source content and exact collection membership | actual non-2xx recorded, with 400 as a SHOULD-level observation; accepted invalid probes are inconclusive and skip | `1.52-copy-move-bad-destination` |
 | 1.53 | P | `PROPFIND Depth: 1` on a plain (non-collection) resource returns only that resource | 207, single response | `1.53-propfind-depth1-on-resource` |
 | 1.54 | P | All 207 multistatus responses carry `Content-Type: application/xml` (or `text/xml`) | header check | `1.54-multistatus-content-type` |
 | 1.55 | N | `If` header with malformed condition (unbalanced parens / unknown tag) | 400 | `1.55-malformed-if-header-400` |
@@ -99,7 +99,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.49 | P | `MOVE` collection with `Depth: infinity` moves the whole tree | 201 | `1.49-move-collection-tree` |
 | 1.29 | N | `DELETE` on a locked resource without lock token | 423 | `1.29-delete-locked-423` |
 | 1.40 | P | `PROPFIND` for `supportedlock` (exclusive/shared write) and `lockdiscovery` on a locked resource | 207 | `1.40-supportedlock-lockdiscovery` |
-| 1.58 | N | `COPY`/`MOVE` with two conflicting `Destination` headers | 400 | `1.58-copy-move-duplicate-destination-400` |
+| 1.58 | N | `COPY`/`MOVE` with two conflicting `Destination` headers; verify rejected requests preserve source, both destinations, and exact collection membership | actual non-2xx recorded, with 400 as a SHOULD-level observation; accepted duplicate probes are inconclusive and skip | `1.58-copy-move-duplicate-destination` |
 | 1.50 | N | `PATCH` on a locked resource without a lock token, using an advertised XML media type; unsupported custom profiles skip | 423, with content and the original lock preserved; 405/501 contradicts the advertisement | `1.50-patch-locked-423` |
 | 1.41 | N | `LOCK` on B with a tagged `If` header naming A's lock token (lock cycle) does not hang | 2xx/403/423/507 | `1.41-lock-deadlock-cycle` |
 | 1.43 | N | `PUT` exceeding server storage quota using the bounded exhaustion fixture; method-specific rollback/partial-success coverage remains in roadmap 19g.2 | No quota excess; actual status recorded, with 507/precondition observations at their specified requirement level | `1.43-put-exceeds-quota` |

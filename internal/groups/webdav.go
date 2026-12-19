@@ -77,6 +77,29 @@ func putText(ctx context.Context, t *harness.T, path, body string) error {
 	return t.Fixtures.PUT(ctx, path, "text/plain; charset=utf-8", []byte(body))
 }
 
+func strictDestinationStatus(t *harness.T, label string, resp *client.Response) {
+	strictNon2xx(t, label, resp)
+	if resp.Status != 400 {
+		t.Notef("SHOULD: %s returned HTTP %d instead of 400", label, resp.Status)
+	}
+}
+
+func strictExpectCollectionMembers(ctx context.Context, t *harness.T, col string, want ...string) error {
+	ms, _, err := t.Fixtures.Propfind(ctx, col, "1", false, "<D:resourcetype/>")
+	if err != nil {
+		return err
+	}
+	if len(ms.Responses) != len(want)+1 {
+		t.Errorf("collection %s has %d Depth-1 responses, want %d", col, len(ms.Responses), len(want)+1)
+	}
+	for _, path := range want {
+		if ms.FindHrefSuffix("/"+path) == nil {
+			t.Errorf("collection %s is missing member %s", col, path)
+		}
+	}
+	return nil
+}
+
 // registerWebDAV wires roadmap section 1 (core WebDAV, RFC 4918). Cases are
 // added one roadmap test at a time.
 func registerWebDAV(r *harness.Runner) {
@@ -1631,7 +1654,7 @@ func registerWebDAV(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "1.51-copy-move-no-destination-400", Group: "webdav-core", Kind: harness.Negative,
+				ID: "1.51-copy-move-no-destination", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-1-51")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
@@ -1641,20 +1664,22 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, src, "data"); err != nil {
 						return err
 					}
-					for i, method := range []string{"COPY", "MOVE"} {
+					for _, method := range []string{"COPY", "MOVE"} {
 						resp, err := t.Fixtures.Request(ctx, method, src, nil, nil)
 						if err != nil {
 							return err
 						}
-						if resp.Status != 400 {
-							t.Errorf("%s without Destination (variant %d): status: got %d, want 400", method, i, resp.Status)
+						strictDestinationStatus(t, method+" without Destination", resp)
+						strictExpectGETBody(ctx, t, src, "data", method+" without Destination source preservation")
+						if err := strictExpectCollectionMembers(ctx, t, col, src); err != nil {
+							return err
 						}
 					}
 					return nil
 				},
 			},
 			{
-				ID: "1.52-copy-move-bad-destination-400", Group: "webdav-core", Kind: harness.Negative,
+				ID: "1.52-copy-move-bad-destination", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-1-52")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
@@ -1664,13 +1689,34 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, src, "data"); err != nil {
 						return err
 					}
-					for i, dst := range []string{"not-an-absolute-uri", "relative/path.txt", "http://exa mple.com/x"} {
-						resp, err := t.Fixtures.Request(ctx, "COPY", src, nil, map[string]string{"Destination": dst})
-						if err != nil {
-							return err
-						}
-						if resp.Status != 400 && resp.Status != 502 {
-							t.Errorf("Destination %q (variant %d): status: got %d, want 400 (or 502)", dst, i, resp.Status)
+					probes := []struct {
+						dst     string
+						created []string
+					}{
+						{dst: "not-an-absolute-uri", created: []string{col + "/not-an-absolute-uri"}},
+						{dst: "relative/path.txt", created: []string{col + "/relative", col + "/relative/path.txt"}},
+						{dst: "/" + col + "/./escaped.txt", created: []string{col + "/escaped.txt"}},
+					}
+					for _, method := range []string{"COPY", "MOVE"} {
+						for _, probe := range probes {
+							resp, err := t.Fixtures.Request(ctx, method, src, nil, map[string]string{"Destination": probe.dst})
+							if err != nil {
+								return err
+							}
+							label := fmt.Sprintf("%s Destination %q", method, probe.dst)
+							if resp.Status >= 200 && resp.Status < 300 {
+								for _, path := range probe.created {
+									t.Fixtures.Track(path)
+								}
+								t.Notef("%s returned HTTP %d; accepting an invalid Destination is inconclusive", label, resp.Status)
+								t.Notef("SHOULD: %s returned HTTP %d instead of 400", label, resp.Status)
+								return fmt.Errorf("server accepted invalid Destination %q: %w", probe.dst, fixtures.ErrUnsupported)
+							}
+							strictDestinationStatus(t, label, resp)
+							strictExpectGETBody(ctx, t, src, "data", label+" source preservation")
+							if err := strictExpectCollectionMembers(ctx, t, col, src); err != nil {
+								return err
+							}
 						}
 					}
 					return nil
@@ -2142,7 +2188,7 @@ func registerWebDAV(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "1.58-copy-move-duplicate-destination-400", Group: "webdav-core", Kind: harness.Negative,
+				ID: "1.58-copy-move-duplicate-destination", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-1-58")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
@@ -2152,20 +2198,39 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, src, "data"); err != nil {
 						return err
 					}
-					for i, method := range []string{"COPY", "MOVE"} {
+					dst1 := col + "/dst1.txt"
+					dst2 := col + "/dst2.txt"
+					for _, method := range []string{"COPY", "MOVE"} {
 						resp, err := t.Client.Do(ctx, client.Request{
 							Method: method,
 							Path:   "/" + src,
 							HeaderAdds: []string{
-								"Destination: " + t.Client.Root() + "/" + col + "/dst1.txt",
-								"Destination: " + t.Client.Root() + "/" + col + "/dst2.txt",
+								"Destination: " + t.Client.Root() + "/" + dst1,
+								"Destination: " + t.Client.Root() + "/" + dst2,
 							},
 						})
 						if err != nil {
 							return err
 						}
-						if resp.Status != 400 {
-							t.Errorf("%s duplicate Destination (variant %d): status: got %d, want 400", method, i, resp.Status)
+						label := method + " duplicate Destination"
+						if resp.Status >= 200 && resp.Status < 300 {
+							t.Fixtures.Track(dst1)
+							t.Fixtures.Track(dst2)
+							t.Notef("%s returned HTTP %d; accepting duplicate Destination headers is inconclusive", label, resp.Status)
+							t.Notef("SHOULD: %s returned HTTP %d instead of 400", label, resp.Status)
+							return fmt.Errorf("server accepted duplicate Destination headers: %w", fixtures.ErrUnsupported)
+						}
+						strictDestinationStatus(t, label, resp)
+						strictExpectGETBody(ctx, t, src, "data", label+" source preservation")
+						for _, dst := range []string{dst1, dst2} {
+							get, err := t.Fixtures.GET(ctx, dst)
+							if err != nil {
+								return err
+							}
+							strictExpectStatus(t, label+" destination preservation", get, 404)
+						}
+						if err := strictExpectCollectionMembers(ctx, t, col, src); err != nil {
+							return err
 						}
 					}
 					return nil

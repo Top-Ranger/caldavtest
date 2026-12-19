@@ -376,6 +376,61 @@ func strictExpectSubsequentSyncResponses(t *harness.T, label string, ms *dav.Mul
 	}
 }
 
+func strictSplitSyncTraversalResponse(t *harness.T, label string, ms *dav.Multistatus, body []byte, child, reason string) (bool, *dav.Multistatus) {
+	filtered := &dav.Multistatus{}
+	canonicalChild := strictHrefPath("/" + strings.TrimPrefix(strings.TrimSpace(child), "/"))
+	if ms != nil {
+		filtered.SyncToken = ms.SyncToken
+		for _, response := range ms.Responses {
+			if strictHrefPath(response.Href) != canonicalChild {
+				filtered.Responses = append(filtered.Responses, response)
+			}
+		}
+	}
+	root, err := strictParseXML(body)
+	if err != nil {
+		t.Errorf("%s: malformed traversal multistatus: %v", label, err)
+		return true, filtered
+	}
+	var matches []*strictXMLNode
+	for _, response := range strictXMLChildren(root, davNamespace, "response") {
+		href := strictXMLText(strictXMLFirst(response, davNamespace, "href"))
+		if strictHrefPath(href) == canonicalChild {
+			matches = append(matches, response)
+		}
+	}
+	if len(matches) == 0 {
+		return false, filtered
+	}
+	if len(matches) != 1 {
+		t.Errorf("%s: child %s has %d responses, want exactly one", label, child, len(matches))
+	}
+	response := matches[0]
+	statuses := strictXMLChildren(response, davNamespace, "status")
+	if len(statuses) == 0 {
+		return false, filtered
+	}
+	if len(statuses) == 1 {
+		code, statusErr := dav.StatusCode(strictXMLText(statuses[0]))
+		if statusErr != nil || code != 403 {
+			return false, filtered
+		}
+	}
+	if len(statuses) != 1 {
+		t.Errorf("%s: child %s has %d response-level statuses, want one 403", label, child, len(statuses))
+	} else if code, statusErr := dav.StatusCode(strictXMLText(statuses[0])); statusErr != nil || code != 403 {
+		t.Errorf("%s: child %s status = %q, want 403", label, child, strictXMLText(statuses[0]))
+	}
+	if propstats := strictXMLChildren(response, davNamespace, "propstat"); len(propstats) != 0 {
+		t.Errorf("%s: refused child %s unexpectedly has %d propstats", label, child, len(propstats))
+	}
+	errors := strictXMLChildren(response, davNamespace, "error")
+	if len(errors) != 1 || strictXMLFirst(errors[0], davNamespace, reason) == nil {
+		t.Errorf("%s: refused child %s must have one DAV:error containing DAV:%s", label, child, reason)
+	}
+	return true, filtered
+}
+
 func registerStrictSync(r *harness.Runner) {
 	r.Register(harness.Group{
 		Name: "strict-sync",
@@ -1129,6 +1184,144 @@ func registerStrictSync(r *harness.Runner) {
 						}
 						return nil
 					})
+				},
+			},
+			{
+				ID: "19d.18a-infinite-sync-unsupported-child", Group: "strict-sync", Kind: harness.Negative,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					negative := false
+					err := strictRunSyncProfiles(ctx, t, "traversal", func(ctx context.Context, t *harness.T, profile strictSyncProfile, col string) error {
+						if profile.kind != "plain" {
+							return fmt.Errorf("%s has no nested plain-collection fixture: %w", profile.name, fixtures.ErrUnsupported)
+						}
+						runVariant := func(parent string, subsequent bool) (bool, error) {
+							variant := "initial"
+							if subsequent {
+								variant = "subsequent"
+							}
+							label := profile.name + " " + variant + " unsupported child"
+							put := func(member strictSyncMember) error {
+								return strictPutSyncIfMember(ctx, t, profile, member)
+							}
+							rootBefore := strictSyncIfMember(profile, parent, "root-before", "before")
+							if err := put(rootBefore); err != nil {
+								return false, err
+							}
+							baselineToken := ""
+							if subsequent {
+								token, supported, err := strictSyncToken(ctx, t, label+" baseline", parent)
+								if err != nil {
+									return false, err
+								}
+								if !supported || token == "" {
+									t.Notef("%s: subsequent parent does not support sync; variant skipped", label)
+									return false, nil
+								}
+								baselineToken = token
+							}
+							child := parent + "/unsupported"
+							if err := t.Fixtures.MKCOL(ctx, child); err != nil {
+								if errors.Is(err, fixtures.ErrUnsupported) {
+									t.Notef("%s: nested collection fixture refused: %v", label, err)
+									return false, nil
+								}
+								return false, err
+							}
+							nested := strictSyncIfMember(profile, child, "nested", "nested")
+							if err := put(nested); err != nil {
+								return false, err
+							}
+							_, childSupported, err := strictSyncToken(ctx, t, label+" child discovery", child)
+							if err != nil {
+								return false, err
+							}
+							reason := "supported-report"
+							if childSupported {
+								reason = "sync-traversal-supported"
+								direct, resp, err := strictSyncReportLevel(ctx, t, child, "", "1")
+								if err != nil {
+									return false, err
+								}
+								if !strictExpectStatus(t, label+" direct child control", resp, 207) {
+									return false, nil
+								}
+								strictSyncResponseShapes(t, label+" direct child control", resp.Body, false)
+								strictExpectInitialSyncResponses(t, label+" direct child control", direct, nested.path)
+								if direct != nil && !strictValidSyncToken(strings.TrimSpace(direct.SyncToken)) {
+									t.Errorf("%s: invalid direct child token %q", label, direct.SyncToken)
+								}
+							}
+							rootAfter := rootBefore
+							if subsequent {
+								rootAfter = strictSyncIfMember(profile, parent, "root-after", "after")
+								if err := put(rootAfter); err != nil {
+									return false, err
+								}
+							}
+							ms, resp, err := strictSyncReportLevel(ctx, t, parent, baselineToken, "infinite")
+							if err != nil {
+								return false, err
+							}
+							if !strictExpectStatus(t, label+" parent report", resp, 207) {
+								return false, nil
+							}
+							strictSyncResponseShapes(t, label+" parent report", resp.Body, false)
+							refused, others := strictSplitSyncTraversalResponse(t, label+" parent report", ms, resp.Body, child, reason)
+							if ms != nil {
+								newToken := strings.TrimSpace(ms.SyncToken)
+								if !strictValidSyncToken(newToken) {
+									t.Errorf("%s: invalid parent report token %q", label, ms.SyncToken)
+								}
+								if subsequent && newToken == baselineToken {
+									t.Errorf("%s: parent token did not advance", label)
+								}
+							}
+							if refused {
+								if subsequent {
+									strictExpectSubsequentSyncResponses(t, label+" remaining results", others, []string{rootAfter.path}, nil)
+								} else {
+									strictExpectInitialSyncResponses(t, label+" remaining results", others, rootBefore.path)
+								}
+								t.Notef("%s: refused with DAV:%s; descendant results suppressed and other hrefs preserved", label, reason)
+								return true, nil
+							}
+							if !childSupported {
+								t.Errorf("%s: child without sync support was traversed instead of returned as 403 DAV:supported-report", label)
+								return false, nil
+							}
+							if subsequent {
+								strictExpectSubsequentSyncResponses(t, label+" honored traversal", ms, []string{child, nested.path, rootAfter.path}, nil)
+							} else {
+								strictExpectInitialSyncResponses(t, label+" honored traversal", ms, rootBefore.path, child, nested.path)
+							}
+							t.Notef("%s: parent honored traversal; negative refusal variant not applicable", label)
+							return false, nil
+						}
+						refused, err := runVariant(col, false)
+						negative = negative || refused
+						if err != nil {
+							return err
+						}
+						second := col + "-subsequent"
+						if err := t.Fixtures.MKCOL(ctx, second); err != nil {
+							if errors.Is(err, fixtures.ErrUnsupported) {
+								t.Notef("%s subsequent parent fixture refused: %v", profile.name, err)
+								return nil
+							}
+							return err
+						}
+						refused, err = runVariant(second, true)
+						negative = negative || refused
+						return err
+					})
+					if err != nil {
+						return err
+					}
+					if !negative {
+						return fmt.Errorf("no unsupported-child refusal was applicable; honored traversals were validated: %w", fixtures.ErrUnsupported)
+					}
+					return nil
 				},
 			},
 		},

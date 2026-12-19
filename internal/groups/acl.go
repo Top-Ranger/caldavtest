@@ -605,6 +605,37 @@ func registerACL(r *harness.Runner) {
 				},
 			},
 			{
+				ID: "3.24-principal-match-nonzero-depth-400", Group: "acl", Kind: harness.Negative,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-24")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					child := col + "/child.txt"
+					if err := putText(ctx, t, child, "unchanged"); err != nil {
+						return err
+					}
+					body := []byte(`<?xml version="1.0" encoding="utf-8"?><D:principal-match xmlns:D="DAV:"><D:self/><D:prop><D:resourcetype/></D:prop></D:principal-match>`)
+					for _, depth := range []string{"1", "infinity"} {
+						resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": depth})
+						if err != nil {
+							return err
+						}
+						strictExpectStatus(t, "principal-match with Depth: "+depth, resp, 400)
+					}
+					strictExpectGETBody(ctx, t, child, "unchanged", "principal-match nonzero Depth preserved content")
+					ms, _, err := t.Fixtures.Propfind(ctx, col, "1", false, "<D:resourcetype/>")
+					if err != nil {
+						return err
+					}
+					if len(ms.Responses) != 2 || ms.FindHrefSuffix("/"+child) == nil {
+						t.Errorf("principal-match nonzero Depth changed collection membership: %+v", ms.Responses)
+					}
+					return nil
+				},
+			},
+			{
 				ID: "3.19-read-free-busy-grant", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && calRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {

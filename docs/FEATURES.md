@@ -434,9 +434,9 @@ and sabre/dav ≥ 1.7.2).
 | 13a.1 | P | `PROPFIND` own principal → `CS:email-address-set` present with ≥1 `mailto:` href | 207 | `13a.1-email-address-set` |
 | 13a.2 | P | `principal-property-search` REPORT matching own `CS:email-address-set` → own principal href in the response | 207 + href | `13a.2-pps-email-address-set` |
 | 13a.3 | P | `principal-property-search` REPORT matching `DAV:displayname` → own principal href in the response | 207 + href | `13a.3-pps-displayname` |
-| 13a.4 | N | `principal-property-search` REPORT with a malformed body (no valid DASL `where` clause) → rejected | 400 | `13a.4-pps-malformed-400` |
+| 13a.4 | N | `principal-property-search` REPORT with a malformed body or nonzero Depth | 400 | `13a.4-pps-malformed-400` |
 | 13a.5 | N | search for an unknown email → 207 with an empty result set (not an error) | 207, empty | `13a.5-pps-unknown-email-empty` |
-| 13a.6 | P | `principal-search-property-set` REPORT on the principals collection → 207 listing at least one searchable property (RFC 3744) | 207 + property list | `13a.6-principal-search-property-set` |
+| 13a.6 | P | `principal-search-property-set` REPORT on the principals collection at Depth 0 and rejection at Depth 1 | valid property set at Depth 0; 400 at Depth 1 | `13a.6-principal-search-property-set` |
 
 ## 3. ACL (RFC 3744) — runs if `acl` in `DAV`
 
@@ -447,7 +447,7 @@ and sabre/dav ≥ 1.7.2).
 | 3.3 | N | `ACL` with ACE referencing unknown principal | 403/409 | `3.3-acl-unknown-principal` |
 | 3.4 | N | `ACL` with malformed privilege (not in supported-privilege-set) | 400/403 | `3.4-acl-unknown-privilege` |
 | 3.6 | P | `ACL REPORT` (DAV:acl-principal-prop-set etc. via `DAV:expand`) returns principals/privileges | 207 | `3.6-acl-principal-prop-set-report` |
-| 3.7 | P | `principal-search-property-set` REPORT on the principal collection | 200 | `3.7-principal-property-search` |
+| 3.7 | P | `principal-search-property-set` and `principal-property-search` at Depth 0, with both rejected at Depth 1 | valid Depth-0 responses; 400 for each Depth-1 report | `3.7-principal-property-search` |
 | 3.11 | N | `ACL` request with invalid XML | 400 | `3.11-acl-invalid-xml` |
 | 3.12 | P | `DAV:expand` multistatus expansion in ACL REPORT | 207 | `3.12-acl-report-expand` |
 | 3.13 | P | `PROPFIND` principal properties: `principal-URL`, `alternate-URI-set`, `group-member-set`, `resourcetype` = `principal` | 207 | `3.13-principal-properties` |
@@ -457,6 +457,7 @@ and sabre/dav ≥ 1.7.2).
 | 3.18 | P | `ACL REPORT` `DAV:acl` shows `inherited` ACEs from parent collections | 207 | `3.18-inherited-aces-visible` |
 | 3.21 | P | ACE with pseudo-principals `DAV:all` / `DAV:authenticated` / `DAV:unauthenticated` applies as expected | per grant | `3.21-pseudo-principals` |
 | 3.23 | P | `principal-match` with `principal-property` `DAV:owner` on an isolated collection containing one child whose owner is verified as the current principal | 207 with exactly that child, not the collection root or non-matches, and the requested `resourcetype` | `3.23-principal-match-owner` |
+| 3.24 | N | `principal-match` with `Depth: 1` and `Depth: infinity`; verify content and collection membership remain unchanged | 400 for each; no state change | `3.24-principal-match-nonzero-depth-400` |
 
 ## 17. Operational & practical HTTP surface (beyond the RFCs — each runs only if detected)
 

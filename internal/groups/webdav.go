@@ -1089,6 +1089,12 @@ func registerWebDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
+					if !strictExpectStatus(t, "If-None-Match baseline GET", head, 200) {
+						return nil
+					}
+					if string(head.Body) != "etag me" {
+						t.Errorf("If-None-Match baseline GET body = %q, want %q", head.Body, "etag me")
+					}
 					etag := head.Headers.Get("ETag")
 					if etag == "" {
 						t.Errorf("GET response missing ETag")
@@ -1102,7 +1108,11 @@ func registerWebDAV(r *harness.Runner) {
 							weak = `W/"` + weak + `"`
 						}
 					}
-					for i, inm := range []string{etag, weak, "*", `"deadbeef-not-the-etag", ` + weak} {
+					nonmatch := `"caldavtest-not-the-etag"`
+					if strings.TrimPrefix(etag, "W/") == strings.TrimPrefix(nonmatch, "W/") {
+						nonmatch = `"caldavtest-not-the-etag-either"`
+					}
+					for i, inm := range []string{etag, weak, "*", nonmatch + ", " + weak} {
 						resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-None-Match": inm})
 						if err != nil {
 							return err
@@ -1112,11 +1122,21 @@ func registerWebDAV(r *harness.Runner) {
 							t.Errorf("If-None-Match %q (variant %d): 304 returned a %d-byte body", inm, i, len(resp.Body))
 						}
 					}
-					resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-None-Match": `"deadbeef-not-the-etag"`})
-					if err != nil {
-						return err
+					for i, inm := range []string{nonmatch, nonmatch + ", " + nonmatch} {
+						resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-None-Match": inm})
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, "If-None-Match nonmatching list", resp, 200) {
+							continue
+						}
+						if string(resp.Body) != "etag me" {
+							t.Errorf("If-None-Match %q (variant %d): body = %q, want normal representation", inm, i, resp.Body)
+						}
+						if resp.Headers.Get("ETag") != etag {
+							t.Errorf("If-None-Match %q (variant %d): ETag = %q, want %q", inm, i, resp.Headers.Get("ETag"), etag)
+						}
 					}
-					t.ExpectStatus(resp.Status, 200)
 					return nil
 				},
 			},

@@ -73,7 +73,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 1.26 | P | `DELETE` resource → 204; subsequent GET → 404 | 204/404 | `1.26-delete-resource` |
 | 1.27 | P | `DELETE` collection with `Depth: infinity` removes tree | 204 | `1.27-delete-collection-tree` |
 | 1.28 | N | `DELETE` on non-existent resource | 404 | `1.28-delete-nonexistent-404` |
-| 1.30 | P | Conditional requests (RFC 7232): `GET` with `If-None-Match` matching ETag | 304 | `1.30-get-if-none-match-304` |
+| 1.30 | P | `GET` with `If-None-Match` using the current strong or weak ETag, a wildcard, and entity-tag lists; verify weak comparison, matching and wholly nonmatching lists, empty 304 bodies, and the exact normal 200 representation with unchanged ETag for nonmatches | 304 for matches; 200 with the original body and ETag for nonmatches | `1.30-get-if-none-match-304` |
 | 1.31 | N | `PUT` with `If-None-Match: *` on an existing resource, plus a missing-resource control | 412 without overwrite on the existing resource; 2xx creation on the missing resource | `1.31-put-if-none-match-star` |
 | 1.32 | P | `PUT` with `If-Match` matching ETag succeeds; stale ETag | 204 vs 412 | `1.32-put-if-match` |
 | 1.33 | N | `If-Match: *` on non-existent resource | 412 | `1.33-if-match-star-nonexistent-412` |

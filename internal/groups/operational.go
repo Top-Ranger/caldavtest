@@ -579,21 +579,7 @@ func registerOperational(r *harness.Runner) {
 			{
 				ID: "17.19-well-known-rfc6764", Group: "operational", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					ok := false
-					for _, wk := range []string{"/.well-known/caldav", "/.well-known/carddav"} {
-						resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: t.Client.Root() + wk, NoRedirect: true})
-						if err != nil {
-							continue
-						}
-						switch resp.Status {
-						case 301, 302, 303, 307, 308, 200, 207:
-							ok = true
-						}
-					}
-					if !ok {
-						t.Errorf("no well-known endpoint resolved (301/302/207)")
-					}
-					return nil
+					return strictWellKnown(ctx, t, "GET")
 				},
 			},
 			{

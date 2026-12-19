@@ -136,11 +136,18 @@ func TestNoFailuresWhenAllPass(t *testing.T) {
 	results := &Results{}
 	r := New(Options{Features: testFeatures(), Results: results})
 	r.Register(Group{Name: "g", Cases: []Case{
-		{ID: "ok", Group: "g", Run: func(ctx context.Context, tt *T) error { return nil }},
+		{ID: "ok", Group: "g", Run: func(ctx context.Context, tt *T) error {
+			tt.Notef("actual status %d", 403)
+			return nil
+		}},
 	}})
 	r.Run(context.Background())
 	if results.HasFailures() {
 		t.Fatal("HasFailures = true, want false")
+	}
+	items := results.Snapshot()
+	if len(items) != 1 || items[0].Detail != "notes: actual status 403" {
+		t.Fatalf("notes not preserved: %+v", items)
 	}
 }
 

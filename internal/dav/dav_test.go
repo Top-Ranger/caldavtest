@@ -48,8 +48,56 @@ func TestParseMultistatus(t *testing.T) {
 }
 
 func TestParseMultistatusInvalid(t *testing.T) {
-	if _, err := ParseMultistatus([]byte("not xml")); err == nil {
-		t.Fatal("expected error for invalid XML")
+	for _, body := range []string{
+		"not xml",
+		"",
+		"   ",
+		`<D:multistatus xmlns:D="DAV:"><D:response></D:multistatus>`,
+		`<D:multistatus xmlns:D="DAV:"/><D:multistatus xmlns:D="DAV:"/>`,
+		`outside<D:multistatus xmlns:D="DAV:"/>`,
+		`<D:multistatus xmlns:D="DAV:"/>outside`,
+		`<X:multistatus xmlns:X="urn:example:not-dav"/>`,
+	} {
+		if _, err := ParseMultistatus([]byte(body)); err == nil {
+			t.Errorf("expected error for invalid XML %q", body)
+		}
+	}
+}
+
+func TestParseMultistatusIgnoresForeignCoreNames(t *testing.T) {
+	ms, err := ParseMultistatus([]byte(`<D:multistatus xmlns:D="DAV:" xmlns:X="urn:example:foreign"><X:response><X:href>/wrong</X:href></X:response><D:response><D:href>/right</D:href><X:propstat><X:prop><X:displayname>wrong</X:displayname></X:prop><X:status>HTTP/1.1 200 OK</X:status></X:propstat><D:propstat><D:prop><D:displayname>right</D:displayname></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ms.Responses) != 1 || ms.Responses[0].Href != "/right" || len(ms.Responses[0].Propstats) != 1 {
+		t.Fatalf("foreign core elements were unmarshalled: %+v", ms.Responses)
+	}
+	names := ms.Responses[0].Propstats[0].Prop.ChildNames
+	if len(names) != 1 || names[0].Space != "DAV:" || names[0].Local != "displayname" {
+		t.Fatalf("captured property names = %+v", names)
+	}
+}
+
+func TestPropRequiresSuccessfulPropstat(t *testing.T) {
+	ms, err := ParseMultistatus([]byte(`<D:multistatus xmlns:D="DAV:"><D:response><D:href>/x</D:href><D:propstat><D:prop><D:displayname>not returned</D:displayname></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response></D:multistatus>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := ms.Responses[0].Prop(); p != nil {
+		t.Fatalf("Prop returned a failed propstat: %+v", p)
+	}
+}
+
+func TestStatusCode(t *testing.T) {
+	for _, status := range []string{"HTTP/1.1 200 OK", "HTTP/2 207"} {
+		if _, err := StatusCode(status); err != nil {
+			t.Errorf("StatusCode(%q): %v", status, err)
+		}
+	}
+	for _, status := range []string{"garbage", "HTTP/garbage 200 OK", "HTTP/1.1 20 OK", "HTTP/1.1 2000 OK", "HTTP/1.1 nope"} {
+		if _, err := StatusCode(status); err == nil {
+			t.Errorf("StatusCode(%q) unexpectedly succeeded", status)
+		}
 	}
 }
 

@@ -2,9 +2,11 @@ package groups
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
 )
 
@@ -67,12 +69,12 @@ func registerVersioning(r *harness.Runner) {
 						t.ExpectStatusIn(resp.Status, 200, 201)
 						return nil
 					}
-					if resp, err := t.Fixtures.Request(ctx, "CHECKOUT", obj, nil, nil); err != nil {
+					checkoutResp, err := t.Fixtures.Request(ctx, "CHECKOUT", obj, nil, nil)
+					if err != nil {
 						return err
-					} else if resp.Status < 200 || resp.Status >= 300 {
-						t.ExpectStatusIn(resp.Status, 200, 204)
-						return nil
 					}
+					strictExpectStatus(t, "CHECKOUT before CHECKIN", checkoutResp, 200, 204)
+					strictExpectNoCache(t, "CHECKOUT before CHECKIN", checkoutResp)
 					if err := putText(ctx, t, obj, "v2"); err != nil {
 						return err
 					}
@@ -80,9 +82,10 @@ func registerVersioning(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					if resp.Status < 200 || resp.Status >= 300 {
-						t.ExpectStatusIn(resp.Status, 200, 201)
-						return nil
+					strictExpectStatus(t, "CHECKIN checked-out resource", resp, 200, 201)
+					strictExpectNoCache(t, "CHECKIN checked-out resource", resp)
+					if strings.TrimSpace(resp.Headers.Get("Location")) == "" {
+						t.Errorf("CHECKIN omitted the new version URL in Location")
 					}
 					body := []byte(`<?xml version="1.0"?><D:version-tree xmlns:D="DAV:"><D:prop><D:getetag/><D:resourcetype/></D:prop></D:version-tree>`)
 					ms, resp2, err := t.Fixtures.REPORT(ctx, obj, "1", body)
@@ -97,7 +100,7 @@ func registerVersioning(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "4.3-put-on-checked-out-stale-precondition", Group: "versioning", Kind: harness.Negative,
+				ID: "4.3-put-on-checked-in-precondition", Group: "versioning", Kind: harness.Negative,
 				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := mkDavCol(ctx, t, "col-4-3")
@@ -105,29 +108,29 @@ func registerVersioning(r *harness.Runner) {
 					if err := putText(ctx, t, obj, "v1"); err != nil {
 						return err
 					}
-					if resp, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil); err != nil {
-						return err
-					} else if resp.Status < 200 || resp.Status >= 300 {
-						return nil
-					}
-					if resp, err := t.Fixtures.Request(ctx, "CHECKOUT", obj, nil, nil); err != nil {
-						return err
-					} else if resp.Status < 200 || resp.Status >= 300 {
-						return nil
-					}
-					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("v2"), map[string]string{
-						"Content-Type": "text/plain; charset=utf-8",
-						"If-Match":     `"stale-etag"`,
-					})
+					vc, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil)
 					if err != nil {
 						return err
 					}
-					if resp.Status >= 200 && resp.Status < 300 {
-						// the (single) locker may write; only precondition failures matter
-						t.Fixtures.Track(obj)
+					strictExpectStatus(t, "VERSION-CONTROL before checked-in PUT", vc, 200, 201)
+					ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false, "<D:checked-in/>", "<D:checked-out/>", "<D:auto-version/>")
+					if err != nil {
+						return err
+					}
+					r := strictResponse(t, ms, obj, "checked-in PUT preconditions")
+					strictExpectPropstat(t, "checked-in state", r, davNamespace, "checked-in", 200)
+					strictExpectPropstat(t, "auto-version property", r, davNamespace, "auto-version", 200)
+					auto := strictPropstat(r, davNamespace, "auto-version", 200)
+					if auto != nil && (strings.Contains(auto.Prop.InnerXML, "checkout-checkin") || strings.Contains(auto.Prop.InnerXML, "checkout-unlocked-checkin") || strings.Contains(auto.Prop.InnerXML, "checkout")) && !strings.Contains(auto.Prop.InnerXML, "locked-checkout") {
+						t.Notef("advertised DAV:auto-version permits this unlocked PUT; wrong-state rejection is not applicable")
 						return nil
 					}
-					t.ExpectStatusIn(resp.Status, 412, 423, 409)
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("must-not-write"), map[string]string{"Content-Type": "text/plain; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					strictExpectErrorIn(t, "PUT on checked-in resource without auto-version", resp, davNamespace, "cannot-modify-version-controlled-content", 403, 409)
+					strictExpectGETBody(ctx, t, obj, "v1", "checked-in PUT rollback")
 					return nil
 				},
 			},
@@ -140,20 +143,18 @@ func registerVersioning(r *harness.Runner) {
 					if err := putText(ctx, t, obj, "v1"); err != nil {
 						return err
 					}
-					if resp, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil); err != nil {
-						return err
-					} else if resp.Status < 200 || resp.Status >= 300 {
-						return nil
-					}
-					body := []byte(`<?xml version="1.0"?><D:version-tree xmlns:D="DAV:"><D:prop><D:expand-property/></D:prop></D:version-tree>`)
-					ms, resp2, err := t.Fixtures.REPORT(ctx, obj, "1", body)
+					vc, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil)
 					if err != nil {
 						return err
 					}
-					t.ExpectMultistatus(resp2)
-					if len(ms.Responses) == 0 {
-						t.Errorf("version-tree with expand-property returned no versions")
+					strictExpectStatus(t, "VERSION-CONTROL before expand-property", vc, 200, 201)
+					body := []byte(`<?xml version="1.0"?><D:expand-property xmlns:D="DAV:"><D:property name="checked-in"><D:property name="version-name"/></D:property></D:expand-property>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", obj, body, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
 					}
+					t.ExpectMultistatus(resp)
+					strictExpectExpandedProperty(t, "expand-property REPORT", resp.Body, "checked-in", "version-name")
 					return nil
 				},
 			},
@@ -166,16 +167,17 @@ func registerVersioning(r *harness.Runner) {
 					if err := putText(ctx, t, obj, "v1"); err != nil {
 						return err
 					}
-					if resp, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil); err != nil {
+					vc, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil)
+					if err != nil {
 						return err
-					} else if resp.Status < 200 || resp.Status >= 300 {
-						return nil
 					}
+					strictExpectStatus(t, "VERSION-CONTROL before premature CHECKIN", vc, 200, 201)
 					resp, err := t.Fixtures.Request(ctx, "CHECKIN", obj, nil, nil)
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 409, 403, 400)
+					strictExpectErrorIn(t, "CHECKIN on checked-in resource", resp, davNamespace, "must-be-checked-out", 403, 409)
+					strictExpectGETBody(ctx, t, obj, "v1", "premature CHECKIN rollback")
 					return nil
 				},
 			},
@@ -188,27 +190,40 @@ func registerVersioning(r *harness.Runner) {
 					if err := putText(ctx, t, obj, "original"); err != nil {
 						return err
 					}
-					if resp, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil); err != nil {
-						return err
-					} else if resp.Status < 200 || resp.Status >= 300 {
+					if !strictSetDeadProperty(ctx, t, obj, "color", "blue") {
 						return nil
 					}
-					if resp, err := t.Fixtures.Request(ctx, "CHECKOUT", obj, nil, nil); err != nil {
+					vc, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", obj, nil, nil)
+					if err != nil {
 						return err
-					} else if resp.Status < 200 || resp.Status >= 300 {
-						return nil
 					}
+					strictExpectStatus(t, "VERSION-CONTROL before UNCHECKOUT", vc, 200, 201)
+					initialCheckedIn, _, _, err := versionResourceState(ctx, t, obj)
+					if err != nil {
+						return err
+					}
+					initialVersions, err := versionTreeHrefs(ctx, t, obj)
+					if err != nil {
+						return err
+					}
+					checkoutResp, err := t.Fixtures.Request(ctx, "CHECKOUT", obj, nil, nil)
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "CHECKOUT before UNCHECKOUT", checkoutResp, 200, 204)
+					strictExpectNoCache(t, "CHECKOUT before UNCHECKOUT", checkoutResp)
 					if err := putText(ctx, t, obj, "modified"); err != nil {
 						return err
+					}
+					if !strictSetDeadProperty(ctx, t, obj, "color", "red") {
+						return nil
 					}
 					resp, err := t.Fixtures.Request(ctx, "UNCHECKOUT", obj, nil, nil)
 					if err != nil {
 						return err
 					}
-					if resp.Status < 200 || resp.Status >= 300 {
-						t.ExpectStatusIn(resp.Status, 200, 204)
-						return nil
-					}
+					strictExpectStatus(t, "UNCHECKOUT checked-out resource", resp, 200, 204)
+					strictExpectNoCache(t, "UNCHECKOUT checked-out resource", resp)
 					get, err := t.Fixtures.GET(ctx, obj)
 					if err != nil {
 						return err
@@ -216,6 +231,26 @@ func registerVersioning(r *harness.Runner) {
 					t.ExpectStatus(get.Status, 200)
 					if strings.TrimSpace(string(get.Body)) != "original" {
 						t.Errorf("after UNCHECKOUT body = %q, want original content", get.Body)
+					}
+					checkedIn, checkedOut, color, err := versionResourceState(ctx, t, obj)
+					if err != nil {
+						return err
+					}
+					if !strictSameHref(checkedIn, initialCheckedIn) {
+						t.Errorf("UNCHECKOUT changed checked-in from %q to %q", initialCheckedIn, checkedIn)
+					}
+					if checkedOut {
+						t.Errorf("UNCHECKOUT left DAV:checked-out present")
+					}
+					if color != "blue" {
+						t.Errorf("UNCHECKOUT dead property = %q, want original blue", color)
+					}
+					finalVersions, err := versionTreeHrefs(ctx, t, obj)
+					if err != nil {
+						return err
+					}
+					if !strictHrefSetEqual(initialVersions, finalVersions) {
+						t.Errorf("UNCHECKOUT changed the version tree: before %v, after %v", initialVersions, finalVersions)
 					}
 					return nil
 				},
@@ -324,14 +359,104 @@ func registerVersioning(r *harness.Runner) {
 				Requires: []string{"version-control"}, RequiresFunc: versioningRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := mkDavCol(ctx, t, "col-4-12")
-					resp, err := t.Fixtures.Request(ctx, "CHECKOUT", col, nil, nil)
+					opt, err := t.Fixtures.Options(ctx, col)
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 403, 400, 409)
+					if !hasToken(davTokens(opt.Headers), "version-control") {
+						return fmt.Errorf("collection does not advertise version-control: %w", fixtures.ErrUnsupported)
+					}
+					vc, err := t.Fixtures.Request(ctx, "VERSION-CONTROL", col, nil, nil)
+					if err != nil {
+						return err
+					}
+					if vc.Status < 200 || vc.Status >= 300 {
+						t.Notef("version-controlled collections are not supported; VERSION-CONTROL returned HTTP %d", vc.Status)
+						return nil
+					}
+					strictExpectStatus(t, "VERSION-CONTROL collection", vc, 200, 201)
+					first, err := t.Fixtures.Request(ctx, "CHECKOUT", col, nil, nil)
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "CHECKOUT version-controlled collection", first, 200, 204)
+					strictExpectNoCache(t, "CHECKOUT collection", first)
+					second, err := t.Fixtures.Request(ctx, "CHECKOUT", col, nil, nil)
+					if err != nil {
+						return err
+					}
+					strictExpectErrorIn(t, "repeated CHECKOUT collection", second, davNamespace, "must-be-checked-in", 403, 409)
 					return nil
 				},
 			},
 		},
 	})
+}
+
+func versionResourceState(ctx context.Context, t *harness.T, obj string) (string, bool, string, error) {
+	_, resp, err := t.Fixtures.Propfind(ctx, obj, "0", false, "<D:checked-in/>", "<D:checked-out/>", `<X:color xmlns:X="urn:caldavtest:test"/>`)
+	if err != nil {
+		return "", false, "", err
+	}
+	if resp.Status != 207 {
+		return "", false, "", fmt.Errorf("version state PROPFIND returned HTTP %d", resp.Status)
+	}
+	root, err := strictParseXML(resp.Body)
+	if err != nil {
+		return "", false, "", err
+	}
+	response := strictXMLResponse(root, obj)
+	checkedInNode := strictXMLProperty(response, davNamespace, "checked-in", 200)
+	checkedInHrefs := strictXMLHrefs(checkedInNode)
+	if len(checkedInHrefs) != 1 || checkedInHrefs[0] == "" {
+		return "", false, "", fmt.Errorf("checked-in does not contain exactly one nonempty href")
+	}
+	checkedOut := strictXMLProperty(response, davNamespace, "checked-out", 200)
+	checkedOutMissing := strictXMLProperty(response, davNamespace, "checked-out", 404)
+	if checkedOut != nil && checkedOutMissing != nil || checkedOut == nil && checkedOutMissing == nil {
+		return "", false, "", fmt.Errorf("checked-out has an invalid propstat shape")
+	}
+	colorNode := strictXMLProperty(response, testNamespace, "color", 200)
+	colorMissing := strictXMLProperty(response, testNamespace, "color", 404)
+	if colorNode != nil && colorMissing != nil {
+		return "", false, "", fmt.Errorf("dead color property has both 200 and 404 propstats")
+	}
+	color := ""
+	if colorNode != nil {
+		color = strictXMLText(colorNode)
+	}
+	return checkedInHrefs[0], checkedOut != nil, color, nil
+}
+
+func versionTreeHrefs(ctx context.Context, t *harness.T, obj string) ([]string, error) {
+	body := []byte(`<?xml version="1.0"?><D:version-tree xmlns:D="DAV:"><D:prop><D:version-name/></D:prop></D:version-tree>`)
+	resp, err := t.Fixtures.Request(ctx, "REPORT", obj, body, map[string]string{"Depth": "0"})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Status != 207 {
+		return nil, fmt.Errorf("version-tree REPORT returned HTTP %d", resp.Status)
+	}
+	root, err := strictParseXML(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var hrefs []string
+	for _, response := range strictXMLChildren(root, davNamespace, "response") {
+		href := strictXMLText(strictXMLFirst(response, davNamespace, "href"))
+		canonical := strictHrefPath(href)
+		if canonical == "" {
+			return nil, fmt.Errorf("version-tree response contains an empty href")
+		}
+		if seen[canonical] {
+			return nil, fmt.Errorf("version-tree response contains duplicate href %s", href)
+		}
+		seen[canonical] = true
+		hrefs = append(hrefs, href)
+	}
+	if len(hrefs) == 0 {
+		return nil, fmt.Errorf("version-tree REPORT returned no versions")
+	}
+	return hrefs, nil
 }

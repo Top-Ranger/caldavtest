@@ -35,12 +35,13 @@ func lockFixture(ctx context.Context, t *harness.T, name string, shared bool) (o
 	if err != nil {
 		return "", "", err
 	}
-	if resp.Status != 200 && resp.Status != 201 {
-		return "", "", errLockFailed(resp.Status)
+	scope := "exclusive"
+	if shared {
+		scope = "shared"
 	}
-	token = lockToken(resp.Body)
-	if token == "" {
-		return "", "", errNoToken
+	token, ok := strictCheckLock(t, "LOCK fixture", resp, scope, "caldavtest", "", "infinity", true)
+	if !ok {
+		return "", "", errLockFailed(resp.Status)
 	}
 	return obj, token, nil
 }
@@ -79,12 +80,7 @@ func registerLocking(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 200, 201)
-					t.ExpectBodyContains(resp.Body, "locktoken")
-					t.ExpectBodyContains(resp.Body, "lockdiscovery")
-					if lockToken(resp.Body) == "" {
-						t.Errorf("no opaquelocktoken in LOCK response")
-					}
+					strictCheckLock(t, "exclusive LOCK creation", resp, "exclusive", "caldavtest", "", "infinity", true)
 					return nil
 				},
 			},
@@ -102,7 +98,13 @@ func registerLocking(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 204)
+					strictExpectStatus(t, "UNLOCK correct token", resp, 204)
+					put, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("after unlock"), map[string]string{"Content-Type": "text/plain"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "write after UNLOCK", put, 200, 204)
+					strictExpectGETBody(ctx, t, obj, "after unlock", "UNLOCK removed the identified lock")
 					return nil
 				},
 			},
@@ -114,19 +116,31 @@ func registerLocking(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					for i, hdr := range []map[string]string{
-						{"Lock-Token": "<opaquelocktoken:00000000-0000-0000-0000-000000000000>"},
-						nil,
-						{"Lock-Token": "garbage-not-a-token"},
+					for _, probe := range []struct {
+						name         string
+						header       map[string]string
+						status       int
+						precondition bool
+					}{
+						{name: "wrong token", header: map[string]string{"Lock-Token": "<opaquelocktoken:00000000-0000-0000-0000-000000000000>"}, status: 409, precondition: true},
+						{name: "missing token", status: 400},
+						{name: "malformed token", header: map[string]string{"Lock-Token": "garbage-not-a-token"}, status: 400},
 					} {
-						resp, err := t.Fixtures.Request(ctx, "UNLOCK", obj, nil, hdr)
+						resp, err := t.Fixtures.Request(ctx, "UNLOCK", obj, nil, probe.header)
 						if err != nil {
 							return err
 						}
-						if resp.Status != 403 && resp.Status != 409 && resp.Status != 423 && resp.Status != 400 {
-							t.Errorf("UNLOCK variant %d: status: got %d, want 403/409/423/400", i, resp.Status)
+						strictExpectStatus(t, "UNLOCK "+probe.name, resp, probe.status)
+						if probe.precondition {
+							strictNotePrecondition(t, "UNLOCK "+probe.name, resp.Body, davNamespace, "lock-token-matches-request-uri")
 						}
 					}
+					put, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("must stay locked"), map[string]string{"Content-Type": "text/plain"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "original lock survives failed UNLOCK requests", put, 423)
+					strictExpectGETBody(ctx, t, obj, "locked", "failed UNLOCK content preservation")
 					return nil
 				},
 			},
@@ -158,7 +172,7 @@ func registerLocking(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 200, 201)
+					strictCheckLock(t, "second shared LOCK", resp, "shared", "other-owner", "", "infinity", true)
 					return nil
 				},
 			},
@@ -261,13 +275,8 @@ func registerLocking(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 200, 201)
-					// RFC 4918: the server may grant a different (e.g. capped)
-					// timeout than requested; only require a timeout to be present.
-					body := normalizeWS(string(resp.Body))
-					if !strings.Contains(body, "Second-") && !strings.Contains(body, "Infinite") {
-						t.Errorf("lockdiscovery contains no timeout: %.120s", body)
-					}
+					token, _ := strictCheckLock(t, "LOCK timeout creation", resp, "exclusive", "caldavtest", "", "infinity", true)
+					strictLockTimeout(t, "LOCK timeout creation", resp, token)
 					return nil
 				},
 			},
@@ -287,7 +296,7 @@ func registerLocking(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 412, 403)
+					strictExpectError(t, "LOCK refresh with invalid token", resp, 412, davNamespace, "lock-token-matches-request-uri")
 					return nil
 				},
 			},
@@ -307,7 +316,7 @@ func registerLocking(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 200)
+					strictCheckLock(t, "LOCK refresh", resp, "exclusive", "caldavtest", token, "infinity", false)
 					body := normalizeWS(string(resp.Body))
 					if !strings.Contains(body, "Second-") && !strings.Contains(body, "Infinite") {
 						t.Errorf("refreshed lockdiscovery contains no timeout: %.120s", body)
@@ -326,18 +335,31 @@ func registerLocking(r *harness.Runner) {
 					if err := putText(ctx, t, col+"/f.txt", "data"); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "LOCK", col, dav.LockBody("caldavtest", 300), map[string]string{
-						"Depth": "infinity",
-					})
+					resp, err := t.Fixtures.Request(ctx, "LOCK", col, dav.LockBody("caldavtest", 300), nil)
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 200, 201)
+					token, ok := strictCheckLock(t, "collection default-depth LOCK", resp, "exclusive", "caldavtest", "", "infinity", true)
+					if !ok {
+						return nil
+					}
 					put, err := t.Fixtures.Request(ctx, "PUT", col+"/f.txt", []byte("x"), map[string]string{"Content-Type": "text/plain"})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(put.Status, 423)
+					strictExpectStatus(t, "existing member of default-infinity lock", put, 423)
+					newMember := col + "/new.txt"
+					put, err = t.Fixtures.Request(ctx, "PUT", newMember, []byte("new"), map[string]string{"Content-Type": "text/plain"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "new member of default-infinity lock", put, 423)
+					put, err = t.Fixtures.Request(ctx, "PUT", newMember, []byte("new"), map[string]string{"Content-Type": "text/plain", "If": "(<" + token + ">)"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "token-submitted new member of infinity lock", put, 200, 201, 204)
+					t.Fixtures.Track(newMember)
 					return nil
 				},
 			},
@@ -358,12 +380,27 @@ func registerLocking(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 200, 201)
+					token, ok := strictCheckLock(t, "collection depth-0 LOCK", resp, "exclusive", "caldavtest", "", "0", true)
+					if !ok {
+						return nil
+					}
 					put, err := t.Fixtures.Request(ctx, "PUT", col+"/f.txt", []byte("x"), map[string]string{"Content-Type": "text/plain"})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(put.Status, 200, 201, 204)
+					strictExpectStatus(t, "depth-0 lock leaves member content writable", put, 200, 204)
+					newMember := col + "/new.txt"
+					put, err = t.Fixtures.Request(ctx, "PUT", newMember, []byte("new"), map[string]string{"Content-Type": "text/plain"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "depth-0 lock protects collection membership", put, 423)
+					put, err = t.Fixtures.Request(ctx, "PUT", newMember, []byte("new"), map[string]string{"Content-Type": "text/plain", "If": "(<" + token + ">)"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "depth-0 token-submitted membership change", put, 200, 201, 204)
+					t.Fixtures.Track(newMember)
 					return nil
 				},
 			},
@@ -403,7 +440,8 @@ func registerLocking(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 409, 403)
+					strictExpectStatus(t, "UNLOCK resource that was never locked", resp, 409)
+					strictNotePrecondition(t, "UNLOCK resource that was never locked", resp.Body, davNamespace, "lock-token-matches-request-uri")
 					return nil
 				},
 			},
@@ -423,9 +461,8 @@ func registerLocking(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					if resp.Status != 200 && resp.Status != 400 {
-						t.Errorf("refresh with Timeout: Infinite: status %d, want 200 or 400 (recorded)", resp.Status)
-					}
+					strictCheckLock(t, "LOCK refresh with Timeout: Infinite", resp, "exclusive", "caldavtest", token, "infinity", false)
+					strictLockTimeout(t, "LOCK refresh with Timeout: Infinite", resp, token)
 					return nil
 				},
 			},

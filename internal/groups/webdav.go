@@ -1,11 +1,14 @@
 package groups
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -219,30 +222,39 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, obj, "data"); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", obj, dav.PropPatchSetBody("<D:getcontentlength>999</D:getcontentlength>"), nil)
+					if !strictSetDeadProperty(ctx, t, obj, "color", "old") {
+						return nil
+					}
+					body := []byte(`<?xml version="1.0"?><D:propertyupdate xmlns:D="DAV:" xmlns:X="urn:caldavtest:test"><D:set><D:prop><X:color>new</X:color></D:prop></D:set><D:set><D:prop><D:getcontentlength>999</D:getcontentlength></D:prop></D:set><D:set><D:prop><X:after>dependent</X:after></D:prop></D:set></D:propertyupdate>`)
+					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", obj, body, nil)
 					if err != nil {
 						return err
 					}
-					if resp.Status == 207 {
-						ms, perr := dav.ParseMultistatus(resp.Body)
-						if perr != nil {
-							t.Errorf("207 body not multistatus: %v", perr)
-							return nil
+					if resp.Status != 207 {
+						strictNoteStatus(t, "PROPPATCH protected property high-level rejection", resp)
+						if resp.Status < 400 || resp.Status >= 500 {
+							t.Errorf("PROPPATCH protected property: status %d, want 207 property failure or high-level 4xx rejection", resp.Status)
 						}
-						ok := false
-						for _, r := range ms.Responses {
-							for _, ps := range r.Propstats {
-								if strings.Contains(ps.Status, "403") || strings.Contains(ps.Status, "409") {
-									ok = true
-								}
-							}
-						}
-						if !ok {
-							t.Errorf("207 without 403/409 propstat for protected property")
-						}
-					} else if resp.Status != 403 && resp.Status != 409 {
-						t.Errorf("status: got %d, want 207-with-403/409-propstat or 403/409", resp.Status)
+					} else {
+						ms := t.ExpectMultistatus(resp)
+						r := strictResponse(t, ms, obj, "PROPPATCH protected property")
+						strictExpectNo200Propstats(t, "PROPPATCH atomic failure", r)
+						strictExpectFailedPropstat(t, "protected getcontentlength", r, davNamespace, "getcontentlength", 403)
+						strictExpectPropstat(t, "dependent color", r, testNamespace, "color", 424)
+						strictExpectPropstat(t, "dependent after", r, testNamespace, "after", 424)
+						strictNoteXMLElement(t, "protected-property PROPPATCH", resp.Body, davNamespace, "cannot-modify-protected-property")
 					}
+					pf, err := t.Fixtures.Request(ctx, "PROPFIND", obj, propfindProps(`<X:color xmlns:X="urn:caldavtest:test"/>`, `<X:after xmlns:X="urn:caldavtest:test"/>`), map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					ms := t.ExpectMultistatus(pf)
+					r := strictResponse(t, ms, obj, "PROPPATCH rollback verification")
+					color := strictPropstat(r, testNamespace, "color", 200)
+					if color == nil || !strings.Contains(color.Prop.InnerXML, "old") || strings.Contains(color.Prop.InnerXML, "new") {
+						t.Errorf("atomic PROPPATCH changed the original dead property: %.160s", resp.Body)
+					}
+					strictExpectPropstat(t, "dependent property rollback", r, testNamespace, "after", 404)
 					return nil
 				},
 			},
@@ -502,45 +514,161 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, obj, content); err != nil {
 						return err
 					}
+					head, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					etag := head.Headers.Get("ETag")
 					resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"Range": "bytes=2-5"})
 					if err != nil {
 						return err
 					}
-					if resp.Status != 206 && resp.Status != 200 {
-						t.Errorf("status: got %d, want 206 (or 200 if ranges unsupported)", resp.Status)
+					if resp.Status == 200 {
+						strictNoteStatus(t, "Range ignored", resp)
+						if string(resp.Body) != content {
+							t.Errorf("ignored Range returned body %q, want full representation", resp.Body)
+						}
 						return nil
 					}
-					if resp.Status == 206 {
-						if string(resp.Body) != content[2:6] {
-							t.Errorf("range body = %q, want %q", resp.Body, content[2:6])
+					strictExpectStatus(t, "single byte range", resp, 206)
+					if string(resp.Body) != content[2:6] {
+						t.Errorf("range body = %q, want %q", resp.Body, content[2:6])
+					}
+					if cr := strings.TrimSpace(resp.Headers.Get("Content-Range")); cr != "bytes 2-5/16" {
+						t.Errorf("Content-Range = %q, want %q", cr, "bytes 2-5/16")
+					}
+					multi, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"Range": "bytes=0-1,4-5"})
+					if err != nil {
+						return err
+					}
+					if multi.Status == 200 {
+						t.Notef("server ignored the multiple-range request")
+						if string(multi.Body) != content {
+							t.Errorf("ignored multiple ranges returned body %q, want full representation", multi.Body)
 						}
-						cr := resp.Headers.Get("Content-Range")
-						if !strings.Contains(cr, "bytes 2-5/16") {
-							t.Errorf("Content-Range = %q, want it to contain %q", cr, "bytes 2-5/16")
+					} else if multi.Status == 206 {
+						mediaType, params, mimeErr := mime.ParseMediaType(multi.Headers.Get("Content-Type"))
+						if mimeErr != nil || mediaType != "multipart/byteranges" || params["boundary"] == "" {
+							t.Errorf("multiple ranges Content-Type = %q, want multipart/byteranges with boundary", multi.Headers.Get("Content-Type"))
+						} else {
+							mr := multipart.NewReader(bytes.NewReader(multi.Body), params["boundary"])
+							wantRanges := []string{"bytes 0-1/16", "bytes 4-5/16"}
+							wantBodies := []string{"01", "45"}
+							for i := range wantRanges {
+								part, partErr := mr.NextPart()
+								if partErr != nil {
+									t.Errorf("multipart range %d: %v", i, partErr)
+									break
+								}
+								body, readErr := io.ReadAll(part)
+								if readErr != nil {
+									t.Errorf("multipart range %d: %v", i, readErr)
+									break
+								}
+								if strings.TrimSpace(part.Header.Get("Content-Range")) != wantRanges[i] || string(body) != wantBodies[i] {
+									t.Errorf("multipart range %d = %q %q, want %q %q", i, part.Header.Get("Content-Range"), body, wantRanges[i], wantBodies[i])
+								}
+							}
+							if part, partErr := mr.NextPart(); partErr != io.EOF {
+								t.Errorf("multipart ranges have an extra part or invalid framing: part=%v err=%v", part != nil, partErr)
+							}
+						}
+					} else {
+						strictExpectStatus(t, "multiple byte ranges", multi, 200, 206)
+					}
+					if etag != "" {
+						for _, validator := range []string{etag, strictWeakETag(etag), `"stale-if-range"`} {
+							conditional, condErr := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"Range": "bytes=2-5", "If-Range": validator})
+							if condErr != nil {
+								return condErr
+							}
+							if validator == etag && !strings.HasPrefix(etag, "W/") {
+								if conditional.Status == 206 {
+									strictNoteStatus(t, "matching strong If-Range", conditional)
+									if string(conditional.Body) != content[2:6] {
+										t.Errorf("matching If-Range body = %q, want %q", conditional.Body, content[2:6])
+									}
+								} else {
+									strictExpectStatus(t, "matching strong If-Range with Range ignored", conditional, 200)
+									if string(conditional.Body) != content {
+										t.Errorf("matching If-Range with Range ignored did not return the full representation")
+									}
+								}
+							} else {
+								strictExpectStatus(t, "weak or stale If-Range", conditional, 200)
+								if string(conditional.Body) != content {
+									t.Errorf("weak or stale If-Range did not return the full representation")
+								}
+							}
 						}
 					}
 					return nil
 				},
 			},
 			{
-				ID: "1.16-get-range-unsatisfiable-416", Group: "webdav-core", Kind: harness.Negative,
+				ID: "1.16-get-range-unsatisfiable", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-1-16")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
 						return err
 					}
 					obj := col + "/f.txt"
-					if err := putText(ctx, t, obj, "0123456789abcdef"); err != nil {
+					content := "0123456789abcdef"
+					if err := putText(ctx, t, obj, content); err != nil {
 						return err
 					}
-					for i, rng := range []string{"bytes=100-200", "bytes=16-"} {
+					for _, rng := range []string{"bytes=100-200", "bytes=16-"} {
 						resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"Range": rng})
 						if err != nil {
 							return err
 						}
-						if resp.Status != 416 && resp.Status != 200 {
-							t.Errorf("range %q (variant %d): status: got %d, want 416 (or 200 if ranges unsupported)", rng, i, resp.Status)
+						if resp.Status == 200 {
+							strictNoteStatus(t, "unsatisfiable Range ignored", resp)
+							if string(resp.Body) != content {
+								t.Errorf("ignored unsatisfiable Range %q returned a partial body", rng)
+							}
+							continue
 						}
+						strictNoteStatus(t, "unsatisfiable Range", resp)
+						if resp.Status >= 200 && resp.Status < 300 {
+							t.Errorf("unsatisfiable Range %q returned unexpected 2xx status %d", rng, resp.Status)
+							continue
+						}
+						if resp.Status != 416 {
+							t.Notef("SHOULD: unsatisfiable Range used HTTP %d instead of 416", resp.Status)
+						} else if strings.TrimSpace(resp.Headers.Get("Content-Range")) != "bytes */16" {
+							t.Notef("SHOULD: 416 Content-Range = %q, want bytes */16", resp.Headers.Get("Content-Range"))
+						}
+					}
+					resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"Range": "items=0-1"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "unknown Range unit ignored", resp, 200)
+					if string(resp.Body) != content {
+						t.Errorf("unknown Range unit did not return the full representation")
+					}
+					resp, err = t.Fixtures.Request(ctx, "HEAD", obj, nil, map[string]string{"Range": "bytes=0-1"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "Range on HEAD ignored", resp, 200)
+					if len(resp.Body) != 0 {
+						t.Errorf("HEAD with Range returned a body")
+					}
+					resp, err = t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"Range": "bytes=not-a-range"})
+					if err != nil {
+						return err
+					}
+					strictNoteStatus(t, "invalid Range specifier", resp)
+					if resp.Status == 200 {
+						if string(resp.Body) != content {
+							t.Errorf("ignored invalid Range did not return the full representation")
+						}
+					} else if resp.Status >= 200 && resp.Status < 300 {
+						t.Errorf("invalid Range specifier returned unexpected 2xx status %d", resp.Status)
+					} else {
+						t.Notef("server rejected the invalid Range specifier with HTTP %d", resp.Status)
 					}
 					return nil
 				},
@@ -556,6 +684,9 @@ func registerWebDAV(r *harness.Runner) {
 					dst := col + "/dst.txt"
 					if err := putText(ctx, t, src, "copy me"); err != nil {
 						return err
+					}
+					if !strictSetDeadProperty(ctx, t, src, "color", "blue") {
+						return nil
 					}
 					resp, err := t.Fixtures.Request(ctx, "COPY", src, nil, map[string]string{
 						"Destination": t.Client.Root() + "/" + dst,
@@ -573,6 +704,19 @@ func registerWebDAV(r *harness.Runner) {
 					if string(get.Body) != "copy me" {
 						t.Errorf("copied body = %q, want %q", get.Body, "copy me")
 					}
+					ms, _, err := t.Fixtures.Propfind(ctx, dst, "0", false, `<X:color xmlns:X="urn:caldavtest:test"/>`, "<D:resourcetype/>")
+					if err != nil {
+						return err
+					}
+					r := strictResponse(t, ms, dst, "COPY property verification")
+					if color := strictPropstat(r, testNamespace, "color", 200); color != nil && !strings.Contains(color.Prop.InnerXML, "blue") {
+						t.Errorf("COPY changed the dead property value")
+					} else if color == nil && strictPropstat(r, testNamespace, "color", 404) != nil {
+						t.Notef("SHOULD: COPY did not duplicate the dead property")
+					} else if color == nil {
+						t.Errorf("COPY dead property returned no 200 or 404 propstat")
+					}
+					strictExpectPropstat(t, "COPY live resourcetype", r, davNamespace, "resourcetype", 200)
 					return nil
 				},
 			},
@@ -586,6 +730,9 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, src+"/a.txt", "aaa"); err != nil {
 						return err
 					}
+					if !strictSetDeadProperty(ctx, t, src+"/a.txt", "color", "blue") {
+						return nil
+					}
 					if err := t.Fixtures.MKCOL(ctx, src+"/sub"); err != nil {
 						return err
 					}
@@ -595,7 +742,6 @@ func registerWebDAV(r *harness.Runner) {
 					dst := davCol(t, "col-1-18-dst")
 					resp, err := t.Fixtures.Request(ctx, "COPY", src, nil, map[string]string{
 						"Destination": t.Client.Root() + "/" + dst,
-						"Depth":       "infinity",
 					})
 					if err != nil {
 						return err
@@ -604,12 +750,17 @@ func registerWebDAV(r *harness.Runner) {
 					t.Fixtures.Track(dst)
 					// RFC 4918 §9.1: Depth:1 lists only the collection and its
 					// direct children, so sub/b.txt needs a second Depth:1 query.
-					ms, _, err := t.Fixtures.Propfind(ctx, dst, "1", false, "<D:resourcetype/>")
+					ms, _, err := t.Fixtures.Propfind(ctx, dst, "1", false, "<D:resourcetype/>", `<X:color xmlns:X="urn:caldavtest:test"/>`)
 					if err != nil {
 						return err
 					}
-					if ms.FindHrefSuffix("/"+dst+"/a.txt") == nil {
+					rA := ms.FindHrefSuffix("/" + dst + "/a.txt")
+					if rA == nil {
 						t.Errorf("multistatus missing href %q", "/"+dst+"/a.txt")
+					} else if color := strictPropstat(rA, testNamespace, "color", 200); color != nil && !strings.Contains(color.Prop.InnerXML, "blue") {
+						t.Errorf("collection COPY changed a dead property")
+					} else if color == nil && strictPropstat(rA, testNamespace, "color", 404) != nil {
+						t.Notef("SHOULD: collection COPY did not duplicate a dead property")
 					}
 					if ms.FindHrefSuffix("/"+dst+"/sub") == nil {
 						t.Errorf("multistatus missing href %q", "/"+dst+"/sub")
@@ -625,7 +776,7 @@ func registerWebDAV(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "1.19-copy-collection-depth0", Group: "webdav-core", Kind: harness.Negative,
+				ID: "1.19-copy-collection-depth0", Group: "webdav-core", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
 					src := davCol(t, "col-1-19-src")
 					if err := t.Fixtures.MKCOL(ctx, src); err != nil {
@@ -794,6 +945,9 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, src, "move me"); err != nil {
 						return err
 					}
+					if !strictSetDeadProperty(ctx, t, src, "color", "blue") {
+						return nil
+					}
 					resp, err := t.Fixtures.Request(ctx, "MOVE", src, nil, map[string]string{
 						"Destination": t.Client.Root() + "/" + dst,
 					})
@@ -815,6 +969,16 @@ func registerWebDAV(r *harness.Runner) {
 					if string(dstGet.Body) != "move me" {
 						t.Errorf("moved body = %q, want %q", dstGet.Body, "move me")
 					}
+					ms, _, err := t.Fixtures.Propfind(ctx, dst, "0", false, `<X:color xmlns:X="urn:caldavtest:test"/>`, "<D:resourcetype/>")
+					if err != nil {
+						return err
+					}
+					r := strictResponse(t, ms, dst, "MOVE property verification")
+					color := strictPropstat(r, testNamespace, "color", 200)
+					if color == nil || !strings.Contains(color.Prop.InnerXML, "blue") {
+						t.Errorf("MOVE did not preserve the dead property")
+					}
+					strictExpectPropstat(t, "MOVE live resourcetype", r, davNamespace, "resourcetype", 200)
 					return nil
 				},
 			},
@@ -938,16 +1102,14 @@ func registerWebDAV(r *harness.Runner) {
 							weak = `W/"` + weak + `"`
 						}
 					}
-					for i, inm := range []string{etag, weak, "*"} {
+					for i, inm := range []string{etag, weak, "*", `"deadbeef-not-the-etag", ` + weak} {
 						resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-None-Match": inm})
 						if err != nil {
 							return err
 						}
-						if inm == "*" {
-							continue
-						}
-						if resp.Status != 304 {
-							t.Errorf("If-None-Match %q (variant %d): status: got %d, want 304", inm, i, resp.Status)
+						strictExpectStatus(t, "If-None-Match weak comparison", resp, 304)
+						if resp.Status == 304 && len(resp.Body) != 0 {
+							t.Errorf("If-None-Match %q (variant %d): 304 returned a %d-byte body", inm, i, len(resp.Body))
 						}
 					}
 					resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-None-Match": `"deadbeef-not-the-etag"`})
@@ -959,7 +1121,7 @@ func registerWebDAV(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "1.31-put-if-none-match-star", Group: "webdav-core", Kind: harness.Positive,
+				ID: "1.31-put-if-none-match-star", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-1-31")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
@@ -976,7 +1138,8 @@ func registerWebDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 412)
+					strictExpectStatus(t, "If-None-Match wildcard on existing PUT", resp, 412)
+					strictExpectGETBody(ctx, t, existing, "v1", "If-None-Match wildcard rollback")
 					fresh := col + "/fresh.txt"
 					resp2, err := t.Fixtures.Request(ctx, "PUT", fresh, []byte("new"), map[string]string{
 						"Content-Type":  "text/plain",
@@ -1001,31 +1164,56 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, obj, "v1"); err != nil {
 						return err
 					}
-					get, err := t.Fixtures.GET(ctx, obj)
-					if err != nil {
-						return err
+					originalETag, ok := strictExpectGETBody(ctx, t, obj, "v1", "If-Match original")
+					if !ok {
+						return nil
 					}
-					etag := get.Headers.Get("ETag")
-					if etag == "" {
+					if originalETag == "" {
 						t.Errorf("missing ETag, cannot test If-Match")
 						return nil
 					}
-					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("v2"), map[string]string{
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("weak-must-not-write"), map[string]string{
 						"Content-Type": "text/plain",
-						"If-Match":     etag,
+						"If-Match":     strictWeakETag(originalETag),
 					})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 200, 204)
-					resp2, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("v3"), map[string]string{
+					strictExpectStatus(t, "If-Match weak comparison", resp, 412)
+					currentETag, _ := strictExpectGETBody(ctx, t, obj, "v1", "weak If-Match rollback")
+					if currentETag != originalETag {
+						t.Errorf("weak If-Match changed ETag from %q to %q", originalETag, currentETag)
+					}
+					if !strings.HasPrefix(originalETag, "W/") {
+						resp, err = t.Fixtures.Request(ctx, "PUT", obj, []byte("v2"), map[string]string{
+							"Content-Type": "text/plain",
+							"If-Match":     `"stale-etag-0000", ` + originalETag,
+						})
+						if err != nil {
+							return err
+						}
+						strictExpectStatus(t, "If-Match strong list", resp, 200, 204)
+						currentETag, _ = strictExpectGETBody(ctx, t, obj, "v2", "strong If-Match update")
+					} else {
+						t.Notef("server supplied only a weak ETag; no strong If-Match success is possible")
+						currentETag = originalETag
+					}
+					resp, err = t.Fixtures.Request(ctx, "PUT", obj, []byte("stale-must-not-write"), map[string]string{
 						"Content-Type": "text/plain",
 						"If-Match":     `"stale-etag-0000"`,
 					})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp2.Status, 412)
+					strictExpectStatus(t, "If-Match stale tag", resp, 412)
+					wantBody := "v2"
+					if strings.HasPrefix(originalETag, "W/") {
+						wantBody = "v1"
+					}
+					finalETag, _ := strictExpectGETBody(ctx, t, obj, wantBody, "stale If-Match rollback")
+					if finalETag != currentETag {
+						t.Errorf("stale If-Match changed ETag from %q to %q", currentETag, finalETag)
+					}
 					return nil
 				},
 			},
@@ -1043,7 +1231,12 @@ func registerWebDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 412)
+					strictExpectStatus(t, "If-Match wildcard on missing resource", resp, 412)
+					get, err := t.Fixtures.GET(ctx, col+"/new.txt")
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 404)
 					return nil
 				},
 			},
@@ -1054,6 +1247,13 @@ func registerWebDAV(r *harness.Runner) {
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
 						return err
 					}
+					baselinePath := col + "/baseline.txt"
+					baseline, err := t.Fixtures.Request(ctx, "PUT", baselinePath, []byte("prefer test"), map[string]string{"Content-Type": "text/plain"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "PUT baseline", baseline, 200, 201, 204)
+					t.Fixtures.Track(baselinePath)
 					for i, prefer := range []string{"return=minimal", "return=representation"} {
 						obj := col + "/f-" + strconv.Itoa(i) + ".txt"
 						resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("prefer test"), map[string]string{
@@ -1063,10 +1263,56 @@ func registerWebDAV(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
-						if resp.Status < 200 || resp.Status >= 300 {
-							t.Errorf("Prefer %s (variant %d): status: got %d, want 2xx", prefer, i, resp.Status)
-						}
+						strictExpectStatus(t, "PUT "+prefer, resp, 200, 201, 204)
 						t.Fixtures.Track(obj)
+						stored, _, ok := strictGET(ctx, t, obj)
+						if !ok {
+							continue
+						}
+						applied := strictHeaderToken(resp.Headers, "Preference-Applied", prefer)
+						honored := applied
+						if prefer == "return=minimal" && len(baseline.Body) > 0 && len(resp.Body) == 0 {
+							honored = true
+						}
+						if prefer == "return=representation" && len(baseline.Body) == 0 && len(resp.Body) > 0 {
+							honored = true
+						}
+						if !honored {
+							t.Notef("%s was ignored or not observable", prefer)
+							continue
+						}
+						if !strictHeaderToken(resp.Headers, "Vary", "Prefer") && !strictHeaderToken(resp.Headers, "Vary", "*") {
+							t.Errorf("%s was honored without Vary: Prefer or Vary: *", prefer)
+						}
+						if prefer == "return=minimal" && len(resp.Body) != 0 {
+							t.Errorf("honored return=minimal returned a %d-byte representation", len(resp.Body))
+						}
+						if prefer == "return=representation" {
+							if !bytes.Equal(resp.Body, stored) {
+								t.Errorf("honored return=representation body %q does not match stored representation %q", resp.Body, stored)
+							}
+							if resp.Headers.Get("Content-Type") == "" {
+								t.Errorf("honored return=representation omitted Content-Type")
+							}
+						}
+					}
+					obj := col + "/conflicting.txt"
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("prefer test"), map[string]string{
+						"Content-Type": "text/plain",
+						"Prefer":       "return=minimal, return=representation, unknown-caldavtest-preference",
+					})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "PUT conflicting preferences", resp, 200, 201, 204)
+					t.Fixtures.Track(obj)
+					minimal := strictHeaderToken(resp.Headers, "Preference-Applied", "return=minimal")
+					representation := strictHeaderToken(resp.Headers, "Preference-Applied", "return=representation")
+					if minimal && representation {
+						t.Errorf("conflicting return preferences were both reported as applied")
+					}
+					if strictHeaderToken(resp.Headers, "Preference-Applied", "unknown-caldavtest-preference") {
+						t.Errorf("unknown preference was reported as applied")
 					}
 					return nil
 				},
@@ -1180,16 +1426,35 @@ func registerWebDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					if resp.Status != 304 && resp.Status != 200 {
-						t.Errorf("If-Modified-Since newer: status %d, want 304 (or 200 if unsupported)", resp.Status)
+					strictNoteStatus(t, "If-Modified-Since newer", resp)
+					if resp.Status == 200 {
+						t.Notef("SHOULD: false If-Modified-Since condition returned 200 instead of 304")
+					} else if resp.Status != 304 {
+						t.Errorf("If-Modified-Since newer: status %d, want 304 or 200 with a SHOULD note", resp.Status)
 					}
-					if resp.Status == 304 {
-						resp2, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-Modified-Since": older})
+					resp2, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-Modified-Since": older})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "If-Modified-Since older", resp2, 200)
+					etag := head.Headers.Get("ETag")
+					if etag != "" {
+						resp2, err = t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-None-Match": etag, "If-Modified-Since": older})
 						if err != nil {
 							return err
 						}
-						t.ExpectStatus(resp2.Status, 200)
+						strictExpectStatus(t, "If-None-Match precedence over If-Modified-Since", resp2, 304)
+						resp2, err = t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-None-Match": `"deadbeef-not-the-etag"`, "If-Modified-Since": newer})
+						if err != nil {
+							return err
+						}
+						strictExpectStatus(t, "true If-None-Match ignores false If-Modified-Since", resp2, 200)
 					}
+					resp2, err = t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If-Modified-Since": "not-an-http-date"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "invalid If-Modified-Since ignored", resp2, 200)
 					return nil
 				},
 			},
@@ -1215,14 +1480,47 @@ func registerWebDAV(r *harness.Runner) {
 						return nil
 					}
 					stale := lmTime.Add(-time.Hour).UTC().Format(http.TimeFormat)
-					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("v2"), map[string]string{
+					originalETag := head.Headers.Get("ETag")
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("v2-must-not-write"), map[string]string{
 						"Content-Type":        "text/plain",
 						"If-Unmodified-Since": stale,
 					})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 412, 400)
+					strictExpectStatus(t, "false If-Unmodified-Since", resp, 412)
+					currentETag, _ := strictExpectGETBody(ctx, t, obj, "v1", "If-Unmodified-Since rollback")
+					if currentETag != originalETag {
+						t.Errorf("false If-Unmodified-Since changed ETag from %q to %q", originalETag, currentETag)
+					}
+					resp, err = t.Fixtures.Request(ctx, "PUT", obj, []byte("if-match-precedence"), map[string]string{
+						"Content-Type":        "text/plain",
+						"If-Match":            "*",
+						"If-Unmodified-Since": stale,
+					})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "If-Match precedence over If-Unmodified-Since", resp, 200, 204)
+					strictExpectGETBody(ctx, t, obj, "if-match-precedence", "If-Match precedence update")
+					resp, err = t.Fixtures.Request(ctx, "PUT", obj, []byte("invalid-date-ignored"), map[string]string{
+						"Content-Type":        "text/plain",
+						"If-Unmodified-Since": "not-an-http-date",
+					})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "invalid If-Unmodified-Since ignored", resp, 200, 204)
+					strictExpectGETBody(ctx, t, obj, "invalid-date-ignored", "invalid If-Unmodified-Since update")
+					resp, err = t.Fixtures.Request(ctx, "PUT", obj, []byte("ims-ignored-on-put"), map[string]string{
+						"Content-Type":      "text/plain",
+						"If-Modified-Since": lmTime.Add(time.Hour).UTC().Format(http.TimeFormat),
+					})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "If-Modified-Since ignored on PUT", resp, 200, 204)
+					strictExpectGETBody(ctx, t, obj, "ims-ignored-on-put", "If-Modified-Since on PUT update")
 					return nil
 				},
 			},
@@ -1278,7 +1576,7 @@ func registerWebDAV(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "1.45-copy-move-cross-host-502", Group: "webdav-core", Kind: harness.Negative,
+				ID: "1.45-copy-move-cross-origin", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-1-45")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
@@ -1288,15 +1586,25 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, src, "data"); err != nil {
 						return err
 					}
-					for i, method := range []string{"COPY", "MOVE"} {
+					for _, method := range []string{"COPY", "MOVE"} {
 						resp, err := t.Fixtures.Request(ctx, method, src, nil, map[string]string{
 							"Destination": "https://caldavtest.invalid-other-host.example/" + col + "/dst.txt",
 						})
 						if err != nil {
 							return err
 						}
-						if resp.Status != 502 && resp.Status != 400 && resp.Status != 403 {
-							t.Errorf("%s cross-host (variant %d): status: got %d, want 502 (or 400/403 rejection)", method, i, resp.Status)
+						ok := strictNon2xx(t, method+" cross-origin Destination", resp)
+						if !ok {
+							t.Fixtures.Track(col + "/dst.txt")
+						}
+						strictExpectGETBody(ctx, t, src, "data", method+" cross-origin source preservation")
+						localDst, err := t.Fixtures.GET(ctx, col+"/dst.txt")
+						if err != nil {
+							return err
+						}
+						if localDst.Status != 404 {
+							t.Errorf("%s cross-origin request created a local destination with status %d", method, localDst.Status)
+							t.Fixtures.Track(col + "/dst.txt")
 						}
 					}
 					return nil
@@ -1408,12 +1716,38 @@ func registerWebDAV(r *harness.Runner) {
 						`<http://x/y> (<token>`,
 						`garbage no tags at all`,
 					} {
-						resp, err := t.Fixtures.Request(ctx, "GET", obj, nil, map[string]string{"If": ifHdr})
+						before, etag, ok := strictGET(ctx, t, obj)
+						if !ok {
+							return nil
+						}
+						resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("malformed-must-not-write"), map[string]string{"Content-Type": "text/plain", "If": ifHdr})
 						if err != nil {
 							return err
 						}
-						if resp.Status != 400 && resp.Status != 200 {
-							t.Errorf("If %q (variant %d): status: got %d, want 400 (or 200 if ignored)", ifHdr, i, resp.Status)
+						strictExpectStatus(t, "malformed If header", resp, 400)
+						after, afterETag, ok := strictGET(ctx, t, obj)
+						if ok && (!bytes.Equal(before, after) || etag != afterETag) {
+							t.Errorf("malformed If variant %d changed the resource or ETag", i)
+						}
+					}
+					for i, ifHdr := range []string{
+						`(<urn:caldavtest:no-such-lock>)`,
+						`(["deadbeef-not-the-etag"])`,
+						`(<urn:caldavtest:no-such-lock>) (["deadbeef-not-the-etag"])`,
+						`<` + t.Client.Root() + `/caldavtest-no-such-resource> (<urn:caldavtest:no-such-lock>)`,
+					} {
+						before, etag, ok := strictGET(ctx, t, obj)
+						if !ok {
+							return nil
+						}
+						resp, err := t.Fixtures.Request(ctx, "PUT", obj, []byte("false-if-must-not-write"), map[string]string{"Content-Type": "text/plain", "If": ifHdr})
+						if err != nil {
+							return err
+						}
+						strictExpectStatus(t, "false If list", resp, 412)
+						after, afterETag, ok := strictGET(ctx, t, obj)
+						if ok && (!bytes.Equal(before, after) || etag != afterETag) {
+							t.Errorf("false If variant %d changed the resource or ETag", i)
 						}
 					}
 					return nil
@@ -1514,20 +1848,37 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, obj, "data"); err != nil {
 						return err
 					}
-					if opt, err := t.Fixtures.Options(ctx, obj); err != nil {
-						return err
-					} else if !strings.Contains(strings.ToLower(opt.Headers.Get("Accept-Patch")), "xml") {
-						return fmt.Errorf("server does not advertise an XML patch format in Accept-Patch: %w", fixtures.ErrUnsupported)
-					}
-					patch := []byte(`<?xml version="1.0"?><D:patch xmlns:D="DAV:" xmlns:X="urn:caldavtest:t"><D:set><D:prop><X:color>red</X:color></D:prop></D:set></D:patch>`)
-					resp, err := t.Fixtures.Request(ctx, "PATCH", obj, patch, map[string]string{"Content-Type": "application/xml; charset=utf-8"})
+					opt, err := t.Fixtures.Options(ctx, obj)
 					if err != nil {
 						return err
 					}
-					if resp.Status == 405 || resp.Status == 501 {
+					formats, err := advertisedPatchMediaTypes(opt.Headers)
+					if err != nil {
+						t.Errorf("invalid Accept-Patch header: %v", err)
 						return nil
 					}
-					t.ExpectStatus(resp.Status, 207)
+					xmlFormat, xmlAdvertised := xmlPatchMediaType(formats)
+					if !xmlAdvertised {
+						if strictHeaderToken(opt.Headers, "Allow", "PATCH") {
+							t.Notef("SHOULD: PATCH-capable resource omitted Accept-Patch on OPTIONS")
+						}
+						return fmt.Errorf("server does not advertise an XML patch format in Accept-Patch: %w", fixtures.ErrUnsupported)
+					}
+					patch := []byte(`<?xml version="1.0"?><D:patch xmlns:D="DAV:" xmlns:X="urn:caldavtest:t"><D:set><D:prop><X:color>red</X:color></D:prop></D:set></D:patch>`)
+					resp, err := t.Fixtures.Request(ctx, "PATCH", obj, patch, map[string]string{"Content-Type": xmlFormat.value})
+					if err != nil {
+						return err
+					}
+					switch resp.Status {
+					case 400, 403, 405, 415, 422, 501:
+						return fmt.Errorf("implementation-specific DAV:patch profile returned HTTP %d: %w", resp.Status, fixtures.ErrUnsupported)
+					}
+					strictExpectStatus(t, "PATCH advertised XML format", resp, 200, 204, 207)
+					if resp.Status == 207 {
+						ms := t.ExpectMultistatus(resp)
+						r := strictResponse(t, ms, obj, "PATCH property result")
+						strictExpectPropstat(t, "PATCH color result", r, "urn:caldavtest:t", "color", 200)
+					}
 					ms, _, err := t.Fixtures.Propfind(ctx, obj, "0", false, `<X:color xmlns:X="urn:caldavtest:t"/>`)
 					if err != nil {
 						return err
@@ -1540,7 +1891,7 @@ func registerWebDAV(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "1.47-patch-unsupported-content-type-415", Group: "webdav-core", Kind: harness.Negative,
+				ID: "1.47-patch-unsupported-content-type", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-1-47")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
@@ -1550,19 +1901,64 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, obj, "data"); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "PATCH", obj, []byte("x=1"), map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+					before, etag, ok := strictGET(ctx, t, obj)
+					if !ok {
+						return nil
+					}
+					opt, err := t.Fixtures.Options(ctx, obj)
 					if err != nil {
 						return err
 					}
-					if resp.Status == 405 || resp.Status == 501 {
+					formats, err := advertisedPatchMediaTypes(opt.Headers)
+					if err != nil {
+						t.Errorf("invalid Accept-Patch header: %v", err)
 						return nil
 					}
-					t.ExpectStatusIn(resp.Status, 415, 400)
+					if len(formats) == 0 {
+						if strictHeaderToken(opt.Headers, "Allow", "PATCH") {
+							t.Notef("SHOULD: PATCH-capable resource omitted Accept-Patch on OPTIONS")
+						}
+						return fmt.Errorf("no patch format is advertised, so an unsupported media type cannot be selected: %w", fixtures.ErrUnsupported)
+					}
+					contentType := "application/x-caldavtest-unsupported"
+					for {
+						collision := false
+						for _, format := range formats {
+							if format.kind == contentType {
+								collision = true
+								break
+							}
+						}
+						if !collision {
+							break
+						}
+						contentType += "x"
+					}
+					resp, err := t.Fixtures.Request(ctx, "PATCH", obj, []byte("x=1"), map[string]string{"Content-Type": contentType})
+					if err != nil {
+						return err
+					}
+					if resp.Status >= 200 && resp.Status < 300 {
+						strictNoteStatus(t, "PATCH probe media type accepted", resp)
+						return fmt.Errorf("server accepted the unadvertised probe media type, so the unsupported-format fixture is inconclusive: %w", fixtures.ErrUnsupported)
+					}
+					if resp.Status == 405 || resp.Status == 501 {
+						t.Errorf("PATCH returned %d despite Accept-Patch advertising support on this resource", resp.Status)
+					} else {
+						strictNon2xx(t, "PATCH unsupported media type", resp)
+					}
+					if resp.Status == 415 && resp.Headers.Get("Accept-Patch") == "" {
+						t.Notef("SHOULD: 415 PATCH response omitted Accept-Patch")
+					}
+					after, afterETag, ok := strictGET(ctx, t, obj)
+					if ok && (!bytes.Equal(before, after) || etag != afterETag) {
+						t.Errorf("unsupported PATCH changed the resource or its ETag")
+					}
 					return nil
 				},
 			},
 			{
-				ID: "1.48-patch-malformed-xml-400", Group: "webdav-core", Kind: harness.Negative,
+				ID: "1.48-patch-malformed-xml", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-1-48")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
@@ -1572,24 +1968,38 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, obj, "data"); err != nil {
 						return err
 					}
-					if opt, err := t.Fixtures.Options(ctx, obj); err != nil {
+					opt, err := t.Fixtures.Options(ctx, obj)
+					if err != nil {
 						return err
-					} else if !strings.Contains(strings.ToLower(opt.Headers.Get("Accept-Patch")), "xml") {
+					}
+					formats, err := advertisedPatchMediaTypes(opt.Headers)
+					if err != nil {
+						t.Errorf("invalid Accept-Patch header: %v", err)
+						return nil
+					}
+					xmlFormat, xmlAdvertised := xmlPatchMediaType(formats)
+					if !xmlAdvertised {
 						return fmt.Errorf("server does not advertise an XML patch format in Accept-Patch: %w", fixtures.ErrUnsupported)
 					}
 					for i, body := range [][]byte{
 						[]byte("not xml"),
 						[]byte(`<D:patch xmlns:D="DAV:"><D:set><D:prop><X:p xmlns:X="urn:t">v</D:p></D:set></D:patch>`),
 					} {
-						resp, err := t.Fixtures.Request(ctx, "PATCH", obj, body, map[string]string{"Content-Type": "application/xml; charset=utf-8"})
+						before, etag, ok := strictGET(ctx, t, obj)
+						if !ok {
+							return nil
+						}
+						resp, err := t.Fixtures.Request(ctx, "PATCH", obj, body, map[string]string{"Content-Type": xmlFormat.value})
 						if err != nil {
 							return err
 						}
-						if resp.Status == 405 || resp.Status == 501 {
-							return nil
-						}
+						strictNon2xx(t, "malformed PATCH", resp)
 						if resp.Status != 400 {
-							t.Errorf("variant %d: status: got %d, want 400", i, resp.Status)
+							t.Notef("SHOULD: malformed PATCH variant %d returned HTTP %d instead of 400", i, resp.Status)
+						}
+						after, afterETag, ok := strictGET(ctx, t, obj)
+						if ok && (!bytes.Equal(before, after) || etag != afterETag) {
+							t.Errorf("malformed PATCH variant %d changed the resource or ETag", i)
 						}
 					}
 					return nil
@@ -1611,10 +2021,12 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, src+"/sub/b.txt", "b"); err != nil {
 						return err
 					}
+					if !strictSetDeadProperty(ctx, t, src+"/sub/b.txt", "color", "blue") {
+						return nil
+					}
 					dst := davCol(t, "col-1-49-dst")
 					resp, err := t.Fixtures.Request(ctx, "MOVE", src, nil, map[string]string{
 						"Destination": t.Client.Root() + "/" + dst,
-						"Depth":       "infinity",
 					})
 					if err != nil {
 						return err
@@ -1631,6 +2043,15 @@ func registerWebDAV(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(dstGet.Status, 200)
+					ms, _, err := t.Fixtures.Propfind(ctx, dst+"/sub/b.txt", "0", false, `<X:color xmlns:X="urn:caldavtest:test"/>`)
+					if err != nil {
+						return err
+					}
+					r := strictResponse(t, ms, dst+"/sub/b.txt", "collection MOVE dead property")
+					color := strictPropstat(r, testNamespace, "color", 200)
+					if color == nil || !strings.Contains(color.Prop.InnerXML, "blue") {
+						t.Errorf("collection MOVE did not preserve a descendant dead property")
+					}
 					return nil
 				},
 			},
@@ -1678,8 +2099,8 @@ func registerWebDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					if lockResp.Status != 200 && lockResp.Status != 201 {
-						t.Errorf("LOCK status %d, want 200/201", lockResp.Status)
+					token, ok := strictCheckLock(t, "LOCK discovery creation", lockResp, "exclusive", "caldavtest", "", "infinity", true)
+					if !ok {
 						return nil
 					}
 					body := propfindProps("<D:supportedlock/>", "<D:lockdiscovery/>")
@@ -1691,13 +2112,11 @@ func registerWebDAV(r *harness.Runner) {
 					if ms == nil {
 						return nil
 					}
-					r := ms.FindHrefSuffix("/" + obj)
-					if r == nil {
-						t.Errorf("multistatus missing /%s", obj)
-						return nil
-					}
-					if !strings.Contains(r.Prop().InnerXML, "lockdiscovery") {
-						t.Errorf("lockdiscovery missing from 207 response")
+					r := strictResponse(t, ms, obj, "LOCK property discovery")
+					strictExpectPropstat(t, "supportedlock property", r, davNamespace, "supportedlock", 200)
+					strictExpectPropstat(t, "lockdiscovery property", r, davNamespace, "lockdiscovery", 200)
+					if !strings.Contains(string(resp.Body), token) {
+						t.Errorf("lockdiscovery does not contain the granted lock token")
 					}
 					return nil
 				},
@@ -1744,24 +2163,51 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, obj, "locked"); err != nil {
 						return err
 					}
+					opt, err := t.Fixtures.Options(ctx, obj)
+					if err != nil {
+						return err
+					}
+					formats, err := advertisedPatchMediaTypes(opt.Headers)
+					if err != nil {
+						t.Errorf("invalid Accept-Patch header: %v", err)
+						return nil
+					}
+					xmlFormat, xmlAdvertised := xmlPatchMediaType(formats)
+					if !xmlAdvertised {
+						return fmt.Errorf("server does not advertise an XML patch format in Accept-Patch: %w", fixtures.ErrUnsupported)
+					}
 					lockResp, err := t.Fixtures.Request(ctx, "LOCK", obj, dav.LockBody("caldavtest", 120), nil)
 					if err != nil {
 						return err
 					}
-					if lockResp.Status != 200 && lockResp.Status != 201 {
-						t.Errorf("LOCK status %d, want 200/201", lockResp.Status)
+					token, locked := strictCheckLock(t, "LOCK before PATCH", lockResp, "exclusive", "caldavtest", "", "infinity", true)
+					if !locked {
 						return nil
 					}
+					defer func() {
+						unlock, unlockErr := t.Fixtures.Request(ctx, "UNLOCK", obj, nil, map[string]string{"Lock-Token": "<" + token + ">"})
+						if unlockErr != nil {
+							t.Errorf("UNLOCK after PATCH: %v", unlockErr)
+							return
+						}
+						strictExpectStatus(t, "UNLOCK after PATCH", unlock, 204)
+					}()
 					patch := []byte(`<?xml version="1.0"?><D:patch xmlns:D="DAV:" xmlns:X="urn:caldavtest:t"><D:set><D:prop><X:color>red</X:color></D:prop></D:set></D:patch>`)
-					resp, err := t.Fixtures.Request(ctx, "PATCH", obj, patch, map[string]string{"Content-Type": "application/xml; charset=utf-8"})
+					resp, err := t.Fixtures.Request(ctx, "PATCH", obj, patch, map[string]string{"Content-Type": xmlFormat.value})
 					if err != nil {
 						return err
 					}
-					if resp.Status == 405 || resp.Status == 501 {
-						return nil
+					var profileErr error
+					switch resp.Status {
+					case 400, 415, 422:
+						profileErr = fmt.Errorf("implementation-specific DAV:patch profile returned HTTP %d: %w", resp.Status, fixtures.ErrUnsupported)
+					case 405, 501:
+						t.Errorf("PATCH returned %d despite Accept-Patch advertising support on this resource", resp.Status)
+					default:
+						strictExpectStatus(t, "PATCH on locked resource", resp, 423)
 					}
-					t.ExpectStatus(resp.Status, 423)
-					return nil
+					strictExpectGETBody(ctx, t, obj, "locked", "PATCH on locked resource preservation")
+					return profileErr
 				},
 			},
 			{
@@ -1812,60 +2258,81 @@ func registerWebDAV(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "1.43-put-exceeds-quota-507", Group: "webdav-core", Kind: harness.Negative,
+				ID: "1.43-put-exceeds-quota", Group: "webdav-core", Kind: harness.Negative,
+				Requires: []string{"quota"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasQuota },
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-1-43")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
 						return err
 					}
-					size := int64(8 << 20)
-					if t.Feats.HasQuota {
-						ms, _, err := t.Fixtures.Propfind(ctx, davBase(t), "0", false, "<D:quota-available-bytes/>")
-						if err == nil {
-							for _, r := range ms.Responses {
-								if p := r.Prop(); p != nil {
-									if m := quotaAvailable(p.InnerXML); m >= 0 && m < size {
-										size = m + 1
-									}
-								}
-							}
-						}
-					}
-					body := make([]byte, size)
-					for i := range body {
-						body[i] = 'x'
-					}
-					resp, err := t.Fixtures.Request(ctx, "PUT", col+"/big.bin", body, map[string]string{"Content-Type": "application/octet-stream"})
-					if err != nil {
-						return err
-					}
-					if resp.Status == 507 || resp.Status == 413 || resp.Status == 403 {
-						return nil
-					}
-					if resp.Status >= 200 && resp.Status < 300 {
-						t.Fixtures.Track(col + "/big.bin")
-						return nil
-					}
-					t.Errorf("oversized PUT: status %d, want 507 (or 413/403, or 2xx if quota not reached)", resp.Status)
-					return nil
+					return strictQuotaExhaustion(ctx, t, col, col+"/big.bin")
 				},
 			},
 		},
 	})
 }
 
-var quotaAvailRe = regexp.MustCompile(`quota-available-bytes[^0-9]*([0-9]+)`)
+type patchMediaType struct {
+	value string
+	kind  string
+}
 
-func quotaAvailable(innerXML string) int64 {
-	m := quotaAvailRe.FindStringSubmatch(innerXML)
-	if m == nil {
-		return -1
+func advertisedPatchMediaTypes(h http.Header) ([]patchMediaType, error) {
+	var formats []patchMediaType
+	add := func(part string) error {
+		part = strings.TrimSpace(part)
+		kind, _, err := mime.ParseMediaType(part)
+		if err != nil {
+			return err
+		}
+		formats = append(formats, patchMediaType{value: part, kind: strings.ToLower(kind)})
+		return nil
 	}
-	n, err := strconv.ParseInt(m[1], 10, 64)
-	if err != nil {
-		return -1
+	for _, header := range h.Values("Accept-Patch") {
+		start := 0
+		quoted := false
+		escaped := false
+		for i := 0; i <= len(header); i++ {
+			if i == len(header) {
+				if quoted || escaped {
+					return nil, fmt.Errorf("unterminated quoted Accept-Patch parameter")
+				}
+				if err := add(header[start:]); err != nil {
+					return nil, err
+				}
+				break
+			}
+			c := header[i]
+			if escaped {
+				escaped = false
+				continue
+			}
+			if quoted && c == '\\' {
+				escaped = true
+				continue
+			}
+			if c == '"' {
+				quoted = !quoted
+				continue
+			}
+			if c == ',' && !quoted {
+				if err := add(header[start:i]); err != nil {
+					return nil, err
+				}
+				start = i + 1
+			}
+		}
 	}
-	return n
+	return formats, nil
+}
+
+func xmlPatchMediaType(formats []patchMediaType) (patchMediaType, bool) {
+	for _, format := range formats {
+		if format.kind == "application/xml" || format.kind == "text/xml" || strings.HasSuffix(format.kind, "+xml") {
+			return format, true
+		}
+	}
+	return patchMediaType{}, false
 }
 
 func lockToken(body []byte) string {

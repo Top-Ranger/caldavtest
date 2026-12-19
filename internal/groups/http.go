@@ -25,21 +25,32 @@ func registerHTTP(r *harness.Runner) {
 				ID: "16.1-current-user-principal-on-any-resource", Group: "http-level", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := mkDavCol(ctx, t, "col-16-1")
+					principals := map[string]bool{}
 					for _, p := range []string{davBase(t), col} {
-						ms, resp, err := t.Fixtures.Propfind(ctx, p, "0", false, "<D:current-user-principal/>")
+						resp, err := t.Fixtures.Request(ctx, "PROPFIND", p, propfindProps("<D:current-user-principal/>", "<D:principal-URL/>", "<D:alternate-URI-set/>"), map[string]string{"Depth": "0"})
 						if err != nil {
 							return err
 						}
-						t.ExpectMultistatus(resp)
-						found := false
-						for i := range ms.Responses {
-							if p := ms.Responses[i].Prop(); p != nil && p.CurrentUserPrincipal.Href != "" {
-								found = true
-							}
+						if principal := strictCurrentPrincipal(t, "current-user-principal on "+p, resp, p, false); principal != "" {
+							principals[principal] = true
 						}
-						if !found {
-							t.Errorf("current-user-principal not returned for %s", p)
-						}
+					}
+					if len(principals) > 1 {
+						t.Notef("SHOULD: current-user-principal was inconsistent across resources: %v", principals)
+					}
+					resp, err := t.Client.Do(ctx, client.Request{Method: "PROPFIND", Path: "/" + col, Body: propfindProps("<D:current-user-principal/>"), Headers: map[string]string{"Depth": "0"}, NoAuth: true})
+					if err != nil {
+						return err
+					}
+					if resp.Status == 401 {
+						t.ExpectHeaderPresent(resp.Headers, "WWW-Authenticate")
+						return nil
+					}
+					ms := t.ExpectMultistatus(resp)
+					r := strictResponse(t, ms, col, "unauthenticated current-user-principal")
+					ps := strictPropstat(r, davNamespace, "current-user-principal", 200)
+					if ps == nil || strings.TrimSpace(ps.Prop.CurrentUserPrincipal.Href) != "DAV:unauthenticated" {
+						t.Errorf("unauthenticated current-user-principal = %+v, want DAV:unauthenticated or a 401 challenge", ps)
 					}
 					return nil
 				},

@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
 	"caldavtest/internal/ical"
 	"caldavtest/internal/testdata"
@@ -554,7 +556,7 @@ func registerCalDAV(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "5.20-prop-filter-unknown-400", Group: "caldav-core", Kind: harness.Negative,
+				ID: "5.20-prop-filter-unsupported", Group: "caldav-core", Kind: harness.Negative,
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-5-20", "VEVENT")
@@ -563,21 +565,39 @@ func registerCalDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 207)
+					if resp.Status == 207 {
+						return fmt.Errorf("server supports the optional non-standard property filter: %w", fixtures.ErrUnsupported)
+					}
+					strictExpectErrorIn(t, "calendar-query with unsupported property filter", resp, caldavNamespace, "supported-filter", 403, 409)
+					strictNoteUnsupportedFilter(t, resp.Body, caldavNamespace)
+					paramBody := dav.CalendarQueryBody(`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="DTSTART"><C:param-filter name="X-NOSUCHPARAM"><C:is-defined/></C:param-filter></C:prop-filter></C:comp-filter></C:comp-filter>`)
+					resp, err = t.Fixtures.Request(ctx, "REPORT", cal, paramBody, nil)
+					if err != nil {
+						return err
+					}
+					if resp.Status == 207 {
+						return fmt.Errorf("server supports the optional non-standard parameter filter: %w", fixtures.ErrUnsupported)
+					}
+					strictExpectErrorIn(t, "calendar-query with unsupported parameter filter", resp, caldavNamespace, "supported-filter", 403, 409)
+					strictNoteUnsupportedFilter(t, resp.Body, caldavNamespace)
 					return nil
 				},
 			},
 			{
-				ID: "5.21-comp-filter-unsupported-400", Group: "caldav-core", Kind: harness.Negative,
+				ID: "5.21-comp-filter-unsupported", Group: "caldav-core", Kind: harness.Negative,
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-5-21", "VEVENT")
-					body := dav.CalendarQueryBody(`<C:comp-filter name="VCALENDAR"><C:comp-filter name="VFREEBUSY"/></C:comp-filter>`)
+					body := dav.CalendarQueryBody(`<C:comp-filter name="VCALENDAR"><C:comp-filter name="X-NOSUCHCOMP"/></C:comp-filter>`)
 					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 207)
+					if resp.Status == 207 {
+						return fmt.Errorf("server supports the optional non-standard component filter: %w", fixtures.ErrUnsupported)
+					}
+					strictExpectErrorIn(t, "calendar-query with unsupported component filter", resp, caldavNamespace, "supported-filter", 403, 409)
+					strictNoteUnsupportedFilter(t, resp.Body, caldavNamespace)
 					return nil
 				},
 			},
@@ -1065,15 +1085,30 @@ func registerCalDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					// RFC 4791 §4.1: a calendar object resource contains one
-					// component type (plus overrides), so mixing VEVENT and
-					// VTODO must be rejected (valid-calendar-object-resource, 403).
+					strictExpectErrorIn(t, "PUT mixed calendar component types", resp, caldavNamespace, "valid-calendar-object-resource", 403, 409)
 					if resp.Status >= 200 && resp.Status < 300 {
 						t.Fixtures.Track(obj)
-						t.Errorf("PUT of mixed VEVENT+VTODO resource accepted with %d; RFC 4791 §4.1 forbids it", resp.Status)
-						return nil
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 409, 415)
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 404)
+					methodObj := cal + "/method.ics"
+					methodPayload := strings.Replace(string(testdata.MustGet("ical/valid/event.ics")), "BEGIN:VCALENDAR\r\n", "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\n", 1)
+					resp, err = t.Fixtures.Request(ctx, "PUT", methodObj, []byte(methodPayload), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					strictExpectErrorIn(t, "PUT calendar object containing METHOD", resp, caldavNamespace, "valid-calendar-object-resource", 403, 409)
+					if resp.Status >= 200 && resp.Status < 300 {
+						t.Fixtures.Track(methodObj)
+					}
+					get, err = t.Fixtures.GET(ctx, methodObj)
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 404)
 					return nil
 				},
 			},
@@ -1108,21 +1143,31 @@ func registerCalDAV(r *harness.Runner) {
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-5-38", "VEVENT")
-					if err := t.Fixtures.PUT(ctx, cal+"/a.ics", "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
+					original := testdata.MustGet("ical/valid/event.ics")
+					if err := t.Fixtures.PUT(ctx, cal+"/a.ics", "text/calendar; charset=utf-8", original); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/b.ics", testdata.MustGet("ical/valid/event.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/b.ics", original, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 					if err != nil {
 						return err
 					}
+					strictExpectErrorIn(t, "duplicate calendar UID at another href", resp, caldavNamespace, "no-uid-conflict", 403, 409)
+					strictNoteConflictHref(t, "no-uid-conflict", resp.Body, caldavNamespace, "no-uid-conflict")
 					if resp.Status >= 200 && resp.Status < 300 {
 						t.Fixtures.Track(cal + "/b.ics")
 					}
-					// RFC 4791 1.3: a failed precondition (no-uid-conflict,
-					// RFC 4791 5.3.2.1) is reported as 403 or 409; 2xx is also
-					// allowed for servers that document permitting duplicates.
-					if resp.Status != 403 && resp.Status != 409 && !(resp.Status >= 200 && resp.Status < 300) {
-						t.Errorf("duplicate UID: status %d, want 403/409 or 2xx (documented)", resp.Status)
+					get, err := t.Fixtures.GET(ctx, cal+"/b.ics")
+					if err != nil {
+						return err
+					}
+					t.ExpectStatus(get.Status, 404)
+					originalGet, err := t.Fixtures.GET(ctx, cal+"/a.ics")
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "original calendar object after UID conflict", originalGet, 200)
+					if !ical.EqualUnordered(originalGet.Body, original) {
+						t.Errorf("duplicate UID attempt changed the original calendar object")
 					}
 					return nil
 				},
@@ -1434,21 +1479,21 @@ func registerCalDAV(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "5.53-text-match-unadvertised-collation-403", Group: "caldav-core", Kind: harness.Negative,
+				ID: "5.53-text-match-unsupported-collation", Group: "caldav-core", Kind: harness.Negative,
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-5-53", "VEVENT")
-					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match collation="i;unadvertised-bogus">x</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
+					collation := "i;unadvertised-bogus"
+					if !strictValidCollationIdentifier(collation) {
+						t.Errorf("client fixture uses a wildcard collation identifier")
+						return nil
+					}
+					filter := `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="SUMMARY"><C:text-match collation="` + collation + `">x</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter>`
 					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.CalendarQueryBody(filter), nil)
 					if err != nil {
 						return err
 					}
-					if resp.Status != 403 && resp.Status != 400 {
-						t.Errorf("status: got %d, want 403 (supported-collation precondition) or 400", resp.Status)
-					}
-					if resp.Status == 403 && !strings.Contains(normalizeWS(string(resp.Body)), "supported-collation") {
-						t.Errorf("403 body lacks CALDAV:supported-collation precondition: %.200s", resp.Body)
-					}
+					strictExpectErrorIn(t, "calendar-query with unsupported collation", resp, caldavNamespace, "supported-collation", 403, 409)
 					return nil
 				},
 			},

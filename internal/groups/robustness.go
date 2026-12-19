@@ -340,30 +340,7 @@ func registerRobustness(r *harness.Runner) {
 			{
 				ID: "11.10-well-known-uris", Group: "robustness", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					resolved := false
-					for _, wk := range []string{"/.well-known/caldav", "/.well-known/carddav"} {
-						resp, err := t.Client.Do(ctx, client.Request{Method: "PROPFIND", Path: t.Client.Root() + wk, NoRedirect: true,
-							Body:    propfindProps("<D:current-user-principal/>"),
-							Headers: map[string]string{"Depth": "0"}})
-						if err != nil {
-							continue
-						}
-						switch {
-						case resp.Status == 301 || resp.Status == 302 || resp.Status == 303 || resp.Status == 307 || resp.Status == 308:
-							t.ExpectHeaderPresent(resp.Headers, "Location")
-							resolved = true
-						case resp.Status == 200 || resp.Status == 207:
-							resolved = true
-						case resp.Status == 404:
-							// well-known not implemented for this service
-						default:
-							t.Errorf("%s: unexpected status %d", wk, resp.Status)
-						}
-					}
-					if !resolved {
-						t.Errorf("neither /.well-known/caldav nor /.well-known/carddav resolved (301/302/207)")
-					}
-					return nil
+					return strictWellKnown(ctx, t, "PROPFIND")
 				},
 			},
 			{

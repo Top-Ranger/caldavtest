@@ -46,10 +46,15 @@ type T struct {
 	Feats    *discovery.Features
 	Fixtures *fixtures.Run
 	failures []string
+	notes    []string
 }
 
 func (t *T) Errorf(format string, args ...any) {
 	t.failures = append(t.failures, fmt.Sprintf(format, args...))
+}
+
+func (t *T) Notef(format string, args ...any) {
+	t.notes = append(t.notes, fmt.Sprintf(format, args...))
 }
 
 func (t *T) ExpectStatus(got, want int) {
@@ -349,6 +354,17 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 		res.Duration = time.Since(start)
 	}()
 	t := &T{Client: r.opts.Client, Client2: r.opts.Client2, Feats: r.opts.Features}
+	defer func() {
+		if len(t.notes) == 0 {
+			return
+		}
+		notes := "notes: " + strings.Join(t.notes, "; ")
+		if res.Detail == "" {
+			res.Detail = notes
+		} else {
+			res.Detail += "; " + notes
+		}
+	}()
 	if r.opts.FixturePrefixes != nil {
 		fx := fixtures.NewRun(r.opts.Client, r.opts.Seed, r.opts.FixturePrefixes)
 		t.Fixtures = fx

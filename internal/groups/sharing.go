@@ -2,15 +2,23 @@ package groups
 
 import (
 	"context"
+	"fmt"
+	"net/url"
 	"strings"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
+	"caldavtest/internal/ical"
 )
 
 const csNS = "http://calendarserver.org/ns/"
+
+func sharingUnsupported(reason string) error {
+	return fmt.Errorf("%s: %w", reason, fixtures.ErrUnsupported)
+}
 
 // csShareRequired gates the CalendarServer sharing group (Apple "CalDAV
 // Sharing and Publishing" notes, September 2012) on its DAV token.
@@ -207,6 +215,42 @@ func user2CalendarHome(ctx context.Context, t *harness.T) (string, error) {
 	return "", nil
 }
 
+func user2CalendarCollections(ctx context.Context, t *harness.T, home string) (map[string]bool, error) {
+	resp, err := t.Client2.Do(ctx, client.Request{
+		Method:  "PROPFIND",
+		Path:    home,
+		Body:    dav.PropfindBody(false, "<D:resourcetype/>"),
+		Headers: map[string]string{"Depth": "1"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Status != 207 {
+		return nil, fmt.Errorf("sharee home PROPFIND returned HTTP %d", resp.Status)
+	}
+	root, err := strictParseXML(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	collections := map[string]bool{}
+	for _, response := range strictXMLChildren(root, davNamespace, "response") {
+		resourcetype := strictXMLProperty(response, davNamespace, "resourcetype", 200)
+		if strictXMLFirst(resourcetype, davNamespace, "calendar") == nil {
+			continue
+		}
+		href := strictHrefPath(collectionHref(response))
+		if href == "" {
+			t.Errorf("sharee calendar collection has an empty href")
+			continue
+		}
+		if collections[href] {
+			t.Errorf("sharee home returned duplicate calendar href %s", href)
+		}
+		collections[href] = true
+	}
+	return collections, nil
+}
+
 // inviteNotificationHref finds the href of user2's CS:invite-notification
 // resource in the notification collection.
 func inviteNotificationHref(ctx context.Context, t *harness.T, cal string) (string, error) {
@@ -285,75 +329,154 @@ func inviteUID(notifBody string) string {
 // csInviteReplyBody builds the CS:invite-reply POST body of the Apple
 // sharing draft (Section 5.4.1): the reply is identified by the invite
 // uid and the URL of the shared calendar.
-func csInviteReplyBody(uid, hosturl, action string) []byte {
+func csInviteReplyBody(sharee, uid, hosturl, action string) []byte {
 	a := `<CS:invite-accepted/>`
 	if action == "decline" {
 		a = `<CS:invite-declined/>`
 	}
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
 		`<CS:invite-reply xmlns:CS="` + csNS + `" xmlns:D="DAV:">` +
+		`<D:href>` + sharee + `</D:href>` +
 		a +
 		`<CS:hosturl><D:href>` + hosturl + `</D:href></CS:hosturl>` +
 		`<CS:in-reply-to>` + uid + `</CS:in-reply-to>` +
 		`</CS:invite-reply>`)
 }
 
+func csSharedAsHref(t *harness.T, resp *client.Response) string {
+	strictNoteStatus(t, "CS:invite-reply accept", resp)
+	if resp.Status < 200 || resp.Status >= 300 {
+		t.Errorf("CS:invite-reply accept returned HTTP %d, want success", resp.Status)
+		return ""
+	}
+	root, err := strictParseXML(resp.Body)
+	if err != nil {
+		t.Errorf("CS:invite-reply accept returned malformed XML: %v", err)
+		return ""
+	}
+	if root == nil || root.Name.Space != calendarserverNS || root.Name.Local != "shared-as" {
+		t.Errorf("CS:invite-reply accept root is not CS:shared-as")
+		return ""
+	}
+	hrefs := strictXMLChildren(root, davNamespace, "href")
+	if len(hrefs) != 1 || strictXMLText(hrefs[0]) == "" {
+		t.Errorf("CS:shared-as must contain exactly one nonempty DAV:href; got %d href elements", len(hrefs))
+		return ""
+	}
+	return strictXMLText(hrefs[0])
+}
+
+func sharingMountHref(t *harness.T, label, home, href string) (string, bool) {
+	root, rootErr := url.Parse(t.Client2.Root())
+	homeRef, homeErr := url.Parse(strings.TrimSpace(home))
+	reference, refErr := url.Parse(strings.TrimSpace(href))
+	if rootErr != nil || homeErr != nil || refErr != nil || root.Scheme == "" || root.Host == "" {
+		t.Errorf("%s: invalid calendar home or mount href", label)
+		return "", false
+	}
+	homeURL := root.ResolveReference(homeRef)
+	target := homeURL.ResolveReference(reference)
+	port := func(u *url.URL) string {
+		if u.Port() != "" {
+			return u.Port()
+		}
+		if strings.EqualFold(u.Scheme, "https") {
+			return "443"
+		}
+		return "80"
+	}
+	sameOrigin := func(u *url.URL) bool {
+		return strings.EqualFold(u.Scheme, root.Scheme) && strings.EqualFold(u.Hostname(), root.Hostname()) && port(u) == port(root)
+	}
+	if !sameOrigin(homeURL) || !sameOrigin(target) || target.User != nil || target.Fragment != "" {
+		t.Errorf("%s: cross-origin or invalid mount href; refusing to follow it", label)
+		return "", false
+	}
+	homePath := strings.TrimSuffix(homeURL.EscapedPath(), "/")
+	targetPath := target.EscapedPath()
+	if homePath != "" && targetPath != homePath && !strings.HasPrefix(targetPath, homePath+"/") {
+		t.Errorf("%s: mount href is outside the sharee calendar home; refusing to follow it", label)
+		return "", false
+	}
+	return target.String(), true
+}
+
 // csInviteAcceptShare shares cal with user2 at the given mode, has user2
-// accept, and returns the mounted collection href in user2's home that carries
-// the given displayname.
-func csInviteAcceptShare(ctx context.Context, t *harness.T, cal, displayname, mode string) (string, error) {
+// accept, and returns the mounted collection href identified by CS:shared-as.
+func csInviteAcceptShare(ctx context.Context, t *harness.T, cal, mode string) (string, error) {
 	sharee, err := user2Mailto(ctx, t)
 	if err != nil {
 		return "", err
 	}
 	if sharee == "" {
-		return "", nil
+		return "", sharingUnsupported("second user has no calendar user address")
 	}
 	if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", mode), nil); err != nil {
 		return "", err
 	}
 	notifHref, err := inviteNotificationHref(ctx, t, cal)
-	if err != nil || notifHref == "" {
+	if err != nil {
 		return "", err
+	}
+	if notifHref == "" {
+		t.Errorf("user2 notification collection has no required CS:invite-notification for %s", cal)
+		return "", nil
 	}
 	notifBody, err := inviteNotificationBody(ctx, t, notifHref)
 	if err != nil {
 		return "", err
 	}
 	home2, err := user2CalendarHome(ctx, t)
-	if err != nil || home2 == "" {
+	if err != nil {
 		return "", err
 	}
-	if _, err := t.Client2.Do(ctx, client.Request{
+	if home2 == "" {
+		return "", sharingUnsupported("second user has no calendar home")
+	}
+	acceptResp, err := t.Client2.Do(ctx, client.Request{
 		Method: "POST",
 		Path:   home2,
-		Body:   csInviteReplyBody(inviteUID(notifBody), "/"+cal, "accept"),
-	}); err != nil {
+		Body:   csInviteReplyBody(sharee, inviteUID(notifBody), "/"+cal, "accept"),
+	})
+	if err != nil {
 		return "", err
 	}
+	sharedAs := csSharedAsHref(t, acceptResp)
+	if sharedAs == "" {
+		return "", nil
+	}
+	validatedSharedAs, ok := sharingMountHref(t, "CS:shared-as", home2, sharedAs)
+	if !ok {
+		return "", nil
+	}
+	sharedAs = validatedSharedAs
 	resp, err := t.Client2.Do(ctx, client.Request{
 		Method:  "PROPFIND",
 		Path:    home2,
-		Body:    dav.PropfindBody(false, "<D:resourcetype/>", "<D:displayname/>"),
+		Body:    dav.PropfindBody(false, "<D:resourcetype/>"),
 		Headers: map[string]string{"Depth": "1"},
 	})
 	if err != nil {
 		return "", err
 	}
 	if resp.Status != 207 {
+		t.Errorf("sharee home PROPFIND after accept returned HTTP %d", resp.Status)
 		return "", nil
 	}
-	ms, err := dav.ParseMultistatus(resp.Body)
+	root, err := strictParseXML(resp.Body)
 	if err != nil {
 		return "", err
 	}
-	for i := range ms.Responses {
-		p := ms.Responses[i].Prop()
-		if p != nil && p.HasResourcetype("calendar") && strings.TrimSpace(p.Displayname) == displayname {
-			return strings.TrimPrefix(ms.Responses[i].Href, "/"), nil
-		}
+	mount := strictXMLResponse(root, sharedAs)
+	if mount == nil {
+		t.Errorf("CS:shared-as href %s is absent from the sharee home", sharedAs)
+		return "", nil
 	}
-	return "", nil
+	resourcetype := strictXMLProperty(mount, davNamespace, "resourcetype", 200)
+	if strictXMLFirst(resourcetype, davNamespace, "calendar") == nil {
+		t.Errorf("CS:shared-as href %s is not a calendar collection", sharedAs)
+	}
+	return sharedAs, nil
 }
 
 // davShareBody builds a DAV:share-resource POST body (draft-pot-webdav-
@@ -374,12 +497,87 @@ func davShareBody(shareeHref, access string) []byte {
 		`</D:share-resource>`)
 }
 
-// davFindMount returns the href (no leading slash) of user2's mounted
-// collection whose DAV:share-resource-uri points at origPath.
+func davShareResource(ctx context.Context, t *harness.T, cal, sharee, access string) (bool, error) {
+	resp, err := t.Fixtures.Request(ctx, "POST", cal, davShareBody(sharee, access), map[string]string{"Content-Type": "application/davsharing+xml; charset=utf-8"})
+	if err != nil {
+		return false, err
+	}
+	if !strictExpectStatus(t, "DAV:share-resource POST", resp, 204) {
+		return false, nil
+	}
+	if len(resp.Body) != 0 {
+		t.Errorf("DAV:share-resource 204 response contains %d body bytes", len(resp.Body))
+		return false, nil
+	}
+	return true, nil
+}
+
+func davShareeState(ctx context.Context, t *harness.T, cal, sharee string) (string, string, bool, error) {
+	_, resp, err := t.Fixtures.Propfind(ctx, cal, "0", false, "<D:invite/>")
+	if err != nil {
+		return "", "", false, err
+	}
+	if resp.Status != 207 {
+		return "", "", false, fmt.Errorf("DAV:invite PROPFIND returned HTTP %d", resp.Status)
+	}
+	root, err := strictParseXML(resp.Body)
+	if err != nil {
+		return "", "", false, err
+	}
+	invite := strictXMLProperty(strictXMLResponse(root, cal), davNamespace, "invite", 200)
+	if invite == nil {
+		return "", "", false, nil
+	}
+	status, access, found := "", "", false
+	for _, candidate := range strictXMLChildren(invite, davNamespace, "sharee") {
+		hrefs := strictXMLChildren(candidate, davNamespace, "href")
+		if len(hrefs) != 1 {
+			t.Errorf("DAV:invite sharee has %d hrefs, want exactly 1", len(hrefs))
+			continue
+		}
+		if !strictSameHref(strictXMLText(hrefs[0]), sharee) {
+			continue
+		}
+		if found {
+			t.Errorf("DAV:invite contains duplicate sharee %s", sharee)
+			continue
+		}
+		found = true
+		for _, child := range candidate.Children {
+			if child.Name.Space != davNamespace {
+				continue
+			}
+			switch child.Name.Local {
+			case "invite-accepted", "invite-declined", "invite-invalid", "invite-noresponse":
+				if status != "" {
+					t.Errorf("DAV:invite sharee %s has multiple status values", sharee)
+				}
+				status = child.Name.Local
+			}
+		}
+		accessNode := strictXMLFirst(candidate, davNamespace, "share-access")
+		accessValues := strictXMLChildren(accessNode, davNamespace, "read")
+		accessValues = append(accessValues, strictXMLChildren(accessNode, davNamespace, "read-write")...)
+		accessValues = append(accessValues, strictXMLChildren(accessNode, davNamespace, "shared-owner")...)
+		if len(accessValues) != 1 || len(accessNode.Children) != 1 {
+			t.Errorf("DAV:invite sharee %s has an invalid DAV:share-access shape", sharee)
+		} else {
+			access = accessValues[0].Name.Local
+		}
+	}
+	if found && status == "" {
+		t.Errorf("DAV:invite sharee %s has no invitation status", sharee)
+	}
+	return status, access, found, nil
+}
+
 func davFindMount(ctx context.Context, t *harness.T, origPath string) (string, error) {
 	home2, err := user2CalendarHome(ctx, t)
-	if err != nil || home2 == "" {
+	if err != nil {
 		return "", err
+	}
+	if home2 == "" {
+		return "", sharingUnsupported("second user has no calendar home")
 	}
 	resp, err := t.Client2.Do(ctx, client.Request{
 		Method:  "PROPFIND",
@@ -391,19 +589,56 @@ func davFindMount(ctx context.Context, t *harness.T, origPath string) (string, e
 		return "", err
 	}
 	if resp.Status != 207 {
-		return "", nil
+		return "", fmt.Errorf("sharee home PROPFIND returned HTTP %d", resp.Status)
 	}
-	ms, err := dav.ParseMultistatus(resp.Body)
+	root, err := strictParseXML(resp.Body)
 	if err != nil {
 		return "", err
 	}
-	for i := range ms.Responses {
-		p := ms.Responses[i].Prop()
-		if p != nil && p.HasResourcetype("collection") && strings.Contains(p.InnerXML, origPath) {
-			return strings.TrimPrefix(ms.Responses[i].Href, "/"), nil
-		}
+	expected, valid := strictHTTPURL(t.Client.Root() + "/" + origPath)
+	if !valid {
+		return "", fmt.Errorf("invalid original resource URL")
 	}
-	return "", nil
+	mount := ""
+	for _, response := range strictXMLChildren(root, davNamespace, "response") {
+		resourcetype := strictXMLProperty(response, davNamespace, "resourcetype", 200)
+		if strictXMLFirst(resourcetype, davNamespace, "collection") == nil {
+			continue
+		}
+		shareURI := strictXMLProperty(response, davNamespace, "share-resource-uri", 200)
+		hrefs := strictXMLChildren(shareURI, davNamespace, "href")
+		if len(hrefs) == 0 {
+			continue
+		}
+		if len(hrefs) != 1 {
+			t.Errorf("DAV:share-resource-uri contains %d hrefs, want exactly 1", len(hrefs))
+			continue
+		}
+		value := strictXMLText(hrefs[0])
+		canonical, ok := strictHTTPURL(value)
+		if !ok {
+			t.Notef("DAV:share-resource-uri profile uses a non-HTTP identifier; mount matching skipped")
+			continue
+		}
+		if canonical != expected {
+			continue
+		}
+		href := strictXMLText(strictXMLFirst(response, davNamespace, "href"))
+		if href == "" {
+			t.Errorf("matching share mount has an empty response href")
+			continue
+		}
+		validatedMount, validMount := sharingMountHref(t, "DAV:share-resource mount", home2, href)
+		if !validMount {
+			continue
+		}
+		if mount != "" {
+			t.Errorf("multiple mounts identify original resource %s", origPath)
+			continue
+		}
+		mount = validatedMount
+	}
+	return mount, nil
 }
 
 // csShareBody builds a CS:share POST body inviting href with the given mode
@@ -420,6 +655,64 @@ func csShareBody(shareeHref, commonName, mode string) []byte {
 		`</CS:set></CS:share>`)
 }
 
+func csInviteUserState(ctx context.Context, t *harness.T, cal, sharee string) (string, string, bool, error) {
+	_, resp, err := t.Fixtures.Propfind(ctx, cal, "0", false, `<CS:invite xmlns:CS="`+csNS+`"/>`)
+	if err != nil {
+		return "", "", false, err
+	}
+	if resp.Status != 207 {
+		return "", "", false, fmt.Errorf("CS:invite PROPFIND returned HTTP %d", resp.Status)
+	}
+	root, err := strictParseXML(resp.Body)
+	if err != nil {
+		return "", "", false, err
+	}
+	invite := strictXMLProperty(strictXMLResponse(root, cal), calendarserverNS, "invite", 200)
+	if invite == nil {
+		return "", "", false, nil
+	}
+	status, access, found := "", "", false
+	for _, candidate := range strictXMLChildren(invite, calendarserverNS, "user") {
+		hrefs := strictXMLChildren(candidate, davNamespace, "href")
+		if len(hrefs) != 1 {
+			t.Errorf("CS:invite user has %d hrefs, want exactly 1", len(hrefs))
+			continue
+		}
+		if !strictSameHref(strictXMLText(hrefs[0]), sharee) {
+			continue
+		}
+		if found {
+			t.Errorf("CS:invite contains duplicate user %s", sharee)
+			continue
+		}
+		found = true
+		for _, child := range candidate.Children {
+			if child.Name.Space != calendarserverNS {
+				continue
+			}
+			switch child.Name.Local {
+			case "invite-noresponse", "invite-accepted", "invite-declined", "invite-invalid":
+				if status != "" {
+					t.Errorf("CS:invite user %s has multiple status values", sharee)
+				}
+				status = child.Name.Local
+			}
+		}
+		accessNode := strictXMLFirst(candidate, calendarserverNS, "access")
+		accessValues := strictXMLChildren(accessNode, calendarserverNS, "read")
+		accessValues = append(accessValues, strictXMLChildren(accessNode, calendarserverNS, "read-write")...)
+		if len(accessValues) != 1 || len(accessNode.Children) != 1 {
+			t.Errorf("CS:invite user %s has an invalid CS:access shape", sharee)
+		} else {
+			access = accessValues[0].Name.Local
+		}
+	}
+	if found && status == "" {
+		t.Errorf("CS:invite user %s has no invitation status", sharee)
+	}
+	return status, access, found, nil
+}
+
 // registerSharing wires roadmap section 18 (sharing drafts). Cases are
 // added one roadmap test at a time; sharee-side cases skip without -user2.
 func registerSharing(r *harness.Runner) {
@@ -430,26 +723,71 @@ func registerSharing(r *harness.Runner) {
 				ID: "18.1-notification-url-on-principal", Group: "sharing-cs", Kind: harness.Positive,
 				Requires: []string{"calendarserver-sharing"}, RequiresFunc: csShareRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					principal := t.Feats.CurrentPrincipal
-					if principal == "" {
-						principal = "/"
+					principal := ownPrincipal(t)
+					options, err := t.Fixtures.Request(ctx, "OPTIONS", strings.TrimPrefix(principal, "/"), nil, nil)
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "sharing OPTIONS", options, 200)
+					if !strictHeaderToken(options.Headers, "DAV", "calendarserver-sharing") {
+						t.Errorf("sharing principal OPTIONS omitted DAV:calendarserver-sharing")
 					}
 					ms, resp, err := t.Fixtures.Propfind(ctx, strings.TrimPrefix(principal, "/"), "0", false,
 						`<CS:notification-URL xmlns:CS="`+csNS+`"/>`)
 					if err != nil {
 						return err
 					}
-					t.ExpectMultistatus(resp)
-					found := false
-					for i := range ms.Responses {
-						for _, ps := range ms.Responses[i].Propstats {
-							if strings.Contains(ps.Status, "200") && strings.Contains(ps.Prop.InnerXML, "notification-URL") && strings.Contains(ps.Prop.InnerXML, "href") {
-								found = true
-							}
+					strictExpectStatus(t, "notification-URL PROPFIND", resp, 207)
+					r := strictResponse(t, ms, principal, "notification-URL PROPFIND")
+					ps := strictPropstat(r, calendarserverNS, "notification-URL", 200)
+					if ps == nil {
+						if strictPropstat(r, calendarserverNS, "notification-URL", 404) != nil {
+							t.Notef("notification profile is not advertised for this principal")
+							return nil
 						}
+						t.Errorf("principal omitted CS:notification-URL or returned an invalid propstat")
+						return nil
 					}
-					if !found {
-						t.Errorf("principal does not expose CS:notification-URL with a href")
+					root, err := strictParseXML(resp.Body)
+					if err != nil {
+						t.Errorf("notification-URL PROPFIND returned malformed XML: %v", err)
+						return nil
+					}
+					property := strictXMLProperty(strictXMLResponse(root, principal), calendarserverNS, "notification-URL", 200)
+					hrefs := strictXMLChildren(property, davNamespace, "href")
+					if len(hrefs) != 1 {
+						t.Errorf("CS:notification-URL contains %d hrefs, want exactly 1", len(hrefs))
+						return nil
+					}
+					notificationURL := strictXMLText(hrefs[0])
+					if _, valid := strictHTTPURL(notificationURL); !valid {
+						t.Errorf("CS:notification-URL is not an absolute HTTP(S) URL: %q", notificationURL)
+						return nil
+					}
+					collectionResp, err := t.Fixtures.Request(ctx, "PROPFIND", notificationURL, propfindProps("<D:resourcetype/>"), map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "notification collection PROPFIND", collectionResp, 207)
+					collectionRoot, err := strictParseXML(collectionResp.Body)
+					if err != nil {
+						t.Errorf("notification collection returned malformed XML: %v", err)
+						return nil
+					}
+					resourcetype := strictXMLProperty(strictXMLResponse(collectionRoot, notificationURL), davNamespace, "resourcetype", 200)
+					if strictXMLFirst(resourcetype, davNamespace, "collection") == nil {
+						t.Errorf("notification-URL does not identify a DAV:collection")
+					}
+					singular := strictXMLFirst(resourcetype, calendarserverNS, "notification")
+					plural := strictXMLFirst(resourcetype, calendarserverNS, "notifications")
+					if singular == nil && plural == nil {
+						t.Errorf("notification collection lacks the CS:notification(s) resourcetype marker")
+					} else if singular != nil && plural != nil {
+						t.Notef("server exposes both sides of the CS:notification/CS:notifications specification conflict")
+					} else if singular != nil {
+						t.Notef("notification resourcetype profile: CS:notification")
+					} else {
+						t.Notef("notification resourcetype profile: CS:notifications")
 					}
 					return nil
 				},
@@ -469,31 +807,28 @@ func registerSharing(r *harness.Runner) {
 						}
 					}
 					if sharee == "" {
-						return nil
+						return sharingUnsupported("second user has no calendar user address or principal")
 					}
 					cal := mkCal(ctx, t, "cal-18-2", "VEVENT")
 					resp, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil)
 					if err != nil {
 						return err
 					}
+					strictNoteStatus(t, "CS:share POST", resp)
 					if resp.Status < 200 || resp.Status >= 300 {
-						t.Errorf("CS:share POST: status %d, want 2xx", resp.Status)
+						t.Errorf("CS:share POST returned HTTP %d, want success", resp.Status)
 						return nil
 					}
-					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false, `<CS:invite xmlns:CS="`+csNS+`"/>`)
+					status, access, found, err := csInviteUserState(ctx, t, cal, sharee)
 					if err != nil {
 						return err
 					}
-					invited := false
-					for i := range ms.Responses {
-						for _, ps := range ms.Responses[i].Propstats {
-							if strings.Contains(ps.Status, "200") && strings.Contains(ps.Prop.InnerXML, sharee) {
-								invited = true
-							}
-						}
-					}
-					if !invited {
+					if !found {
 						t.Errorf("CS:invite property does not list sharee %q", sharee)
+					} else if access != "read-write" {
+						t.Errorf("CS:invite access = %q, want read-write", access)
+					} else if status != "invite-noresponse" && status != "invite-accepted" {
+						t.Errorf("new CS:invite has unexpected status %q", status)
 					}
 					return nil
 				},
@@ -524,7 +859,7 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					if sharee == "" {
-						return nil
+						return sharingUnsupported("second user has no calendar user address or principal")
 					}
 					cal := mkCal(ctx, t, "cal-18-4", "VEVENT")
 					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
@@ -577,7 +912,7 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					if sharee == "" {
-						return nil
+						return sharingUnsupported("second user has no calendar user address or principal")
 					}
 					cal := mkCal(ctx, t, "cal-18-5", "VEVENT")
 					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
@@ -591,6 +926,7 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					if notifHref == "" {
+						t.Errorf("user2 notification collection has no required CS:invite-notification for %s", cal)
 						return nil
 					}
 					notifBody, err := inviteNotificationBody(ctx, t, notifHref)
@@ -598,21 +934,29 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					home2, err := user2CalendarHome(ctx, t)
-					if err != nil || home2 == "" {
+					if err != nil {
 						return err
 					}
-					if _, err := t.Client2.Do(ctx, client.Request{
+					if home2 == "" {
+						return sharingUnsupported("second user has no calendar home")
+					}
+					acceptResp, err := t.Client2.Do(ctx, client.Request{
 						Method: "POST",
 						Path:   home2,
-						Body:   csInviteReplyBody(inviteUID(notifBody), "/"+cal, "accept"),
-					}); err != nil {
+						Body:   csInviteReplyBody(sharee, inviteUID(notifBody), "/"+cal, "accept"),
+					})
+					if err != nil {
 						return err
+					}
+					if csSharedAsHref(t, acceptResp) == "" {
+						return nil
 					}
 					notif, err := ownerNotificationURL(ctx, t)
 					if err != nil {
 						return err
 					}
 					if notif == "" {
+						t.Notef("SHOULD: owner notification collection is unavailable for invite-reply observation")
 						return nil
 					}
 					// invite-reply is a resourcetype of the notification
@@ -623,9 +967,21 @@ func registerSharing(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(resp.Status, 207)
-					if !strings.Contains(normalizeWS(string(resp.Body)), "invite-reply") {
-						t.Errorf("owner notification collection has no CS:invite-reply resource after sharee accepted")
+					strictExpectStatus(t, "owner notification collection after accept", resp, 207)
+					root, err := strictParseXML(resp.Body)
+					if err != nil {
+						t.Errorf("owner notification collection returned malformed XML: %v", err)
+						return nil
+					}
+					found := false
+					for _, response := range strictXMLChildren(root, davNamespace, "response") {
+						resourcetype := strictXMLProperty(response, davNamespace, "resourcetype", 200)
+						if strictXMLFirst(resourcetype, calendarserverNS, "invite-reply") != nil {
+							found = true
+						}
+					}
+					if !found {
+						t.Notef("SHOULD: owner notification collection has no CS:invite-reply resource after sharee accepted")
 					}
 					return nil
 				},
@@ -639,7 +995,7 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					if sharee == "" {
-						return nil
+						return sharingUnsupported("second user has no calendar user address or principal")
 					}
 					cal := mkCal(ctx, t, "cal-18-6", "VEVENT")
 					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
@@ -650,6 +1006,7 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					if notifHref == "" {
+						t.Errorf("user2 notification collection has no required CS:invite-notification for %s", cal)
 						return nil
 					}
 					notifBody, err := inviteNotificationBody(ctx, t, notifHref)
@@ -657,46 +1014,75 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					home2, err := user2CalendarHome(ctx, t)
-					if err != nil || home2 == "" {
+					if err != nil {
 						return err
+					}
+					if home2 == "" {
+						return sharingUnsupported("second user has no calendar home")
 					}
 					resp, err := t.Client2.Do(ctx, client.Request{
 						Method: "POST",
 						Path:   home2,
-						Body:   csInviteReplyBody(inviteUID(notifBody), "/"+cal, "accept"),
+						Body:   csInviteReplyBody(sharee, inviteUID(notifBody), "/"+cal, "accept"),
 					})
 					if err != nil {
 						return err
 					}
-					if resp.Status < 200 || resp.Status >= 300 {
-						t.Errorf("CS:invite-reply accept POST: status %d, want 2xx", resp.Status)
+					sharedAs := csSharedAsHref(t, resp)
+					if sharedAs == "" {
 						return nil
 					}
-					// the shared collection must now appear in the sharee's home set
+					validatedSharedAs, ok := sharingMountHref(t, "CS:shared-as", home2, sharedAs)
+					if !ok {
+						return nil
+					}
+					sharedAs = validatedSharedAs
 					pf, err := t.Client2.Do(ctx, client.Request{
 						Method:  "PROPFIND",
 						Path:    home2,
-						Body:    dav.PropfindBody(false, "<D:resourcetype/>", "<D:displayname/>"),
+						Body:    dav.PropfindBody(false, "<D:resourcetype/>"),
 						Headers: map[string]string{"Depth": "1"},
 					})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(pf.Status, 207)
-					ms, perr := dav.ParseMultistatus(pf.Body)
-					if perr != nil {
-						t.Errorf("parse: %v", perr)
+					strictExpectStatus(t, "sharee home after accept", pf, 207)
+					root, err := strictParseXML(pf.Body)
+					if err != nil {
+						t.Errorf("sharee home returned malformed XML: %v", err)
 						return nil
 					}
-					mounted := false
-					for i := range ms.Responses {
-						p := ms.Responses[i].Prop()
-						if p != nil && p.HasResourcetype("calendar") && strings.TrimSpace(p.Displayname) == "cal-18-6" {
-							mounted = true
-						}
+					mount := strictXMLResponse(root, sharedAs)
+					if mount == nil {
+						t.Errorf("CS:shared-as href %s is absent from the sharee home", sharedAs)
+						return nil
 					}
-					if !mounted {
-						t.Errorf("shared collection cal-18-6 not mounted in sharee home set after accept")
+					resourcetype := strictXMLProperty(mount, davNamespace, "resourcetype", 200)
+					if strictXMLFirst(resourcetype, davNamespace, "calendar") == nil {
+						t.Errorf("CS:shared-as href %s is not a calendar collection", sharedAs)
+					}
+					transpResp, err := t.Client2.Do(ctx, client.Request{
+						Method:  "PROPFIND",
+						Path:    sharedAs,
+						Body:    dav.PropfindBody(false, `<C:schedule-calendar-transp xmlns:C="urn:ietf:params:xml:ns:caldav"/>`),
+						Headers: map[string]string{"Depth": "0"},
+					})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "accepted share transparency PROPFIND", transpResp, 207)
+					transpRoot, err := strictParseXML(transpResp.Body)
+					if err != nil {
+						t.Errorf("accepted share transparency response returned malformed XML: %v", err)
+					} else if transp := strictXMLProperty(strictXMLResponse(transpRoot, sharedAs), caldavNamespace, "schedule-calendar-transp", 200); transp == nil || strictXMLText(transp) != "transparent" {
+						t.Notef("SHOULD: newly accepted share did not set schedule-calendar-transp to transparent")
+					}
+					status, access, found, err := csInviteUserState(ctx, t, cal, sharee)
+					if err != nil {
+						return err
+					}
+					if !found || status != "invite-accepted" || access != "read-write" {
+						t.Errorf("owner invite after accept: found=%v status=%q access=%q", found, status, access)
 					}
 					return nil
 				},
@@ -710,7 +1096,7 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					if sharee == "" {
-						return nil
+						return sharingUnsupported("second user has no calendar user address or principal")
 					}
 					cal := mkCal(ctx, t, "cal-18-7", "VEVENT")
 					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
@@ -721,6 +1107,7 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					if notifHref == "" {
+						t.Errorf("user2 notification collection has no required CS:invite-notification for %s", cal)
 						return nil
 					}
 					notifBody, err := inviteNotificationBody(ctx, t, notifHref)
@@ -728,42 +1115,44 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					home2, err := user2CalendarHome(ctx, t)
-					if err != nil || home2 == "" {
+					if err != nil {
+						return err
+					}
+					if home2 == "" {
+						return sharingUnsupported("second user has no calendar home")
+					}
+					before, err := user2CalendarCollections(ctx, t, home2)
+					if err != nil {
 						return err
 					}
 					resp, err := t.Client2.Do(ctx, client.Request{
 						Method: "POST",
 						Path:   home2,
-						Body:   csInviteReplyBody(inviteUID(notifBody), "/"+cal, "decline"),
+						Body:   csInviteReplyBody(sharee, inviteUID(notifBody), "/"+cal, "decline"),
 					})
 					if err != nil {
 						return err
 					}
+					strictNoteStatus(t, "CS:invite-reply decline", resp)
 					if resp.Status < 200 || resp.Status >= 300 {
-						t.Errorf("CS:invite-reply decline POST: status %d, want 2xx", resp.Status)
+						t.Errorf("CS:invite-reply decline returned HTTP %d, want success", resp.Status)
 						return nil
 					}
-					pf, err := t.Client2.Do(ctx, client.Request{
-						Method:  "PROPFIND",
-						Path:    home2,
-						Body:    dav.PropfindBody(false, "<D:resourcetype/>", "<D:displayname/>"),
-						Headers: map[string]string{"Depth": "1"},
-					})
+					after, err := user2CalendarCollections(ctx, t, home2)
 					if err != nil {
 						return err
 					}
-					t.ExpectStatus(pf.Status, 207)
-					ms, perr := dav.ParseMultistatus(pf.Body)
-					if perr != nil {
-						t.Errorf("parse: %v", perr)
-						return nil
-					}
-					for i := range ms.Responses {
-						if p := ms.Responses[i].Prop(); p != nil && p.HasResourcetype("calendar") {
-							if strings.Contains(ms.Responses[i].Href, "cal-18-7") {
-								t.Errorf("declined share still mounted in sharee home: %s", ms.Responses[i].Href)
-							}
+					for href := range after {
+						if !before[href] {
+							t.Errorf("declined share created a new calendar mount: %s", href)
 						}
+					}
+					status, _, found, err := csInviteUserState(ctx, t, cal, sharee)
+					if err != nil {
+						return err
+					}
+					if !found || status != "invite-declined" {
+						t.Errorf("owner invite after decline: found=%v status=%q", found, status)
 					}
 					return nil
 				},
@@ -789,7 +1178,14 @@ func registerSharing(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 403, 409)
+					strictNon2xx(t, "CS:share by non-owner", resp)
+					_, _, found, err := csInviteUserState(ctx, t, cal, self)
+					if err != nil {
+						return err
+					}
+					if found {
+						t.Errorf("non-owner share created an invite for %s", self)
+					}
 					return nil
 				},
 			},
@@ -802,7 +1198,14 @@ func registerSharing(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 403, 409, 400)
+					strictNon2xx(t, "CS:share with unknown sharee", resp)
+					_, _, found, err := csInviteUserState(ctx, t, cal, "mailto:no-such-user@example.invalid")
+					if err != nil {
+						return err
+					}
+					if found {
+						t.Errorf("unknown sharee received an invite")
+					}
 					return nil
 				},
 			},
@@ -813,81 +1216,103 @@ func registerSharing(r *harness.Runner) {
 					evt := icalEvent("share-18-10@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "shared event")
 					// read-write sharee may PUT
 					calRW := mkCal(ctx, t, "cal-18-10-rw", "VEVENT")
-					mountRW, err := csInviteAcceptShare(ctx, t, calRW, "cal-18-10-rw", "read-write")
+					mountRW, err := csInviteAcceptShare(ctx, t, calRW, "read-write")
 					if err != nil {
 						return err
 					}
 					if mountRW != "" {
 						resp, err := t.Client2.Do(ctx, client.Request{
 							Method:  "PUT",
-							Path:    "/" + mountRW + "/e.ics",
+							Path:    mountRW + "/e.ics",
 							Body:    evt,
 							Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8"},
 						})
 						if err != nil {
 							return err
 						}
-						if resp.Status < 200 || resp.Status >= 300 {
-							t.Errorf("read-write sharee PUT into shared collection: status %d, want 2xx", resp.Status)
+						strictExpectStatus(t, "read-write sharee PUT into shared collection", resp, 200, 201, 204)
+						ownerGet, err := t.Fixtures.GET(ctx, calRW+"/e.ics")
+						if err != nil {
+							return err
+						}
+						strictExpectStatus(t, "owner copy after read-write sharee PUT", ownerGet, 200)
+						if !ical.EqualUnordered(ownerGet.Body, evt) {
+							t.Errorf("read-write sharee PUT did not update the owner's calendar data")
 						}
 					}
 					// read-only sharee PUT must be refused
 					calRO := mkCal(ctx, t, "cal-18-10-ro", "VEVENT")
-					mountRO, err := csInviteAcceptShare(ctx, t, calRO, "cal-18-10-ro", "read")
+					mountRO, err := csInviteAcceptShare(ctx, t, calRO, "read")
 					if err != nil {
 						return err
 					}
 					if mountRO != "" {
 						resp, err := t.Client2.Do(ctx, client.Request{
 							Method:  "PUT",
-							Path:    "/" + mountRO + "/e.ics",
+							Path:    mountRO + "/e.ics",
 							Body:    evt,
 							Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8"},
 						})
 						if err != nil {
 							return err
 						}
-						if resp.Status == 201 || resp.Status == 200 || resp.Status == 204 {
-							t.Errorf("read-only sharee PUT into shared collection accepted with %d, want 403", resp.Status)
+						strictNon2xx(t, "read-only sharee PUT into shared collection", resp)
+						ownerGet, err := t.Fixtures.GET(ctx, calRO+"/e.ics")
+						if err != nil {
+							return err
 						}
+						t.ExpectStatus(ownerGet.Status, 404)
 					}
 					return nil
 				},
 			},
 			{
-				ID: "18.11-sharee-delete-mount-share-intact", Group: "sharing-cs", Kind: harness.Negative,
+				ID: "18.11-sharee-delete-mount-share-intact", Group: "sharing-cs", Kind: harness.Positive,
 				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-18-11", "VEVENT")
-					mount, err := csInviteAcceptShare(ctx, t, cal, "cal-18-11", "read-write")
+					original := icalEvent("share-18-11@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "owner data")
+					obj := cal + "/original.ics"
+					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", original); err != nil {
+						return err
+					}
+					mount, err := csInviteAcceptShare(ctx, t, cal, "read-write")
 					if err != nil {
 						return err
 					}
 					if mount == "" {
 						return nil
 					}
-					del, err := t.Client2.Do(ctx, client.Request{Method: "DELETE", Path: "/" + mount})
+					del, err := t.Client2.Do(ctx, client.Request{Method: "DELETE", Path: mount})
 					if err != nil {
 						return err
 					}
 					if del.Status != 204 && del.Status != 200 {
 						t.Errorf("sharee DELETE of mount: status %d, want 204/200", del.Status)
 					}
-					// the share must still be listed for the owner
-					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false, `<CS:invite xmlns:CS="`+csNS+`"/>`)
+					sharee, err := user2Mailto(ctx, t)
 					if err != nil {
 						return err
 					}
-					still := false
-					for i := range ms.Responses {
-						for _, ps := range ms.Responses[i].Propstats {
-							if strings.Contains(ps.Status, "200") && strings.Contains(ps.Prop.InnerXML, "href") {
-								still = true
-							}
-						}
+					status, access, found, err := csInviteUserState(ctx, t, cal, sharee)
+					if err != nil {
+						return err
 					}
-					if !still {
+					if !found {
 						t.Errorf("share disappeared from owner's CS:invite after sharee deleted the mount")
+					} else {
+						t.Notef("owner invite status after sharee mount DELETE: %s", status)
+					}
+					if access != "read-write" {
+						t.Errorf("owner invite access after mount DELETE = %q, want read-write", access)
+					}
+					get, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "owner object after sharee mount DELETE", get, 200)
+					if !ical.EqualUnordered(get.Body, original) {
+						t.Errorf("sharee mount DELETE changed the owner's calendar data")
 					}
 					return nil
 				},
@@ -906,34 +1331,38 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					if sharee == "" {
-						return nil
+						return sharingUnsupported("second user has no calendar user address or principal")
 					}
 					cal := mkCal(ctx, t, "cal-18-12", "VEVENT")
-					resp, err := t.Fixtures.Request(ctx, "POST", cal, davShareBody(sharee, "read"), nil)
+					ok, err := davShareResource(ctx, t, cal, sharee, "read")
+					if err != nil || !ok {
+						return err
+					}
+					status, access, found, err := davShareeState(ctx, t, cal, sharee)
 					if err != nil {
 						return err
 					}
-					if resp.Status < 200 || resp.Status >= 300 {
-						t.Errorf("DAV:share-resource POST: status %d, want 2xx", resp.Status)
+					if !found {
+						t.Errorf("DAV:invite omitted new sharee %s", sharee)
 						return nil
 					}
-					home2, err := user2CalendarHome(ctx, t)
-					if err != nil || home2 == "" {
-						return err
+					if access != "read" {
+						t.Errorf("sharee access = %q, want read", access)
 					}
-					pf, err := t.Client2.Do(ctx, client.Request{
-						Method:  "PROPFIND",
-						Path:    home2,
-						Body:    dav.PropfindBody(false, "<D:resourcetype/>", "<D:share-resource-uri/>"),
-						Headers: map[string]string{"Depth": "1"},
-					})
-					if err != nil {
-						return err
-					}
-					t.ExpectStatus(pf.Status, 207)
-					folded := normalizeWS(string(pf.Body))
-					if !strings.Contains(folded, "share-resource-uri") || !strings.Contains(folded, cal) {
-						t.Errorf("sharee mount does not show DAV:share-resource-uri pointing at /%s", cal)
+					switch status {
+					case "invite-noresponse":
+						t.Notef("server uses the invitation profile; mount creation requires the accept flow in roadmap 19l.6")
+						return nil
+					case "invite-accepted":
+						mount, err := davFindMount(ctx, t, cal)
+						if err != nil {
+							return err
+						}
+						if mount == "" {
+							t.Errorf("accepted share has no mount identifying %s", cal)
+						}
+					default:
+						t.Errorf("new share has unexpected invitation status %q", status)
 					}
 					return nil
 				},
@@ -947,30 +1376,47 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					if sharee == "" {
-						return nil
+						return sharingUnsupported("second user has no calendar user address or principal")
 					}
 					cal := mkCal(ctx, t, "cal-18-13", "VEVENT")
-					if _, err := t.Fixtures.Request(ctx, "POST", cal, davShareBody(sharee, "read-write"), nil); err != nil {
+					ok, err := davShareResource(ctx, t, cal, sharee, "read-write")
+					if err != nil || !ok {
 						return err
+					}
+					status, access, found, err := davShareeState(ctx, t, cal, sharee)
+					if err != nil {
+						return err
+					}
+					if !found || access != "read-write" {
+						t.Errorf("DAV:invite sharee found=%v access=%q, want read-write", found, access)
+					}
+					if status == "invite-noresponse" {
+						t.Notef("server uses the invitation profile; write access begins after the accept flow in roadmap 19l.6")
+						return nil
+					}
+					if status != "invite-accepted" {
+						t.Errorf("new read-write share has unexpected invitation status %q", status)
+						return nil
 					}
 					mount, err := davFindMount(ctx, t, cal)
 					if err != nil {
 						return err
 					}
 					if mount == "" {
+						t.Errorf("accepted read-write share has no mount identifying %s", cal)
 						return nil
 					}
 					evt := icalEvent("share-18-13@caldavtest.local", "20260601T100000Z", "20260601T110000Z", "via mount")
 					resp, err := t.Client2.Do(ctx, client.Request{
 						Method:  "PUT",
-						Path:    "/" + mount + "/e.ics",
+						Path:    mount + "/e.ics",
 						Body:    evt,
 						Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8"},
 					})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 200, 201, 204)
+					strictExpectStatus(t, "read-write sharee PUT", resp, 200, 201, 204)
 					return nil
 				},
 			},
@@ -983,40 +1429,52 @@ func registerSharing(r *harness.Runner) {
 						return err
 					}
 					if sharee == "" {
-						return nil
+						return sharingUnsupported("second user has no calendar user address or principal")
 					}
 					cal := mkCal(ctx, t, "cal-18-14", "VEVENT")
-					if _, err := t.Fixtures.Request(ctx, "POST", cal, davShareBody(sharee, "read-write"), nil); err != nil {
+					ok, err := davShareResource(ctx, t, cal, sharee, "read-write")
+					if err != nil || !ok {
 						return err
 					}
-					mount, err := davFindMount(ctx, t, cal)
+					status, _, found, err := davShareeState(ctx, t, cal, sharee)
 					if err != nil {
 						return err
+					}
+					if !found {
+						t.Errorf("DAV:invite omitted sharee before revocation")
+					}
+					mount := ""
+					if status == "invite-accepted" {
+						mount, err = davFindMount(ctx, t, cal)
+						if err != nil {
+							return err
+						}
+					}
+					ok, err = davShareResource(ctx, t, cal, sharee, "no-access")
+					if err != nil || !ok {
+						return err
+					}
+					_, _, found, err = davShareeState(ctx, t, cal, sharee)
+					if err != nil {
+						return err
+					}
+					if found {
+						t.Errorf("revoked sharee remains in DAV:invite")
 					}
 					if mount == "" {
+						t.Notef("no instant mount was available for post-revocation access testing")
 						return nil
 					}
-					// revoke
-					resp, err := t.Fixtures.Request(ctx, "POST", cal, davShareBody(sharee, "no-access"), nil)
+					g, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: mount})
 					if err != nil {
 						return err
 					}
-					if resp.Status < 200 || resp.Status >= 300 {
-						t.Errorf("DAV:share-resource no-access POST: status %d, want 2xx", resp.Status)
-						return nil
-					}
-					g, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: "/" + mount})
-					if err != nil {
-						return err
-					}
-					if g.Status == 200 || g.Status == 207 {
-						t.Errorf("sharee still has access after no-access revocation: status %d", g.Status)
-					}
+					strictExpectNeedPrivileges(t, "GET after no-access revocation", g)
 					return nil
 				},
 			},
 			{
-				ID: "18.15-share-resource-malformed-400", Group: "sharing-dav", Kind: harness.Negative,
+				ID: "18.15-share-resource-malformed", Group: "sharing-dav", Kind: harness.Negative,
 				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return davShareRequired(f) && calRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-18-15", "VEVENT")
@@ -1024,12 +1482,31 @@ func registerSharing(r *harness.Runner) {
 						[]byte("not xml"),
 						[]byte(`<?xml version="1.0"?><D:share-resource xmlns:D="DAV:"><D:sharee>`),
 					} {
-						resp, err := t.Fixtures.Request(ctx, "POST", cal, body, nil)
+						resp, err := t.Fixtures.Request(ctx, "POST", cal, body, map[string]string{"Content-Type": "application/davsharing+xml; charset=utf-8"})
 						if err != nil {
 							return err
 						}
-						if resp.Status != 400 && resp.Status != 403 {
-							t.Errorf("variant %d: status %d, want 400/403", i, resp.Status)
+						strictNon2xx(t, fmt.Sprintf("malformed share-resource variant %d", i), resp)
+						_, propResp, err := t.Fixtures.Propfind(ctx, cal, "0", false, "<D:invite/>")
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, "share-state after malformed share-resource", propResp, 207) {
+							continue
+						}
+						root, xmlErr := strictParseXML(propResp.Body)
+						if xmlErr != nil {
+							t.Errorf("share-state PROPFIND returned malformed XML: %v", xmlErr)
+							continue
+						}
+						response := strictXMLResponse(root, cal)
+						if response == nil {
+							t.Errorf("share-state PROPFIND omitted %s", cal)
+							continue
+						}
+						invite := strictXMLProperty(response, davNamespace, "invite", 200)
+						if len(strictXMLChildren(invite, davNamespace, "sharee")) != 0 {
+							t.Errorf("malformed share-resource variant %d created a DAV:invite sharee", i)
 						}
 					}
 					return nil

@@ -68,6 +68,9 @@ type strictSchedulingFake struct {
 	ignoreAgentOnRemoval     bool
 	movePreservesSource      bool
 	deletePreservesSource    bool
+	allowedChangesModel      bool
+	rejectAllowedChange      string
+	dropAllowedChange        string
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
@@ -192,9 +195,21 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			storedPayload, _ = strictForceSendRewrite(storedPayload, true)
 		}
 		previous, exists := f.objects[path]
+		username, _, _ := r.BasicAuth()
+		if f.allowedChangesModel && exists && username == "alice" {
+			probeName := strictAllowedChangeProbeName(path)
+			if probeName == f.rejectAllowedChange {
+				f.rejected++
+				strictSchedulingWritePutError(w, strictDefaultCalendarPrecondition{space: caldavNamespace, local: "allowed-attendee-scheduling-object-change"})
+				return
+			}
+			if probeName == f.dropAllowedChange {
+				w.WriteHeader(204)
+				return
+			}
+		}
 		changed := !exists || !strictForceSendSemanticEqual(previous, storedPayload)
 		f.objects[path] = storedPayload
-		username, _, _ := r.BasicAuth()
 		organizerMatch := false
 		organizerServer := false
 		for _, organizer := range strictICalProperties(storedPayload, "ORGANIZER") {
@@ -494,6 +509,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	registerStrictScheduling(runner)
 	registerStrictForceSend(runner)
 	registerStrictScheduleReply(runner)
+	registerStrictAllowedChanges(runner)
 	registerStrictRecurrence(runner)
 	registerStrictLimits(runner)
 	runner.RunSelected(context.Background(), []string{id})

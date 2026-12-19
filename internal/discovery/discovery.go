@@ -19,8 +19,8 @@ type CollectionInfo struct {
 }
 
 type Features struct {
-	DAVTokens              map[string]bool
-	Allow                  map[string]bool
+	DAVTokens map[string]bool
+	Allow     map[string]bool
 	// DavBase is the server path that serves the DAV root: the
 	// well-known redirect target when one exists (RFC 5785), else "/".
 	DavBase                string

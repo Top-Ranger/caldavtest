@@ -393,6 +393,7 @@ func strictVerifyDefaultCalendarDelivery(ctx context.Context, t *harness.T) (boo
 
 type strictICalProperty struct {
 	Component  string
+	Instance   int
 	Value      string
 	Parameters map[string]string
 }
@@ -420,10 +421,12 @@ func strictICalSplitUnquoted(value string, separator byte) []string {
 func strictICalProperties(body []byte, wanted string) []strictICalProperty {
 	var properties []strictICalProperty
 	component := ""
+	instance := 0
 	for _, line := range ical.Unfold(string(body)) {
 		upper := strings.ToUpper(strings.TrimSpace(line))
 		if strings.HasPrefix(upper, "BEGIN:") {
 			component = strings.TrimSpace(line[len("BEGIN:"):])
+			instance++
 			continue
 		}
 		if strings.HasPrefix(upper, "END:") {
@@ -438,7 +441,7 @@ func strictICalProperties(body []byte, wanted string) []strictICalProperty {
 		if !strings.EqualFold(nameAndParameters[0], wanted) {
 			continue
 		}
-		property := strictICalProperty{Component: component, Value: strings.Join(parts[1:], ":"), Parameters: map[string]string{}}
+		property := strictICalProperty{Component: component, Instance: instance, Value: strings.Join(parts[1:], ":"), Parameters: map[string]string{}}
 		for _, parameter := range nameAndParameters[1:] {
 			name, value, ok := strings.Cut(parameter, "=")
 			if ok {

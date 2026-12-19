@@ -48,6 +48,8 @@ type strictSchedulingFake struct {
 	suppressDelivery        bool
 	rejected                int
 	acceptSchedulingInvalid bool
+	maxAttendees            int
+	includeLimitAllprop     bool
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
@@ -117,6 +119,22 @@ func strictSchedulingPayloadPrecondition(body []byte) strictDefaultCalendarPreco
 	return strictDefaultCalendarPrecondition{}
 }
 
+func strictSchedulingAttendeeLimitPrecondition(body []byte, limit int) strictDefaultCalendarPrecondition {
+	if limit <= 0 {
+		return strictDefaultCalendarPrecondition{}
+	}
+	counts := map[int]int{}
+	for _, attendee := range strictICalProperties(body, "ATTENDEE") {
+		counts[attendee.Instance]++
+	}
+	for _, count := range counts {
+		if count > limit {
+			return strictDefaultCalendarPrecondition{space: caldavNamespace, local: "max-attendees-per-instance"}
+		}
+	}
+	return strictDefaultCalendarPrecondition{}
+}
+
 func strictSchedulingWritePutError(w http.ResponseWriter, precondition strictDefaultCalendarPrecondition) {
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	w.WriteHeader(403)
@@ -134,6 +152,11 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	case "PUT":
 		payload, _ := io.ReadAll(r.Body)
 		if precondition := strictSchedulingPayloadPrecondition(payload); precondition.local != "" && !f.acceptSchedulingInvalid {
+			f.rejected++
+			strictSchedulingWritePutError(w, precondition)
+			return
+		}
+		if precondition := strictSchedulingAttendeeLimitPrecondition(payload, f.maxAttendees); precondition.local != "" {
 			f.rejected++
 			strictSchedulingWritePutError(w, precondition)
 			return
@@ -192,6 +215,21 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			_, _ = fmt.Fprintf(w, `</C:schedule-default-calendar-URL></D:prop><D:status>HTTP/1.1 %d Status</D:status></D:propstat></D:response></D:multistatus>`, code)
 			return
 		}
+		explicitLimit := strings.Contains(string(payload), "max-attendees-per-instance")
+		allpropLimit := f.includeLimitAllprop && strings.Contains(string(payload), "allprop")
+		if f.calendars[path] && (explicitLimit || allpropLimit) {
+			code := 404
+			if f.maxAttendees != 0 {
+				code = 200
+			}
+			w.WriteHeader(207)
+			_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href> %s </D:href><D:propstat><D:prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat><D:propstat><D:prop><C:max-attendees-per-instance>`, path)
+			if code == 200 {
+				_, _ = fmt.Fprintf(w, `%d`, f.maxAttendees)
+			}
+			_, _ = fmt.Fprintf(w, `</C:max-attendees-per-instance></D:prop><D:status>HTTP/1.1 %d Status</D:status></D:propstat></D:response></D:multistatus>`, code)
+			return
+		}
 		home := path == "/calendars" || path == "/calendars/bob"
 		if !home && !f.calendars[path] && f.objects[path] == nil {
 			w.WriteHeader(404)
@@ -227,6 +265,12 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	case "PROPPATCH":
 		f.patches++
 		payload, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(payload), "max-attendees-per-instance") {
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(207)
+			_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href> %s </D:href><D:propstat><D:prop><C:max-attendees-per-instance/></D:prop><D:status>HTTP/1.1 403 Forbidden</D:status><D:error><D:cannot-modify-protected-property/></D:error></D:propstat></D:response></D:multistatus>`, path)
+			return
+		}
 		var patch strictSchedulingFakePatch
 		if err := xml.Unmarshal(payload, &patch); err != nil {
 			w.WriteHeader(400)
@@ -331,6 +375,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	}
 	runner := harness.New(options)
 	registerStrictScheduling(runner)
+	registerStrictLimits(runner)
 	runner.RunSelected(context.Background(), []string{id})
 	return fake, results.Snapshot()
 }

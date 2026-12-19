@@ -297,7 +297,6 @@ full DeltaV compliance or invent expectations for unadvertised packages.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19d.5 | P | RFC 4791 §5.2.9/§5.3.2.1: `max-attendees-per-instance` boundary | Exactly the advertised limit succeeds; the property is protected and has a positive integer value |
 | 19d.6 | N | RFC 4791 §5.2.9/§5.3.2.1: attendees above `max-attendees-per-instance` | 403/409 with `max-attendees-per-instance` under RFC 4791 §1.3; no object or scheduling message is created |
 | 19d.8 | P | RFC 4791 §7.3/§9.8: floating DATE-TIME filtering with request timezone and calendar-timezone fallback | UTC results are identical to explicitly zoned equivalents and follow the required timezone precedence |
 | 19d.9 | P | RFC 4791 §9.6.7/§9.7.3/§9.7.4: `limit-freebusy-set`, `param-filter`, and `is-not-defined` | Exact matching hrefs and truncated FREEBUSY periods are returned; absent parameters/properties match only when requested |

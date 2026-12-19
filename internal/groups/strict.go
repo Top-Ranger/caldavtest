@@ -514,6 +514,34 @@ func strictXMLProperty(response *strictXMLNode, space, local string, code int) *
 	return nil
 }
 
+func strictPrincipalMatchResponse(t *harness.T, label, path string, body []byte) *strictXMLNode {
+	root, err := strictParseXML(body)
+	if err != nil {
+		t.Errorf("%s: malformed principal-match response: %v", label, err)
+		return nil
+	}
+	if root.Name.Space != davNamespace || root.Name.Local != "multistatus" {
+		t.Errorf("%s: response root = {%s}%s, want DAV:multistatus", label, root.Name.Space, root.Name.Local)
+		return nil
+	}
+	responses := strictXMLChildren(root, davNamespace, "response")
+	if len(responses) != 1 {
+		t.Errorf("%s: principal-match returned %d responses, want exactly 1", label, len(responses))
+		return nil
+	}
+	response := responses[0]
+	href := strictXMLText(strictXMLFirst(response, davNamespace, "href"))
+	if href == "" || !strictSameHref(href, path) {
+		t.Errorf("%s: response href = %q, want %q", label, href, path)
+		return nil
+	}
+	if strictXMLProperty(response, davNamespace, "resourcetype", 200) == nil {
+		t.Errorf("%s: missing 200 propstat for requested DAV:resourcetype", label)
+		return nil
+	}
+	return response
+}
+
 func strictExpectACLOrder(t *harness.T, label string, body []byte, want ...string) {
 	root, err := strictParseXML(body)
 	if err != nil {

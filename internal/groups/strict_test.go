@@ -311,6 +311,32 @@ func strictHTTPURLCanonical(a, b string) bool {
 	return aok && bok && ac == bc
 }
 
+func TestStrictPrincipalMatchResponse(t *testing.T) {
+	valid := `<D:multistatus xmlns:D="DAV:"><D:response><D:href>https://example.test/col/owned.txt</D:href><D:propstat><D:prop><D:resourcetype/></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`
+	for _, probe := range []struct {
+		name       string
+		body       string
+		wantStatus harness.Status
+	}{
+		{name: "absolute member href", body: valid, wantStatus: harness.StatusPass},
+		{name: "wrong member", body: strings.Replace(valid, "owned.txt", "other.txt", 1), wantStatus: harness.StatusFail},
+		{name: "extra response", body: strings.Replace(valid, "</D:multistatus>", `<D:response><D:href>/other</D:href></D:response></D:multistatus>`, 1), wantStatus: harness.StatusFail},
+		{name: "collection root returned", body: strings.Replace(valid, "/col/owned.txt", "/col/", 1), wantStatus: harness.StatusFail},
+		{name: "missing requested property", body: strings.ReplaceAll(valid, "resourcetype", "displayname"), wantStatus: harness.StatusFail},
+		{name: "wrong root", body: strings.ReplaceAll(valid, "multistatus", "response"), wantStatus: harness.StatusFail},
+		{name: "malformed XML", body: `<D:multistatus xmlns:D="DAV:">`, wantStatus: harness.StatusFail},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			result := runStrictHelper(t, func(ht *harness.T) {
+				strictPrincipalMatchResponse(ht, "test principal-match", "/col/owned.txt", []byte(probe.body))
+			})
+			if result.Status != probe.wantStatus {
+				t.Fatalf("result = %+v, want %s", result, probe.wantStatus)
+			}
+		})
+	}
+}
+
 func TestStrictExpectPrincipalSearchPropertySet(t *testing.T) {
 	valid := []byte(`<D:principal-search-property-set xmlns:D="DAV:"><D:principal-search-property><D:prop><D:displayname/></D:prop><D:description xml:lang="en">Name</D:description></D:principal-search-property></D:principal-search-property-set>`)
 	if got := runStrictHelper(t, func(ht *harness.T) {

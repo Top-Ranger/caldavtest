@@ -200,7 +200,7 @@ levels) are out of scope. Sharee-side cases need a second account
 
 The feature audit compared every normative reference in `README.md` with the
 case IDs **and request/assertion bodies** in `internal/groups/`, not just with
-`docs/FEATURES.md`. The 405 existing cases remain documented in
+`docs/FEATURES.md`. The 406 existing cases remain documented in
 `docs/FEATURES.md`; this section is the unimplemented backlog. Thirty-one
 `(tighten …)` rows and two reclassification/replacement rows were implemented
 in those existing cases and removed here. The other 29 direct-audit rows were
@@ -275,7 +275,7 @@ violation per fixture.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19c.1 | P | RFC 3744 §9.3: `principal-match` with `self` and with `principal-property` such as `DAV:owner`, including requested return properties | 207 with exactly the matching principals/resources and requested props; non-matches are absent |
+| 19c.1 | P | RFC 3744 §9.3: `principal-match` with `self`, including requested return properties | `principal-property` with `DAV:owner` is implemented in 3.23. Still verify principals and groups matching the current user across the target collection's members at any depth; 207 must contain every match with requested props and no non-matches. Depth 0 does not limit the member search to the target resource |
 | 19c.2 | N | RFC 3744 §9.3/§9.4/§9.5: `principal-match`, `principal-property-search`, and `principal-search-property-set` with Depth other than 0 | 400 for each report; no search or property-set discovery is performed |
 | 19c.3 | P | RFC 3744 §9.4/§9.4.1: multiple `property-search` elements, `apply-to-principal-collection-set`, mixed-content matching, and requested properties | Criteria are ANDed and each contiguous character sequence is matched independently; exact matching, substring/prefix matching, and case sensitivity are server-defined, so fixtures use discovered searchable properties and unique full values; unsupported search properties simply do not match; inaccessible requested properties may have a 403 propstat |
 | 19c.5 | P | RFC 3744 §6: aggregated and inherited ACE evaluation matrix | Direct grant/deny ordering is implemented in 3.14. Still cover aggregated and inherited privileges in both orders: a grant completed before a later deny succeeds; a matching deny encountered before all required privileges are granted denies; results match the ordered effective ACL exactly |

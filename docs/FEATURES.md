@@ -456,6 +456,7 @@ and sabre/dav ≥ 1.7.2).
 | 3.17 | N | Second user `PUT` into a collection after an explicit write deny; verify `need-privileges` or existence-hiding 404 and no created resource | 403 with resource href and lacking privilege, or 404 | `3.17-need-privileges` |
 | 3.18 | P | `ACL REPORT` `DAV:acl` shows `inherited` ACEs from parent collections | 207 | `3.18-inherited-aces-visible` |
 | 3.21 | P | ACE with pseudo-principals `DAV:all` / `DAV:authenticated` / `DAV:unauthenticated` applies as expected | per grant | `3.21-pseudo-principals` |
+| 3.23 | P | `principal-match` with `principal-property` `DAV:owner` on an isolated collection containing one child whose owner is verified as the current principal | 207 with exactly that child, not the collection root or non-matches, and the requested `resourcetype` | `3.23-principal-match-owner` |
 
 ## 17. Operational & practical HTTP surface (beyond the RFCs — each runs only if detected)
 

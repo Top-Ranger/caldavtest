@@ -2,11 +2,13 @@ package groups
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
 )
 
@@ -559,6 +561,46 @@ func registerACL(r *harness.Runner) {
 					if !strings.Contains(string(resp.Body), "read") {
 						t.Errorf("user B current-user-privilege-set lacks read after grant")
 					}
+					return nil
+				},
+			},
+			{
+				ID: "3.23-principal-match-owner", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: aclRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-3-23")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					owned := col + "/owned.txt"
+					if err := putText(ctx, t, owned, "owned"); err != nil {
+						return err
+					}
+					ownerResp, err := t.Fixtures.Request(ctx, "PROPFIND", owned, propfindProps("<D:owner/>"), map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					if !strictExpectStatus(t, "principal-match owner fixture", ownerResp, 207) {
+						return nil
+					}
+					root, err := strictParseXML(ownerResp.Body)
+					if err != nil {
+						t.Errorf("principal-match owner fixture: malformed PROPFIND response: %v", err)
+						return nil
+					}
+					owner := strictXMLProperty(strictXMLResponse(root, owned), davNamespace, "owner", 200)
+					if owner == nil || !strictHrefSetContains(strictXMLHrefs(owner), ownPrincipal(t)) {
+						return fmt.Errorf("fixture DAV:owner does not directly identify the current principal: %w", fixtures.ErrUnsupported)
+					}
+					body := []byte(`<?xml version="1.0" encoding="utf-8"?><D:principal-match xmlns:D="DAV:"><D:principal-property><D:owner/></D:principal-property><D:prop><D:resourcetype/></D:prop></D:principal-match>`)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", col, body, map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					if !strictExpectStatus(t, "principal-match DAV:owner", resp, 207) {
+						return nil
+					}
+					strictPrincipalMatchResponse(t, "principal-match DAV:owner", owned, resp.Body)
 					return nil
 				},
 			},

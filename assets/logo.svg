@@ -1,25 +1,61 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
-  <ellipse cx="120" cy="150" rx="62" ry="58" fill="#6fc7de"/>
-  <ellipse cx="120" cy="168" rx="38" ry="34" fill="#c9ecf5"/>
-  <circle cx="78" cy="70" r="14" fill="#6fc7de"/>
-  <circle cx="162" cy="70" r="14" fill="#6fc7de"/>
-  <circle cx="120" cy="95" r="48" fill="#6fc7de"/>
-  <circle cx="103" cy="88" r="9" fill="#ffffff"/>
-  <circle cx="137" cy="88" r="9" fill="#ffffff"/>
-  <circle cx="105" cy="90" r="4" fill="#222222"/>
-  <circle cx="139" cy="90" r="4" fill="#222222"/>
-  <ellipse cx="120" cy="106" rx="7" ry="5" fill="#3a6b78"/>
-  <rect x="110" y="115" width="9" height="13" rx="2" fill="#ffffff" stroke="#d0d0d0"/>
-  <rect x="121" y="115" width="9" height="13" rx="2" fill="#ffffff" stroke="#d0d0d0"/>
-  <ellipse cx="60" cy="142" rx="12" ry="20" fill="#6fc7de" transform="rotate(20 60 142)"/>
-  <ellipse cx="180" cy="142" rx="12" ry="20" fill="#6fc7de" transform="rotate(-20 180 142)"/>
-  <ellipse cx="92" cy="205" rx="18" ry="9" fill="#5ab5cc"/>
-  <ellipse cx="148" cy="205" rx="18" ry="9" fill="#5ab5cc"/>
-  <g transform="translate(120 160)">
-    <rect x="-27" y="-22" width="54" height="46" rx="6" fill="#ffffff" stroke="#3a6b78" stroke-width="3"/>
-    <path d="M-27 -16 a6 6 0 0 1 6 -6 h42 a6 6 0 0 1 6 6 v6 h-54 z" fill="#e05555"/>
-    <rect x="-15" y="-28" width="6" height="11" rx="3" fill="#3a6b78"/>
-    <rect x="9" y="-28" width="6" height="11" rx="3" fill="#3a6b78"/>
-    <path d="M-13 4 l8 8 l17 -17" stroke="#4caf7d" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Go gopher body: lighter cyan closer to traditional gopher depiction -->
+  <ellipse cx="120" cy="148" rx="54" ry="48" fill="#5DC9E2"/>
+  <ellipse cx="120" cy="164" rx="30" ry="26" fill="#D4F0F8"/>
+  
+  <!-- Ears -->
+  <circle cx="86" cy="68" r="11" fill="#5DC9E2"/>
+  <circle cx="154" cy="68" r="11" fill="#5DC9E2"/>
+  <circle cx="86" cy="68" r="5" fill="#3AB5D4"/>
+  <circle cx="154" cy="68" r="5" fill="#3AB5D4"/>
+  
+  <!-- Head -->
+  <ellipse cx="120" cy="93" rx="44" ry="40" fill="#5DC9E2"/>
+  
+  <!-- Eyes: simple black dots -->
+  <circle cx="102" cy="86" r="5" fill="#1A1A1A"/>
+  <circle cx="138" cy="86" r="5" fill="#1A1A1A"/>
+  
+  <!-- Nose -->
+  <ellipse cx="120" cy="100" rx="6" ry="4" fill="#2A7A8C"/>
+  
+  <!-- Iconic large buck teeth -->
+  <rect x="107" y="110" width="12" height="20" rx="2" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="1"/>
+  <rect x="121" y="110" width="12" height="20" rx="2" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="1"/>
+  
+  <!-- Feet -->
+  <ellipse cx="98" cy="200" rx="14" ry="7" fill="#3AB5D4"/>
+  <ellipse cx="142" cy="200" rx="14" ry="7" fill="#3AB5D4"/>
+  
+  <!-- Clipboard with CalDAV/CardDAV/WebDAV test checklist -->
+  <g transform="translate(120 176)">
+    <rect x="-46" y="-30" width="92" height="62" rx="5" fill="#FFFFFF" stroke="#2C3E50" stroke-width="3"/>
+    <rect x="-14" y="-38" width="28" height="12" rx="3" fill="#2C3E50"/>
+    <rect x="-9" y="-35" width="18" height="6" rx="2" fill="#5D6D7E"/>
+    
+    <!-- Row 1: CalDAV - PASS -->
+    <rect x="-38" y="-20" width="14" height="14" rx="3" fill="#27AE60"/>
+    <path d="M-34 -13 l3 3 l7 -7" stroke="#FFFFFF" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="-18" y="-19" width="16" height="14" rx="2" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.5"/>
+    <rect x="-18" y="-19" width="16" height="5" rx="2" fill="#E74C3C"/>
+    <rect x="-15" y="-11" width="3" height="3" fill="#7F8C8D"/>
+    <rect x="-10" y="-11" width="3" height="3" fill="#7F8C8D"/>
+    <rect x="-5" y="-11" width="3" height="3" fill="#7F8C8D"/>
+    
+    <!-- Row 2: CardDAV - FAIL -->
+    <rect x="-38" y="-2" width="14" height="14" rx="3" fill="#E74C3C"/>
+    <path d="M-34 2 l6 6 M-28 2 l-6 6" stroke="#FFFFFF" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <rect x="-18" y="-1" width="16" height="14" rx="2" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.5"/>
+    <circle cx="-10" cy="3" r="3" fill="#7F8C8D"/>
+    <path d="M -15 10 Q -10 6 -5 10" stroke="#7F8C8D" stroke-width="1.5" fill="none"/>
+    
+    <!-- Row 3: WebDAV - PASS -->
+    <rect x="-38" y="16" width="14" height="14" rx="3" fill="#27AE60"/>
+    <path d="M-34 23 l3 3 l7 -7" stroke="#FFFFFF" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -18 18 h 6 l 2 3 h 8 v 9 h -16 z" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.5" stroke-linejoin="round"/>
   </g>
+  
+  <!-- Arms gripping clipboard sides -->
+  <ellipse cx="66" cy="170" rx="9" ry="15" fill="#5DC9E2" transform="rotate(40 66 170)"/>
+  <ellipse cx="174" cy="170" rx="9" ry="15" fill="#5DC9E2" transform="rotate(-40 174 170)"/>
 </svg>

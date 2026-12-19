@@ -2307,6 +2307,16 @@ func registerWebDAV(r *harness.Runner) {
 				},
 			},
 			{
+				ID: "1.60-copy-move-query-destination", Group: "webdav-core", Kind: harness.Positive,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-1-60")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					return runCopyMoveDestination(ctx, t, col, copyMoveDestinationProbe{name: "absolute-path-query", query: "?caldavtest=destination"})
+				},
+			},
+			{
 				ID: "1.50-patch-locked-423", Group: "webdav-core", Kind: harness.Negative,
 				RequiresFunc: func(f *discovery.Features) bool { return f.Allow["LOCK"] },
 				Run: func(ctx context.Context, t *harness.T) error {

@@ -106,6 +106,30 @@ func TestEscapedHrefIsNotDoubleEncoded(t *testing.T) {
 	}
 }
 
+func TestAbsoluteURLPreservesQuery(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.RequestURI
+		w.WriteHeader(204)
+	}))
+	defer srv.Close()
+	c, err := New(config.ClientConfig{Server: srv.URL, User: "alice", Password: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawurl := srv.URL + "/dav/dst.txt?caldavtest=destination"
+	if _, err := c.Do(context.Background(), Request{Method: "GET", Path: rawurl}); err != nil {
+		t.Fatal(err)
+	}
+	want := "/dav/dst.txt?caldavtest=destination"
+	if got != want {
+		t.Errorf("request URI = %q, want %q", got, want)
+	}
+	if uri := c.requestURI(rawurl); uri != want {
+		t.Errorf("requestURI = %q, want %q", uri, want)
+	}
+}
+
 func TestThrottledRequestIsRetriedAfterRetryAfter(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

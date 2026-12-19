@@ -197,14 +197,17 @@ func (f *strictSyncFake) issueToken(path string) string {
 }
 
 func (f *strictSyncFake) advanceParent(path, href string, removed bool) {
-	index := strings.LastIndex(path, "/")
-	if index <= 0 {
-		return
-	}
-	parent := path[:index]
-	if _, exists := f.collections[parent]; exists {
-		f.issueToken(parent)
-		f.events[parent] = append(f.events[parent], strictSyncEvent{revision: f.revisions, href: href, removed: removed})
+	for {
+		index := strings.LastIndex(path, "/")
+		if index <= 0 {
+			return
+		}
+		parent := path[:index]
+		if _, exists := f.collections[parent]; exists {
+			f.issueToken(parent)
+			f.events[parent] = append(f.events[parent], strictSyncEvent{revision: f.revisions, href: href, removed: removed})
+		}
+		path = parent
 	}
 }
 
@@ -462,9 +465,14 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			latest := map[string]strictSyncEvent{}
 			for _, event := range f.events[path] {
-				if event.revision > revision {
-					latest[event.href] = event
+				if event.revision <= revision {
+					continue
 				}
+				relative := strings.TrimPrefix(event.href, path+"/")
+				if request.Level != "infinite" && strings.Contains(relative, "/") {
+					continue
+				}
+				latest[event.href] = event
 			}
 			hrefs := make([]string, 0, len(latest))
 			for href := range latest {
@@ -524,6 +532,21 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 	default:
 		w.WriteHeader(405)
+	}
+}
+
+func TestStrictInfiniteSyncNestedChangesEndToEnd(t *testing.T) {
+	fake, items := runStrictSyncFakeCase(t, "19d.18-infinite-sync-nested-changes")
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("infinite sync nested changes result = %+v", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.created != 4 || fake.reportLevels["1"] != 1 || fake.reportLevels["infinite"] != 4 {
+		t.Fatalf("created=%d report levels=%v; want 4, one level-1 report, and four infinite reports", fake.created, fake.reportLevels)
+	}
+	if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
+		t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)
 	}
 }
 

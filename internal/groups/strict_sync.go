@@ -1031,6 +1031,106 @@ func registerStrictSync(r *harness.Runner) {
 					})
 				},
 			},
+			{
+				ID: "19d.18-infinite-sync-nested-changes", Group: "strict-sync", Kind: harness.Positive,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					return strictRunSyncProfiles(ctx, t, "infinite", func(ctx context.Context, t *harness.T, profile strictSyncProfile, col string) error {
+						label := profile.name + " infinite sync"
+						put := func(member strictSyncMember) error {
+							return strictPutSyncIfMember(ctx, t, profile, member)
+						}
+						root := strictSyncIfMember(profile, col, "root", "before")
+						if err := put(root); err != nil {
+							return err
+						}
+						if profile.kind != "plain" {
+							ms, resp, err := strictSyncReportLevel(ctx, t, col, "", "infinite")
+							if err != nil {
+								return err
+							}
+							if !strictExpectStatus(t, label+" initial report", resp, 207) {
+								return nil
+							}
+							strictSyncResponseShapes(t, label+" initial report", resp.Body, false)
+							strictExpectInitialSyncResponses(t, label+" initial report", ms, root.path)
+							if ms != nil && !strictValidSyncToken(strings.TrimSpace(ms.SyncToken)) {
+								t.Errorf("%s: invalid initial report token %q", label, ms.SyncToken)
+							}
+							t.Notef("%s has no supporting nested-collection fixture; verified flat infinite reporting", profile.name)
+							return nil
+						}
+						child := col + "/child"
+						if err := t.Fixtures.MKCOL(ctx, child); err != nil {
+							return err
+						}
+						nestedBefore := strictSyncIfMember(profile, child, "nested-before", "before")
+						if err := put(nestedBefore); err != nil {
+							return err
+						}
+						baseline, resp, err := strictSyncReportLevel(ctx, t, col, "", "1")
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, label+" level-one baseline", resp, 207) {
+							return nil
+						}
+						strictSyncResponseShapes(t, label+" level-one baseline", resp.Body, false)
+						strictExpectInitialSyncResponses(t, label+" level-one baseline", baseline, root.path, child)
+						baselineToken := ""
+						if baseline != nil {
+							baselineToken = strings.TrimSpace(baseline.SyncToken)
+						}
+						if !strictValidSyncToken(baselineToken) {
+							t.Errorf("%s: invalid level-one baseline token %q", label, baselineToken)
+							return nil
+						}
+						rootAfter := strictSyncIfMember(profile, col, "root", "after")
+						if err := put(rootAfter); err != nil {
+							return err
+						}
+						nestedAfter := strictSyncIfMember(profile, child, "nested-before", "after")
+						if err := put(nestedAfter); err != nil {
+							return err
+						}
+						nestedNew := strictSyncIfMember(profile, child, "nested-new", "new")
+						if err := put(nestedNew); err != nil {
+							return err
+						}
+						ms, resp, err := strictSyncReportLevel(ctx, t, col, baselineToken, "infinite")
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, label+" cross-level subsequent report", resp, 207) {
+							return nil
+						}
+						strictSyncResponseShapes(t, label+" cross-level subsequent report", resp.Body, false)
+						strictExpectSubsequentSyncResponses(t, label+" cross-level subsequent report", ms, []string{root.path, nestedBefore.path, nestedNew.path}, nil)
+						if ms != nil {
+							newToken := strings.TrimSpace(ms.SyncToken)
+							if !strictValidSyncToken(newToken) {
+								t.Errorf("%s: invalid subsequent report token %q", label, ms.SyncToken)
+							}
+							if newToken == baselineToken {
+								t.Errorf("%s: token did not advance after root and nested changes", label)
+							}
+						}
+						initial, resp, err := strictSyncReportLevel(ctx, t, col, "", "infinite")
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, label+" full initial report", resp, 207) {
+							return nil
+						}
+						strictSyncResponseShapes(t, label+" full initial report", resp.Body, false)
+						strictExpectInitialSyncResponses(t, label+" full initial report", initial, root.path, child, nestedBefore.path, nestedNew.path)
+						if initial != nil && !strictValidSyncToken(strings.TrimSpace(initial.SyncToken)) {
+							t.Errorf("%s: invalid full initial report token %q", label, initial.SyncToken)
+						}
+						return nil
+					})
+				},
+			},
 		},
 	})
 }

@@ -666,6 +666,8 @@ without one they report `SKIP`.
 
 | 19d.31a | P | RFC 4791 §5.3.3/§7.7/§9.6: CalDAV non-standard storage and component/property selection | PUT and GET preserve X- components, properties, and parameters exactly once. Query and multiget cover default full data, explicit `allprop`/`allcomp`, X-component selection, X-property selection at multiple component levels, `novalue=yes` with retained parameters and no value, and a standard-property control. Partial responses require the exact requested property set, full responses require every fixture property without duplicates, and folded/reordered/whitespace loopback responses pass while rejected storage, dropped extensions/parameters, over-return, and value leakage fail | `19d.31a-caldav-nonstandard-selection` |
 
+| 19d.31b | P | RFC 6352 §6.2.2/§6.3.2.2/§8.5/§10.4: CardDAV non-standard storage and property/group selection | Discovers `supported-address-data`, defaulting to vCard 3.0 only when absent, and runs every variant for each advertised vCard 3.0/4.0 format with version-correct PUT/GET and URI-form vCard 4.0 UIDs. Query and multiget cover default full data, `allprop`, X-properties and parameters, explicit `novalue=no`, ungrouped names matching grouped and ungrouped properties, exact and case-insensitive group selection, standard TEL/FN controls, and `novalue=yes` with group/parameters retained but value removed. Partial responses require exact property sets; folded, reordered, absolute-href, and enumerated-parameter case variations pass, while rejected storage, dropped extensions/parameters, over-return, value leakage, group overmatching, and group undermatching fail loopback controls | `19d.31b-carddav-nonstandard-selection` |
+
 ---
 
 ## 19e. CardDAV strict compliance

@@ -123,12 +123,13 @@ func strictExtensionExpectSingle(t *harness.T, label string, properties []strict
 }
 
 type strictExtensionExpectedProperty struct {
-	Path           []string
-	Name           string
-	Group          string
-	Value          string
-	Parameter      string
-	ParameterValue string
+	Path               []string
+	Name               string
+	Group              string
+	Value              string
+	Parameter          string
+	ParameterValue     string
+	ParameterEqualFold bool
 }
 
 func strictExtensionSameIdentity(property strictExtensionContentProperty, want strictExtensionExpectedProperty) bool {
@@ -144,7 +145,20 @@ func strictExtensionSameIdentity(property strictExtensionContentProperty, want s
 }
 
 func strictExtensionPropertyMatches(property strictExtensionContentProperty, want strictExtensionExpectedProperty) bool {
-	return strictExtensionSameIdentity(property, want) && property.Value == want.Value && (want.Parameter == "" || property.Parameters[strings.ToUpper(want.Parameter)] == want.ParameterValue)
+	if !strictExtensionSameIdentity(property, want) || property.Value != want.Value {
+		return false
+	}
+	if want.Parameter == "" {
+		return true
+	}
+	value, present := property.Parameters[strings.ToUpper(want.Parameter)]
+	if !present {
+		return false
+	}
+	if want.ParameterEqualFold {
+		return strings.EqualFold(value, want.ParameterValue)
+	}
+	return value == want.ParameterValue
 }
 
 func strictExtensionExpectProperties(t *harness.T, label string, body []byte, want []strictExtensionExpectedProperty, exact bool) bool {
@@ -194,6 +208,10 @@ func strictExtensionExpectComplete(t *harness.T, label string, body []byte, want
 }
 
 func strictExtensionPut(ctx context.Context, t *harness.T, path, contentType string, body []byte, label string) ([]byte, error) {
+	return strictExtensionPutAccept(ctx, t, path, contentType, "", body, label)
+}
+
+func strictExtensionPutAccept(ctx context.Context, t *harness.T, path, contentType, accept string, body []byte, label string) ([]byte, error) {
 	t.Fixtures.Track(path)
 	resp, err := t.Fixtures.Request(ctx, "PUT", path, body, map[string]string{"Content-Type": contentType})
 	if err != nil {
@@ -202,7 +220,11 @@ func strictExtensionPut(ctx context.Context, t *harness.T, path, contentType str
 	if !strictExpectStatus(t, label+" PUT", resp, 201) {
 		return nil, fmt.Errorf("%s PUT returned HTTP %d", label, resp.Status)
 	}
-	stored, err := t.Fixtures.GET(ctx, path)
+	headers := map[string]string{}
+	if accept != "" {
+		headers["Accept"] = accept
+	}
+	stored, err := t.Fixtures.Request(ctx, "GET", path, nil, headers)
 	if err != nil {
 		return nil, err
 	}

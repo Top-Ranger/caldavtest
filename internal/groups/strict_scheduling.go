@@ -391,6 +391,236 @@ func strictVerifyDefaultCalendarDelivery(ctx context.Context, t *harness.T) (boo
 	return true, nil
 }
 
+type strictICalProperty struct {
+	Component  string
+	Value      string
+	Parameters map[string]string
+}
+
+func strictICalSplitUnquoted(value string, separator byte) []string {
+	var parts []string
+	start := 0
+	quoted := false
+	for i := 0; i < len(value); i++ {
+		switch value[i] {
+		case '\\':
+			i++
+		case '"':
+			quoted = !quoted
+		default:
+			if value[i] == separator && !quoted {
+				parts = append(parts, value[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return append(parts, value[start:])
+}
+
+func strictICalProperties(body []byte, wanted string) []strictICalProperty {
+	var properties []strictICalProperty
+	component := ""
+	for _, line := range ical.Unfold(string(body)) {
+		upper := strings.ToUpper(strings.TrimSpace(line))
+		if strings.HasPrefix(upper, "BEGIN:") {
+			component = strings.TrimSpace(line[len("BEGIN:"):])
+			continue
+		}
+		if strings.HasPrefix(upper, "END:") {
+			component = ""
+			continue
+		}
+		parts := strictICalSplitUnquoted(line, ':')
+		if len(parts) < 2 {
+			continue
+		}
+		nameAndParameters := strictICalSplitUnquoted(parts[0], ';')
+		if !strings.EqualFold(nameAndParameters[0], wanted) {
+			continue
+		}
+		property := strictICalProperty{Component: component, Value: strings.Join(parts[1:], ":"), Parameters: map[string]string{}}
+		for _, parameter := range nameAndParameters[1:] {
+			name, value, ok := strings.Cut(parameter, "=")
+			if ok {
+				property.Parameters[strings.ToUpper(name)] = strings.ToUpper(strings.Trim(value, `"`))
+			}
+		}
+		properties = append(properties, property)
+	}
+	return properties
+}
+
+func strictICalScheduleAgent(property strictICalProperty) string {
+	if agent := property.Parameters["SCHEDULE-AGENT"]; agent != "" {
+		return agent
+	}
+	return "SERVER"
+}
+
+func strictSchedulingAgentProperty(name, value, agent string) string {
+	if agent == "" {
+		return name + ":" + value
+	}
+	return name + ";SCHEDULE-AGENT=" + agent + ":" + value
+}
+
+func strictSchedulingRecurrenceBody(uid, masterOrganizer, overrideOrganizer, masterAttendee, overrideAttendee string) []byte {
+	return []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//caldavtest//EN\r\n" +
+		"BEGIN:VEVENT\r\nUID:" + uid + "\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260202T090000Z\r\nDTEND:20260202T100000Z\r\n" + masterOrganizer + "\r\n" + masterAttendee + "\r\nSUMMARY:Master\r\nEND:VEVENT\r\n" +
+		"BEGIN:VEVENT\r\nUID:" + uid + "\r\nRECURRENCE-ID:20260203T090000Z\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260203T090000Z\r\nDTEND:20260203T100000Z\r\n" + overrideOrganizer + "\r\n" + overrideAttendee + "\r\nSUMMARY:Override\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+}
+
+func strictSchedulingObjectRequired(f *discovery.Features) bool {
+	return strictDefaultCalendarRequired(f) && f.HasSecondUser && len(f.CalendarUserAddresses) > 0
+}
+
+func strictCreateSecondUserSchedulingCalendar(ctx context.Context, t *harness.T, suffix string) (string, string, error) {
+	if t.Client2 == nil {
+		return "", "", fmt.Errorf("second user is required: %w", fixtures.ErrUnsupported)
+	}
+	organizer, err := user2Mailto(ctx, t)
+	if err != nil {
+		return "", "", err
+	}
+	if organizer == "" {
+		return "", "", fmt.Errorf("second user has no calendar-user address: %w", fixtures.ErrUnsupported)
+	}
+	home, err := user2CalendarHome(ctx, t)
+	if err != nil {
+		return "", "", err
+	}
+	if home == "" {
+		return "", "", fmt.Errorf("second user has no calendar home: %w", fixtures.ErrUnsupported)
+	}
+	calendarPath := fixtures.JoinPath(strictDefaultCalendarRequestPath(home), t.Fixtures.Path(suffix))
+	resp, err := t.Client2.Do(ctx, client.Request{Method: "MKCALENDAR", Path: calendarPath, Body: dav.MkcalendarBody(suffix, "VEVENT")})
+	if err != nil {
+		return "", "", err
+	}
+	if resp.Status == 403 || resp.Status == 405 || resp.Status == 501 {
+		return "", "", fmt.Errorf("second-user calendar fixture returned HTTP %d: %w", resp.Status, fixtures.ErrUnsupported)
+	}
+	if resp.Status != 201 {
+		return "", "", fmt.Errorf("second-user MKCALENDAR returned HTTP %d", resp.Status)
+	}
+	return calendarPath, organizer, nil
+}
+
+func strictCleanupSecondUserSchedulingCalendar(ctx context.Context, t *harness.T, path string) {
+	resp, err := t.Client2.Do(ctx, client.Request{Method: "DELETE", Path: path})
+	if err != nil {
+		t.Errorf("second-user scheduling calendar cleanup: %v", err)
+	} else if resp.Status != 204 && resp.Status != 404 {
+		t.Errorf("second-user scheduling calendar cleanup returned HTTP %d", resp.Status)
+	}
+}
+
+func strictPutSecondUserSchedulingObject(ctx context.Context, t *harness.T, path string, body []byte) (*client.Response, error) {
+	return t.Client2.Do(ctx, client.Request{Method: "PUT", Path: path, Body: body, Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8"}})
+}
+
+func strictDefaultCalendarObjectState(ctx context.Context, t *harness.T) (map[string][]byte, error) {
+	hrefs, err := strictDefaultCalendarObjects(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	state := map[string][]byte{}
+	for href := range hrefs {
+		resp, err := t.Fixtures.GET(ctx, strings.TrimPrefix(href, "/"))
+		if err != nil {
+			return nil, err
+		}
+		if resp.Status != 200 {
+			return nil, fmt.Errorf("GET %s returned HTTP %d", href, resp.Status)
+		}
+		state[href] = resp.Body
+	}
+	return state, nil
+}
+
+func strictTrackCalendarChanges(t *harness.T, before, after map[string][]byte) []string {
+	var added []string
+	for href, afterBody := range after {
+		beforeBody, exists := before[href]
+		if !exists {
+			t.Fixtures.Track(href)
+			added = append(added, href)
+			continue
+		}
+		if !ical.EqualUnordered(beforeBody, afterBody) {
+			t.Errorf("delivered calendar object %s changed semantically", href)
+		}
+	}
+	sort.Strings(added)
+	return added
+}
+
+func strictExpectCalendarObjectState(t *harness.T, label string, before, after map[string][]byte) {
+	strictTrackCalendarChanges(t, before, after)
+	if len(before) != len(after) {
+		t.Errorf("%s: calendar object count changed from %d to %d", label, len(before), len(after))
+	}
+	for href := range before {
+		if after[href] == nil {
+			t.Errorf("%s: calendar object %s disappeared", label, href)
+		}
+	}
+}
+
+type strictSchedulingSourceFixture struct {
+	CalendarPath  string
+	SourcePath    string
+	Organizer     string
+	Attendee      string
+	UID           string
+	SourceBody    []byte
+	DeliveryState map[string][]byte
+}
+
+func strictCreateSchedulingSourceFixture(ctx context.Context, t *harness.T, suffix string) (*strictSchedulingSourceFixture, error) {
+	calendarPath, organizer, err := strictCreateSecondUserSchedulingCalendar(ctx, t, suffix)
+	if err != nil {
+		return nil, err
+	}
+	complete := false
+	defer func() {
+		if !complete {
+			strictCleanupSecondUserSchedulingCalendar(ctx, t, calendarPath)
+		}
+	}()
+	before, err := strictDefaultCalendarObjectState(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	attendee := t.Feats.CalendarUserAddresses[0]
+	organizerLine := strictSchedulingAgentProperty("ORGANIZER", organizer, "SERVER")
+	attendeeLine := strictSchedulingAgentProperty("ATTENDEE", attendee, "SERVER")
+	uid := fmt.Sprintf("strict-source-%x@caldavtest.local", t.Fixtures.RNG().Uint64())
+	body := strictSchedulingRecurrenceBody(uid, organizerLine, organizerLine, attendeeLine, attendeeLine)
+	sourcePath := fixtures.JoinPath(calendarPath, "source.ics")
+	resp, err := strictPutSecondUserSchedulingObject(ctx, t, sourcePath, body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.Status != 201 {
+		return nil, fmt.Errorf("valid scheduling source PUT returned HTTP %d", resp.Status)
+	}
+	stored, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: sourcePath})
+	if err != nil {
+		return nil, err
+	}
+	if stored.Status != 200 {
+		return nil, fmt.Errorf("valid scheduling source GET returned HTTP %d", stored.Status)
+	}
+	after, err := strictDefaultCalendarObjectState(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	strictTrackCalendarChanges(t, before, after)
+	complete = true
+	return &strictSchedulingSourceFixture{CalendarPath: calendarPath, SourcePath: sourcePath, Organizer: organizer, Attendee: attendee, UID: uid, SourceBody: stored.Body, DeliveryState: after}, nil
+}
+
 func registerStrictScheduling(r *harness.Runner) {
 	r.Register(harness.Group{
 		Name: "strict-scheduling",
@@ -590,6 +820,59 @@ func registerStrictScheduling(r *harness.Runner) {
 						}
 						if final.Present && final.Href != "" {
 							t.Errorf("default calendar %s reappeared after server-chosen delivery", final.Href)
+						}
+					}
+					return nil
+				},
+			},
+			{
+				ID: "19d.13-same-organizer-in-all-components", Group: "strict-scheduling", Kind: harness.Negative,
+				Requires: []string{"calendar-access"}, RequiresFunc: strictSchedulingObjectRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					fixture, err := strictCreateSchedulingSourceFixture(ctx, t, "strict-same-organizer")
+					if err != nil {
+						return err
+					}
+					defer strictCleanupSecondUserSchedulingCalendar(ctx, t, fixture.CalendarPath)
+					masterOrganizer := strictSchedulingAgentProperty("ORGANIZER", fixture.Organizer, "")
+					otherOrganizer := strictSchedulingAgentProperty("ORGANIZER", "mailto:other@example.test", "")
+					attendee := strictSchedulingAgentProperty("ATTENDEE", fixture.Attendee, "")
+					createUID := fmt.Sprintf("strict-organizer-create-%x@caldavtest.local", t.Fixtures.RNG().Uint64())
+					for _, probe := range []struct {
+						name      string
+						path      string
+						body      []byte
+						overwrite bool
+					}{
+						{name: "create", path: fixtures.JoinPath(fixture.CalendarPath, "invalid-create.ics"), body: strictSchedulingRecurrenceBody(createUID, masterOrganizer, otherOrganizer, attendee, attendee)},
+						{name: "overwrite", path: fixture.SourcePath, body: strictSchedulingRecurrenceBody(fixture.UID, masterOrganizer, otherOrganizer, attendee, attendee), overwrite: true},
+					} {
+						label := "different ORGANIZER " + probe.name
+						before := fixture.DeliveryState
+						resp, err := strictPutSecondUserSchedulingObject(ctx, t, probe.path, probe.body)
+						if err != nil {
+							return err
+						}
+						strictExpectError(t, label, resp, 403, caldavNamespace, "same-organizer-in-all-components")
+						after, err := strictDefaultCalendarObjectState(ctx, t)
+						if err != nil {
+							return err
+						}
+						strictExpectCalendarObjectState(t, label+" delivery rollback", before, after)
+						fixture.DeliveryState = after
+						stored, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: probe.path})
+						if err != nil {
+							return err
+						}
+						if probe.overwrite {
+							if !strictExpectStatus(t, label+" stored source", stored, 200) {
+								continue
+							}
+							if !ical.EqualUnordered(fixture.SourceBody, stored.Body) {
+								t.Errorf("%s: stored source changed after rejected overwrite", label)
+							}
+						} else if !strictExpectStatus(t, label+" stored target", stored, 404) {
+							continue
 						}
 					}
 					return nil

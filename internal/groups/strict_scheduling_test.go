@@ -45,6 +45,7 @@ type strictSchedulingFake struct {
 	deliveries            int
 	emptyOnRemove         bool
 	suppressDelivery      bool
+	rejected              int
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
@@ -88,6 +89,38 @@ func strictSchedulingWriteResource(w http.ResponseWriter, path string, collectio
 	_, _ = fmt.Fprint(w, `</D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`)
 }
 
+func strictSchedulingPayloadPrecondition(body []byte) strictDefaultCalendarPrecondition {
+	organizers := strictICalProperties(body, "ORGANIZER")
+	if len(organizers) > 0 {
+		for _, organizer := range organizers[1:] {
+			if organizer.Value != organizers[0].Value {
+				return strictDefaultCalendarPrecondition{space: caldavNamespace, local: "same-organizer-in-all-components"}
+			}
+		}
+		agent := strictICalScheduleAgent(organizers[0])
+		for _, organizer := range organizers[1:] {
+			if strictICalScheduleAgent(organizer) != agent {
+				return strictDefaultCalendarPrecondition{space: caldavNamespace, local: "valid-calendar-data"}
+			}
+		}
+	}
+	attendeeAgents := map[string]string{}
+	for _, attendee := range strictICalProperties(body, "ATTENDEE") {
+		agent := strictICalScheduleAgent(attendee)
+		if previous, exists := attendeeAgents[attendee.Value]; exists && previous != agent {
+			return strictDefaultCalendarPrecondition{space: caldavNamespace, local: "valid-calendar-data"}
+		}
+		attendeeAgents[attendee.Value] = agent
+	}
+	return strictDefaultCalendarPrecondition{}
+}
+
+func strictSchedulingWritePutError(w http.ResponseWriter, precondition strictDefaultCalendarPrecondition) {
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(403)
+	_, _ = fmt.Fprintf(w, `<D:error xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><C:%s/></D:error>`, precondition.local)
+}
+
 func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -98,10 +131,23 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		w.WriteHeader(201)
 	case "PUT":
 		payload, _ := io.ReadAll(r.Body)
+		if precondition := strictSchedulingPayloadPrecondition(payload); precondition.local != "" {
+			f.rejected++
+			strictSchedulingWritePutError(w, precondition)
+			return
+		}
 		_, exists := f.objects[path]
 		f.objects[path] = payload
 		username, _, _ := r.BasicAuth()
-		if username == "bob" && strings.Contains(string(payload), "ORGANIZER:mailto:bob@example.test") && strings.Contains(string(payload), "ATTENDEE:mailto:alice@example.test") {
+		organizerMatch := false
+		for _, organizer := range strictICalProperties(payload, "ORGANIZER") {
+			organizerMatch = organizerMatch || organizer.Value == "mailto:bob@example.test"
+		}
+		attendeeMatch := false
+		for _, attendee := range strictICalProperties(payload, "ATTENDEE") {
+			attendeeMatch = attendeeMatch || attendee.Value == "mailto:alice@example.test" && strictICalScheduleAgent(attendee) == "SERVER"
+		}
+		if username == "bob" && organizerMatch && attendeeMatch {
 			f.deliveries++
 			target := "/calendars/original"
 			if f.state.Present && f.state.Href != "" {
@@ -417,6 +463,23 @@ func TestStrictDefaultCalendarMutableRemovalEndToEnd(t *testing.T) {
 				t.Fatalf("patches=%d state=%+v; want %d and %+v", fake.patches, fake.state, probe.wantPatches, probe.wantState)
 			}
 		})
+	}
+}
+
+func TestStrictSameOrganizerInAllComponentsEndToEnd(t *testing.T) {
+	fake, items := runStrictSchedulingFakeCase(t, "19d.13-same-organizer-in-all-components", func(fake *strictSchedulingFake) {
+		fake.secondUser = true
+	})
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("same ORGANIZER result = %+v", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.rejected != 2 || fake.deliveries != 1 {
+		t.Fatalf("rejected=%d deliveries=%d; want two rejections and only the valid baseline delivery", fake.rejected, fake.deliveries)
+	}
+	if len(fake.calendars) != 1 || !fake.calendars["/calendars/original"] || len(fake.objects) != 0 {
+		t.Fatalf("scheduling fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
 	}
 }
 

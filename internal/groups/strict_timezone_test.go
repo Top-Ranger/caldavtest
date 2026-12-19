@@ -22,6 +22,7 @@ type strictTimezoneFakeCalendar struct {
 	timezone    string
 	displayname string
 	after       string
+	order       string
 }
 
 type strictTimezoneFake struct {
@@ -36,10 +37,16 @@ type strictTimezoneFake struct {
 	responseBody        bool
 	patches             int
 	mkcalendars         int
+	mkcols              int
+	extended            bool
+	reverseOrder        bool
+	invalidResponseBody bool
+	extendedStatus      int
+	mainStatus          int
 }
 
 func newStrictTimezoneFake() *strictTimezoneFake {
-	return &strictTimezoneFake{calendars: map[string]*strictTimezoneFakeCalendar{}}
+	return &strictTimezoneFake{calendars: map[string]*strictTimezoneFakeCalendar{}, extended: true}
 }
 
 func strictFakeTimezoneValid(value string) bool {
@@ -81,6 +88,27 @@ func strictFakeTimezoneValid(value string) bool {
 		}
 	}
 	return calendarBegin == 1 && calendarEnd == 1 && timezoneBegin == 1 && timezoneEnd == 1 && standardBegin > 0 && standardBegin == standardEnd && tzid && version && prodid && dtstart && offsetFrom && offsetTo
+}
+
+func strictFakeOrder(values []string, reverse bool) string {
+	if len(values) == 0 {
+		return ""
+	}
+	if reverse {
+		return values[0]
+	}
+	return values[len(values)-1]
+}
+
+type strictTimezoneFakeProperties struct {
+	Displayname *string  `xml:"displayname"`
+	Timezone    *string  `xml:"calendar-timezone"`
+	After       *string  `xml:"after"`
+	Order       []string `xml:"order"`
+}
+
+type strictTimezoneFakeSet struct {
+	Prop strictTimezoneFakeProperties `xml:"prop"`
 }
 
 func strictTimezoneWriteTopLevelError(w http.ResponseWriter, status int) {
@@ -131,9 +159,10 @@ func (f *strictTimezoneFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Set struct {
 				Prop struct {
-					Displayname string `xml:"displayname"`
-					Timezone    string `xml:"calendar-timezone"`
-					After       string `xml:"after"`
+					Displayname string   `xml:"displayname"`
+					Timezone    string   `xml:"calendar-timezone"`
+					After       string   `xml:"after"`
+					Order       []string `xml:"order"`
 				} `xml:"prop"`
 			} `xml:"set"`
 		}
@@ -146,14 +175,70 @@ func (f *strictTimezoneFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.writeMKCALENDARError(w, path)
 			return
 		}
-		f.calendars[path] = &strictTimezoneFakeCalendar{timezone: request.Set.Prop.Timezone, displayname: request.Set.Prop.Displayname, after: request.Set.Prop.After}
+		f.calendars[path] = &strictTimezoneFakeCalendar{timezone: request.Set.Prop.Timezone, displayname: request.Set.Prop.Displayname, after: request.Set.Prop.After, order: strictFakeOrder(request.Set.Prop.Order, f.reverseOrder)}
+		status := f.mainStatus
+		if status == 0 {
+			status = 201
+		}
 		if f.responseBody {
 			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-			w.WriteHeader(201)
-			_, _ = fmt.Fprint(w, `<C:mkcalendar-response xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+			w.WriteHeader(status)
+			if f.invalidResponseBody {
+				_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:"/>`)
+			} else {
+				_, _ = fmt.Fprint(w, `<C:mkcalendar-response xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+			}
 			return
 		}
-		w.WriteHeader(201)
+		w.WriteHeader(status)
+	case "MKCOL":
+		f.mkcols++
+		if !f.extended {
+			w.WriteHeader(405)
+			return
+		}
+		payload, _ := io.ReadAll(r.Body)
+		var request struct {
+			Sets []strictTimezoneFakeSet `xml:"set"`
+		}
+		if err := xml.Unmarshal(payload, &request); err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		calendar := &strictTimezoneFakeCalendar{}
+		for _, set := range request.Sets {
+			if set.Prop.Displayname != nil {
+				calendar.displayname = *set.Prop.Displayname
+			}
+			if set.Prop.Timezone != nil {
+				calendar.timezone = *set.Prop.Timezone
+			}
+			if set.Prop.After != nil {
+				calendar.after = *set.Prop.After
+			}
+			if len(set.Prop.Order) > 0 && (!f.reverseOrder || calendar.order == "") {
+				calendar.order = strictFakeOrder(set.Prop.Order, f.reverseOrder)
+			}
+		}
+		f.calendars[path] = calendar
+		if !f.cacheOmit {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		status := f.extendedStatus
+		if status == 0 {
+			status = 201
+		}
+		if f.responseBody {
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(status)
+			if f.invalidResponseBody {
+				_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:"/>`)
+			} else {
+				_, _ = fmt.Fprint(w, `<D:mkcol-response xmlns:D="DAV:"/>`)
+			}
+			return
+		}
+		w.WriteHeader(status)
 	case "PROPPATCH":
 		f.patches++
 		payload, _ := io.ReadAll(r.Body)
@@ -210,6 +295,9 @@ func (f *strictTimezoneFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(string(payload), "after") {
 			_, _ = fmt.Fprintf(w, `<X:after>%s</X:after>`, calendar.after)
 		}
+		if strings.Contains(string(payload), "order") {
+			_, _ = fmt.Fprintf(w, `<X:order>%s</X:order>`, calendar.order)
+		}
 		if strings.Contains(string(payload), "calendar-timezone") || f.includeAllprop && strings.Contains(string(payload), "allprop") {
 			_, _ = fmt.Fprint(w, `<C:calendar-timezone>`)
 			if f.cdata {
@@ -242,9 +330,12 @@ func runStrictTimezoneFakeCase(t *testing.T, id string, setups ...func(*strictTi
 	}
 	features := &discovery.Features{
 		DAVTokens:    map[string]bool{"calendar-access": true},
-		Allow:        map[string]bool{"MKCALENDAR": true},
+		Allow:        map[string]bool{"MKCALENDAR": true, "MKCOL": true},
 		HasCalendar:  true,
 		CalendarHome: "/calendars/",
+	}
+	if fake.extended {
+		features.DAVTokens["extended-mkcol"] = true
 	}
 	results := &harness.Results{}
 	runner := harness.New(harness.Options{
@@ -361,6 +452,85 @@ func TestStrictInvalidCalendarTimezoneMKCALENDAREndToEnd(t *testing.T) {
 			defer fake.mu.Unlock()
 			if fake.mkcalendars != 6 || len(fake.calendars) != 0 {
 				t.Fatalf("MKCALENDAR requests=%d calendars=%v; want six requests and complete cleanup", fake.mkcalendars, fake.calendars)
+			}
+		})
+	}
+}
+
+func TestStrictMKCALENDARExtendedMKCOLCreationEndToEnd(t *testing.T) {
+	for _, probe := range []struct {
+		name         string
+		setup        func(*strictTimezoneFake)
+		want         harness.Status
+		wantMain     int
+		wantExtended int
+		note         string
+	}{
+		{
+			name: "both response bodies",
+			setup: func(fake *strictTimezoneFake) {
+				fake.responseBody = true
+			},
+			want: harness.StatusPass, wantMain: 1, wantExtended: 1,
+		},
+		{
+			name: "main only",
+			setup: func(fake *strictTimezoneFake) {
+				fake.extended = false
+			},
+			want: harness.StatusPass, wantMain: 1, wantExtended: 0, note: "alternative skipped",
+		},
+		{
+			name: "main 200 status",
+			setup: func(fake *strictTimezoneFake) {
+				fake.mainStatus = 200
+				fake.responseBody = true
+			},
+			want: harness.StatusPass, wantMain: 1, wantExtended: 1,
+		},
+		{
+			name: "reversed document order",
+			setup: func(fake *strictTimezoneFake) {
+				fake.reverseOrder = true
+			},
+			want: harness.StatusFail, wantMain: 1, wantExtended: 1,
+		},
+		{
+			name: "wrong response roots",
+			setup: func(fake *strictTimezoneFake) {
+				fake.responseBody = true
+				fake.invalidResponseBody = true
+			},
+			want: harness.StatusFail, wantMain: 1, wantExtended: 1,
+		},
+		{
+			name: "extended wrong status",
+			setup: func(fake *strictTimezoneFake) {
+				fake.extendedStatus = 200
+			},
+			want: harness.StatusFail, wantMain: 1, wantExtended: 1,
+		},
+		{
+			name: "missing cache header",
+			setup: func(fake *strictTimezoneFake) {
+				fake.cacheOmit = true
+			},
+			want: harness.StatusFail, wantMain: 1, wantExtended: 1,
+		},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			var setups []func(*strictTimezoneFake)
+			if probe.setup != nil {
+				setups = append(setups, probe.setup)
+			}
+			fake, items := runStrictTimezoneFakeCase(t, "19d.7b-mkcalendar-extended-mkcol-creation", setups...)
+			if len(items) != 1 || items[0].Status != probe.want || probe.note != "" && !strings.Contains(items[0].Detail, probe.note) {
+				t.Fatalf("calendar creation result = %+v, want %s and note %q", items, probe.want, probe.note)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if fake.mkcalendars != probe.wantMain || fake.mkcols != probe.wantExtended || len(fake.calendars) != 0 {
+				t.Fatalf("MKCALENDAR=%d MKCOL=%d calendars=%v; want %d, %d, and complete cleanup", fake.mkcalendars, fake.mkcols, fake.calendars, probe.wantMain, probe.wantExtended)
 			}
 		})
 	}

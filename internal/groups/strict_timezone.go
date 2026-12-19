@@ -206,21 +206,7 @@ func strictExpectMKCALENDARError(t *harness.T, label, path string, resp *client.
 	}
 }
 
-func strictExpectMKCALENDARSuccess(ctx context.Context, t *harness.T, label, path, timezone string, resp *client.Response) error {
-	strictNoteStatus(t, label, resp)
-	if resp.Status < 200 || resp.Status >= 300 {
-		t.Errorf("%s: status %d, want a successful 2xx", label, resp.Status)
-		return nil
-	}
-	strictExpectNoCache(t, label, resp)
-	if strings.TrimSpace(string(resp.Body)) != "" {
-		root, err := strictParseXML(resp.Body)
-		if err != nil {
-			t.Errorf("%s: malformed success body: %v", label, err)
-		} else if root == nil || root.Name.Space != caldavNamespace || root.Name.Local != "mkcalendar-response" {
-			t.Errorf("%s: success body root is not CALDAV:mkcalendar-response", label)
-		}
-	}
+func strictExpectCalendarCreationProperties(ctx context.Context, t *harness.T, label, path, timezone string) error {
 	exists, err := strictCalendarCollectionExists(ctx, t, label+" resource", path)
 	if err != nil {
 		return err
@@ -251,6 +237,68 @@ func strictExpectMKCALENDARSuccess(ctx context.Context, t *harness.T, label, pat
 		t.Errorf("%s: dependent property = %q, want dependent", label, after)
 	}
 	return nil
+}
+
+func strictExpectMKCALENDARSuccess(ctx context.Context, t *harness.T, label, path, timezone string, resp *client.Response) error {
+	strictNoteStatus(t, label, resp)
+	if resp.Status < 200 || resp.Status >= 300 {
+		t.Errorf("%s: status %d, want a successful 2xx", label, resp.Status)
+		return nil
+	}
+	strictExpectNoCache(t, label, resp)
+	if strings.TrimSpace(string(resp.Body)) != "" {
+		root, err := strictParseXML(resp.Body)
+		if err != nil {
+			t.Errorf("%s: malformed success body: %v", label, err)
+		} else if root == nil || root.Name.Space != caldavNamespace || root.Name.Local != "mkcalendar-response" {
+			t.Errorf("%s: success body root is not CALDAV:mkcalendar-response", label)
+		}
+	}
+	return strictExpectCalendarCreationProperties(ctx, t, label, path, timezone)
+}
+
+func strictExpectExtendedMKCOLSuccess(ctx context.Context, t *harness.T, label, path, timezone string, resp *client.Response) error {
+	strictNoteStatus(t, label, resp)
+	if resp.Status != 201 {
+		t.Errorf("%s: status %d, want standard MKCOL 201", label, resp.Status)
+		return nil
+	}
+	if strings.TrimSpace(string(resp.Body)) != "" {
+		root, err := strictParseXML(resp.Body)
+		if err != nil {
+			t.Errorf("%s: malformed success body: %v", label, err)
+		} else if root == nil || root.Name.Space != davNamespace || root.Name.Local != "mkcol-response" {
+			t.Errorf("%s: success body root is not DAV:mkcol-response", label)
+		}
+	}
+	return strictExpectCalendarCreationProperties(ctx, t, label, path, timezone)
+}
+
+func strictExpectCreationOrder(ctx context.Context, t *harness.T, label, path string) error {
+	order, present, err := strictReadCalendarProperty(ctx, t, path, testNamespace, "order")
+	if err != nil {
+		return err
+	}
+	if !present || order != "second" {
+		t.Errorf("%s: ordered property = %q, want second", label, order)
+	}
+	return nil
+}
+
+func strictCalendarCreationPropertiesXML(orders ...string) string {
+	property := `<D:resourcetype><D:collection/><C:calendar/></D:resourcetype><D:displayname>strict-timezone-mkcalendar</D:displayname>` + strictCalendarTimezoneProperty(strictValidCalendarTimezone()) + `<X:after>dependent</X:after>`
+	for _, order := range orders {
+		property += `<X:order>` + xmlEsc(order) + `</X:order>`
+	}
+	return property
+}
+
+func strictMKCALENDARCreationBody() []byte {
+	return []byte(`<?xml version="1.0"?><C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:X="urn:caldavtest:test"><D:set><D:prop>` + strictCalendarCreationPropertiesXML("first", "second") + `</D:prop></D:set></C:mkcalendar>`)
+}
+
+func strictExtendedMKCOLCreationBody() []byte {
+	return []byte(`<?xml version="1.0"?><D:mkcol xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:X="urn:caldavtest:test"><D:set><D:prop>` + strictCalendarCreationPropertiesXML("first") + `</D:prop></D:set><D:set><D:prop><X:order>second</X:order></D:prop></D:set></D:mkcol>`)
 }
 
 func registerStrictTimezone(r *harness.Runner) {
@@ -342,6 +390,43 @@ func registerStrictTimezone(r *harness.Runner) {
 						}
 					}
 					return nil
+				},
+			},
+			{
+				ID: "19d.7b-mkcalendar-extended-mkcol-creation", Group: "strict-timezone", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: strictMKCALENDARRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					mainPath := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, "strict-timezone-creation-main"), "/")
+					t.Fixtures.Track(mainPath)
+					resp, err := t.Fixtures.Request(ctx, "MKCALENDAR", mainPath, strictMKCALENDARCreationBody(), nil)
+					if err != nil {
+						return err
+					}
+					if err := strictExpectMKCALENDARSuccess(ctx, t, "MKCALENDAR creation", mainPath, strictValidCalendarTimezone(), resp); err != nil {
+						return err
+					}
+					if err := strictExpectCreationOrder(ctx, t, "MKCALENDAR document order", mainPath); err != nil {
+						return err
+					}
+					if !t.Feats.DAVTokens["extended-mkcol"] {
+						t.Notef("extended MKCOL not advertised; alternative skipped")
+						return nil
+					}
+					extendedPath := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, "strict-timezone-creation-extended"), "/")
+					t.Fixtures.Track(extendedPath)
+					resp, err = t.Fixtures.Request(ctx, "MKCOL", extendedPath, strictExtendedMKCOLCreationBody(), map[string]string{"Content-Type": "application/xml; charset=utf-8"})
+					if err != nil {
+						return err
+					}
+					if cache := strings.TrimSpace(resp.Headers.Get("Cache-Control")); cache != "" {
+						t.Notef("extended MKCOL Cache-Control = %q", cache)
+					} else {
+						t.Notef("extended MKCOL omitted Cache-Control; RFC 5689 does not require no-cache")
+					}
+					if err := strictExpectExtendedMKCOLSuccess(ctx, t, "extended MKCOL creation", extendedPath, strictValidCalendarTimezone(), resp); err != nil {
+						return err
+					}
+					return strictExpectCreationOrder(ctx, t, "extended MKCOL document order", extendedPath)
 				},
 			},
 		},

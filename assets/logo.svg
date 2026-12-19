@@ -15,12 +15,15 @@
   <circle cx="107" cy="84" r="6" fill="#1A1A1A"/>
   <circle cx="133" cy="84" r="6" fill="#1A1A1A"/>
 
-  <!-- Nose: small, just below eyes -->
-  <ellipse cx="120" cy="108" rx="5" ry="3.5" fill="#2A7A8C"/>
+  <!-- Snout: small subtle muzzle just below the eyes -->
+  <ellipse cx="120" cy="112" rx="7" ry="6" fill="#FFF5E6"/>
 
-  <!-- Two small buck teeth -->
-  <rect x="115.5" y="113" width="4" height="7" rx="1" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="0.5"/>
-  <rect x="120.5" y="113" width="4" height="7" rx="1" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="0.5"/>
+  <!-- Nose: small grayish-brown oval at the top of the muzzle -->
+  <ellipse cx="120" cy="107" rx="4" ry="3" fill="#8B7355"/>
+
+  <!-- Two tiny buck teeth hanging below the muzzle -->
+  <rect x="116.5" y="116" width="3" height="6" rx="0.5" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="0.5"/>
+  <rect x="120.5" y="116" width="3" height="6" rx="0.5" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="0.5"/>
 
   <!-- Arms: tiny thin sticks at mid-body, cream colored like reference -->
   <ellipse cx="66" cy="140" rx="3" ry="8" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5" transform="rotate(10 66 140)"/>

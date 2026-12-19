@@ -26,18 +26,23 @@ type strictFiltersFakeCalendar struct {
 }
 
 type strictFiltersFake struct {
-	mu                   sync.Mutex
-	calendars            map[string]strictFiltersFakeCalendar
-	objects              map[string][]byte
-	reports              int
-	rejectCalendar       bool
-	ignoreRequestZone    bool
-	utcFloating          bool
-	overrideExplicitZone bool
-	extraHref            bool
-	duplicateHref        bool
-	absoluteHrefs        bool
-	cdata                bool
+	mu                         sync.Mutex
+	calendars                  map[string]strictFiltersFakeCalendar
+	objects                    map[string][]byte
+	reports                    int
+	rejectCalendar             bool
+	ignoreRequestZone          bool
+	utcFloating                bool
+	overrideExplicitZone       bool
+	extraHref                  bool
+	duplicateHref              bool
+	absoluteHrefs              bool
+	cdata                      bool
+	rejectFreeBusy             bool
+	ignoreParamFilters         bool
+	absentPropertyMatchesParam bool
+	ignoreFreeBusyLimit        bool
+	ignoreFreeBusyFilter       bool
 }
 
 func newStrictFiltersFake() *strictFiltersFake {
@@ -157,12 +162,211 @@ func strictFakeEventMatches(body []byte, calendarTimezone, requestTimezone strin
 	return start.Before(eventEnd) && end.After(eventStart), nil
 }
 
-func (f *strictFiltersFake) writeReportResponse(w http.ResponseWriter, r *http.Request, path string) {
+func strictFakeHasComponent(body []byte, component string) bool {
+	for _, property := range strictICalProperties(body, "UID") {
+		if property.Component == component {
+			return true
+		}
+	}
+	return false
+}
+
+func strictFakePeriodMatches(period strictFreeBusyPeriod, start, end time.Time) (bool, error) {
+	parts := strings.Split(period.Value, "/")
+	if len(parts) != 2 {
+		return false, fmt.Errorf("invalid FREEBUSY period %q", period.Value)
+	}
+	periodStart, err := time.Parse("20060102T150405Z", strings.TrimSpace(parts[0]))
+	if err != nil {
+		return false, err
+	}
+	periodEnd, err := time.Parse("20060102T150405Z", strings.TrimSpace(parts[1]))
+	if err != nil {
+		return false, err
+	}
+	return start.Before(periodEnd) && end.After(periodStart), nil
+}
+
+func strictFakeFreeBusyMatches(body []byte, start, end time.Time) (bool, error) {
+	for _, period := range strictFreeBusyPeriods(string(body)) {
+		matches, err := strictFakePeriodMatches(period, start, end)
+		if err != nil {
+			return false, err
+		}
+		if matches {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func strictFakeParamFilterMatches(property strictICalProperty, filter *strictXMLNode) bool {
+	name := strings.ToUpper(strictXMLAttr(filter, "", "name"))
+	value, exists := property.Parameters[name]
+	if strictXMLFirst(filter, caldavNamespace, "is-not-defined") != nil {
+		return !exists
+	}
+	textMatch := strictXMLFirst(filter, caldavNamespace, "text-match")
+	if textMatch == nil {
+		return exists
+	}
+	matches := strings.Contains(strings.ToLower(value), strings.ToLower(strictXMLText(textMatch)))
+	if strings.EqualFold(strictXMLAttr(textMatch, "", "negate-condition"), "yes") {
+		matches = !matches
+	}
+	return matches
+}
+
+func strictFakePropFilterMatches(body []byte, component string, filter *strictXMLNode, fake *strictFiltersFake) bool {
+	name := strings.ToUpper(strictXMLAttr(filter, "", "name"))
+	var properties []strictICalProperty
+	for _, property := range strictICalProperties(body, name) {
+		if property.Component == component {
+			properties = append(properties, property)
+		}
+	}
+	if strictXMLFirst(filter, caldavNamespace, "is-not-defined") != nil {
+		return len(properties) == 0
+	}
+	paramFilters := strictXMLChildren(filter, caldavNamespace, "param-filter")
+	if len(properties) == 0 {
+		if fake.absentPropertyMatchesParam {
+			for _, paramFilter := range paramFilters {
+				if strictXMLFirst(paramFilter, caldavNamespace, "is-not-defined") != nil {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if len(paramFilters) == 0 || fake.ignoreParamFilters {
+		return true
+	}
+	for _, property := range properties {
+		matches := true
+		for _, paramFilter := range paramFilters {
+			matches = matches && strictFakeParamFilterMatches(property, paramFilter)
+		}
+		if matches {
+			return true
+		}
+	}
+	return false
+}
+
+func strictFakeFilterMatches(body []byte, filter *strictXMLNode, calendarTimezone, requestTimezone string, fake *strictFiltersFake) (bool, error) {
+	component := strings.ToUpper(strictXMLAttr(filter, "", "name"))
+	if !strictFakeHasComponent(body, component) {
+		return false, nil
+	}
+	if timeRange := strictXMLFirst(filter, caldavNamespace, "time-range"); timeRange != nil {
+		start, startErr := time.Parse("20060102T150405Z", strictXMLAttr(timeRange, "", "start"))
+		end, endErr := time.Parse("20060102T150405Z", strictXMLAttr(timeRange, "", "end"))
+		if startErr != nil || endErr != nil {
+			return false, fmt.Errorf("invalid time-range")
+		}
+		matches := false
+		var err error
+		switch component {
+		case "VEVENT":
+			matches, err = strictFakeEventMatches(body, calendarTimezone, requestTimezone, start, end, fake)
+		case "VFREEBUSY":
+			if !fake.ignoreFreeBusyFilter {
+				matches, err = strictFakeFreeBusyMatches(body, start, end)
+			} else {
+				matches = true
+			}
+		default:
+			return false, fmt.Errorf("unsupported component filter %s", component)
+		}
+		if err != nil || !matches {
+			return false, err
+		}
+	}
+	for _, propFilter := range strictXMLChildren(filter, caldavNamespace, "prop-filter") {
+		if !strictFakePropFilterMatches(body, component, propFilter, fake) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func strictFakeLimitFreeBusy(data string, start, end time.Time) (string, error) {
+	var output []string
+	component := ""
+	for _, line := range ical.Unfold(data) {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		upper := strings.ToUpper(line)
+		if strings.HasPrefix(upper, "BEGIN:") {
+			component = strings.TrimSpace(line[len("BEGIN:"):])
+			output = append(output, line)
+			continue
+		}
+		if strings.HasPrefix(upper, "END:") {
+			component = ""
+			output = append(output, line)
+			continue
+		}
+		if component == "VFREEBUSY" && strings.HasPrefix(upper, "FREEBUSY") {
+			properties := strictICalProperties([]byte(line), "FREEBUSY")
+			if len(properties) != 1 {
+				return "", fmt.Errorf("invalid FREEBUSY line %q", line)
+			}
+			var retained []string
+			for _, value := range strings.Split(properties[0].Value, ",") {
+				value = strings.TrimSpace(value)
+				matches, err := strictFakePeriodMatches(strictFreeBusyPeriod{Value: value}, start, end)
+				if err != nil {
+					return "", err
+				}
+				if matches {
+					retained = append(retained, value)
+				}
+			}
+			if len(retained) == 0 {
+				continue
+			}
+			parts := strictICalSplitUnquoted(line, ':')
+			output = append(output, parts[0]+":"+strings.Join(retained, ","))
+			continue
+		}
+		output = append(output, line)
+	}
+	return strings.Join(output, "\r\n") + "\r\n", nil
+}
+
+func strictFakeResponseData(body []byte, includeData bool, limit *strictXMLNode, fake *strictFiltersFake) (string, error) {
+	if !includeData {
+		return "", nil
+	}
+	if limit == nil || fake.ignoreFreeBusyLimit {
+		return string(body), nil
+	}
+	start, startErr := time.Parse("20060102T150405Z", strictXMLAttr(limit, "", "start"))
+	end, endErr := time.Parse("20060102T150405Z", strictXMLAttr(limit, "", "end"))
+	if startErr != nil || endErr != nil {
+		return "", fmt.Errorf("invalid limit-freebusy-set")
+	}
+	return strictFakeLimitFreeBusy(string(body), start, end)
+}
+
+func (f *strictFiltersFake) writeReportResponse(w http.ResponseWriter, r *http.Request, path, data string, includeData bool) {
 	href := path
 	if f.absoluteHrefs {
 		href = "  http://" + r.Host + path + "  "
 	}
-	_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:propstat><D:prop><D:getetag>"strict-filter"</D:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`, xmlEsc(href))
+	_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:propstat><D:prop><D:getetag>"strict-filter"</D:getetag>`, xmlEsc(href))
+	if includeData {
+		if f.cdata {
+			_, _ = fmt.Fprintf(w, `<C:calendar-data><![CDATA[%s]]></C:calendar-data>`, data)
+		} else {
+			_, _ = fmt.Fprintf(w, `<C:calendar-data>%s</C:calendar-data>`, xmlEsc(data))
+		}
+	}
+	_, _ = fmt.Fprint(w, `</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`)
 }
 
 func (f *strictFiltersFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -176,6 +380,10 @@ func (f *strictFiltersFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		payload, _ := io.ReadAll(r.Body)
+		if f.rejectFreeBusy && strings.Contains(string(payload), "VFREEBUSY") {
+			w.WriteHeader(403)
+			return
+		}
 		var request struct {
 			Set struct {
 				Prop struct {
@@ -221,36 +429,28 @@ func (f *strictFiltersFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		payload, _ := io.ReadAll(r.Body)
-		var request struct {
-			Timezone string `xml:"timezone"`
-			Filter   struct {
-				Outer struct {
-					Inner struct {
-						TimeRange struct {
-							Start string `xml:"start,attr"`
-							End   string `xml:"end,attr"`
-						} `xml:"time-range"`
-					} `xml:"comp-filter"`
-				} `xml:"comp-filter"`
-			} `xml:"filter"`
-		}
-		if err := xml.Unmarshal(payload, &request); err != nil {
+		root, err := strictParseXML(payload)
+		if err != nil {
 			w.WriteHeader(400)
 			return
 		}
-		start, startErr := time.Parse("20060102T150405Z", request.Filter.Outer.Inner.TimeRange.Start)
-		end, endErr := time.Parse("20060102T150405Z", request.Filter.Outer.Inner.TimeRange.End)
-		if startErr != nil || endErr != nil {
+		filter := strictXMLFirst(root, caldavNamespace, "filter")
+		outer := strictXMLFirst(filter, caldavNamespace, "comp-filter")
+		inner := strictXMLFirst(outer, caldavNamespace, "comp-filter")
+		if inner == nil {
 			w.WriteHeader(400)
 			return
 		}
+		requestTimezone := strictXMLText(strictXMLFirst(root, caldavNamespace, "timezone"))
+		includeData := strictXMLDescendant(root, caldavNamespace, "calendar-data") != nil
+		limit := strictXMLDescendant(root, caldavNamespace, "limit-freebusy-set")
 		var matched []string
 		for objectPath, body := range f.objects {
 			parent := objectPath[:strings.LastIndex(objectPath, "/")]
 			if parent != path {
 				continue
 			}
-			matches, err := strictFakeEventMatches(body, calendar.timezone, request.Timezone, start, end, f)
+			matches, err := strictFakeFilterMatches(body, inner, calendar.timezone, requestTimezone, f)
 			if err != nil {
 				w.WriteHeader(400)
 				return
@@ -260,17 +460,26 @@ func (f *strictFiltersFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		sort.Strings(matched)
+		responseData := map[string]string{}
+		for _, objectPath := range matched {
+			data, err := strictFakeResponseData(f.objects[objectPath], includeData, limit, f)
+			if err != nil {
+				w.WriteHeader(400)
+				return
+			}
+			responseData[objectPath] = data
+		}
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 		w.WriteHeader(207)
 		_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`)
 		for _, objectPath := range matched {
-			f.writeReportResponse(w, r, objectPath)
+			f.writeReportResponse(w, r, objectPath, responseData[objectPath], includeData)
 		}
 		if len(matched) > 0 && f.duplicateHref {
-			f.writeReportResponse(w, r, matched[0])
+			f.writeReportResponse(w, r, matched[0], responseData[matched[0]], includeData)
 		}
 		if f.extraHref {
-			f.writeReportResponse(w, r, "/calendars/extra.ics")
+			f.writeReportResponse(w, r, "/calendars/extra.ics", "", false)
 		}
 		_, _ = fmt.Fprint(w, `</D:multistatus>`)
 	case "DELETE":
@@ -313,6 +522,56 @@ func runStrictFiltersFakeCase(t *testing.T, id string, setups ...func(*strictFil
 	registerStrictFilters(runner)
 	runner.RunSelected(context.Background(), []string{id})
 	return fake, results.Snapshot()
+}
+
+func TestStrictFilterMatrixEndToEnd(t *testing.T) {
+	for _, probe := range []struct {
+		name        string
+		setup       func(*strictFiltersFake)
+		want        harness.Status
+		wantReports int
+		wantNote    string
+	}{
+		{name: "compliant", want: harness.StatusPass, wantReports: 5},
+		{name: "absolute href whitespace and CDATA calendar data", setup: func(fake *strictFiltersFake) {
+			fake.absoluteHrefs = true
+			fake.cdata = true
+		}, want: harness.StatusPass, wantReports: 5},
+		{name: "parameter filters ignored", setup: func(fake *strictFiltersFake) {
+			fake.ignoreParamFilters = true
+		}, want: harness.StatusFail, wantReports: 5},
+		{name: "absent property incorrectly matches absent parameter", setup: func(fake *strictFiltersFake) {
+			fake.absentPropertyMatchesParam = true
+		}, want: harness.StatusFail, wantReports: 5},
+		{name: "freebusy data not limited", setup: func(fake *strictFiltersFake) {
+			fake.ignoreFreeBusyLimit = true
+		}, want: harness.StatusFail, wantReports: 5},
+		{name: "freebusy href filter ignored", setup: func(fake *strictFiltersFake) {
+			fake.ignoreFreeBusyFilter = true
+		}, want: harness.StatusFail, wantReports: 5},
+		{name: "VFREEBUSY unavailable skips only variant", setup: func(fake *strictFiltersFake) {
+			fake.rejectFreeBusy = true
+		}, want: harness.StatusPass, wantReports: 4, wantNote: "VFREEBUSY variant skipped"},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			var setups []func(*strictFiltersFake)
+			if probe.setup != nil {
+				setups = append(setups, probe.setup)
+			}
+			fake, items := runStrictFiltersFakeCase(t, "19d.9-filter-presence-freebusy", setups...)
+			if len(items) != 1 || items[0].Status != probe.want || probe.wantNote != "" && !strings.Contains(items[0].Detail, probe.wantNote) {
+				t.Fatalf("filter matrix result = %+v, want %s containing %q", items, probe.want, probe.wantNote)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if fake.reports != probe.wantReports {
+				t.Fatalf("reports = %d, want %d", fake.reports, probe.wantReports)
+			}
+			if len(fake.calendars) != 0 || len(fake.objects) != 0 {
+				t.Fatalf("filter-matrix fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+			}
+		})
+	}
 }
 
 func TestStrictFloatingTimeFilteringEndToEnd(t *testing.T) {

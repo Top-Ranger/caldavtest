@@ -1,61 +1,54 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
-  <!-- Go gopher body: lighter cyan closer to traditional gopher depiction -->
-  <ellipse cx="120" cy="148" rx="54" ry="48" fill="#5DC9E2"/>
-  <ellipse cx="120" cy="164" rx="30" ry="26" fill="#D4F0F8"/>
-  
-  <!-- Ears -->
-  <circle cx="86" cy="68" r="11" fill="#5DC9E2"/>
-  <circle cx="154" cy="68" r="11" fill="#5DC9E2"/>
-  <circle cx="86" cy="68" r="5" fill="#3AB5D4"/>
-  <circle cx="154" cy="68" r="5" fill="#3AB5D4"/>
-  
-  <!-- Head -->
-  <ellipse cx="120" cy="93" rx="44" ry="40" fill="#5DC9E2"/>
-  
-  <!-- Eyes: simple black dots -->
-  <circle cx="102" cy="86" r="5" fill="#1A1A1A"/>
-  <circle cx="138" cy="86" r="5" fill="#1A1A1A"/>
-  
-  <!-- Nose -->
-  <ellipse cx="120" cy="100" rx="6" ry="4" fill="#2A7A8C"/>
-  
-  <!-- Iconic large buck teeth -->
-  <rect x="107" y="110" width="12" height="20" rx="2" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="1"/>
-  <rect x="121" y="110" width="12" height="20" rx="2" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="1"/>
-  
-  <!-- Feet -->
-  <ellipse cx="98" cy="200" rx="14" ry="7" fill="#3AB5D4"/>
-  <ellipse cx="142" cy="200" rx="14" ry="7" fill="#3AB5D4"/>
-  
-  <!-- Clipboard with CalDAV/CardDAV/WebDAV test checklist -->
-  <g transform="translate(120 176)">
-    <rect x="-46" y="-30" width="92" height="62" rx="5" fill="#FFFFFF" stroke="#2C3E50" stroke-width="3"/>
-    <rect x="-14" y="-38" width="28" height="12" rx="3" fill="#2C3E50"/>
-    <rect x="-9" y="-35" width="18" height="6" rx="2" fill="#5D6D7E"/>
-    
-    <!-- Row 1: CalDAV - PASS -->
-    <rect x="-38" y="-20" width="14" height="14" rx="3" fill="#27AE60"/>
-    <path d="M-34 -13 l3 3 l7 -7" stroke="#FFFFFF" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="-18" y="-19" width="16" height="14" rx="2" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.5"/>
-    <rect x="-18" y="-19" width="16" height="5" rx="2" fill="#E74C3C"/>
-    <rect x="-15" y="-11" width="3" height="3" fill="#7F8C8D"/>
-    <rect x="-10" y="-11" width="3" height="3" fill="#7F8C8D"/>
-    <rect x="-5" y="-11" width="3" height="3" fill="#7F8C8D"/>
-    
-    <!-- Row 2: CardDAV - FAIL -->
-    <rect x="-38" y="-2" width="14" height="14" rx="3" fill="#E74C3C"/>
-    <path d="M-34 2 l6 6 M-28 2 l-6 6" stroke="#FFFFFF" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-    <rect x="-18" y="-1" width="16" height="14" rx="2" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.5"/>
-    <circle cx="-10" cy="3" r="3" fill="#7F8C8D"/>
-    <path d="M -15 10 Q -10 6 -5 10" stroke="#7F8C8D" stroke-width="1.5" fill="none"/>
-    
-    <!-- Row 3: WebDAV - PASS -->
-    <rect x="-38" y="16" width="14" height="14" rx="3" fill="#27AE60"/>
-    <path d="M-34 23 l3 3 l7 -7" stroke="#FFFFFF" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M -18 18 h 6 l 2 3 h 8 v 9 h -16 z" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.5" stroke-linejoin="round"/>
+  <!-- Go gopher body: perfect vertical capsule via rect with rx=width/2 -->
+  <!-- 110 wide x 170 tall, ratio ~0.65 -->
+  <rect x="65" y="35" width="110" height="170" rx="55" fill="#5DC9E2"/>
+
+  <!-- Ears: small nubs on upper sides -->
+  <ellipse cx="78" cy="55" rx="7" ry="8" fill="#5DC9E2" transform="rotate(-25 78 55)"/>
+  <ellipse cx="162" cy="55" rx="7" ry="8" fill="#5DC9E2" transform="rotate(25 162 55)"/>
+  <ellipse cx="78" cy="55" rx="3" ry="4" fill="#3AB5D4" transform="rotate(-25 78 55)"/>
+  <ellipse cx="162" cy="55" rx="3" ry="4" fill="#3AB5D4" transform="rotate(25 162 55)"/>
+
+  <!-- Eyes: large white circles, close together, at ~27% from top -->
+  <circle cx="103" cy="82" r="17" fill="#FFFFFF"/>
+  <circle cx="137" cy="82" r="17" fill="#FFFFFF"/>
+  <circle cx="107" cy="84" r="6" fill="#1A1A1A"/>
+  <circle cx="133" cy="84" r="6" fill="#1A1A1A"/>
+
+  <!-- Nose: small, just below eyes -->
+  <ellipse cx="120" cy="108" rx="5" ry="3.5" fill="#2A7A8C"/>
+
+  <!-- Two small buck teeth -->
+  <rect x="115.5" y="113" width="4" height="7" rx="1" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="0.5"/>
+  <rect x="120.5" y="113" width="4" height="7" rx="1" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="0.5"/>
+
+  <!-- Arms: tiny thin sticks at mid-body on the sides -->
+  <ellipse cx="66" cy="140" rx="3" ry="8" fill="#5DC9E2" transform="rotate(10 66 140)"/>
+  <ellipse cx="174" cy="140" rx="3" ry="8" fill="#5DC9E2" transform="rotate(-10 174 140)"/>
+
+  <!-- Feet: two small stubs attached at the bottom of the body -->
+  <ellipse cx="98" cy="200" rx="12" ry="6" fill="#3AB5D4"/>
+  <ellipse cx="142" cy="200" rx="12" ry="6" fill="#3AB5D4"/>
+
+  <!-- Testing clipboard: small, held in front at belly level -->
+  <g transform="translate(120 162)">
+    <rect x="-24" y="-18" width="48" height="38" rx="4" fill="#FFFFFF" stroke="#2C3E50" stroke-width="2.5"/>
+    <rect x="-8" y="-24" width="16" height="8" rx="2" fill="#2C3E50"/>
+    <rect x="-4" y="-21" width="8" height="3" rx="1.5" fill="#5D6D7E"/>
+
+    <!-- Row 1: PASS -->
+    <rect x="-17" y="-10" width="9" height="9" rx="1.5" fill="#27AE60"/>
+    <path d="M-14.5 -5.5 l1.8 1.8 l4 -4" stroke="#FFFFFF" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="-5" y="-7.5" width="22" height="4" rx="2" fill="#BDC3C7"/>
+
+    <!-- Row 2: FAIL -->
+    <rect x="-17" y="1" width="9" height="9" rx="1.5" fill="#E74C3C"/>
+    <path d="M-14.5 3.5 l3.5 3.5 M-11 3.5 l-3.5 3.5" stroke="#FFFFFF" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <rect x="-5" y="3.5" width="18" height="4" rx="2" fill="#BDC3C7"/>
+
+    <!-- Row 3: PASS -->
+    <rect x="-17" y="12" width="9" height="9" rx="1.5" fill="#27AE60"/>
+    <path d="M-14.5 16.5 l1.8 1.8 l4 -4" stroke="#FFFFFF" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="-5" y="14.5" width="20" height="4" rx="2" fill="#BDC3C7"/>
   </g>
-  
-  <!-- Arms gripping clipboard sides -->
-  <ellipse cx="66" cy="170" rx="9" ry="15" fill="#5DC9E2" transform="rotate(40 66 170)"/>
-  <ellipse cx="174" cy="170" rx="9" ry="15" fill="#5DC9E2" transform="rotate(-40 174 170)"/>
 </svg>

@@ -58,6 +58,7 @@ func Register(r *harness.Runner) {
 	registerStrictScheduleReply(r)
 	registerStrictAllowedChanges(r)
 	registerStrictPolicy(r)
+	registerStrictAgent(r)
 	registerStrictRecurrence(r)
 	registerStrictCalendarData(r)
 	registerStrictLimits(r)

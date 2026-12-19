@@ -79,7 +79,9 @@ func strictForceSendRewrite(body []byte, message bool) ([]byte, bool) {
 				if upperValue != "" {
 					agent = upperValue
 				}
-				kept = append(kept, parameter)
+				if !message {
+					kept = append(kept, parameter)
+				}
 			default:
 				kept = append(kept, parameter)
 			}

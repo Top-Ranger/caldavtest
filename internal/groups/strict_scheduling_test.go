@@ -76,6 +76,9 @@ type strictSchedulingFake struct {
 	rejectOrganizerChange    bool
 	rejectAttendeeChange     bool
 	policyFault              string
+	scheduleAgentModel       bool
+	agentFault               string
+	agentMessages            int
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
@@ -256,7 +259,11 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 				shouldDeliver = false
 			}
 		}
-		if shouldDeliver {
+		if f.scheduleAgentModel && username == "bob" {
+			if method := f.strictAgentPutMethod(previous, exists, storedPayload); method != "" {
+				f.strictAgentDeliver(method, storedPayload)
+			}
+		} else if shouldDeliver {
 			f.deliveries++
 			target := "/calendars/original"
 			if reverse {
@@ -341,6 +348,18 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			}
 			w.WriteHeader(207)
 			_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href>/principals/bob/</D:href><D:propstat><D:prop>%s</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`, property)
+			return
+		}
+		if f.scheduleAgentModel && path == "/inbox" && r.Header.Get("Depth") == "1" {
+			w.WriteHeader(207)
+			_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`)
+			strictSchedulingWriteResource(w, "/inbox", true, false)
+			for candidate := range f.objects {
+				if strictSchedulingImmediate("/inbox", candidate) {
+					strictSchedulingWriteResource(w, candidate, false, false)
+				}
+			}
+			_, _ = fmt.Fprint(w, `</D:multistatus>`)
 			return
 		}
 		if path == "/inbox" {
@@ -463,7 +482,13 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		}
 		sourceCalendar := f.calendars[strictScheduleReplyParent(path)]
 		username, _, _ := r.BasicAuth()
-		if payload := f.objects[path]; payload != nil && sourceCalendar {
+		payload := f.objects[path]
+		if f.scheduleAgentModel && username == "bob" && payload != nil {
+			if method := f.strictAgentDeleteMethod(payload); method != "" {
+				f.strictAgentDeliver(method, payload)
+			}
+		}
+		if payload != nil && sourceCalendar {
 			f.strictScheduleReplyRemoval(username, r.Header.Get("Schedule-Reply"), payload)
 		}
 		delete(f.calendars, path)
@@ -534,6 +559,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	registerStrictScheduleReply(runner)
 	registerStrictAllowedChanges(runner)
 	registerStrictPolicy(runner)
+	registerStrictAgent(runner)
 	registerStrictRecurrence(runner)
 	registerStrictLimits(runner)
 	runner.RunSelected(context.Background(), []string{id})

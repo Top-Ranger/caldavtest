@@ -1,16 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 240" width="270" height="240">
-  <!-- ===== Huge magnifying glass, tucked partly behind the gopher ===== -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+  <!-- ===== Huge magnifying glass, tucked close behind the gopher ===== -->
   <!-- Handle -->
-  <rect x="189" y="144" width="12" height="72" rx="6" fill="#795548"/>
+  <rect x="178" y="133" width="12" height="77" rx="6" fill="#795548"/>
   <!-- Connector between lens and handle -->
-  <rect x="186" y="132" width="18" height="16" rx="3" fill="#2C3E50"/>
+  <rect x="175" y="123" width="18" height="14" rx="3" fill="#2C3E50"/>
   <!-- Lens outer ring -->
-  <circle cx="195" cy="85" r="55" fill="#2C3E50"/>
+  <circle cx="184" cy="82" r="51" fill="#2C3E50"/>
   <!-- Lens glass -->
-  <circle cx="195" cy="85" r="46" fill="#E8F4F8"/>
+  <circle cx="184" cy="82" r="42" fill="#E8F4F8"/>
   <!-- Lens shine (on the visible part of the glass) -->
-  <ellipse cx="212" cy="55" rx="8" ry="17" fill="#FFFFFF" opacity="0.55" transform="rotate(-35 212 55)"/>
-  <circle cx="228" cy="108" r="4" fill="#FFFFFF" opacity="0.45"/>
+  <ellipse cx="202" cy="52" rx="8" ry="16" fill="#FFFFFF" opacity="0.55" transform="rotate(-35 202 52)"/>
+  <circle cx="216" cy="104" r="4" fill="#FFFFFF" opacity="0.45"/>
 
   <!-- ===== Gopher (unchanged coordinates) ===== -->
   <!-- Body: vertical capsule -->
@@ -71,9 +71,9 @@
     <path d="M -8 16 h 5 l 1.5 2.5 h 7.5 v 7 h -14 z" fill="#FFFFFF" stroke="#7F8C8D" stroke-width="1.2" stroke-linejoin="round"/>
   </g>
 
-  <!-- ===== Right arm: small hand reaching the nearby handle ===== -->
-  <path d="M 171 136 Q 180 146 190 158" stroke="#E8DCC8" stroke-width="8" fill="none" stroke-linecap="round"/>
-  <path d="M 171 136 Q 180 146 190 158" stroke="#FFF5E6" stroke-width="6.5" fill="none" stroke-linecap="round"/>
+  <!-- ===== Right arm: tiny hand gripping the handle right beside the body ===== -->
+  <path d="M 171 133 Q 175 139 180 145" stroke="#E8DCC8" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <path d="M 171 133 Q 175 139 180 145" stroke="#FFF5E6" stroke-width="6.5" fill="none" stroke-linecap="round"/>
   <!-- Paw gripping the handle -->
-  <ellipse cx="191" cy="159" rx="4.5" ry="6" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5"/>
+  <ellipse cx="181" cy="146" rx="4" ry="5.5" fill="#FFF5E6" stroke="#E8DCC8" stroke-width="0.5"/>
 </svg>

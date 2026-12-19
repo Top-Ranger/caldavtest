@@ -71,6 +71,11 @@ type strictSchedulingFake struct {
 	allowedChangesModel      bool
 	rejectAllowedChange      string
 	dropAllowedChange        string
+	policyModel              bool
+	rejectDuplicate          bool
+	rejectOrganizerChange    bool
+	rejectAttendeeChange     bool
+	policyFault              string
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
@@ -196,6 +201,20 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		}
 		previous, exists := f.objects[path]
 		username, _, _ := r.BasicAuth()
+		if f.policyModel {
+			if f.rejectDuplicate && f.strictPolicyDuplicate(username, path, storedPayload) {
+				f.strictPolicyWriteRejection(w, "duplicate", "unique-scheduling-object-resource", path, storedPayload)
+				return
+			}
+			if exists && f.rejectOrganizerChange && username == "bob" && strictPolicyOrganizerRestriction(previous, storedPayload) {
+				f.strictPolicyWriteRejection(w, "organizer", "allowed-organizer-scheduling-object-change", path, storedPayload)
+				return
+			}
+			if exists && f.rejectAttendeeChange && username == "alice" && strictPolicyAttendeeRestriction(previous, storedPayload) {
+				f.strictPolicyWriteRejection(w, "attendee", "allowed-attendee-scheduling-object-change", path, storedPayload)
+				return
+			}
+		}
 		if f.allowedChangesModel && exists && username == "alice" {
 			probeName := strictAllowedChangeProbeName(path)
 			if probeName == f.rejectAllowedChange {
@@ -284,8 +303,12 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			w.WriteHeader(412)
 			return
 		}
-		f.objects[destination] = payload
 		username, _, _ := r.BasicAuth()
+		if f.policyModel && f.rejectDuplicate && f.strictPolicyDuplicate(username, destination, payload) {
+			f.strictPolicyWriteRejection(w, "duplicate", "unique-scheduling-object-resource", destination, payload)
+			return
+		}
+		f.objects[destination] = payload
 		sourceCalendar := f.calendars[strictScheduleReplyParent(path)]
 		destinationPlain := f.plainCollections[strictScheduleReplyParent(destination)]
 		if f.scheduleReplyModel && sourceCalendar && destinationPlain {
@@ -510,6 +533,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	registerStrictForceSend(runner)
 	registerStrictScheduleReply(runner)
 	registerStrictAllowedChanges(runner)
+	registerStrictPolicy(runner)
 	registerStrictRecurrence(runner)
 	registerStrictLimits(runner)
 	runner.RunSelected(context.Background(), []string{id})

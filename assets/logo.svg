@@ -14,6 +14,8 @@
   <circle cx="137" cy="82" r="17" fill="#FFFFFF"/>
   <circle cx="107" cy="84" r="6" fill="#1A1A1A"/>
   <circle cx="133" cy="84" r="6" fill="#1A1A1A"/>
+  <circle cx="105" cy="82" r="2" fill="#FFFFFF"/>
+  <circle cx="131" cy="82" r="2" fill="#FFFFFF"/>
 
   <!-- Snout: small subtle muzzle just below the eyes -->
   <ellipse cx="120" cy="112" rx="7" ry="6" fill="#FFF5E6"/>

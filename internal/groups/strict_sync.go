@@ -376,6 +376,80 @@ func strictExpectSubsequentSyncResponses(t *harness.T, label string, ms *dav.Mul
 	}
 }
 
+func strictExpectSyncLimitTruncation(t *harness.T, label string, ms *dav.Multistatus, body []byte, requestPath, requestToken string, limit int, expected []string) {
+	strictSyncResponseShapes(t, label, body, true)
+	if ms == nil {
+		t.Errorf("%s: missing truncation multistatus", label)
+		return
+	}
+	expectedSet := map[string]bool{}
+	for _, path := range expected {
+		expectedSet[strictHrefPath("/"+strings.TrimPrefix(path, "/"))] = true
+	}
+	requestCanonical := strictHrefPath("/" + strings.TrimPrefix(strings.TrimSpace(requestPath), "/"))
+	root, err := strictParseXML(body)
+	if err != nil {
+		t.Errorf("%s: malformed truncation XML: %v", label, err)
+		return
+	}
+	var requestResponses []*strictXMLNode
+	for _, response := range strictXMLChildren(root, davNamespace, "response") {
+		href := strictXMLText(strictXMLFirst(response, davNamespace, "href"))
+		if strictHrefPath(href) == requestCanonical {
+			requestResponses = append(requestResponses, response)
+		}
+	}
+	if len(requestResponses) != 1 {
+		t.Errorf("%s: request-URI has %d responses, want one 507 truncation response", label, len(requestResponses))
+	} else {
+		response := requestResponses[0]
+		statuses := strictXMLChildren(response, davNamespace, "status")
+		if len(statuses) != 1 {
+			t.Errorf("%s: request-URI truncation has %d statuses, want one 507", label, len(statuses))
+		} else if code, statusErr := dav.StatusCode(strictXMLText(statuses[0])); statusErr != nil || code != 507 {
+			t.Errorf("%s: request-URI status = %q, want 507", label, strictXMLText(statuses[0]))
+		}
+		errors := strictXMLChildren(response, davNamespace, "error")
+		if len(errors) != 1 || strictXMLFirst(errors[0], davNamespace, "number-of-matches-within-limits") == nil {
+			t.Notef("SHOULD: %s request-URI 507 omitted DAV:number-of-matches-within-limits", label)
+		}
+	}
+	members := 0
+	for _, response := range ms.Responses {
+		canonical := strictHrefPath(response.Href)
+		if canonical == requestCanonical {
+			continue
+		}
+		if code, statusErr := dav.StatusCode(response.Status); statusErr == nil && code == 507 {
+			t.Errorf("%s: truncation status 507 is on member %s instead of the request-URI", label, response.Href)
+			continue
+		}
+		members++
+		if !expectedSet[canonical] {
+			t.Errorf("%s: unexpected partial-result member %s", label, response.Href)
+		}
+		if strings.TrimSpace(response.Status) != "" {
+			t.Errorf("%s: partial changed member %s has response-level status %q", label, response.Href, response.Status)
+		}
+	}
+	if members > limit {
+		t.Errorf("%s: truncated result contains %d member responses, limit is %d", label, members, limit)
+	}
+	if members >= len(expected) {
+		t.Errorf("%s: all %d changes were presented with truncation, result is complete", label, members)
+	}
+	if members == 0 {
+		t.Notef("SHOULD: %s truncation included no partial member results", label)
+	}
+	newToken := strings.TrimSpace(ms.SyncToken)
+	if !strictValidSyncToken(newToken) {
+		t.Errorf("%s: invalid partial-result sync-token %q", label, ms.SyncToken)
+	}
+	if newToken == requestToken {
+		t.Errorf("%s: partial-result sync-token did not advance", label)
+	}
+}
+
 func strictSplitSyncTraversalResponse(t *harness.T, label string, ms *dav.Multistatus, body []byte, child, reason string) (bool, *dav.Multistatus) {
 	filtered := &dav.Multistatus{}
 	canonicalChild := strictHrefPath("/" + strings.TrimPrefix(strings.TrimSpace(child), "/"))
@@ -1321,6 +1395,81 @@ func registerStrictSync(r *harness.Runner) {
 					if !negative {
 						return fmt.Errorf("no unsupported-child refusal was applicable; honored traversals were validated: %w", fixtures.ErrUnsupported)
 					}
+					return nil
+				},
+			},
+			{
+				ID: "19d.20a-sync-limit-cannot-apply", Group: "strict-sync", Kind: harness.Negative,
+				Requires: []string{"sync-collection"}, RequiresFunc: syncRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					refusals := 0
+					honored := 0
+					err := strictRunSyncProfiles(ctx, t, "limit", func(ctx context.Context, t *harness.T, profile strictSyncProfile, col string) error {
+						put := func(member strictSyncMember) error {
+							return strictPutSyncIfMember(ctx, t, profile, member)
+						}
+						probe := func(token string, limit int, expected []string, label string) error {
+							ms, resp, err := syncReport(ctx, t, col, dav.SyncCollectionBody(token, limit))
+							if err != nil {
+								return err
+							}
+							if resp.Status == 207 {
+								strictNoteStatus(t, label, resp)
+								strictExpectSyncLimitTruncation(t, label, ms, resp.Body, col, token, limit, expected)
+								honored++
+								t.Notef("%s: server honored the limit with partial results; negative failure variant not applicable", label)
+								return nil
+							}
+							if strictExpectError(t, label, resp, 0, davNamespace, "number-of-matches-within-limits") {
+								refusals++
+							}
+							return nil
+						}
+						initial := make([]string, 0, 3)
+						for i := 0; i < 3; i++ {
+							member := strictSyncIfMember(profile, col, fmt.Sprintf("initial-%d", i), fmt.Sprintf("initial %d", i))
+							if err := put(member); err != nil {
+								return err
+							}
+							initial = append(initial, member.path)
+						}
+						for _, limit := range []int{1, 2} {
+							label := fmt.Sprintf("%s initial token limit %d", profile.name, limit)
+							if err := probe("", limit, initial, label); err != nil {
+								return err
+							}
+						}
+						baselineToken, supported, err := strictSyncToken(ctx, t, profile.name+" limit baseline", col)
+						if err != nil {
+							return err
+						}
+						if !supported || baselineToken == "" {
+							t.Errorf("%s: sync support or baseline token disappeared before subsequent limit probes", profile.name)
+							return nil
+						}
+						subsequent := make([]string, 0, 3)
+						for i := 0; i < 3; i++ {
+							member := strictSyncIfMember(profile, col, fmt.Sprintf("subsequent-%d", i), fmt.Sprintf("subsequent %d", i))
+							if err := put(member); err != nil {
+								return err
+							}
+							subsequent = append(subsequent, member.path)
+						}
+						for _, limit := range []int{1, 2} {
+							label := fmt.Sprintf("%s subsequent token limit %d", profile.name, limit)
+							if err := probe(baselineToken, limit, subsequent, label); err != nil {
+								return err
+							}
+						}
+						return nil
+					})
+					if err != nil {
+						return err
+					}
+					if refusals == 0 {
+						return fmt.Errorf("all %d overflowing limit requests were honored with validated truncation; negative fixture not applicable: %w", honored, fixtures.ErrUnsupported)
+					}
+					t.Notef("limit matrix completed with %d precondition failures and %d honored truncation responses", refusals, honored)
 					return nil
 				},
 			},

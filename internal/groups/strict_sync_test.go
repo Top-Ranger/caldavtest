@@ -170,6 +170,7 @@ type strictSyncFake struct {
 	unsupported       map[string]string
 	unsupportedSuffix string
 	unsupportedReason string
+	honorLimits       bool
 }
 
 func newStrictSyncFake() *strictSyncFake {
@@ -255,6 +256,152 @@ func (f *strictSyncFake) ifMatches(header string) (bool, error) {
 	token := rest[2 : len(rest)-2]
 	current, exists := f.collections[collection]
 	return exists && token != "" && current == token, nil
+}
+
+func (f *strictSyncFake) latestRevision(path, href string) int {
+	revision := 0
+	for _, event := range f.events[path] {
+		if event.href == href && event.revision > revision {
+			revision = event.revision
+		}
+	}
+	return revision
+}
+
+func (f *strictSyncFake) tokenAtRevision(path string, revision int) string {
+	for token, candidate := range f.issued[path] {
+		if candidate == revision {
+			return token
+		}
+	}
+	return ""
+}
+
+func (f *strictSyncFake) writeReportResult(w http.ResponseWriter, event strictSyncEvent, level string) {
+	if reason := f.unsupported[event.href]; level == "infinite" && reason != "" && !event.removed {
+		_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:status>HTTP/1.1 403 Forbidden</D:status><D:error><D:%s/></D:error></D:response>`, event.href, reason)
+		return
+	}
+	if event.removed {
+		_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:status>HTTP/1.1 404 Not Found</D:status></D:response>`, event.href)
+		return
+	}
+	_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:propstat><D:prop><D:getetag>"member"</D:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`, event.href)
+}
+
+func (f *strictSyncFake) serveReport(w http.ResponseWriter, r *http.Request, path, token string, collectionExists bool) {
+	if !collectionExists {
+		w.WriteHeader(404)
+		return
+	}
+	if f.unsupported[path] == "supported-report" {
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(403)
+		_, _ = fmt.Fprint(w, `<D:error xmlns:D="DAV:"><D:supported-report/></D:error>`)
+		return
+	}
+	payload, _ := io.ReadAll(r.Body)
+	var request struct {
+		Token string `xml:"sync-token"`
+		Level string `xml:"sync-level"`
+		Limit *struct {
+			NResults int `xml:"nresults"`
+		} `xml:"limit"`
+	}
+	if err := xml.Unmarshal(payload, &request); err != nil {
+		w.WriteHeader(400)
+		return
+	}
+	f.reportLevels[request.Level]++
+	revision := 0
+	if request.Token != "" {
+		var valid bool
+		revision, valid = f.issued[path][request.Token]
+		if !valid {
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(403)
+			_, _ = fmt.Fprint(w, `<D:error xmlns:D="DAV:"><D:valid-sync-token/></D:error>`)
+			return
+		}
+	}
+	var results []strictSyncEvent
+	if request.Token == "" {
+		prefix := path + "/"
+		add := func(candidate string) {
+			if candidate == path || !strings.HasPrefix(candidate, prefix) {
+				return
+			}
+			remainder := strings.TrimPrefix(candidate, prefix)
+			if f.traversalBlocked(path, candidate, request.Level) {
+				return
+			}
+			if request.Level != "infinite" && strings.Contains(remainder, "/") {
+				return
+			}
+			results = append(results, strictSyncEvent{revision: f.latestRevision(path, candidate), href: candidate})
+		}
+		for candidate := range f.objects {
+			add(candidate)
+		}
+		for candidate := range f.aliases {
+			add(candidate)
+		}
+		for candidate := range f.collections {
+			add(candidate)
+		}
+	} else {
+		latest := map[string]strictSyncEvent{}
+		for _, event := range f.events[path] {
+			if event.revision <= revision {
+				continue
+			}
+			relative := strings.TrimPrefix(event.href, path+"/")
+			if request.Level != "infinite" && strings.Contains(relative, "/") {
+				continue
+			}
+			if f.traversalBlocked(path, event.href, request.Level) {
+				continue
+			}
+			latest[event.href] = event
+		}
+		for _, event := range latest {
+			results = append(results, event)
+		}
+	}
+	truncated := false
+	if request.Limit != nil && len(results) > request.Limit.NResults {
+		if request.Limit.NResults <= 0 || !f.honorLimits {
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(507)
+			_, _ = fmt.Fprint(w, `<D:error xmlns:D="DAV:"><D:number-of-matches-within-limits/></D:error>`)
+			return
+		}
+		sort.Slice(results, func(i, j int) bool {
+			if results[i].revision == results[j].revision {
+				return results[i].href < results[j].href
+			}
+			return results[i].revision < results[j].revision
+		})
+		results = results[:request.Limit.NResults]
+		token = f.tokenAtRevision(path, results[len(results)-1].revision)
+		if token == "" {
+			w.WriteHeader(500)
+			return
+		}
+		truncated = true
+	} else {
+		sort.Slice(results, func(i, j int) bool { return results[i].href < results[j].href })
+	}
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(207)
+	_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:"><D:sync-token>`+token+`</D:sync-token>`)
+	for _, event := range results {
+		f.writeReportResult(w, event, request.Level)
+	}
+	if truncated {
+		_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:status>HTTP/1.1 507 Insufficient Storage</D:status><D:error><D:number-of-matches-within-limits/></D:error></D:response>`, path)
+	}
+	_, _ = fmt.Fprint(w, `</D:multistatus>`)
 }
 
 func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -426,117 +573,7 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(201)
 	case "REPORT":
-		if !collectionExists {
-			w.WriteHeader(404)
-			return
-		}
-		if f.unsupported[path] == "supported-report" {
-			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-			w.WriteHeader(403)
-			_, _ = fmt.Fprint(w, `<D:error xmlns:D="DAV:"><D:supported-report/></D:error>`)
-			return
-		}
-		payload, _ := io.ReadAll(r.Body)
-		var request struct {
-			Token string `xml:"sync-token"`
-			Level string `xml:"sync-level"`
-		}
-		if err := xml.Unmarshal(payload, &request); err != nil {
-			w.WriteHeader(400)
-			return
-		}
-		f.reportLevels[request.Level]++
-		revision := 0
-		if request.Token != "" {
-			var valid bool
-			revision, valid = f.issued[path][request.Token]
-			if !valid {
-				w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-				w.WriteHeader(403)
-				_, _ = fmt.Fprint(w, `<D:error xmlns:D="DAV:"><D:valid-sync-token/></D:error>`)
-				return
-			}
-		}
-		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-		w.WriteHeader(207)
-		_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:"><D:sync-token>`+token+`</D:sync-token>`)
-		if request.Token == "" {
-			prefix := path + "/"
-			var hrefs []string
-			for candidate := range f.objects {
-				if strings.HasPrefix(candidate, prefix) {
-					remainder := strings.TrimPrefix(candidate, prefix)
-					if f.traversalBlocked(path, candidate, request.Level) {
-						continue
-					}
-					if request.Level == "infinite" || !strings.Contains(remainder, "/") {
-						hrefs = append(hrefs, candidate)
-					}
-				}
-			}
-			for candidate := range f.aliases {
-				if strings.HasPrefix(candidate, prefix) {
-					remainder := strings.TrimPrefix(candidate, prefix)
-					if f.traversalBlocked(path, candidate, request.Level) {
-						continue
-					}
-					if request.Level == "infinite" || !strings.Contains(remainder, "/") {
-						hrefs = append(hrefs, candidate)
-					}
-				}
-			}
-			for candidate := range f.collections {
-				if candidate != path && strings.HasPrefix(candidate, prefix) {
-					remainder := strings.TrimPrefix(candidate, prefix)
-					if f.traversalBlocked(path, candidate, request.Level) {
-						continue
-					}
-					if request.Level == "infinite" || !strings.Contains(remainder, "/") {
-						hrefs = append(hrefs, candidate)
-					}
-				}
-			}
-			sort.Strings(hrefs)
-			for _, href := range hrefs {
-				if reason := f.unsupported[href]; request.Level == "infinite" && reason != "" {
-					_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:status>HTTP/1.1 403 Forbidden</D:status><D:error><D:%s/></D:error></D:response>`, href, reason)
-					continue
-				}
-				_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:propstat><D:prop><D:getetag>"member"</D:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`, href)
-			}
-		} else {
-			latest := map[string]strictSyncEvent{}
-			for _, event := range f.events[path] {
-				if event.revision <= revision {
-					continue
-				}
-				relative := strings.TrimPrefix(event.href, path+"/")
-				if request.Level != "infinite" && strings.Contains(relative, "/") {
-					continue
-				}
-				if f.traversalBlocked(path, event.href, request.Level) {
-					continue
-				}
-				latest[event.href] = event
-			}
-			hrefs := make([]string, 0, len(latest))
-			for href := range latest {
-				hrefs = append(hrefs, href)
-			}
-			sort.Strings(hrefs)
-			for _, href := range hrefs {
-				if reason := f.unsupported[href]; request.Level == "infinite" && reason != "" && !latest[href].removed {
-					_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:status>HTTP/1.1 403 Forbidden</D:status><D:error><D:%s/></D:error></D:response>`, href, reason)
-					continue
-				}
-				if latest[href].removed {
-					_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:status>HTTP/1.1 404 Not Found</D:status></D:response>`, href)
-				} else {
-					_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:propstat><D:prop><D:getetag>"member"</D:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`, href)
-				}
-			}
-		}
-		_, _ = fmt.Fprint(w, `</D:multistatus>`)
+		f.serveReport(w, r, path, token, collectionExists)
 	case "GET":
 		if objectExists {
 			w.WriteHeader(200)
@@ -650,6 +687,35 @@ func TestStrictInfiniteSyncUnsupportedChildEndToEnd(t *testing.T) {
 			}
 			if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 || len(fake.unsupported) != 0 {
 				t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v unsupported=%v", fake.collections, fake.dead, fake.objects, fake.unsupported)
+			}
+		})
+	}
+}
+
+func TestStrictSyncLimitCannotApplyEndToEnd(t *testing.T) {
+	for _, probe := range []struct {
+		name  string
+		honor bool
+		want  harness.Status
+		note  string
+	}{
+		{name: "limit refused", want: harness.StatusPass, note: "12 precondition failures and 0 honored truncation responses"},
+		{name: "limit honored", honor: true, want: harness.StatusSkip, note: "negative failure variant not applicable"},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			fake, items := runStrictSyncFakeCase(t, "19d.20a-sync-limit-cannot-apply", func(fake *strictSyncFake) {
+				fake.honorLimits = probe.honor
+			})
+			if len(items) != 1 || items[0].Status != probe.want || !strings.Contains(items[0].Detail, probe.note) {
+				t.Fatalf("sync limit result = %+v, want status %s and note %q", items, probe.want, probe.note)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if fake.created != 3 || fake.reportLevels["1"] != 12 {
+				t.Fatalf("created=%d report levels=%v; want 3 collections and twelve level-1 reports", fake.created, fake.reportLevels)
+			}
+			if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
+				t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)
 			}
 		})
 	}

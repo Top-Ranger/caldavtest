@@ -1070,6 +1070,37 @@ func strictCheckLock(t *harness.T, label string, resp *client.Response, scope, o
 	return token, ok
 }
 
+func strictLockTokens(t *harness.T, label, path string, body []byte) ([]string, bool) {
+	root, err := strictParseXML(body)
+	if err != nil {
+		t.Errorf("%s: malformed multistatus: %v", label, err)
+		return nil, false
+	}
+	response := strictXMLResponse(root, path)
+	if response == nil {
+		t.Errorf("%s: multistatus missing %s", label, path)
+		return nil, false
+	}
+	discovery := strictXMLProperty(response, davNamespace, "lockdiscovery", 200)
+	if discovery == nil {
+		t.Errorf("%s: missing 200 propstat for DAV:lockdiscovery", label)
+		return nil, false
+	}
+	var tokens []string
+	ok := true
+	for _, active := range strictXMLChildren(discovery, davNamespace, "activelock") {
+		locktoken := strictXMLFirst(active, davNamespace, "locktoken")
+		token := strictXMLText(strictXMLFirst(locktoken, davNamespace, "href"))
+		if token == "" {
+			t.Errorf("%s: activelock omitted DAV:locktoken/DAV:href", label)
+			ok = false
+			continue
+		}
+		tokens = append(tokens, token)
+	}
+	return tokens, ok
+}
+
 func strictLockTimeout(t *harness.T, label string, resp *client.Response, token string) string {
 	var doc struct {
 		ActiveLocks []strictActiveLock `xml:"lockdiscovery>activelock"`

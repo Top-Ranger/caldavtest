@@ -466,6 +466,79 @@ func registerLocking(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "2.18-lock-conflicting-descendant-423", Group: "locking", Kind: harness.Negative,
+				RequiresFunc: lockRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					col := davCol(t, "col-2-18")
+					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+						return err
+					}
+					childCol := col + "/child"
+					if err := t.Fixtures.MKCOL(ctx, childCol); err != nil {
+						return err
+					}
+					locked := childCol + "/locked.txt"
+					if err := putText(ctx, t, locked, "locked-original"); err != nil {
+						return err
+					}
+					sibling := col + "/sibling.txt"
+					if err := putText(ctx, t, sibling, "sibling-original"); err != nil {
+						return err
+					}
+					childResp, err := t.Fixtures.Request(ctx, "LOCK", locked, dav.LockBody("child-owner", 300), map[string]string{"Depth": "0"})
+					if err != nil {
+						return err
+					}
+					childToken, ok := strictCheckLock(t, "descendant LOCK fixture", childResp, "exclusive", "child-owner", "", "0", true)
+					if !ok {
+						return nil
+					}
+					resp, err := t.Fixtures.Request(ctx, "LOCK", col, dav.LockBody("parent-owner", 300), map[string]string{"Depth": "infinity"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "depth-infinity LOCK with conflicting descendant", resp, 423)
+					strictNotePrecondition(t, "depth-infinity LOCK with conflicting descendant", resp.Body, davNamespace, "no-conflicting-lock")
+					strictExpectGETBody(ctx, t, locked, "locked-original", "failed parent LOCK preserved descendant content")
+					strictExpectGETBody(ctx, t, sibling, "sibling-original", "failed parent LOCK preserved sibling content")
+					put, err := t.Fixtures.Request(ctx, "PUT", locked, []byte("must-not-change"), map[string]string{"Content-Type": "text/plain"})
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "original descendant lock survives failed parent LOCK", put, 423)
+					strictExpectGETBody(ctx, t, locked, "locked-original", "descendant lock rejection preserved content")
+					for _, path := range []string{col, childCol, locked, sibling} {
+						propfind, err := t.Fixtures.Request(ctx, "PROPFIND", path, propfindProps("<D:lockdiscovery/>"), map[string]string{"Depth": "0"})
+						if err != nil {
+							return err
+						}
+						if !strictExpectStatus(t, "lockdiscovery after failed parent LOCK on "+path, propfind, 207) {
+							continue
+						}
+						tokens, ok := strictLockTokens(t, "lockdiscovery after failed parent LOCK on "+path, path, propfind.Body)
+						if !ok {
+							continue
+						}
+						if path == locked {
+							if len(tokens) != 1 || tokens[0] != childToken {
+								t.Errorf("descendant lock tokens = %q, want only original %q", tokens, childToken)
+							}
+						} else if len(tokens) != 0 {
+							t.Errorf("%s has partial lock tokens %q after failed parent LOCK", path, tokens)
+						}
+					}
+					newMember := col + "/after-failed-lock.txt"
+					put, err = t.Fixtures.Request(ctx, "PUT", newMember, []byte("unlocked"), map[string]string{"Content-Type": "text/plain"})
+					if err != nil {
+						return err
+					}
+					if strictExpectStatus(t, "new member after failed parent LOCK", put, 200, 201, 204) {
+						t.Fixtures.Track(newMember)
+					}
+					return nil
+				},
+			},
 		},
 	})
 }

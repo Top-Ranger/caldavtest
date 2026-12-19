@@ -170,6 +170,55 @@ func TestStrictCheckLock(t *testing.T) {
 	}
 }
 
+func TestStrictLockTokens(t *testing.T) {
+	for _, probe := range []struct {
+		name       string
+		body       string
+		want       string
+		wantStatus harness.Status
+	}{
+		{
+			name:       "selected response",
+			body:       `<D:multistatus xmlns:D="DAV:"><D:response><D:href>/other</D:href><D:propstat><D:prop><D:lockdiscovery><D:activelock><D:locktoken><D:href>urn:uuid:other</D:href></D:locktoken></D:activelock></D:lockdiscovery></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response><D:response><D:href>/parent</D:href><D:propstat><D:prop><D:lockdiscovery><D:activelock><D:locktoken><D:href>urn:uuid:child</D:href></D:locktoken></D:activelock></D:lockdiscovery></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`,
+			want:       "urn:uuid:child",
+			wantStatus: harness.StatusPass,
+		},
+		{
+			name:       "empty lockdiscovery",
+			body:       `<D:multistatus xmlns:D="DAV:"><D:response><D:href>/parent</D:href><D:propstat><D:prop><D:lockdiscovery/></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`,
+			wantStatus: harness.StatusPass,
+		},
+		{
+			name:       "missing property",
+			body:       `<D:multistatus xmlns:D="DAV:"><D:response><D:href>/parent</D:href><D:propstat><D:prop><D:displayname>parent</D:displayname></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`,
+			wantStatus: harness.StatusFail,
+		},
+		{
+			name:       "missing token",
+			body:       `<D:multistatus xmlns:D="DAV:"><D:response><D:href>/parent</D:href><D:propstat><D:prop><D:lockdiscovery><D:activelock/></D:lockdiscovery></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`,
+			wantStatus: harness.StatusFail,
+		},
+		{
+			name:       "malformed XML",
+			body:       `<D:multistatus xmlns:D="DAV:">`,
+			wantStatus: harness.StatusFail,
+		},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			var got []string
+			result := runStrictHelper(t, func(ht *harness.T) {
+				got, _ = strictLockTokens(ht, "test lockdiscovery", "/parent", []byte(probe.body))
+			})
+			if result.Status != probe.wantStatus {
+				t.Fatalf("result = %+v, want %s", result, probe.wantStatus)
+			}
+			if strings.Join(got, ",") != probe.want {
+				t.Fatalf("tokens = %q, want %q", got, probe.want)
+			}
+		})
+	}
+}
+
 func TestStrictLockTimeout(t *testing.T) {
 	for _, probe := range []struct {
 		name    string

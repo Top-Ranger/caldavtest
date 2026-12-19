@@ -200,7 +200,7 @@ levels) are out of scope. Sharee-side cases need a second account
 
 The feature audit compared every normative reference in `README.md` with the
 case IDs **and request/assertion bodies** in `internal/groups/`, not just with
-`docs/FEATURES.md`. The 404 existing cases remain documented in
+`docs/FEATURES.md`. The 405 existing cases remain documented in
 `docs/FEATURES.md`; this section is the unimplemented backlog. Thirty-one
 `(tighten …)` rows and two reclassification/replacement rows were implemented
 in those existing cases and removed here. The other 29 direct-audit rows were
@@ -267,7 +267,6 @@ violation per fixture.
 | 19b.17 | P | RFC 4918 §6/§7/§9.10/§18.2: complete Class 2 lock capability matrix | Creation, refresh, activelock, and parsed server-selected timeout checks are implemented in section 2. Across supporting resource profiles, verify `lockdiscovery` and `supportedlock`, globally unique lock-token URIs, exclusive/shared scope, owner and timeout behavior, and Lock-Token on creation but not refresh; owner and Timeout request handling follows their optional/server-choice rules rather than a universal requested-value requirement |
 | 19b.18 | P | RFC 4918 §7.3 and Appendix D: LOCK on an unmapped URL and locked-empty-resource compatibility | The recommended model returns 201 with `lockdiscovery`, creates an empty non-collection member that accepts token-submitted PUT and is not converted by MKCOL; a server MAY use legacy lock-null resources instead, so record that profile and test only the documented interoperable subset; persistence after unlock is **SHOULD** |
 | 19b.19 | P | RFC 4918 §7.4: complete collection lock depth and hierarchy-change matrix | Default depth, activelock depth, and new-member checks are implemented in 2.13/2.14. Still cover depth 0 versus infinity for member content and every MOVE into or out of locked collections, including the exact required token scope |
-| 19b.19a | N | RFC 4918 §7.4: depth-infinity LOCK with a conflicting locked descendant | The complete LOCK fails with 423 and **SHOULD** return `no-conflicting-lock`; no new lock or partial hierarchy lock remains and existing locks and content are unchanged |
 | 19b.20 | P | RFC 4918 §10.4: tagged and untagged WebDAV `If` lists with entity-tags, lock tokens, `Not`, and multiple lists | Each list applies to the correct resource, every condition in a list is ANDed, lists are ORed, tagged and untagged forms are not mixed, true lists permit the method, and submitted lock tokens authorize the appropriate locked source and destination |
 | 19b.21 | P | RFC 4918 §17 and Appendix A: XML extension processing and DTD handling | Unexpected elements, attributes, and their children are ignored for command processing; unexpected property-value elements are ignored **SHOULD** unless the schema says otherwise; dead properties preserve all XML; recipients MUST NOT validate against a hard-coded or dynamically declared DTD |
 | 19b.22 | N | RFC 4918 §9.8.4/§9.9.2: COPY/MOVE failure on a locked descendant collection | A 207 reports the failure using error minimization; no member of the failed subtree is copied or moved and namespace consistency is preserved. Other independent subtrees MAY complete as the specification permits, so global rollback is not required |

@@ -90,6 +90,10 @@ type strictSchedulingFake struct {
 	matrixExtraFreeBusy      bool
 	matrixTransparent        bool
 	matrixPosts              int
+	implicitFailureModel     bool
+	implicitFault            string
+	implicitMediaPresent     bool
+	implicitMedia            []strictImplicitFailureReferenceMedia
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
@@ -211,6 +215,9 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		w.WriteHeader(201)
 	case "PUT":
 		payload, _ := io.ReadAll(r.Body)
+		if f.strictImplicitFailureFakePut(w, r, path, payload) {
+			return
+		}
 		if precondition := strictSchedulingPayloadPrecondition(payload); precondition.local != "" && !f.acceptSchedulingInvalid {
 			f.rejected++
 			strictSchedulingWritePutError(w, precondition)
@@ -370,6 +377,9 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		payload, _ := io.ReadAll(r.Body)
 		username, _, _ := r.BasicAuth()
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		if f.strictImplicitFailureFakeProperty(w, path, payload) {
+			return
+		}
 		if f.strictSchedulingMatrixFakeComponentProperty(w, path, payload) {
 			return
 		}
@@ -574,6 +584,9 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	for _, setup := range setups {
 		setup(fake)
 	}
+	if fake.implicitFailureModel {
+		fake.matrixModel = true
+	}
 	if fake.matrixModel {
 		fake.scheduleAgentModel = true
 		fake.secondUser = true
@@ -610,6 +623,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	runner := harness.New(options)
 	registerStrictScheduling(runner)
 	registerStrictSchedulingMatrix(runner)
+	registerStrictImplicitFailures(runner)
 	registerStrictForceSend(runner)
 	registerStrictScheduleReply(runner)
 	registerStrictAllowedChanges(runner)

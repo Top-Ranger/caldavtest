@@ -73,4 +73,5 @@ func Register(r *harness.Runner) {
 	registerStrictNonstandardCardDAV(r)
 	registerStrictCollationCalendar(r)
 	registerStrictCollationCardDAV(r)
+	registerStrictCardMultiget(r)
 }

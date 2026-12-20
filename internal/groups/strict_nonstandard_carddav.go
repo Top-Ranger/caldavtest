@@ -278,7 +278,7 @@ func strictRunNonstandardCardDAV(ctx context.Context, t *harness.T) error {
 		for _, report := range []string{"addressbook-query", "addressbook-multiget"} {
 			depth := "1"
 			if report == "addressbook-multiget" {
-				depth = ""
+				depth = "0"
 			}
 			for _, selection := range strictNonstandardCardSelections() {
 				label := "CardDAV " + version + " " + report + " " + selection.name

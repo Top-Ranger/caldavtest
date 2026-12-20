@@ -282,7 +282,7 @@ func (f *strictNonstandardCardFake) ServeHTTP(w http.ResponseWriter, r *http.Req
 			w.WriteHeader(400)
 			return
 		}
-		if root.Name.Local == "addressbook-query" && r.Header.Get("Depth") != "1" || root.Name.Local == "addressbook-multiget" && r.Header.Get("Depth") != "" {
+		if root.Name.Local == "addressbook-query" && r.Header.Get("Depth") != "1" || root.Name.Local == "addressbook-multiget" && r.Header.Get("Depth") != "0" {
 			f.depthErrors++
 		}
 		data := strictXMLDescendant(root, carddavNamespace, "address-data")

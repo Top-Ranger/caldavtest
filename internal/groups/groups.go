@@ -71,6 +71,7 @@ func Register(r *harness.Runner) {
 	registerStrictTimezone(r)
 	registerStrictNonstandard(r)
 	registerStrictNonstandardCardDAV(r)
+	registerStrictPartialCardDAV(r)
 	registerStrictCardConversion(r)
 	registerStrictCardConversionNegative(r)
 	registerStrictCollationCalendar(r)

@@ -27,6 +27,7 @@ type strictNonstandardCardFake struct {
 	fault           string
 	whitespace      bool
 	puts            int
+	gets            int
 	reports         int
 	depthErrors     int
 }
@@ -76,7 +77,11 @@ func strictFakeCardConvert(body []byte, version string) []byte {
 }
 
 func strictFakeCardSelectorMatches(property strictExtensionContentProperty, selection *strictXMLNode, fault string) bool {
-	requested := strings.ToUpper(strings.TrimSpace(strictXMLAttr(selection, "", "name")))
+	raw := strings.TrimSpace(strictXMLAttr(selection, "", "name"))
+	requested := strings.ToUpper(raw)
+	if fault == "case-sensitive-names" {
+		requested = raw
+	}
 	group := ""
 	name := requested
 	if dot := strings.Index(requested, "."); dot >= 0 {
@@ -107,9 +112,14 @@ func strictFakeCardResponseBody(body []byte, data *strictXMLNode, fault string, 
 	properties := strictExtensionContentProperties(body)
 	selected := make([]strictExtensionContentProperty, 0, len(properties))
 	full := data == nil || len(data.Children) == 0 || fault == "over-return"
+	if data != nil && len(data.Children) == 0 && fault == "empty-selection-partial" {
+		full = false
+	}
 	for _, property := range properties {
 		include := full
 		novalue := false
+		matches := 0
+		propIndex := 0
 		if !full {
 			for _, selection := range data.Children {
 				if selection.Name.Space != carddavNamespace {
@@ -117,24 +127,41 @@ func strictFakeCardResponseBody(body []byte, data *strictXMLNode, fault string, 
 				}
 				switch selection.Name.Local {
 				case "allprop":
-					include = true
+					include = fault != "allprop-partial"
 				case "prop":
+					propIndex++
+					if fault == "first-selector-only" && propIndex > 1 {
+						continue
+					}
 					if strictFakeCardSelectorMatches(property, selection, fault) {
 						include = true
+						matches++
 						novalue = novalue || strings.EqualFold(strictXMLAttr(selection, "", "novalue"), "yes")
 					}
 				}
 			}
 		}
-		if !include {
+		if !include || !full && fault == "partial-under-return" && property.Name == "FN" {
 			continue
 		}
 		if novalue && fault != "novalue-leak" {
 			parts := strictICalSplitUnquoted(property.Raw, ':')
 			property.Raw = parts[0] + ":"
+			if fault == "novalue-drop-parameters" {
+				property.Raw = strings.Split(parts[0], ";")[0] + ":"
+			}
+			if fault == "novalue-no-colon" {
+				property.Raw = parts[0]
+			}
 			property.Value = ""
 		}
 		selected = append(selected, property)
+		if fault == "duplicate-selection" && matches > 1 {
+			selected = append(selected, property)
+		}
+	}
+	if full && fault == "full-over-return" {
+		selected = append(selected, strictExtensionContentProperty{Raw: "X-CALDAVTEST-UNREQUESTED:extra"})
 	}
 	var response strings.Builder
 	response.WriteString("BEGIN:VCARD\r\n")
@@ -250,6 +277,9 @@ func (f *strictNonstandardCardFake) ServeHTTP(w http.ResponseWriter, r *http.Req
 		f.objects[path] = append([]byte(nil), body...)
 		w.WriteHeader(201)
 	case "GET":
+		if r.Header.Get("Accept") != "" {
+			f.gets++
+		}
 		body, ok := f.objects[path]
 		if !ok {
 			w.WriteHeader(404)

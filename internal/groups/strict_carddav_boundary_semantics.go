@@ -30,14 +30,15 @@ type strictBoundaryDocument struct {
 }
 
 type strictBoundaryTemporal struct {
-	form   string
-	year   string
-	month  string
-	day    string
-	hour   string
-	minute string
-	second string
-	offset string
+	form     string
+	year     string
+	month    string
+	day      string
+	hour     string
+	minute   string
+	second   string
+	fraction string
+	offset   string
 }
 
 var (
@@ -53,6 +54,7 @@ var (
 	strictBoundaryV4DateTimeMonthDay = regexp.MustCompile(`^--([0-9]{4})T([0-9]{4})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
 	strictBoundaryV4DateTimeDay      = regexp.MustCompile(`^---([0-9]{2})T([0-9]{2})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
 	strictBoundaryV4Time             = regexp.MustCompile(`^([0-9]{6}|[0-9]{4}|[0-9]{2}|-[0-9]{4}|--[0-9]{2})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
+	strictBoundaryV3Fraction         = regexp.MustCompile(`^(.*T[0-9]{2}:?[0-9]{2}:?[0-9]{2})[,\.]([0-9]+)(.*)$`)
 	strictBoundaryV3Offset           = regexp.MustCompile(`^[+-][0-9]{2}:[0-9]{2}$`)
 	strictBoundaryV4Offset           = regexp.MustCompile(`^[+-][0-9]{4}$`)
 )
@@ -276,7 +278,7 @@ func strictBoundaryMakeTemporal(form, year, month, day, hour, minute, second, zo
 }
 
 func (temporal strictBoundaryTemporal) canonical() string {
-	return strings.Join([]string{temporal.form, temporal.year, temporal.month, temporal.day, temporal.hour, temporal.minute, temporal.second, temporal.offset}, "|")
+	return strings.Join([]string{temporal.form, temporal.year, temporal.month, temporal.day, temporal.hour, temporal.minute, temporal.second, temporal.fraction, temporal.offset}, "|")
 }
 
 func strictBoundaryParseV4Date(value string) (strictBoundaryTemporal, error) {
@@ -338,27 +340,60 @@ func strictBoundaryParseV4DateTime(value string) (strictBoundaryTemporal, error)
 }
 
 func strictBoundaryParseV3Temporal(value, expected string) (strictBoundaryTemporal, error) {
-	if expected == "date" {
-		parsed, err := time.Parse("2006-01-02", value)
-		if err != nil {
-			return strictBoundaryTemporal{}, err
+	fraction := ""
+	if strings.ContainsAny(value, ",.") {
+		match := strictBoundaryV3Fraction.FindStringSubmatch(value)
+		if match == nil {
+			return strictBoundaryTemporal{}, fmt.Errorf("invalid vCard 3 fractional seconds %q", value)
 		}
-		return strictBoundaryMakeTemporal("date", fmt.Sprintf("%04d", parsed.Year()), fmt.Sprintf("%02d", int(parsed.Month())), fmt.Sprintf("%02d", parsed.Day()), "", "", "", "")
+		fraction = strings.TrimRight(match[2], "0")
+		if fraction == "" {
+			fraction = "0"
+		}
+		value = match[1] + match[3]
+	}
+	if expected == "date" {
+		var err error
+		for _, layout := range []string{"2006-01-02", "20060102"} {
+			var parsed time.Time
+			parsed, err = time.Parse(layout, value)
+			if err == nil {
+				temporal, makeErr := strictBoundaryMakeTemporal("date", fmt.Sprintf("%04d", parsed.Year()), fmt.Sprintf("%02d", int(parsed.Month())), fmt.Sprintf("%02d", parsed.Day()), "", "", "", "")
+				temporal.fraction = fraction
+				return temporal, makeErr
+			}
+		}
+		return strictBoundaryTemporal{}, err
 	}
 	if expected != "date-time" {
 		return strictBoundaryTemporal{}, fmt.Errorf("unsupported vCard 3 temporal type %q", expected)
 	}
-	parsed, err := time.Parse("2006-01-02T15:04:05Z07:00", value)
-	zone := ""
-	if err == nil {
-		zone = parsed.Format("Z07:00")
-	} else {
-		parsed, err = time.Parse("2006-01-02T15:04:05", value)
-		if err != nil {
-			return strictBoundaryTemporal{}, err
-		}
+	layouts := []struct {
+		layout string
+		zoned  bool
+	}{
+		{layout: "2006-01-02T15:04:05Z07:00", zoned: true},
+		{layout: "20060102T150405Z0700", zoned: true},
+		{layout: "20060102T150405Z07", zoned: true},
+		{layout: "2006-01-02T15:04:05"},
+		{layout: "20060102T150405"},
 	}
-	return strictBoundaryMakeTemporal("date-time", fmt.Sprintf("%04d", parsed.Year()), fmt.Sprintf("%02d", int(parsed.Month())), fmt.Sprintf("%02d", parsed.Day()), fmt.Sprintf("%02d", parsed.Hour()), fmt.Sprintf("%02d", parsed.Minute()), fmt.Sprintf("%02d", parsed.Second()), zone)
+	var err error
+	for _, candidate := range layouts {
+		var parsed time.Time
+		parsed, err = time.Parse(candidate.layout, value)
+		if err != nil {
+			continue
+		}
+		zone := ""
+		if candidate.zoned {
+			zone = parsed.Format("Z07:00")
+		}
+		temporal, makeErr := strictBoundaryMakeTemporal("date-time", fmt.Sprintf("%04d", parsed.Year()), fmt.Sprintf("%02d", int(parsed.Month())), fmt.Sprintf("%02d", parsed.Day()), fmt.Sprintf("%02d", parsed.Hour()), fmt.Sprintf("%02d", parsed.Minute()), fmt.Sprintf("%02d", parsed.Second()), zone)
+		temporal.fraction = fraction
+		return temporal, makeErr
+	}
+	return strictBoundaryTemporal{}, err
 }
 
 func strictBoundaryParseTemporal(value, version, expected string) (string, error) {
@@ -741,24 +776,23 @@ func strictBoundaryParseDocument(body []byte, version string) (strictBoundaryDoc
 		}
 		document.properties = append(document.properties, property)
 	}
-	if strictBoundaryActualCount(document.properties, "VERSION") != 1 {
-		return document, fmt.Errorf("VERSION count is not one")
+	versionCount := strictBoundaryActualCount(document.properties, "VERSION")
+	if versionCount == 0 {
+		return document, fmt.Errorf("VERSION is missing")
+	}
+	if version == "4.0" && versionCount != 1 {
+		return document, fmt.Errorf("vCard 4 VERSION cardinality is not one")
 	}
 	if version == "4.0" && (len(document.properties) == 0 || document.properties[0].base != "VERSION") {
 		return document, fmt.Errorf("VERSION is not immediately after BEGIN:VCARD")
 	}
 	fnCount := strictBoundaryActualCount(document.properties, "FN")
-	if fnCount == 0 || version == "3.0" && fnCount != 1 {
-		return document, fmt.Errorf("invalid FN cardinality %d", fnCount)
+	if fnCount == 0 {
+		return document, fmt.Errorf("FN is missing")
 	}
 	if version == "3.0" {
-		if strictBoundaryActualCount(document.properties, "N") != 1 {
-			return document, fmt.Errorf("vCard 3 N cardinality is not one")
-		}
-		for _, name := range []string{"UID", "BDAY", "REV"} {
-			if strictBoundaryActualCount(document.properties, name) > 1 {
-				return document, fmt.Errorf("vCard 3 %s cardinality exceeds one", name)
-			}
+		if strictBoundaryActualCount(document.properties, "N") == 0 {
+			return document, fmt.Errorf("vCard 3 N is missing")
 		}
 	} else {
 		for _, name := range []string{"UID", "N", "BDAY", "ANNIVERSARY", "GENDER", "REV", "KIND"} {

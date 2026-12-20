@@ -73,6 +73,7 @@ func Register(r *harness.Runner) {
 	registerStrictMalformedCalendar(r)
 	registerStrictMalformedCardDAV(r)
 	registerStrictCardBoundaries(r)
+	registerStrictInvalidCardValues(r)
 	registerStrictLimits(r)
 	registerStrictLimitBoundaries(r)
 	registerStrictLimitRejection(r)

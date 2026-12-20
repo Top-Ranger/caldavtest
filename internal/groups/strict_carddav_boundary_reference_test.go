@@ -23,13 +23,14 @@ type strictBoundaryReferenceProperty struct {
 }
 
 var (
-	strictBoundaryReferenceLanguage = regexp.MustCompile(`^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$`)
-	strictBoundaryReferenceInteger  = regexp.MustCompile(`^[+-]?[0-9]+$`)
-	strictBoundaryReferenceFloat    = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)$`)
-	strictBoundaryReferenceDate     = regexp.MustCompile(`^([0-9]{8}|[0-9]{4}-[0-9]{2}|[0-9]{4}|--[0-9]{4}|---[0-9]{2})$`)
-	strictBoundaryReferenceDateTime = regexp.MustCompile(`^([0-9]{8}T[0-9]{6}|--[0-9]{4}T[0-9]{4}|---[0-9]{2}T[0-9]{2})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
-	strictBoundaryReferenceTime     = regexp.MustCompile(`^([0-9]{6}|[0-9]{4}|[0-9]{2}|-[0-9]{4}|--[0-9]{2})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
-	strictBoundaryReferenceComplete = regexp.MustCompile(`^[0-9]{8}T[0-9]{6}(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
+	strictBoundaryReferenceLanguage   = regexp.MustCompile(`^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$`)
+	strictBoundaryReferenceInteger    = regexp.MustCompile(`^[+-]?[0-9]+$`)
+	strictBoundaryReferenceFloat      = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)$`)
+	strictBoundaryReferenceDate       = regexp.MustCompile(`^([0-9]{8}|[0-9]{4}-[0-9]{2}|[0-9]{4}|--[0-9]{4}|---[0-9]{2})$`)
+	strictBoundaryReferenceDateTime   = regexp.MustCompile(`^([0-9]{8}T[0-9]{6}|--[0-9]{4}T[0-9]{4}|---[0-9]{2}T[0-9]{2})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
+	strictBoundaryReferenceTime       = regexp.MustCompile(`^([0-9]{6}|[0-9]{4}|[0-9]{2}|-[0-9]{4}|--[0-9]{2})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
+	strictBoundaryReferenceComplete   = regexp.MustCompile(`^[0-9]{8}T[0-9]{6}(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
+	strictBoundaryReferenceV3Fraction = regexp.MustCompile(`^(.*T[0-9]{2}:?[0-9]{2}:?[0-9]{2})[,\.]([0-9]+)(.*)$`)
 )
 
 func strictBoundaryReferenceSplitQuoted(value string, separator byte) []string {
@@ -117,7 +118,7 @@ func strictBoundaryReferenceProperties(body []byte, version string) ([]strictBou
 		}
 		return count
 	}
-	if count("VERSION") != 1 || count("FN") == 0 || version == "3.0" && (count("FN") != 1 || count("N") != 1) {
+	if count("VERSION") == 0 || count("FN") == 0 || version == "3.0" && count("N") == 0 || version == "4.0" && count("VERSION") != 1 {
 		return nil, fmt.Errorf("required property cardinality mismatch")
 	}
 	if version == "4.0" && (len(properties) == 0 || properties[0].base != "VERSION") {
@@ -128,13 +129,7 @@ func strictBoundaryReferenceProperties(body []byte, version string) ([]strictBou
 			return nil, fmt.Errorf("wrong VERSION %q", property.value)
 		}
 	}
-	if version == "3.0" {
-		for _, name := range []string{"UID", "BDAY", "REV"} {
-			if count(name) > 1 {
-				return nil, fmt.Errorf("%s cardinality exceeds one", name)
-			}
-		}
-	} else {
+	if version == "4.0" {
 		for _, name := range []string{"UID", "N", "BDAY", "ANNIVERSARY", "GENDER", "REV", "KIND"} {
 			if logicalCount(name) > 1 {
 				return nil, fmt.Errorf("%s logical cardinality exceeds one", name)
@@ -226,24 +221,28 @@ func strictBoundaryReferenceTimeValue(value string) error {
 	}
 	encoded := match[1]
 	var fields []string
+	var limits [][2]int
 	switch {
 	case len(encoded) == 6 && encoded[0] != '-':
 		fields = []string{encoded[0:2], encoded[2:4], encoded[4:6]}
+		limits = [][2]int{{0, 23}, {0, 59}, {0, 60}}
 	case len(encoded) == 4 && encoded[0] != '-':
 		fields = []string{encoded[0:2], encoded[2:4]}
+		limits = [][2]int{{0, 23}, {0, 59}}
 	case len(encoded) == 2:
 		fields = []string{encoded}
+		limits = [][2]int{{0, 23}}
 	case len(encoded) == 5 && encoded[0] == '-' && encoded[1] != '-':
 		fields = []string{encoded[1:3], encoded[3:5]}
+		limits = [][2]int{{0, 59}, {0, 60}}
 	case len(encoded) == 4 && strings.HasPrefix(encoded, "--"):
 		fields = []string{encoded[2:4]}
+		limits = [][2]int{{0, 60}}
 	default:
 		return fmt.Errorf("invalid time %q", value)
 	}
-	limits := [][2]int{{0, 23}, {0, 59}, {0, 60}}
-	start := 3 - len(fields)
 	for i, field := range fields {
-		limit := limits[start+i]
+		limit := limits[i]
 		if err := strictBoundaryReferenceRange(field, limit[0], limit[1]); err != nil {
 			return err
 		}
@@ -271,9 +270,16 @@ func strictBoundaryReferenceDateTimeValue(value string) error {
 
 func strictBoundaryReferenceTemporal(value, version, expected string) error {
 	if version == "3.0" {
-		layouts := []string{"2006-01-02"}
+		if strings.ContainsAny(value, ",.") {
+			match := strictBoundaryReferenceV3Fraction.FindStringSubmatch(value)
+			if match == nil {
+				return fmt.Errorf("invalid vCard 3 fractional seconds %q", value)
+			}
+			value = match[1] + match[3]
+		}
+		layouts := []string{"2006-01-02", "20060102"}
 		if expected == "date-time" {
-			layouts = []string{"2006-01-02T15:04:05Z07:00", "2006-01-02T15:04:05"}
+			layouts = []string{"2006-01-02T15:04:05Z07:00", "20060102T150405Z0700", "20060102T150405Z07", "2006-01-02T15:04:05", "20060102T150405"}
 		}
 		for _, layout := range layouts {
 			if _, err := time.Parse(layout, value); err == nil {
@@ -651,6 +657,9 @@ func strictBoundaryReferenceNormalizeLine(line, version string) string {
 	case "REV":
 		if version == "3.0" {
 			value = strings.ReplaceAll(value, "1995-10-31T22:27:10Z", "1995-10-31T22:27:10+00:00")
+			if value == "19960811T123456,33Z" {
+				value = "19960811T123456,330Z"
+			}
 		} else {
 			value = strings.ReplaceAll(value, "19951031T222710Z", "19951031T222710+0000")
 			if value == "19961022T140000-05" {

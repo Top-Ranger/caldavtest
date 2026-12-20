@@ -26,15 +26,18 @@ type strictCalendarDataFakeCalendar struct {
 }
 
 type strictCalendarDataFake struct {
-	mu                sync.Mutex
-	calendars         map[string]*strictCalendarDataFakeCalendar
-	objects           map[string][]byte
-	puts              int
-	componentMode     string
-	dataMode          string
-	acceptInvalid     bool
-	errorStatus       int
-	errorPrecondition string
+	mu                 sync.Mutex
+	calendars          map[string]*strictCalendarDataFakeCalendar
+	objects            map[string][]byte
+	puts               int
+	componentMode      string
+	dataMode           string
+	acceptInvalid      bool
+	storeInvalid       bool
+	errorStatus        int
+	errorPrecondition  string
+	validate           func([]byte) string
+	responseVariations bool
 }
 
 func newStrictCalendarDataFake() *strictCalendarDataFake {
@@ -210,7 +213,16 @@ func (f *strictCalendarDataFake) ServeHTTP(w http.ResponseWriter, r *http.Reques
 				f.writeError(w, "supported-calendar-data")
 				return
 			}
-			if precondition := strictCalendarDataPrecondition(payload, calendar); precondition != "" {
+			precondition := ""
+			if f.validate != nil {
+				precondition = f.validate(payload)
+			} else {
+				precondition = strictCalendarDataPrecondition(payload, calendar)
+			}
+			if precondition != "" {
+				if f.storeInvalid {
+					f.objects[path] = append([]byte(nil), payload...)
+				}
 				f.writeError(w, precondition)
 				return
 			}
@@ -265,10 +277,15 @@ func (f *strictCalendarDataFake) ServeHTTP(w http.ResponseWriter, r *http.Reques
 			w.WriteHeader(404)
 			return
 		}
+		if f.responseVariations {
+			serialized := strictFakeCalendarSerialize(strictFakeCalendarParse(body), true)
+			body = []byte(strictFakeCalendarFold(strings.TrimSuffix(serialized, "\r\n")))
+		}
 		w.WriteHeader(200)
 		_, _ = w.Write(body)
 	case "DELETE":
 		delete(f.calendars, path)
+		delete(f.objects, path)
 		prefix := path + "/"
 		for objectPath := range f.objects {
 			if strings.HasPrefix(objectPath, prefix) {

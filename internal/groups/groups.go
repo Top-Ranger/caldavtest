@@ -67,6 +67,7 @@ func Register(r *harness.Runner) {
 	registerStrictTemporalData(r)
 	registerStrictRecurrenceData(r)
 	registerStrictAlarmData(r)
+	registerStrictAlarmActions(r)
 	registerStrictLimits(r)
 	registerStrictLimitBoundaries(r)
 	registerStrictLimitRejection(r)

@@ -26,6 +26,7 @@ type strictCardConversionFake struct {
 	objects             map[string][]byte
 	versions            map[string]bool
 	propertyPresent     bool
+	xcardAdvertised     bool
 	omitDefaultMetadata bool
 	fault               string
 	whitespace          bool
@@ -48,6 +49,22 @@ func strictTestConversionVersion(body []byte) string {
 		return ""
 	}
 	return properties[0].Value
+}
+
+func strictTestConversionXCardValid(body []byte) bool {
+	root, err := strictParseXML(body)
+	if err != nil || root == nil || root.Name.Space != strictCardXCardNamespace || root.Name.Local != "vcards" {
+		return false
+	}
+	cards := strictXMLChildren(root, strictCardXCardNamespace, "vcard")
+	if len(cards) != 1 {
+		return false
+	}
+	card := cards[0]
+	uid := strictXMLFirst(card, strictCardXCardNamespace, "uid")
+	fn := strictXMLFirst(card, strictCardXCardNamespace, "fn")
+	n := strictXMLFirst(card, strictCardXCardNamespace, "n")
+	return uid != nil && strictXMLFirst(uid, strictCardXCardNamespace, "uri") != nil && fn != nil && strictXMLFirst(fn, strictCardXCardNamespace, "text") != nil && n != nil && strictXMLFirst(n, strictCardXCardNamespace, "surname") != nil && strictXMLFirst(n, strictCardXCardNamespace, "given") != nil && strictXMLFirst(card, strictCardXCardNamespace, "version") == nil
 }
 
 func strictTestConversionCanonical(body []byte) []string {
@@ -125,6 +142,9 @@ func (f *strictCardConversionFake) writeSupportedAddressData(w http.ResponseWrit
 				_, _ = fmt.Fprintf(w, `<C:address-data-type content-type="text/vcard" version="%s"/>`, version)
 			}
 		}
+		if f.xcardAdvertised {
+			_, _ = fmt.Fprint(w, `<C:address-data-type content-type="application/vcard+xml" version="4.0"/>`)
+		}
 	}
 	_, _ = fmt.Fprintf(w, `</C:supported-address-data></D:prop><D:status>HTTP/1.1 %d Status</D:status></D:propstat></D:response></D:multistatus>`, code)
 }
@@ -133,7 +153,7 @@ func (f *strictCardConversionFake) refusal(source, target string) bool {
 	if f.fault == "same-version-refusal" && source == target {
 		return true
 	}
-	return source != target && (f.fault == "refuse-cross" || f.fault == "wrong-refusal" || f.fault == "refusal-leak")
+	return source != target && (f.fault == "refuse-cross" || f.fault == "wrong-refusal" || f.fault == "refusal-leak" || f.fault == "conversion-href-200")
 }
 
 func (f *strictCardConversionFake) precondition() string {
@@ -153,6 +173,24 @@ func (f *strictCardConversionFake) writeTopLevelRefusal(w http.ResponseWriter, p
 	_, _ = fmt.Fprint(w, `</D:error>`)
 }
 
+func (f *strictCardConversionFake) writeUnsupportedStorage(w http.ResponseWriter, body []byte) {
+	status := 403
+	if f.fault == "unadvertised-207" {
+		status = 207
+	}
+	precondition := "supported-address-data"
+	if f.fault == "unadvertised-wrong-precondition" {
+		precondition = "valid-address-data"
+	}
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = fmt.Fprintf(w, `<D:error xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><C:%s/>`, precondition)
+	if f.fault == "unadvertised-leak" {
+		_, _ = fmt.Fprintf(w, `<C:address-data>%s</C:address-data>`, xmlEsc(string(body)))
+	}
+	_, _ = fmt.Fprint(w, `</D:error>`)
+}
+
 func (f *strictCardConversionFake) writeHref(w http.ResponseWriter, r *http.Request, path string) {
 	href := path
 	if f.whitespace {
@@ -164,7 +202,11 @@ func (f *strictCardConversionFake) writeHref(w http.ResponseWriter, r *http.Requ
 func (f *strictCardConversionFake) writePerHrefRefusal(w http.ResponseWriter, r *http.Request, path string, body []byte, version string) {
 	_, _ = fmt.Fprint(w, `<D:response>`)
 	f.writeHref(w, r, path)
-	_, _ = fmt.Fprintf(w, `<D:status>HTTP/1.1 415 Unsupported Media Type</D:status><D:error><C:%s/></D:error>`, f.precondition())
+	status := "HTTP/1.1 415 Unsupported Media Type"
+	if f.fault == "conversion-href-200" {
+		status = "HTTP/1.1 200 OK"
+	}
+	_, _ = fmt.Fprintf(w, `<D:status>%s</D:status><D:error><C:%s/></D:error>`, status, f.precondition())
 	if f.fault == "refusal-leak" {
 		_, _ = fmt.Fprintf(w, `<D:propstat><D:prop><C:address-data content-type="text/vcard" version="%s">%s</C:address-data></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>`, version, xmlEsc(string(body)))
 	}
@@ -271,9 +313,26 @@ func (f *strictCardConversionFake) serveREPORT(w http.ResponseWriter, r *http.Re
 		w.WriteHeader(400)
 		return
 	}
+	contentType := strictXMLAttr(data, "", "content-type")
+	if contentType == "" {
+		contentType = "text/vcard"
+	}
+	mediaType, parameters, err := mime.ParseMediaType(contentType)
 	targetVersion := strictXMLAttr(data, "", "version")
 	if targetVersion == "" {
+		targetVersion = parameters["version"]
+	}
+	if targetVersion == "" {
 		targetVersion = "3.0"
+	}
+	advertised := err == nil && (strings.EqualFold(mediaType, "text/vcard") && f.versions[targetVersion] || strings.EqualFold(mediaType, "application/vcard+xml") && f.xcardAdvertised)
+	if err == nil && !advertised {
+		f.writeUnsupportedStorage(w, nil)
+		return
+	}
+	if err != nil || !advertised {
+		w.WriteHeader(403)
+		return
 	}
 	targetPath := f.reportTarget(root, path)
 	stored, ok := f.objects[targetPath]
@@ -368,7 +427,32 @@ func (f *strictCardConversionFake) ServeHTTP(w http.ResponseWriter, r *http.Requ
 			version = "3.0"
 		}
 		body, _ := io.ReadAll(r.Body)
-		if err != nil || !strings.EqualFold(contentType, "text/vcard") || !f.versions[version] || strictTestConversionVersion(body) != version {
+		advertised := err == nil && (strings.EqualFold(contentType, "text/vcard") && f.versions[version] || strings.EqualFold(contentType, "application/vcard+xml") && f.xcardAdvertised)
+		if err == nil && !advertised {
+			if f.fault == "unadvertised-accepted" || f.fault == "unadvertised-stored" {
+				f.objects[path] = append([]byte(nil), body...)
+			}
+			if f.fault == "unadvertised-accepted" {
+				w.WriteHeader(201)
+				return
+			}
+			f.writeUnsupportedStorage(w, body)
+			return
+		}
+		if err != nil || !advertised {
+			w.WriteHeader(403)
+			return
+		}
+		if strings.EqualFold(contentType, "application/vcard+xml") {
+			if !strictTestConversionXCardValid(body) {
+				w.WriteHeader(403)
+				return
+			}
+			f.objects[path] = append([]byte(nil), body...)
+			w.WriteHeader(201)
+			return
+		}
+		if !strings.EqualFold(contentType, "text/vcard") || strictTestConversionVersion(body) != version {
 			w.WriteHeader(403)
 			return
 		}

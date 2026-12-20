@@ -75,4 +75,5 @@ func Register(r *harness.Runner) {
 	registerStrictCollationCardDAV(r)
 	registerStrictCardMultiget(r)
 	registerStrictCardFilters(r)
+	registerStrictCardInvalidFilters(r)
 }

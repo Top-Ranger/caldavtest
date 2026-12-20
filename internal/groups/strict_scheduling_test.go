@@ -79,15 +79,30 @@ type strictSchedulingFake struct {
 	scheduleAgentModel       bool
 	agentFault               string
 	agentMessages            int
+	matrixModel              bool
+	matrixComponentsPresent  bool
+	matrixComponents         map[string]map[string]bool
+	matrixAdvertised         map[string]bool
+	matrixAddAsAdd           bool
+	matrixNormalize          bool
+	matrixCalendarFault      string
+	matrixFreeBusyFault      string
+	matrixExtraFreeBusy      bool
+	matrixTransparent        bool
+	matrixPosts              int
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
 	return &strictSchedulingFake{
-		mutable:          true,
-		state:            strictDefaultCalendarState{Present: true, Href: "https://example.test/calendars/original/"},
-		calendars:        map[string]bool{"/calendars/original": true},
-		plainCollections: map[string]bool{},
-		objects:          map[string][]byte{},
+		mutable:                 true,
+		state:                   strictDefaultCalendarState{Present: true, Href: "https://example.test/calendars/original/"},
+		calendars:               map[string]bool{"/calendars/original": true},
+		plainCollections:        map[string]bool{},
+		objects:                 map[string][]byte{},
+		matrixComponentsPresent: true,
+		matrixComponents: map[string]map[string]bool{
+			"/calendars/original": {"VEVENT": true, "VTODO": true, "VFREEBUSY": true},
+		},
 	}
 }
 
@@ -177,7 +192,19 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	switch r.Method {
 	case "MKCALENDAR":
+		payload, _ := io.ReadAll(r.Body)
 		f.calendars[path] = true
+		components := strictSchedulingMatrixFakeReadComponents(payload)
+		if f.matrixAdvertised != nil {
+			components = map[string]bool{}
+			for name := range f.matrixAdvertised {
+				components[name] = true
+			}
+		}
+		if f.matrixComponents == nil {
+			f.matrixComponents = map[string]map[string]bool{}
+		}
+		f.matrixComponents[path] = components
 		w.WriteHeader(201)
 	case "MKCOL":
 		f.plainCollections[path] = true
@@ -343,6 +370,9 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		payload, _ := io.ReadAll(r.Body)
 		username, _, _ := r.BasicAuth()
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		if f.strictSchedulingMatrixFakeComponentProperty(w, path, payload) {
+			return
+		}
 		if username == "bob" && (path == "" || path == "/principals/bob") {
 			property := `<D:current-user-principal><D:href>/principals/bob/</D:href></D:current-user-principal>`
 			if strings.Contains(string(payload), "calendar-user-address-set") {
@@ -492,7 +522,7 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		sourceCalendar := f.calendars[strictScheduleReplyParent(path)]
 		username, _, _ := r.BasicAuth()
 		payload := f.objects[path]
-		if f.scheduleAgentModel && payload != nil && strings.Contains(path, "caldavtest-run-") {
+		if f.scheduleAgentModel && payload != nil && (!f.matrixModel || !strings.EqualFold(strings.TrimSpace(r.Header.Get("Schedule-Reply")), "F")) && (strings.Contains(path, "caldavtest-run-") || f.matrixModel && strings.HasPrefix(path, "/calendars/") && !strings.HasPrefix(path, "/calendars/bob/")) {
 			if username == "bob" {
 				if method := f.strictAgentDeleteMethod(payload); method != "" {
 					f.strictAgentDeliver(method, payload)
@@ -528,6 +558,11 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			}
 		}
 		w.WriteHeader(204)
+	case "POST":
+		payload, _ := io.ReadAll(r.Body)
+		if !f.strictSchedulingMatrixFakePost(w, path, payload) {
+			w.WriteHeader(405)
+		}
 	default:
 		w.WriteHeader(405)
 	}
@@ -538,6 +573,10 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	fake := newStrictSchedulingFake()
 	for _, setup := range setups {
 		setup(fake)
+	}
+	if fake.matrixModel {
+		fake.scheduleAgentModel = true
+		fake.secondUser = true
 	}
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
@@ -558,7 +597,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	results := &harness.Results{}
 	options := harness.Options{
 		Client: cl, Features: features, Results: results, Seed: 34,
-		FixturePrefixes: []string{"/calendars/", "/inbox/", "/plain/"},
+		FixturePrefixes: []string{"/calendars/", "/inbox/", "/outbox/", "/plain/"},
 	}
 	if fake.secondUser {
 		cl2, err := client.New(config.ClientConfig{Server: srv.URL, User: "bob", Password: "secret2"})
@@ -570,6 +609,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	}
 	runner := harness.New(options)
 	registerStrictScheduling(runner)
+	registerStrictSchedulingMatrix(runner)
 	registerStrictForceSend(runner)
 	registerStrictScheduleReply(runner)
 	registerStrictAllowedChanges(runner)

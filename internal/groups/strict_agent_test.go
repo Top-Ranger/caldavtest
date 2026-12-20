@@ -84,6 +84,9 @@ func (f *strictSchedulingFake) strictAgentPutMethod(previous []byte, exists bool
 		return ""
 	}
 	original := strictAgentFakePropertyCategory(previous, "absent")
+	if f.matrixAddAsAdd && strictAgentFakeClass(original) != "SERVER" && strictAgentFakeClass(modified) == "SERVER" {
+		return "ADD"
+	}
 	return strictAgentFakeModifyMethod(original, modified)
 }
 
@@ -190,6 +193,10 @@ func (f *strictSchedulingFake) strictAgentDeliver(method string, payload []byte)
 
 func (f *strictSchedulingFake) strictAgentDeliverUser(username, method string, payload []byte, partstat string) {
 	if method == "" {
+		return
+	}
+	if f.matrixModel {
+		f.strictSchedulingMatrixFakeDeliver(username, method, payload, partstat)
 		return
 	}
 	f.deliveries++

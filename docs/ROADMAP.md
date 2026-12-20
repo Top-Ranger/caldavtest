@@ -317,7 +317,7 @@ implemented case 19d.28a in FEATURES.md.
 | # | Type | Test | Expected |
 |---|------|------|----------|
 | 19e.3b | P | RFC 6352 §5.1.1/§6.2.2: advertised address-data formats other than vCard 3.0/4.0 | Implemented 19e.3a covers vCard 3.0/4.0. For each additional advertised format, use its format-specific valid fixture (xCard is allocated to 19e.21/19e.22) to prove mandatory storage acceptance and same-format GET/REPORT retrieval; validate any successful conversion semantically; implemented 19e.4 in FEATURES.md covers impossible conversions. Unknown vendor formats need a valid fixture and semantic comparator, not an invented payload or automatic pass |
-| 19e.10 | N | RFC 5545 §3.8.2/§3.8.4.4/§3.8.5 and RFC 4791 §9.9: date, duration, recurrence-rule, and recurrence-id constraints | Cover DTEND/DURATION and DUE/DURATION exclusion, DTEND equal to/before DTSTART, DUE before DTSTART, DATE versus DATE-TIME and local-time form mismatches, nonpositive/malformed DURATION, malformed RRULE, and RECURRENCE-ID type/range violations; require 403/409 with `valid-calendar-data` under RFC 4791 §1.3, and preserve prior data. DUE equal to DTSTART is a specification conflict recorded below, not a universal rejection fixture |
+| 19e.10b | N | RFC 5545 §3.3.10/§3.8.4.4/§3.8.5: recurrence-rule and recurrence-id constraints | Cover missing/duplicate/invalid RRULE parts, nonpositive COUNT/INTERVAL, COUNT with UNTIL, malformed and DTSTART-incompatible UNTIL forms, and RECURRENCE-ID type/local-form/RANGE-parameter and recurrence-set range violations. Use valid COUNT/UNTIL, RDATE/EXDATE, and override-only controls; require 403/409 with `valid-calendar-data` under RFC 4791 §1.3, and preserve prior data |
 | 19e.11 | N | RFC 5545 §3.6.6/§3.8.6.1: VALARM placement and action-specific requirements | Cover VALARM outside VEVENT/VTODO or nested, missing/duplicate ACTION or TRIGGER, DISPLAY without DESCRIPTION, EMAIL without DESCRIPTION/SUMMARY/ATTENDEE, more than one AUDIO ATTACH, REPEAT without DURATION or vice versa, and START/END trigger without the required parent properties; require 403/409 with `valid-calendar-data` under RFC 4791 §1.3, and store nothing. A non-sound or unavailable AUDIO ATTACH permits user-agent fallback and is not a universal server-rejection fixture |
 | 19e.11a | P | RFC 5545 §3.6.6/§3.8.6.1 and Appendix A: valid AUDIO ATTACH and unknown alarm actions | A single sound ATTACH is accepted; applications MUST ignore alarms with unrecognized x-name/iana-token actions rather than executing them or rejecting the whole object solely for that action. Record how the server preserves the unknown alarm during round-trip. PROCEDURE is deprecated by Appendix A although `actionvalue` permits iana-token, so record that specification tension instead of inventing a universal PROCEDURE rejection |
 | 19e.12 | P | RFC 5545 §3.1/§3.3, RFC 2426 §2.3–§2.6, and RFC 6350 §3.2–§3.4: folding, escaping, Unicode, and binary values | Compare unfolded semantic values and decoded binary, not lexical storage. Check server-generated folds as well as parser input: iCalendar folding is SHOULD and parsers MUST unfold before parsing, including restoration of improperly split UTF-8 sequences; vCard 4 generators MUST keep multi-octet characters contiguous and implementations SHOULD restore improperly split input; vCard 3 folds after encoding and unfolds before decoding |
@@ -337,10 +337,11 @@ implemented case 19d.28a in FEATURES.md.
 
 **iCalendar DUE-boundary contradiction:** RFC 5545 §3.8.2.3 requires DUE to
 be later than DTSTART, while RFC 4791 §9.9 says DUE must be equal to or after
-DTSTART. DUE-before is invalid under both and is tested by 19e.10. Record
-DUE-equality as a specification blocker with the implemented profile; do not
-silently require either universal rejection or universal acceptance. DTEND
-equal to or before DTSTART remains invalid under RFC 5545 §3.8.2.2.
+DTSTART. DUE-before is invalid under both and is tested by implemented case
+19e.10a in FEATURES.md. That case records either DUE-equality outcome as a
+specification conflict; do not silently require either universal rejection or
+universal acceptance. DTEND equal to or before DTSTART remains invalid under
+RFC 5545 §3.8.2.2.
 
 ### 19f. Discovery, SEARCH, linking, and authentication compliance
 

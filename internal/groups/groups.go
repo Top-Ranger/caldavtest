@@ -76,4 +76,5 @@ func Register(r *harness.Runner) {
 	registerStrictCardMultiget(r)
 	registerStrictCardFilters(r)
 	registerStrictCardInvalidFilters(r)
+	registerStrictCardUnsupportedFilters(r)
 }

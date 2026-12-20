@@ -176,6 +176,9 @@ func (f *strictCalendarDataFake) ServeHTTP(w http.ResponseWriter, r *http.Reques
 		if f.componentMode == "event-only" {
 			calendar.components = map[string]bool{"VEVENT": true}
 		}
+		if f.componentMode == "no-journal" {
+			calendar.components = map[string]bool{"VEVENT": true, "VTODO": true}
+		}
 		if f.componentMode == "absent" {
 			calendar.componentsPresent = false
 		}

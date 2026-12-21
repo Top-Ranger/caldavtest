@@ -92,6 +92,7 @@ func Register(r *harness.Runner) {
 	registerStrictXCardConversion(r)
 	registerStrictXCardValues(r)
 	registerStrictXCardProperties(r)
+	registerStrictXCardParameters(r)
 	registerStrictXCardInvalid(r)
 	registerStrictCollationCalendar(r)
 	registerStrictCollationCardDAV(r)

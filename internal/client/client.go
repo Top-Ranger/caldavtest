@@ -55,17 +55,20 @@ type ctxKey string
 const noRedirectKey ctxKey = "no-redirect"
 
 type Client struct {
-	base     string
-	baseURL  *url.URL
-	root     string
-	insecure bool
-	http     *http.Client
-	user     string
-	pass     string
-	scheme   string
-	mu       sync.Mutex
-	log      []LoggedExchange
-	retries  int
+	base         string
+	baseURL      *url.URL
+	root         string
+	insecure     bool
+	http         *http.Client
+	user         string
+	pass         string
+	scheme       string
+	mu           sync.Mutex
+	log          []LoggedExchange
+	retries      int
+	digestMu     sync.Mutex
+	digest       *digestSession
+	digestCnonce func() (string, error)
 }
 
 func New(cfg config.ClientConfig) (*Client, error) {
@@ -231,20 +234,51 @@ func (c *Client) requestURI(path string) string {
 	return uri
 }
 
+func (c *Client) requestOrigin(path string) string {
+	if u, err := url.Parse(path); err == nil && u.IsAbs() {
+		return u.Scheme + "://" + u.Host
+	}
+	return c.baseURL.Scheme + "://" + c.baseURL.Host
+}
+
 func (c *Client) doOnce(ctx context.Context, req Request) (*Response, error) {
-	resp, err := c.send(ctx, req, "")
+	authorization := c.preemptiveDigestAuthorization(req)
+	resp, err := c.send(ctx, req, authorization.header)
 	if err != nil {
 		return nil, err
 	}
-	if resp.Status == 401 && !req.NoAuth && (c.scheme == "digest" || c.scheme == "auto") {
-		if hdr := digestAuthorizationForHeaders(req.Method, c.requestURI(req.Path), c.user, c.pass, resp.Headers.Values("WWW-Authenticate"), req.Body); hdr != "" {
-			resp2, err2 := c.send(ctx, req, hdr)
-			if err2 == nil {
-				return resp2, nil
+	staleRetries := 0
+	for {
+		if resp.Status != 401 || !c.digestRequestEnabled(req) {
+			if resp.Status != 401 {
+				c.recordDigestNextNonce(resp, authorization)
 			}
+			return resp, nil
 		}
+		challenge, ok := selectDigestChallenge(resp.Headers.Values("WWW-Authenticate"))
+		if !ok {
+			c.invalidateDigestAuthorization(authorization)
+			return resp, nil
+		}
+		if authorization.header != "" {
+			if staleRetries >= 1 {
+				c.invalidateDigestAuthorization(authorization)
+				return resp, nil
+			}
+			staleRetries++
+		}
+		retry, ok := c.retryDigestAuthorization(req, challenge, authorization)
+		if !ok {
+			c.invalidateDigestAuthorization(authorization)
+			return resp, nil
+		}
+		resp2, err2 := c.send(ctx, req, retry.header)
+		if err2 != nil {
+			return resp, nil
+		}
+		authorization = retry
+		resp = resp2
 	}
-	return resp, nil
 }
 
 func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Response, error) {

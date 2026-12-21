@@ -18,6 +18,28 @@ type digestChallenge struct {
 	newHash    func() hash.Hash
 }
 
+type digestSession struct {
+	origin     string
+	realm      string
+	challenge  digestChallenge
+	cnonce     string
+	ha1Nonce   string
+	ha1Cnonce  string
+	nonceCount uint32
+	generation uint64
+	rank       int
+	exhausted  bool
+}
+
+type digestRequestAuthorization struct {
+	header     string
+	origin     string
+	realm      string
+	nonce      string
+	generation uint64
+	rank       int
+}
+
 func digestTokenByte(value byte) bool {
 	if value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z' || value >= '0' && value <= '9' {
 		return true
@@ -206,6 +228,21 @@ func digestHashForAlgorithm(algorithm string) (func() hash.Hash, bool, bool) {
 	}
 }
 
+func digestAlgorithmRank(algorithm string) int {
+	normalized := strings.ToUpper(strings.TrimSpace(algorithm))
+	normalized = strings.TrimSuffix(normalized, "-SESS")
+	switch normalized {
+	case "MD5":
+		return 1
+	case "SHA-256", "SHA2-256":
+		return 2
+	case "SHA-512-256", "SHA-512/256", "SHA2-512-256", "SHA2-512/256":
+		return 3
+	default:
+		return 0
+	}
+}
+
 func parseDigestChallenge(value string) (digestChallenge, error) {
 	value = strings.TrimSpace(value)
 	position := 0
@@ -296,7 +333,15 @@ func digestUserhashUnsupported(parameters map[string]string) bool {
 }
 
 func digestAuthorizationForChallenge(method, uri, user, pass string, challenge digestChallenge, cnonce string, body []byte) (string, bool) {
-	if challenge.newHash == nil {
+	return digestAuthorizationForChallengeCount(method, uri, user, pass, challenge, cnonce, 1, body)
+}
+
+func digestAuthorizationForChallengeCount(method, uri, user, pass string, challenge digestChallenge, cnonce string, nonceCount uint32, body []byte) (string, bool) {
+	return digestAuthorizationForChallengeSessionCount(method, uri, user, pass, challenge, cnonce, nonceCount, challenge.parameters["nonce"], cnonce, body)
+}
+
+func digestAuthorizationForChallengeSessionCount(method, uri, user, pass string, challenge digestChallenge, cnonce string, nonceCount uint32, ha1Nonce, ha1Cnonce string, body []byte) (string, bool) {
+	if challenge.newHash == nil || nonceCount == 0 {
 		return "", false
 	}
 	parameters := challenge.parameters
@@ -314,20 +359,20 @@ func digestAuthorizationForChallenge(method, uri, user, pass string, challenge d
 			return "", false
 		}
 	}
-	if (qop != "" || challenge.session) && cnonce == "" {
+	if (qop != "" || challenge.session) && cnonce == "" || challenge.session && (ha1Nonce == "" || ha1Cnonce == "") {
 		return "", false
 	}
 	hashValue := challenge.newHash
 	ha1 := digestHashHex(hashValue, user+":"+parameters["realm"]+":"+pass)
 	if challenge.session {
-		ha1 = digestHashHex(hashValue, ha1+":"+parameters["nonce"]+":"+cnonce)
+		ha1 = digestHashHex(hashValue, ha1+":"+ha1Nonce+":"+ha1Cnonce)
 	}
 	a2 := method + ":" + uri
 	if qop == "auth-int" {
 		a2 += ":" + digestHashHex(hashValue, string(body))
 	}
 	ha2 := digestHashHex(hashValue, a2)
-	nc := "00000001"
+	nc := fmt.Sprintf("%08x", nonceCount)
 	response := ""
 	if qop == "" {
 		response = digestHashHex(hashValue, ha1+":"+parameters["nonce"]+":"+ha2)
@@ -413,42 +458,224 @@ func digestSupport(challenge digestChallenge) digestChallengeSupport {
 	return digestChallengeSupported
 }
 
-func DigestChallengeSupported(values []string) bool {
+func selectDigestChallenge(values []string) (digestChallenge, bool) {
 	for _, challenge := range parseDigestChallenges(values) {
 		switch digestSupport(challenge) {
 		case digestChallengeSkip:
 			continue
 		case digestChallengeDeferred:
-			return false
+			return digestChallenge{}, false
 		case digestChallengeSupported:
-			return true
+			return challenge, true
 		}
 	}
-	return false
+	return digestChallenge{}, false
+}
+
+func DigestChallengeSupported(values []string) bool {
+	_, ok := selectDigestChallenge(values)
+	return ok
+}
+
+func digestRandomCnonce() (string, error) {
+	cnonceBytes := make([]byte, 16)
+	if _, err := rand.Read(cnonceBytes); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(cnonceBytes), nil
 }
 
 func digestAuthorizationForHeaders(method, uri, user, pass string, values []string, body []byte) string {
-	for _, challenge := range parseDigestChallenges(values) {
-		switch digestSupport(challenge) {
-		case digestChallengeSkip:
-			continue
-		case digestChallengeDeferred:
-			return ""
-		}
-		cnonceBytes := make([]byte, 16)
-		if _, err := rand.Read(cnonceBytes); err != nil {
-			return ""
-		}
-		cnonce := hex.EncodeToString(cnonceBytes)
-		header, ok := digestAuthorizationForChallenge(method, uri, user, pass, challenge, cnonce, body)
-		if !ok {
-			return ""
-		}
-		return header
+	challenge, ok := selectDigestChallenge(values)
+	if !ok {
+		return ""
 	}
-	return ""
+	cnonce, err := digestRandomCnonce()
+	if err != nil {
+		return ""
+	}
+	header, ok := digestAuthorizationForChallenge(method, uri, user, pass, challenge, cnonce, body)
+	if !ok {
+		return ""
+	}
+	return header
 }
 
 func digestAuthorization(method, uri, user, pass, challenge string) string {
 	return digestAuthorizationForHeaders(method, uri, user, pass, []string{challenge}, nil)
+}
+
+func (c *Client) digestRequestEnabled(req Request) bool {
+	return !req.NoAuth && req.RawAuth == "" && (c.scheme == "digest" || c.scheme == "auto")
+}
+
+func (c *Client) newDigestCnonce() (string, error) {
+	if c.digestCnonce != nil {
+		return c.digestCnonce()
+	}
+	return digestRandomCnonce()
+}
+
+func (c *Client) buildDigestAuthorizationLocked(req Request, origin string, challenge digestChallenge) (digestRequestAuthorization, bool) {
+	current := c.digest
+	realm := challenge.parameters["realm"]
+	nonce := challenge.parameters["nonce"]
+	rank := digestAlgorithmRank(challenge.algorithm)
+	if rank == 0 {
+		return digestRequestAuthorization{}, false
+	}
+	next := digestSession{}
+	if current != nil && current.origin == origin && current.realm == realm && current.challenge.parameters["nonce"] == nonce {
+		if current.exhausted {
+			return digestRequestAuthorization{}, false
+		}
+		if current.nonceCount == ^uint32(0) {
+			exhausted := *current
+			exhausted.exhausted = true
+			c.digest = &exhausted
+			return digestRequestAuthorization{}, false
+		}
+		next = *current
+		next.challenge = challenge
+		next.nonceCount++
+		next.rank = rank
+	} else {
+		cnonce, err := c.newDigestCnonce()
+		if err != nil {
+			return digestRequestAuthorization{}, false
+		}
+		generation := uint64(1)
+		if current != nil && current.origin == origin && current.realm == realm {
+			generation = current.generation + 1
+		}
+		next = digestSession{
+			origin:     origin,
+			realm:      realm,
+			challenge:  challenge,
+			cnonce:     cnonce,
+			ha1Nonce:   nonce,
+			ha1Cnonce:  cnonce,
+			nonceCount: 1,
+			generation: generation,
+			rank:       rank,
+		}
+	}
+	header, ok := digestAuthorizationForChallengeSessionCount(req.Method, c.requestURI(req.Path), c.user, c.pass, next.challenge, next.cnonce, next.nonceCount, next.ha1Nonce, next.ha1Cnonce, req.Body)
+	if !ok {
+		return digestRequestAuthorization{}, false
+	}
+	c.digest = &next
+	return digestRequestAuthorization{
+		header:     header,
+		origin:     origin,
+		realm:      realm,
+		nonce:      nonce,
+		generation: next.generation,
+		rank:       rank,
+	}, true
+}
+
+func (c *Client) preemptiveDigestAuthorization(req Request) digestRequestAuthorization {
+	if !c.digestRequestEnabled(req) {
+		return digestRequestAuthorization{}
+	}
+	origin := c.requestOrigin(req.Path)
+	c.digestMu.Lock()
+	defer c.digestMu.Unlock()
+	if c.digest == nil || c.digest.origin != origin || c.digest.exhausted {
+		return digestRequestAuthorization{}
+	}
+	authorization, ok := c.buildDigestAuthorizationLocked(req, origin, c.digest.challenge)
+	if !ok {
+		return digestRequestAuthorization{}
+	}
+	return authorization
+}
+
+func (c *Client) retryDigestAuthorization(req Request, challenge digestChallenge, prior digestRequestAuthorization) (digestRequestAuthorization, bool) {
+	if !c.digestRequestEnabled(req) {
+		return digestRequestAuthorization{}, false
+	}
+	origin := c.requestOrigin(req.Path)
+	realm := challenge.parameters["realm"]
+	nonce := challenge.parameters["nonce"]
+	rank := digestAlgorithmRank(challenge.algorithm)
+	c.digestMu.Lock()
+	defer c.digestMu.Unlock()
+	current := c.digest
+	if prior.header != "" {
+		if !strings.EqualFold(challenge.parameters["stale"], "true") || prior.origin != origin || prior.realm != realm || prior.nonce == nonce || rank < prior.rank {
+			return digestRequestAuthorization{}, false
+		}
+		if current != nil && current.origin == prior.origin && current.realm == prior.realm && current.generation != prior.generation {
+			return digestRequestAuthorization{}, false
+		}
+	}
+	if current != nil && current.origin == origin && current.realm == realm && current.nonceCount > 0 && rank < current.rank {
+		return digestRequestAuthorization{}, false
+	}
+	return c.buildDigestAuthorizationLocked(req, origin, challenge)
+}
+
+func digestNextNonce(values []string) (string, bool) {
+	next := ""
+	for _, value := range values {
+		parameters, err := parseDigestParameters(value)
+		if err != nil {
+			continue
+		}
+		candidate, exists := parameters["nextnonce"]
+		if !exists {
+			continue
+		}
+		if candidate == "" || next != "" && next != candidate {
+			return "", false
+		}
+		next = candidate
+	}
+	return next, next != ""
+}
+
+func (c *Client) invalidateDigestAuthorization(authorization digestRequestAuthorization) {
+	if authorization.header == "" {
+		return
+	}
+	c.digestMu.Lock()
+	defer c.digestMu.Unlock()
+	current := c.digest
+	if current != nil && current.origin == authorization.origin && current.realm == authorization.realm && current.generation == authorization.generation && current.challenge.parameters["nonce"] == authorization.nonce {
+		c.digest = nil
+	}
+}
+
+func (c *Client) recordDigestNextNonce(resp *Response, authorization digestRequestAuthorization) {
+	if authorization.header == "" {
+		return
+	}
+	nextNonce, ok := digestNextNonce(resp.Headers.Values("Authentication-Info"))
+	if !ok || nextNonce == authorization.nonce {
+		return
+	}
+	c.digestMu.Lock()
+	defer c.digestMu.Unlock()
+	current := c.digest
+	if current == nil || current.origin != authorization.origin || current.realm != authorization.realm || current.generation != authorization.generation || current.challenge.parameters["nonce"] != authorization.nonce {
+		return
+	}
+	cnonce, err := c.newDigestCnonce()
+	if err != nil {
+		return
+	}
+	parameters := make(map[string]string, len(current.challenge.parameters)+1)
+	for name, value := range current.challenge.parameters {
+		parameters[name] = value
+	}
+	parameters["nonce"] = nextNonce
+	next := *current
+	next.challenge.parameters = parameters
+	next.cnonce = cnonce
+	next.nonceCount = 0
+	next.generation++
+	next.exhausted = false
+	c.digest = &next
 }

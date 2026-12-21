@@ -14,6 +14,7 @@ type strictJCalValueFixture struct {
 	label      string
 	component  string
 	start      string
+	organizer  string
 	timezone   bool
 	properties []string
 	components []string
@@ -81,6 +82,10 @@ func strictJCalValueSource(uid string, fixture strictJCalValueFixture) []byte {
 	if component == "" {
 		component = "VEVENT"
 	}
+	organizer := fixture.organizer
+	if organizer == "" {
+		organizer = "ORGANIZER;VALUE=CAL-ADDRESS:mailto:organizer@example.test"
+	}
 	lines := []string{
 		"BEGIN:VCALENDAR",
 		"VERSION:2.0",
@@ -93,7 +98,7 @@ func strictJCalValueSource(uid string, fixture strictJCalValueFixture) []byte {
 		"BEGIN:"+component,
 		"UID:"+uid,
 		"DTSTAMP:20260101T000000Z",
-		"ORGANIZER;VALUE=CAL-ADDRESS:mailto:organizer@example.test",
+		organizer,
 		start,
 	)
 	lines = append(lines, fixture.properties...)

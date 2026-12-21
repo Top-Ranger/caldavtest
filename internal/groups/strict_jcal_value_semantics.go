@@ -20,7 +20,7 @@ var (
 
 func strictJCalValueDefaultType(name string) string {
 	switch strings.ToUpper(name) {
-	case "VERSION", "PRODID", "UID", "SUMMARY", "DESCRIPTION", "COMMENT", "CATEGORIES", "RESOURCES", "REQUEST-STATUS", "ACTION", "STATUS", "TZID", "TZNAME":
+	case "VERSION", "PRODID", "UID", "SUMMARY", "DESCRIPTION", "COMMENT", "CATEGORIES", "RESOURCES", "REQUEST-STATUS", "ACTION", "STATUS", "TZID", "TZNAME", "CONTACT", "LOCATION", "CLASS", "TRANSP", "RELATED-TO":
 		return "text"
 	case "DTSTAMP", "DTSTART", "DTEND", "DUE", "COMPLETED", "CREATED", "LAST-MODIFIED", "RECURRENCE-ID", "EXDATE", "RDATE":
 		return "date-time"

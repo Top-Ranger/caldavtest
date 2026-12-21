@@ -149,11 +149,11 @@ func strictJCalPropertyReferenceNormalize(body []byte) []byte {
 
 func strictJCalPropertyReferenceDefaultType(name string) string {
 	switch name {
-	case "UID", "REQUEST-STATUS", "CATEGORIES", "RESOURCES", "ACTION", "DESCRIPTION", "COMMENT", "STATUS":
+	case "UID", "REQUEST-STATUS", "CATEGORIES", "RESOURCES", "ACTION", "DESCRIPTION", "COMMENT", "STATUS", "CONTACT", "LOCATION", "CLASS", "TRANSP", "RELATED-TO", "SUMMARY":
 		return "TEXT"
-	case "DTSTAMP", "DTSTART", "EXDATE", "COMPLETED", "CREATED", "LAST-MODIFIED":
+	case "DTSTAMP", "DTSTART", "DTEND", "EXDATE", "COMPLETED", "CREATED", "LAST-MODIFIED", "RECURRENCE-ID":
 		return "DATE-TIME"
-	case "ORGANIZER":
+	case "ORGANIZER", "ATTENDEE":
 		return "CAL-ADDRESS"
 	case "GEO":
 		return "FLOAT"
@@ -161,7 +161,7 @@ func strictJCalPropertyReferenceDefaultType(name string) string {
 		return "URI"
 	case "TRIGGER":
 		return "DURATION"
-	case "SEQUENCE", "PRIORITY", "PERCENT-COMPLETE":
+	case "SEQUENCE", "PRIORITY", "PERCENT-COMPLETE", "REPEAT":
 		return "INTEGER"
 	}
 	return ""
@@ -169,6 +169,10 @@ func strictJCalPropertyReferenceDefaultType(name string) string {
 
 func strictJCalPropertyReferenceNormalizeLine(line, fixture string) string {
 	switch fixture {
+	case "attendee-parameters":
+		line = strings.Replace(line, `DELEGATED-FROM="mailto:boss@example.test","mailto:manager@example.test"`, `DELEGATED-FROM="mailto:manager@example.test","mailto:boss@example.test"`, 1)
+		line = strings.Replace(line, `DELEGATED-TO="mailto:assistant@example.test","mailto:team@example.test"`, `DELEGATED-TO="mailto:team@example.test","mailto:assistant@example.test"`, 1)
+		line = strings.Replace(line, `MEMBER="mailto:team@example.test","mailto:project@example.test"`, `MEMBER="mailto:project@example.test","mailto:team@example.test"`, 1)
 	case "geo":
 		line = strings.Replace(line, "37.386013", "037.3860130", 1)
 	case "categories":

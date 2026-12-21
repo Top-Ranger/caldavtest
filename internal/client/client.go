@@ -3,11 +3,8 @@ package client
 import (
 	"bytes"
 	"context"
-	"crypto/md5"
-	"crypto/rand"
 	"crypto/tls"
 	"encoding/base64"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
@@ -239,14 +236,11 @@ func (c *Client) doOnce(ctx context.Context, req Request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if resp.Status == 401 && (c.scheme == "digest" || c.scheme == "auto") {
-		challenge := resp.Headers.Get("WWW-Authenticate")
-		if strings.HasPrefix(strings.ToLower(challenge), "digest") {
-			if hdr := digestAuthorization(req.Method, c.requestURI(req.Path), c.user, c.pass, challenge); hdr != "" {
-				resp2, err2 := c.send(ctx, req, hdr)
-				if err2 == nil {
-					return resp2, nil
-				}
+	if resp.Status == 401 && !req.NoAuth && (c.scheme == "digest" || c.scheme == "auto") {
+		if hdr := digestAuthorizationForHeaders(req.Method, c.requestURI(req.Path), c.user, c.pass, resp.Headers.Values("WWW-Authenticate"), req.Body); hdr != "" {
+			resp2, err2 := c.send(ctx, req, hdr)
+			if err2 == nil {
+				return resp2, nil
 			}
 		}
 	}
@@ -344,57 +338,4 @@ func (c *Client) Log() []LoggedExchange {
 	out := make([]LoggedExchange, len(c.log))
 	copy(out, c.log)
 	return out
-}
-
-func md5hex(s string) string {
-	sum := md5.Sum([]byte(s))
-	return hex.EncodeToString(sum[:])
-}
-
-func parseChallenge(challenge string) map[string]string {
-	params := map[string]string{}
-	challenge = strings.TrimPrefix(strings.ToLower(challenge[:6])+challenge[6:], "digest ")
-	for _, part := range strings.Split(challenge, ",") {
-		kv := strings.SplitN(strings.TrimSpace(part), "=", 2)
-		if len(kv) == 2 {
-			params[strings.ToLower(strings.TrimSpace(kv[0]))] = strings.Trim(strings.TrimSpace(kv[1]), `"`)
-		}
-	}
-	return params
-}
-
-func digestAuthorization(method, uri, user, pass, challenge string) string {
-	p := parseChallenge(challenge)
-	realm, nonce := p["realm"], p["nonce"]
-	if realm == "" || nonce == "" {
-		return ""
-	}
-	ha1 := md5hex(user + ":" + realm + ":" + pass)
-	ha2 := md5hex(method + ":" + uri)
-	qop := ""
-	for _, q := range strings.Split(p["qop"], ",") {
-		if strings.TrimSpace(q) == "auth" {
-			qop = "auth"
-		}
-	}
-	cnonceBytes := make([]byte, 8)
-	rand.Read(cnonceBytes)
-	cnonce := hex.EncodeToString(cnonceBytes)
-	nc := "00000001"
-	var response string
-	if qop == "auth" {
-		response = md5hex(ha1 + ":" + nonce + ":" + nc + ":" + cnonce + ":" + qop + ":" + ha2)
-	} else {
-		response = md5hex(ha1 + ":" + nonce + ":" + ha2)
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, `Digest username="%s", realm="%s", nonce="%s", uri="%s", response="%s"`, user, realm, nonce, uri, response)
-	if qop == "auth" {
-		fmt.Fprintf(&b, `, qop=%s, nc=%s, cnonce="%s"`, qop, nc, cnonce)
-	}
-	if p["opaque"] != "" {
-		fmt.Fprintf(&b, `, opaque="%s"`, p["opaque"])
-	}
-	b.WriteString(", algorithm=MD5")
-	return b.String()
 }

@@ -18,6 +18,7 @@ type strictJCalValueFixture struct {
 	timezone   bool
 	properties []string
 	components []string
+	source     func(string) []byte
 }
 
 func strictJCalValueLabel(fixture strictJCalValueFixture) string {
@@ -73,7 +74,18 @@ func strictJCalValueTimezone() []string {
 	}
 }
 
+func strictJCalValueFoldSource(lines []string) []byte {
+	var folded []string
+	for _, line := range lines {
+		folded = append(folded, strictPayloadFoldLine(line, 75, true)...)
+	}
+	return []byte(strings.Join(folded, "\r\n") + "\r\n")
+}
+
 func strictJCalValueSource(uid string, fixture strictJCalValueFixture) []byte {
+	if fixture.source != nil {
+		return fixture.source(uid)
+	}
 	start := fixture.start
 	if start == "" {
 		start = "DTSTART;VALUE=DATE-TIME:20260202T090000Z"
@@ -104,11 +116,7 @@ func strictJCalValueSource(uid string, fixture strictJCalValueFixture) []byte {
 	lines = append(lines, fixture.properties...)
 	lines = append(lines, fixture.components...)
 	lines = append(lines, "END:"+component, "END:VCALENDAR")
-	var folded []string
-	for _, line := range lines {
-		folded = append(folded, strictPayloadFoldLine(line, 75, true)...)
-	}
-	return []byte(strings.Join(folded, "\r\n") + "\r\n")
+	return strictJCalValueFoldSource(lines)
 }
 
 func strictJCalValueVerify(t *harness.T, label string, body []byte, expected strictJCalStructuredComponent) bool {

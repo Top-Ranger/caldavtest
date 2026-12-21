@@ -329,7 +329,7 @@ func strictJCalValuePlainValues(name, valueType, value string, parameters map[st
 			return nil, fmt.Errorf("%s type = %q, want text", name, valueType)
 		}
 		fallthrough
-	case "EXDATE", "RDATE":
+	case "EXDATE", "RDATE", "FREEBUSY":
 		parts := strictBoundarySplit(value, ',')
 		var values []any
 		for _, part := range parts {

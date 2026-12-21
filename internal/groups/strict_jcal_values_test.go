@@ -241,6 +241,7 @@ func TestStrictJCalValueSourceBoundaries(t *testing.T) {
 	fixtures := append([]strictJCalValueFixture{}, strictJCalValueFixtures()...)
 	fixtures = append(fixtures, strictJCalPropertyFixtures()...)
 	fixtures = append(fixtures, strictJCalParameterFixtures()...)
+	fixtures = append(fixtures, strictJCalComponentFixtures()...)
 	for _, fixture := range fixtures {
 		t.Run(fixture.name, func(t *testing.T) {
 			uid := "strict-jcal-boundary-0123456789abcdef0123456789abcdef@example.test"

@@ -91,6 +91,7 @@ func Register(r *harness.Runner) {
 	registerStrictJCalValues(r)
 	registerStrictJCalProperties(r)
 	registerStrictJCalParameters(r)
+	registerStrictJCalComponents(r)
 	registerStrictJCalInvalid(r)
 	registerStrictXCardConversion(r)
 	registerStrictXCardValues(r)

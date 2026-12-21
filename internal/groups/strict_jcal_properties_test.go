@@ -149,16 +149,22 @@ func strictJCalPropertyReferenceNormalize(body []byte) []byte {
 
 func strictJCalPropertyReferenceDefaultType(name string) string {
 	switch name {
-	case "UID", "REQUEST-STATUS", "CATEGORIES", "RESOURCES", "ACTION", "DESCRIPTION", "COMMENT", "STATUS", "CONTACT", "LOCATION", "CLASS", "TRANSP", "RELATED-TO", "SUMMARY":
+	case "UID", "REQUEST-STATUS", "CATEGORIES", "RESOURCES", "ACTION", "DESCRIPTION", "COMMENT", "STATUS", "CONTACT", "LOCATION", "CLASS", "TRANSP", "RELATED-TO", "SUMMARY", "TZID", "TZNAME":
 		return "TEXT"
-	case "DTSTAMP", "DTSTART", "DTEND", "EXDATE", "COMPLETED", "CREATED", "LAST-MODIFIED", "RECURRENCE-ID":
+	case "DTSTAMP", "DTSTART", "DTEND", "EXDATE", "RDATE", "COMPLETED", "CREATED", "LAST-MODIFIED", "RECURRENCE-ID":
 		return "DATE-TIME"
 	case "ORGANIZER", "ATTENDEE":
 		return "CAL-ADDRESS"
 	case "GEO":
 		return "FLOAT"
-	case "ATTACH":
+	case "ATTACH", "URL", "TZURL":
 		return "URI"
+	case "FREEBUSY":
+		return "PERIOD"
+	case "RRULE":
+		return "RECUR"
+	case "TZOFFSETFROM", "TZOFFSETTO":
+		return "UTC-OFFSET"
 	case "TRIGGER":
 		return "DURATION"
 	case "SEQUENCE", "PRIORITY", "PERCENT-COMPLETE", "REPEAT":
@@ -169,6 +175,22 @@ func strictJCalPropertyReferenceDefaultType(name string) string {
 
 func strictJCalPropertyReferenceNormalizeLine(line, fixture string) string {
 	switch fixture {
+	case "vjournal-date":
+		if strings.HasPrefix(line, "CATEGORIES:") {
+			line = "CATEGORIES:Work,Notes"
+		}
+	case "vjournal-recurrence":
+		if strings.HasPrefix(line, "RDATE;") {
+			line = "RDATE;VALUE=DATE:20260205,20260204"
+		}
+	case "vfreebusy-publish":
+		if strings.HasPrefix(line, "FREEBUSY;") {
+			line = "FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20260202T093000Z/PT15M,20260202T090000Z/20260202T093000Z"
+		}
+	case "vtimezone-extended":
+		if strings.HasPrefix(line, "RDATE:") {
+			line = "RDATE:20270314T020000,20260308T020000"
+		}
 	case "attendee-parameters":
 		line = strings.Replace(line, `DELEGATED-FROM="mailto:boss@example.test","mailto:manager@example.test"`, `DELEGATED-FROM="mailto:manager@example.test","mailto:boss@example.test"`, 1)
 		line = strings.Replace(line, `DELEGATED-TO="mailto:assistant@example.test","mailto:team@example.test"`, `DELEGATED-TO="mailto:team@example.test","mailto:assistant@example.test"`, 1)

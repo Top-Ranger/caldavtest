@@ -36,6 +36,10 @@ func strictFreeBusyValues(body []byte, component, name string) []string {
 }
 
 func strictFreeBusyClassify(body []byte, outboxOrganizer string) strictFreeBusyClassification {
+	return strictFreeBusyClassifyAddresses(body, []string{outboxOrganizer})
+}
+
+func strictFreeBusyClassifyAddresses(body []byte, outboxOrganizers []string) strictFreeBusyClassification {
 	invalid := strictFreeBusyClassification{status: 400, precondition: "valid-scheduling-message"}
 	methods := strictSchedulingMatrixTopLevelProperties(body, "METHOD")
 	if len(methods) != 1 || !strings.EqualFold(strings.TrimSpace(methods[0].Value), "REQUEST") {
@@ -84,7 +88,14 @@ func strictFreeBusyClassify(body []byte, outboxOrganizer string) strictFreeBusyC
 		}
 	}
 	organizers := strictFreeBusyValues(body, "VFREEBUSY", "ORGANIZER")
-	if len(organizers) == 1 && !strings.EqualFold(organizers[0], strings.TrimSpace(outboxOrganizer)) {
+	matches := false
+	for _, candidate := range outboxOrganizers {
+		if len(organizers) == 1 && strings.EqualFold(organizers[0], strings.TrimSpace(candidate)) {
+			matches = true
+			break
+		}
+	}
+	if len(organizers) == 1 && !matches {
 		return strictFreeBusyClassification{status: 403, precondition: "valid-organizer"}
 	}
 	return strictFreeBusyClassification{status: 200}

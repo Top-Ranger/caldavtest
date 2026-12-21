@@ -110,7 +110,15 @@ type strictSchedulingFake struct {
 	freeBusyRecipientFault     string
 	freeBusyRecipientNormalize bool
 	freeBusyRecipientPosts     int
+
+	freeBusyConsistencyModel     bool
+	freeBusyConsistencyFault     string
+	freeBusyConsistencyNormalize bool
+	freeBusyConsistencyPosts     int
+	freeBusyConsistencyAlternate bool
 }
+
+const strictFreeBusyConsistencyAlternateAddress = "https://example.test/principals/alice/"
 
 func newStrictSchedulingFake() *strictSchedulingFake {
 	return &strictSchedulingFake{
@@ -594,6 +602,10 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		w.WriteHeader(204)
 	case "POST":
 		payload, _ := io.ReadAll(r.Body)
+		if f.freeBusyConsistencyModel {
+			f.strictFreeBusyConsistencyFakePost(w, path, payload)
+			return
+		}
 		if f.freeBusyRecipientModel {
 			f.strictFreeBusyRecipientFakePost(w, path, payload)
 			return
@@ -628,6 +640,9 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	if fake.freeBusyRecipientModel {
 		fake.matrixModel = true
 	}
+	if fake.freeBusyConsistencyModel {
+		fake.matrixModel = true
+	}
 	if fake.matrixModel {
 		fake.scheduleAgentModel = true
 		fake.secondUser = true
@@ -638,6 +653,10 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	if err != nil {
 		t.Fatal(err)
 	}
+	calendarUserAddresses := []string{"mailto:alice@example.test"}
+	if fake.freeBusyConsistencyAlternate {
+		calendarUserAddresses = append(calendarUserAddresses, strictFreeBusyConsistencyAlternateAddress)
+	}
 	features := &discovery.Features{
 		DAVTokens:             map[string]bool{"calendar-access": true},
 		HasCalendar:           true,
@@ -646,7 +665,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 		PlainHome:             "/plain/",
 		ScheduleInboxURL:      "/inbox/",
 		ScheduleOutboxURL:     "/outbox/",
-		CalendarUserAddresses: []string{"mailto:alice@example.test"},
+		CalendarUserAddresses: calendarUserAddresses,
 	}
 	results := &harness.Results{}
 	options := harness.Options{
@@ -668,6 +687,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	registerStrictImplicitFailures(runner)
 	registerStrictFreeBusyInvalid(runner)
 	registerStrictFreeBusyRecipients(runner)
+	registerStrictFreeBusyConsistency(runner)
 	registerStrictForceSend(runner)
 	registerStrictScheduleReply(runner)
 	registerStrictAllowedChanges(runner)

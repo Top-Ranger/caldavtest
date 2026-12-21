@@ -11,8 +11,18 @@ import (
 
 type strictJCalValueFixture struct {
 	name       string
+	label      string
+	component  string
 	start      string
 	properties []string
+	components []string
+}
+
+func strictJCalValueLabel(fixture strictJCalValueFixture) string {
+	if fixture.label != "" {
+		return fixture.label
+	}
+	return "19e.19b"
 }
 
 func strictJCalValueFixtures() []strictJCalValueFixture {
@@ -43,18 +53,23 @@ func strictJCalValueSource(uid string, fixture strictJCalValueFixture) []byte {
 	if start == "" {
 		start = "DTSTART;VALUE=DATE-TIME:20260202T090000Z"
 	}
+	component := fixture.component
+	if component == "" {
+		component = "VEVENT"
+	}
 	lines := []string{
 		"BEGIN:VCALENDAR",
 		"VERSION:2.0",
 		"PRODID:-//caldavtest//EN",
-		"BEGIN:VEVENT",
+		"BEGIN:" + component,
 		"UID:" + uid,
 		"DTSTAMP:20260101T000000Z",
 		"ORGANIZER;VALUE=CAL-ADDRESS:mailto:organizer@example.test",
 		start,
 	}
 	lines = append(lines, fixture.properties...)
-	lines = append(lines, "END:VEVENT", "END:VCALENDAR")
+	lines = append(lines, fixture.components...)
+	lines = append(lines, "END:"+component, "END:VCALENDAR")
 	return []byte(strings.Join(lines, "\r\n") + "\r\n")
 }
 
@@ -81,7 +96,7 @@ func strictJCalValueGET(ctx context.Context, t *harness.T, path string, fixture 
 	if err != nil {
 		return err
 	}
-	label := "19e.19b " + fixture.name + " jCal GET"
+	label := strictJCalValueLabel(fixture) + " " + fixture.name + " jCal GET"
 	strictNoteStatus(t, label, resp)
 	if resp.Status != 200 {
 		t.Errorf("%s: HTTP %d, want 200", label, resp.Status)
@@ -102,7 +117,7 @@ func strictJCalValueSourceGET(ctx context.Context, t *harness.T, path string, fi
 	if err != nil {
 		return err
 	}
-	label := "19e.19b " + fixture.name + " source preservation"
+	label := strictJCalValueLabel(fixture) + " " + fixture.name + " source preservation"
 	strictNoteStatus(t, label, resp)
 	if resp.Status != 200 {
 		t.Errorf("%s: HTTP %d, want 200", label, resp.Status)
@@ -142,7 +157,7 @@ func strictJCalValueRunFixture(ctx context.Context, t *harness.T, calendar strin
 	if err != nil {
 		return err
 	}
-	label := "19e.19b " + fixture.name + " source PUT"
+	label := strictJCalValueLabel(fixture) + " " + fixture.name + " source PUT"
 	strictNoteStatus(t, label, created)
 	if created.Status != 200 && created.Status != 201 && created.Status != 204 {
 		t.Errorf("%s: HTTP %d, want 200, 201, or 204", label, created.Status)

@@ -20,9 +20,9 @@ var (
 
 func strictJCalValueDefaultType(name string) string {
 	switch strings.ToUpper(name) {
-	case "VERSION", "PRODID", "UID", "SUMMARY", "DESCRIPTION", "COMMENT", "CATEGORIES", "REQUEST-STATUS":
+	case "VERSION", "PRODID", "UID", "SUMMARY", "DESCRIPTION", "COMMENT", "CATEGORIES", "RESOURCES", "REQUEST-STATUS", "ACTION", "STATUS":
 		return "text"
-	case "DTSTAMP", "DTSTART", "DTEND", "DUE", "COMPLETED", "CREATED", "LAST-MODIFIED", "RECURRENCE-ID":
+	case "DTSTAMP", "DTSTART", "DTEND", "DUE", "COMPLETED", "CREATED", "LAST-MODIFIED", "RECURRENCE-ID", "EXDATE", "RDATE":
 		return "date-time"
 	case "DURATION", "TRIGGER":
 		return "duration"
@@ -32,7 +32,7 @@ func strictJCalValueDefaultType(name string) string {
 		return "uri"
 	case "GEO":
 		return "float"
-	case "PERCENT-COMPLETE", "PRIORITY":
+	case "PERCENT-COMPLETE", "PRIORITY", "SEQUENCE", "REPEAT":
 		return "integer"
 	case "FREEBUSY":
 		return "period"
@@ -153,17 +153,18 @@ func strictJCalValueDuration(value string, positive bool) error {
 	if !strictJCalValueDurationPattern.MatchString(value) {
 		return fmt.Errorf("invalid duration %q", value)
 	}
-	if positive {
-		nonzero := false
-		for index := 0; index < len(value); index++ {
-			if value[index] >= '1' && value[index] <= '9' {
-				nonzero = true
-				break
-			}
+	nonzero := false
+	for index := 0; index < len(value); index++ {
+		if value[index] >= '1' && value[index] <= '9' {
+			nonzero = true
+			break
 		}
-		if strings.HasPrefix(value, "-") || !nonzero {
-			return fmt.Errorf("duration %q is not positive", value)
-		}
+	}
+	if !nonzero {
+		return fmt.Errorf("duration %q is zero", value)
+	}
+	if positive && strings.HasPrefix(value, "-") {
+		return fmt.Errorf("duration %q is not positive", value)
 	}
 	return nil
 }
@@ -283,6 +284,67 @@ func strictJCalValuePlainRecur(value string) (map[string]any, error) {
 }
 
 func strictJCalValuePlainValues(name, valueType, value string, parameters map[string][]string) ([]any, error) {
+	switch name {
+	case "GEO":
+		if valueType != "float" {
+			return nil, fmt.Errorf("GEO type = %q, want float", valueType)
+		}
+		parts := strictBoundarySplit(value, ';')
+		if len(parts) != 2 {
+			return nil, fmt.Errorf("GEO requires two coordinates")
+		}
+		latitude, err := strictJCalValuePlainNumber(parts[0], false)
+		if err != nil {
+			return nil, err
+		}
+		longitude, err := strictJCalValuePlainNumber(parts[1], false)
+		if err != nil {
+			return nil, err
+		}
+		latitudeValue, _ := strconv.ParseFloat(parts[0], 64)
+		longitudeValue, _ := strconv.ParseFloat(parts[1], 64)
+		if latitudeValue < -90 || latitudeValue > 90 || longitudeValue < -180 || longitudeValue > 180 {
+			return nil, fmt.Errorf("GEO coordinates are out of range")
+		}
+		return []any{[]any{latitude, longitude}}, nil
+	case "REQUEST-STATUS":
+		if valueType != "text" {
+			return nil, fmt.Errorf("REQUEST-STATUS type = %q, want text", valueType)
+		}
+		parts := strictBoundarySplit(value, ';')
+		if len(parts) != 2 && len(parts) != 3 {
+			return nil, fmt.Errorf("REQUEST-STATUS requires two or three fields")
+		}
+		values := make([]any, 0, len(parts))
+		for _, part := range parts {
+			decoded, err := strictJCalValueText(part)
+			if err != nil {
+				return nil, err
+			}
+			values = append(values, decoded)
+		}
+		return []any{values}, nil
+	case "CATEGORIES", "RESOURCES":
+		if valueType != "text" {
+			return nil, fmt.Errorf("%s type = %q, want text", name, valueType)
+		}
+		fallthrough
+	case "EXDATE", "RDATE":
+		parts := strictBoundarySplit(value, ',')
+		var values []any
+		for _, part := range parts {
+			converted, err := strictJCalValueSingleValues(name, valueType, part, parameters)
+			if err != nil {
+				return nil, err
+			}
+			values = append(values, converted...)
+		}
+		return values, nil
+	}
+	return strictJCalValueSingleValues(name, valueType, value, parameters)
+}
+
+func strictJCalValueSingleValues(name, valueType, value string, parameters map[string][]string) ([]any, error) {
 	switch valueType {
 	case "text":
 		converted, err := strictJCalValueText(value)
@@ -691,8 +753,109 @@ func strictJCalValueCanonicalRecur(value any) (string, error) {
 	return "{" + strings.Join(parts, ",") + "}", nil
 }
 
+func strictJCalValueUnorderedValues(property strictJCalStructuredProperty) bool {
+	switch property.Name {
+	case "categories", "resources", "exdate", "rdate", "freebusy":
+		return true
+	}
+	return false
+}
+
+func strictJCalValueCanonicalList(values []string, unordered bool) string {
+	if unordered {
+		sort.Strings(values)
+	}
+	return "[" + strings.Join(values, ",") + "]"
+}
+
+func strictJCalValueCanonicalGEO(property strictJCalStructuredProperty) (string, error) {
+	if property.Type != "float" || len(property.Values) != 1 {
+		return "", fmt.Errorf("GEO requires one float coordinate array")
+	}
+	coordinates, ok := property.Values[0].([]any)
+	if !ok || len(coordinates) != 2 {
+		return "", fmt.Errorf("GEO value = %v, want two coordinates", property.Values[0])
+	}
+	latitude, err := strictJCalValueNumber(coordinates[0], false)
+	if err != nil {
+		return "", err
+	}
+	longitude, err := strictJCalValueNumber(coordinates[1], false)
+	if err != nil {
+		return "", err
+	}
+	latitudeValue, _ := strconv.ParseFloat(coordinates[0].(json.Number).String(), 64)
+	longitudeValue, _ := strconv.ParseFloat(coordinates[1].(json.Number).String(), 64)
+	if latitudeValue < -90 || latitudeValue > 90 || longitudeValue < -180 || longitudeValue > 180 {
+		return "", fmt.Errorf("GEO coordinates are out of range")
+	}
+	return "[" + latitude + "," + longitude + "]", nil
+}
+
+func strictJCalValueCanonicalRequestStatus(property strictJCalStructuredProperty) (string, error) {
+	if property.Type != "text" || len(property.Values) != 1 {
+		return "", fmt.Errorf("REQUEST-STATUS requires one text array")
+	}
+	values, ok := property.Values[0].([]any)
+	if !ok || len(values) != 2 && len(values) != 3 {
+		return "", fmt.Errorf("REQUEST-STATUS value = %v, want two or three fields", property.Values[0])
+	}
+	canonical := make([]string, 0, len(values))
+	for _, value := range values {
+		text, ok := value.(string)
+		if !ok {
+			return "", fmt.Errorf("REQUEST-STATUS field has type %T", value)
+		}
+		canonical = append(canonical, strconv.Quote(text))
+	}
+	return "[" + strings.Join(canonical, ",") + "]", nil
+}
+
+func strictJCalValueCanonicalPeriod(value any) (string, error) {
+	array, ok := value.([]any)
+	if !ok || len(array) != 2 {
+		return "", fmt.Errorf("PERIOD value = %v, want two elements", value)
+	}
+	start, err := strictJCalValueCanonicalDateTime(array[0])
+	if err != nil {
+		return "", err
+	}
+	end, endErr := strictJCalValueCanonicalDateTime(array[1])
+	if endErr == nil {
+		if strings.HasSuffix(start, "Z") != strings.HasSuffix(end, "Z") {
+			return "", fmt.Errorf("PERIOD endpoints use different time forms")
+		}
+		layout := "2006-01-02T15:04:05"
+		if strings.HasSuffix(start, "Z") {
+			layout = "2006-01-02T15:04:05Z"
+		}
+		startTime, _ := time.Parse(layout, start)
+		endTime, _ := time.Parse(layout, end)
+		if !startTime.Before(endTime) {
+			return "", fmt.Errorf("PERIOD start %q is not before end %q", start, end)
+		}
+		end = strconv.Quote(end)
+	} else {
+		text, ok := array[1].(string)
+		if !ok || strictJCalValueDuration(text, true) != nil {
+			return "", fmt.Errorf("invalid PERIOD end %v", array[1])
+		}
+		end = strconv.Quote(text)
+	}
+	return "[" + strconv.Quote(start) + "," + end + "]", nil
+}
+
 func strictJCalValueCanonicalValues(property strictJCalStructuredProperty) (string, error) {
+	if property.Name == "geo" {
+		return strictJCalValueCanonicalGEO(property)
+	}
+	if property.Name == "request-status" {
+		return strictJCalValueCanonicalRequestStatus(property)
+	}
 	values := property.Values
+	if len(values) != 1 && !strictJCalValueUnorderedValues(property) {
+		return "", fmt.Errorf("%s value count = %d, want one", property.Name, len(values))
+	}
 	switch property.Type {
 	case "binary":
 		if len(values) != 1 {
@@ -726,84 +889,76 @@ func strictJCalValueCanonicalValues(property strictJCalStructuredProperty) (stri
 			}
 			canonical = append(canonical, number)
 		}
-		return "[" + strings.Join(canonical, ",") + "]", nil
+		return strictJCalValueCanonicalList(canonical, strictJCalValueUnorderedValues(property)), nil
 	case "period":
-		if len(values) != 1 {
-			return "", fmt.Errorf("PERIOD value count = %d", len(values))
-		}
-		array, ok := values[0].([]any)
-		if !ok || len(array) != 2 {
-			return "", fmt.Errorf("PERIOD value = %v, want two elements", values[0])
-		}
-		start, err := strictJCalValueCanonicalDateTime(array[0])
-		if err != nil {
-			return "", err
-		}
-		end, endErr := strictJCalValueCanonicalDateTime(array[1])
-		if endErr == nil {
-			if strings.HasSuffix(start, "Z") != strings.HasSuffix(end, "Z") {
-				return "", fmt.Errorf("PERIOD endpoints use different time forms")
+		var canonical []string
+		for _, value := range values {
+			encoded, err := strictJCalValueCanonicalPeriod(value)
+			if err != nil {
+				return "", err
 			}
-			layout := "2006-01-02T15:04:05"
-			if strings.HasSuffix(start, "Z") {
-				layout = "2006-01-02T15:04:05Z"
-			}
-			startTime, _ := time.Parse(layout, start)
-			endTime, _ := time.Parse(layout, end)
-			if !startTime.Before(endTime) {
-				return "", fmt.Errorf("PERIOD start %q is not before end %q", start, end)
-			}
-			end = strconv.Quote(end)
-		} else {
-			text, ok := array[1].(string)
-			if !ok || strictJCalValueDuration(text, true) != nil {
-				return "", fmt.Errorf("invalid PERIOD end %v", array[1])
-			}
-			end = strconv.Quote(text)
+			canonical = append(canonical, encoded)
 		}
-		return "[" + strconv.Quote(start) + "," + end + "]", nil
+		return strictJCalValueCanonicalList(canonical, strictJCalValueUnorderedValues(property)), nil
 	case "recur":
 		if len(values) != 1 {
 			return "", fmt.Errorf("RECUR value count = %d", len(values))
 		}
 		return strictJCalValueCanonicalRecur(values[0])
 	case "date":
-		if len(values) != 1 {
-			return "", fmt.Errorf("DATE value count = %d", len(values))
+		var canonical []string
+		for _, value := range values {
+			converted, err := strictJCalValueCanonicalDate(value)
+			if err != nil {
+				return "", err
+			}
+			canonical = append(canonical, strconv.Quote(converted))
 		}
-		value, err := strictJCalValueCanonicalDate(values[0])
-		return strconv.Quote(value), err
+		return strictJCalValueCanonicalList(canonical, strictJCalValueUnorderedValues(property)), nil
 	case "date-time":
-		if len(values) != 1 {
-			return "", fmt.Errorf("DATE-TIME value count = %d", len(values))
+		var canonical []string
+		for _, value := range values {
+			converted, err := strictJCalValueCanonicalDateTime(value)
+			if err != nil {
+				return "", err
+			}
+			canonical = append(canonical, strconv.Quote(converted))
 		}
-		value, err := strictJCalValueCanonicalDateTime(values[0])
-		return strconv.Quote(value), err
+		return strictJCalValueCanonicalList(canonical, strictJCalValueUnorderedValues(property)), nil
 	case "time":
-		if len(values) != 1 {
-			return "", fmt.Errorf("TIME value count = %d", len(values))
+		var canonical []string
+		for _, value := range values {
+			converted, err := strictJCalValueCanonicalTime(value)
+			if err != nil {
+				return "", err
+			}
+			canonical = append(canonical, strconv.Quote(converted))
 		}
-		value, err := strictJCalValueCanonicalTime(values[0])
-		return strconv.Quote(value), err
+		return strictJCalValueCanonicalList(canonical, strictJCalValueUnorderedValues(property)), nil
 	case "utc-offset":
-		if len(values) != 1 {
-			return "", fmt.Errorf("UTC-OFFSET value count = %d", len(values))
+		var canonical []string
+		for _, value := range values {
+			text, ok := value.(string)
+			if !ok {
+				return "", fmt.Errorf("UTC-OFFSET value has type %T", value)
+			}
+			converted, err := strictJCalValueExtendedOffset(text)
+			if err != nil {
+				return "", err
+			}
+			canonical = append(canonical, strconv.Quote(converted))
 		}
-		text, ok := values[0].(string)
-		if !ok {
-			return "", fmt.Errorf("UTC-OFFSET value has type %T", values[0])
-		}
-		value, err := strictJCalValueExtendedOffset(text)
-		return strconv.Quote(value), err
+		return strictJCalValueCanonicalList(canonical, strictJCalValueUnorderedValues(property)), nil
 	case "duration":
-		if len(values) != 1 {
-			return "", fmt.Errorf("DURATION value count = %d", len(values))
+		var canonical []string
+		for _, value := range values {
+			text, ok := value.(string)
+			if !ok || strictJCalValueDuration(text, property.Name == "duration") != nil {
+				return "", fmt.Errorf("invalid DURATION %v", value)
+			}
+			canonical = append(canonical, strconv.Quote(text))
 		}
-		text, ok := values[0].(string)
-		if !ok || strictJCalValueDuration(text, property.Name == "duration") != nil {
-			return "", fmt.Errorf("invalid DURATION %v", values[0])
-		}
-		return strconv.Quote(text), nil
+		return strictJCalValueCanonicalList(canonical, strictJCalValueUnorderedValues(property)), nil
 	case "unknown":
 		for _, value := range values {
 			if _, ok := value.(string); !ok {
@@ -819,7 +974,7 @@ func strictJCalValueCanonicalValues(property strictJCalStructuredProperty) (stri
 		}
 		canonical = append(canonical, encoded)
 	}
-	return "[" + strings.Join(canonical, ",") + "]", nil
+	return strictJCalValueCanonicalList(canonical, strictJCalValueUnorderedValues(property)), nil
 }
 
 func strictJCalValueCanonicalProperty(property strictJCalStructuredProperty) (string, error) {

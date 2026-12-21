@@ -289,7 +289,11 @@ func strictFreeBusyVerifyControl(t *harness.T, label string, resp *client.Respon
 		return valid
 	}
 	body := []byte(strictXMLText(data[0]))
-	valid = strictSchedulingMatrixComponentShape(t, label+" calendar-data", body, "VFREEBUSY", true) && valid
+	return strictFreeBusyVerifyReplyBody(t, label, body, uid, organizer, attendee) && valid
+}
+
+func strictFreeBusyVerifyReplyBody(t *harness.T, label string, body []byte, uid, organizer, attendee string) bool {
+	valid := strictSchedulingMatrixComponentShape(t, label+" calendar-data", body, "VFREEBUSY", true)
 	methods := strictSchedulingMatrixTopLevelProperties(body, "METHOD")
 	if len(methods) != 1 || !strings.EqualFold(strings.TrimSpace(methods[0].Value), "REPLY") {
 		t.Errorf("%s: METHOD values = %+v, want REPLY", label, methods)

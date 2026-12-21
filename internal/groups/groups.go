@@ -57,6 +57,7 @@ func Register(r *harness.Runner) {
 	registerStrictSchedulingMatrix(r)
 	registerStrictRevision(r)
 	registerStrictImplicitFailures(r)
+	registerStrictFreeBusyInvalid(r)
 	registerStrictForceSend(r)
 	registerStrictScheduleReply(r)
 	registerStrictScheduleTag(r)

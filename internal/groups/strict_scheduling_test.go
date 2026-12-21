@@ -101,6 +101,10 @@ type strictSchedulingFake struct {
 	revisionAttendeePuts     int
 	revisionOrganizerDeletes int
 	revisionMessages         int
+	freeBusyInvalidModel     bool
+	freeBusyInvalidFault     string
+	freeBusyInvalidNormalize bool
+	freeBusyInvalidPosts     int
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
@@ -585,6 +589,10 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		w.WriteHeader(204)
 	case "POST":
 		payload, _ := io.ReadAll(r.Body)
+		if f.freeBusyInvalidModel {
+			f.strictFreeBusyInvalidFakePost(w, path, payload)
+			return
+		}
 		if !f.strictSchedulingMatrixFakePost(w, path, payload) {
 			w.WriteHeader(405)
 		}
@@ -603,6 +611,9 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 		fake.matrixModel = true
 	}
 	if fake.revisionModel {
+		fake.matrixModel = true
+	}
+	if fake.freeBusyInvalidModel {
 		fake.matrixModel = true
 	}
 	if fake.matrixModel {
@@ -643,6 +654,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	registerStrictSchedulingMatrix(runner)
 	registerStrictRevision(runner)
 	registerStrictImplicitFailures(runner)
+	registerStrictFreeBusyInvalid(runner)
 	registerStrictForceSend(runner)
 	registerStrictScheduleReply(runner)
 	registerStrictAllowedChanges(runner)

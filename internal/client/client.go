@@ -45,6 +45,7 @@ type Response struct {
 	Status  int
 	Headers http.Header
 	Body    []byte
+	URL     *url.URL `json:"-" xml:"-"`
 }
 
 type LoggedExchange struct {
@@ -314,7 +315,9 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 	if err != nil {
 		return nil, err
 	}
-	return &Response{Status: httpResp.StatusCode, Headers: httpResp.Header, Body: body}, nil
+	responseURL := *httpResp.Request.URL
+	responseURL.User = nil
+	return &Response{Status: httpResp.StatusCode, Headers: httpResp.Header, Body: body, URL: &responseURL}, nil
 }
 
 func (c *Client) Credentials() (user, pass string) {
@@ -336,6 +339,8 @@ func (c *Client) Insecure() bool {
 }
 
 func (c *Client) Log() []LoggedExchange {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	out := make([]LoggedExchange, len(c.log))
 	copy(out, c.log)
 	return out

@@ -50,6 +50,7 @@ func Register(r *harness.Runner) {
 	registerSharing(r)
 	registerProxy(r)
 	registerPPS(r)
+	registerStrictLink(r)
 	registerStrictConditionals(r)
 	registerStrictETags(r)
 	registerStrictSync(r)

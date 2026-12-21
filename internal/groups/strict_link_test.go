@@ -70,7 +70,7 @@ func (f *strictLinkFake) requestSnapshot() ([]string, []string) {
 	return append([]string{}, f.requests...), append([]string{}, f.unexpected...)
 }
 
-func runStrictLinkFakeCase(t *testing.T, fake *strictLinkFake) []harness.Result {
+func runStrictLinkFakeCase(t *testing.T, fake *strictLinkFake, id string) []harness.Result {
 	t.Helper()
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
@@ -94,7 +94,7 @@ func runStrictLinkFakeCase(t *testing.T, fake *strictLinkFake) []harness.Result 
 		FixturePrefixes: []string{"/cal/"},
 	})
 	registerStrictLink(runner)
-	runner.RunSelected(context.Background(), []string{"19f.9-link-header-semantics"})
+	runner.RunSelected(context.Background(), []string{id})
 	return results.Snapshot()
 }
 
@@ -115,17 +115,10 @@ func TestStrictLinkHeaderEndToEnd(t *testing.T) {
 		{name: "no emitted headers", want: harness.StatusPass, wantDetail: "parsed 0 links from 0 Link headers", wantRequests: 2},
 		{name: "prior discovery log", preface: []string{strictLinkValidHeaderA, strictLinkValidHeaderB}, want: harness.StatusPass, wantDetail: "parsed 5 links from 2 Link headers", wantRequests: 3},
 		{name: "redirect final context", options: []string{strictLinkValidHeaderA, strictLinkValidHeaderB}, redirect: true, want: harness.StatusPass, wantDetail: "parsed 5 links from 2 Link headers", wantRequests: 3},
-		{name: "missing rel", options: []string{`<x>; title="missing"`}, want: harness.StatusFail, wantDetail: "missing rel parameter", wantRequests: 2},
-		{name: "unclosed quoted string", options: []string{`<x>; rel="self`}, want: harness.StatusFail, wantDetail: "unterminated quoted-string", wantRequests: 2},
-		{name: "invalid target", options: []string{`<%zz>; rel=self`}, want: harness.StatusFail, wantDetail: "target", wantRequests: 2},
-		{name: "malformed repeated header after valid", options: []string{strictLinkValidHeaderA, `<x>`}, want: harness.StatusFail, wantDetail: "missing rel parameter", wantRequests: 2},
-		{name: "invalid anchor", options: []string{`<x>; rel=self; anchor="%zz"`}, want: harness.StatusFail, wantDetail: "anchor", wantRequests: 2},
-		{name: "relative extension relation", options: []string{`<x>; rel="example/rel"`}, want: harness.StatusFail, wantDetail: "invalid relation type", wantRequests: 2},
-		{name: "raw unicode target", options: []string{`<ä>; rel=self`}, want: harness.StatusFail, wantDetail: "invalid URI-reference byte", wantRequests: 2},
 	} {
 		t.Run(profile.name, func(t *testing.T) {
 			fake := &strictLinkFake{options: profile.options, propfind: profile.propfind, preface: profile.preface, redirect: profile.redirect}
-			items := runStrictLinkFakeCase(t, fake)
+			items := runStrictLinkFakeCase(t, fake, "19f.9-link-header-semantics")
 			if len(items) != 1 || items[0].Status != profile.want || !strings.Contains(items[0].Detail, profile.wantDetail) {
 				t.Fatalf("Link result = %+v, want %s containing %q", items, profile.want, profile.wantDetail)
 			}

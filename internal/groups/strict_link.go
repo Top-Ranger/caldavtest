@@ -68,32 +68,77 @@ func strictLinkCheckResponse(t *harness.T, label string, resp *client.Response) 
 	return len(links), len(values)
 }
 
-func strictLinkRun(ctx context.Context, t *harness.T) error {
+type strictLinkResponse struct {
+	label    string
+	response *client.Response
+}
+
+func strictLinkResponses(ctx context.Context, t *harness.T) ([]strictLinkResponse, error) {
 	discovery := t.Client.Log()
 	base := strictDefaultCalendarRequestPath(davBase(t))
 	path := strings.TrimPrefix(base, "/")
 	options, err := t.Fixtures.Options(ctx, path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	_, propfind, err := t.Fixtures.Propfind(ctx, path, "0", false, "<D:current-user-principal/>")
+	if err != nil {
+		return nil, err
+	}
+	responses := make([]strictLinkResponse, 0, len(discovery)+2)
+	for _, exchange := range discovery {
+		response := exchange.Response
+		responses = append(responses, strictLinkResponse{label: "discovery " + exchange.Request.Method, response: &response})
+	}
+	responses = append(responses, strictLinkResponse{label: "OPTIONS", response: options}, strictLinkResponse{label: "PROPFIND", response: propfind})
+	return responses, nil
+}
+
+func strictLinkRun(ctx context.Context, t *harness.T) error {
+	responses, err := strictLinkResponses(ctx, t)
 	if err != nil {
 		return err
 	}
 	links := 0
 	headers := 0
-	check := func(label string, resp *client.Response) {
-		parsed, count := strictLinkCheckResponse(t, label, resp)
+	for _, response := range responses {
+		parsed, count := strictLinkCheckResponse(t, response.label, response.response)
 		links += parsed
 		headers += count
 	}
-	for _, exchange := range discovery {
-		response := exchange.Response
-		check("discovery "+exchange.Request.Method, &response)
-	}
-	check("OPTIONS", options)
-	check("PROPFIND", propfind)
 	t.Notef("19f.9 parsed %d links from %d Link headers", links, headers)
+	return nil
+}
+
+func strictLinkCheckMalformedResponse(t *harness.T, label string, resp *client.Response) (int, int) {
+	values := resp.Headers.Values("Link")
+	if len(values) == 0 {
+		return 0, 0
+	}
+	if resp.URL == nil || !resp.URL.IsAbs() {
+		t.Errorf("%s: response has no absolute final URL for Link context", label)
+		return len(values), 1
+	}
+	if _, err := client.ParseLinkHeaders(values, resp.URL); err != nil {
+		t.Errorf("%s: parse Link headers: %v", label, err)
+		return len(values), 1
+	}
+	return len(values), 0
+}
+
+func strictLinkMalformedRun(ctx context.Context, t *harness.T) error {
+	responses, err := strictLinkResponses(ctx, t)
+	if err != nil {
+		return err
+	}
+	headers := 0
+	malformed := 0
+	for _, response := range responses {
+		count, invalid := strictLinkCheckMalformedResponse(t, response.label, response.response)
+		headers += count
+		malformed += invalid
+	}
+	t.Notef("19f.10 checked %d Link headers; malformed responses=%d", headers, malformed)
 	return nil
 }
 
@@ -104,6 +149,10 @@ func registerStrictLink(r *harness.Runner) {
 			{
 				ID: "19f.9-link-header-semantics", Group: "strict-link-headers", Kind: harness.Positive,
 				Run: strictLinkRun,
+			},
+			{
+				ID: "19f.10-malformed-link-headers", Group: "strict-link-headers", Kind: harness.Negative,
+				Run: strictLinkMalformedRun,
 			},
 		},
 	})

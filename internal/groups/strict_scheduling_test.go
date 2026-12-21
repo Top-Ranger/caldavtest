@@ -94,6 +94,13 @@ type strictSchedulingFake struct {
 	implicitFault            string
 	implicitMediaPresent     bool
 	implicitMedia            []strictImplicitFailureReferenceMedia
+	revisionModel            bool
+	revisionFault            string
+	revisionNormalize        bool
+	revisionOrganizerPuts    int
+	revisionAttendeePuts     int
+	revisionOrganizerDeletes int
+	revisionMessages         int
 }
 
 func newStrictSchedulingFake() *strictSchedulingFake {
@@ -215,6 +222,10 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		w.WriteHeader(201)
 	case "PUT":
 		payload, _ := io.ReadAll(r.Body)
+		if f.revisionModel {
+			f.strictRevisionFakePut(w, r, path, payload)
+			return
+		}
 		if f.strictImplicitFailureFakePut(w, r, path, payload) {
 			return
 		}
@@ -522,6 +533,10 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		w.WriteHeader(200)
 		_, _ = w.Write(f.objects[path])
 	case "DELETE":
+		if f.revisionModel {
+			f.strictRevisionFakeDelete(w, r, path)
+			return
+		}
 		if f.calendars[path] && f.state.Present && strictDefaultCalendarHref(f.state.Href) == strictDefaultCalendarHref(path) {
 			f.defaultDeleteRefusals++
 			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
@@ -587,6 +602,9 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	if fake.implicitFailureModel {
 		fake.matrixModel = true
 	}
+	if fake.revisionModel {
+		fake.matrixModel = true
+	}
 	if fake.matrixModel {
 		fake.scheduleAgentModel = true
 		fake.secondUser = true
@@ -623,6 +641,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	runner := harness.New(options)
 	registerStrictScheduling(runner)
 	registerStrictSchedulingMatrix(runner)
+	registerStrictRevision(runner)
 	registerStrictImplicitFailures(runner)
 	registerStrictForceSend(runner)
 	registerStrictScheduleReply(runner)

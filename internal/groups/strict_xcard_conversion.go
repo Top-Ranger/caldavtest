@@ -142,7 +142,86 @@ func strictXCardConversionPlainParts(document strictBoundaryDocument) (strictBou
 	return ordinary, extensions, nil
 }
 
+func strictXCardConversionDefaultValueType(name string) string {
+	base := strings.ToUpper(strings.TrimSpace(name))
+	if dot := strings.LastIndex(base, "."); dot >= 0 {
+		base = base[dot+1:]
+	}
+	switch base {
+	case "SOURCE", "UID", "PHOTO", "IMPP", "GEO", "LOGO", "MEMBER", "SOUND", "URL", "KEY", "RELATED", "FBURL", "CALADRURI", "CALURI":
+		return "uri"
+	case "KIND", "XML", "FN", "N", "NICKNAME", "GENDER", "ADR", "TEL", "EMAIL", "TZ", "TITLE", "ROLE", "ORG", "CATEGORIES", "NOTE", "PRODID":
+		return "text"
+	case "BDAY", "ANNIVERSARY":
+		return "date-and-or-time"
+	case "REV":
+		return "timestamp"
+	case "LANG":
+		return "language-tag"
+	}
+	return ""
+}
+
+func strictXCardConversionStripDefaultValue(line string) string {
+	parts := strictICalSplitUnquoted(line, ':')
+	if len(parts) < 2 {
+		return line
+	}
+	nameAndParameters := strictICalSplitUnquoted(parts[0], ';')
+	defaultType := strictXCardConversionDefaultValueType(nameAndParameters[0])
+	if defaultType == "" {
+		return line
+	}
+	kept := []string{nameAndParameters[0]}
+	removed := false
+	for _, parameter := range nameAndParameters[1:] {
+		name, value, found := strings.Cut(parameter, "=")
+		if !found || !strings.EqualFold(strings.TrimSpace(name), "VALUE") {
+			kept = append(kept, parameter)
+			continue
+		}
+		values := strictICalSplitUnquoted(value, ',')
+		item := ""
+		if len(values) == 1 {
+			item = strings.TrimSpace(values[0])
+			if len(item) >= 2 && strings.HasPrefix(item, `"`) && strings.HasSuffix(item, `"`) {
+				item = item[1 : len(item)-1]
+			}
+		}
+		if len(values) == 1 && strings.EqualFold(item, defaultType) {
+			removed = true
+			continue
+		}
+		kept = append(kept, parameter)
+	}
+	if !removed {
+		return line
+	}
+	return strings.Join(kept, ";") + ":" + strings.Join(parts[1:], ":")
+}
+
+func strictXCardConversionNormalizeDefaultValues(body []byte) ([]byte, error) {
+	lines, err := strictPayloadLogicalLines(body)
+	if err != nil {
+		return nil, err
+	}
+	var normalized strings.Builder
+	for _, line := range lines {
+		normalized.WriteString(strictXCardConversionStripDefaultValue(string(line)))
+		normalized.WriteString("\r\n")
+	}
+	return []byte(normalized.String()), nil
+}
+
 func strictXCardConversionPlainEqual(expectedBody, actualBody []byte) error {
+	expectedBody, err := strictXCardConversionNormalizeDefaultValues(expectedBody)
+	if err != nil {
+		return fmt.Errorf("invalid expected vCard: %w", err)
+	}
+	actualBody, err = strictXCardConversionNormalizeDefaultValues(actualBody)
+	if err != nil {
+		return fmt.Errorf("invalid returned vCard: %w", err)
+	}
 	expected, err := strictBoundaryParseDocument(expectedBody, "4.0")
 	if err != nil {
 		return fmt.Errorf("invalid expected vCard: %w", err)

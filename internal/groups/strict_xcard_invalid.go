@@ -56,7 +56,6 @@ func strictXCardInvalidProbes() []strictXCardInvalidProbe {
 		{name: "uppercase-property", preconditions: []string{valid}, mutate: strictXCardInvalidReplace(strictXCardInvalidFN, `<FN><text>Structured Contact</text></FN>`)},
 		{name: "fn-missing-value", preconditions: []string{valid}, mutate: strictXCardInvalidReplace(strictXCardInvalidFN, `<fn/>`)},
 		{name: "missing-fn", preconditions: []string{valid}, mutate: strictXCardInvalidReplace(strictXCardInvalidFN, "")},
-		{name: "duplicate-fn", preconditions: []string{valid}, mutate: strictXCardInvalidReplace(strictXCardInvalidFN, strictXCardInvalidFN+strictXCardInvalidFN)},
 		{name: "n-missing-surname", preconditions: []string{valid}, mutate: strictXCardInvalidReplace("<surname>Contact</surname>", "")},
 		{name: "n-order", preconditions: []string{valid}, mutate: strictXCardInvalidReplace(strictXCardInvalidN, `<n><given>Structured</given><surname>Contact</surname><additional></additional><prefix>Dr.</prefix><suffix>Jr.</suffix></n>`)},
 		{name: "adr-missing-street", preconditions: []string{valid}, mutate: strictXCardInvalidReplace("<street>1 Main Street</street>", "")},
@@ -138,7 +137,7 @@ func strictXCardInvalidVerify(t *harness.T, label string, body []byte, uid strin
 }
 
 func strictXCardInvalidExpectedVCard(uid string) []byte {
-	return []byte("BEGIN:VCARD\r\nVERSION:4.0\r\nUID:" + uid + "\r\ncontact.FN:Structured Contact\r\ncontact.EMAIL;TYPE=work:contact@example.test\r\nN:Contact;Structured;;Dr.;Jr.\r\nADR:Suite 5;;1 Main Street;Springfield;IL;12345;USA\r\nTEL;TYPE=work,voice;PREF=1:tel:+1-555-0100\r\nGEO:geo:37.386013,-122.082932\r\nBDAY:--0203\r\nLANG:fr\r\nX-CALDAVTEST-COFFEE;X-CALDAVTEST-META=Metadata:Stenophylla;Guinea\\,Africa\r\nEND:VCARD\r\n")
+	return []byte("BEGIN:VCARD\r\nVERSION:4.0\r\nUID:" + uid + "\r\ncontact.FN:Structured Contact\r\ncontact.EMAIL;TYPE=work:contact@example.test\r\nN:Contact;Structured;;Dr.;Jr.\r\nADR:Suite 5;;1 Main Street;Springfield;IL;12345;USA\r\nTEL;TYPE=work,voice;PREF=1;VALUE=uri:tel:+1-555-0100\r\nGEO:geo:37.386013,-122.082932\r\nBDAY:--0203\r\nLANG:fr\r\nX-CALDAVTEST-COFFEE;X-CALDAVTEST-META=Metadata:Stenophylla;Guinea\\,Africa\r\nEND:VCARD\r\n")
 }
 
 func strictXCardInvalidSameTokens(actual, expected string) bool {
@@ -167,8 +166,8 @@ func strictXCardInvalidSameTokens(actual, expected string) bool {
 func strictXCardInvalidHarmlessValueParameter(name, value string) bool {
 	defaultTypes := map[string]string{
 		"VERSION": "text", "UID": "uri", "FN": "text", "EMAIL": "text",
-		"N": "text", "ADR": "text", "TEL": "uri", "GEO": "uri",
-		"BDAY": "date", "LANG": "language-tag",
+		"N": "text", "ADR": "text", "TEL": "text", "GEO": "uri",
+		"BDAY": "date-and-or-time", "LANG": "language-tag",
 	}
 	defaultType, ok := defaultTypes[name]
 	return ok && strings.EqualFold(value, defaultType)
@@ -192,7 +191,7 @@ func strictXCardInvalidVerifyVCard(t *harness.T, label string, body []byte, uid 
 			matches := true
 			for name, value := range wanted.Parameters {
 				actualValue, ok := candidate.Parameters[name]
-				if !ok || name == "TYPE" && !strictXCardInvalidSameTokens(actualValue, value) || name != "TYPE" && actualValue != value {
+				if !ok || name == "TYPE" && !strictXCardInvalidSameTokens(actualValue, value) || name == "VALUE" && !strings.EqualFold(actualValue, value) || name != "TYPE" && name != "VALUE" && actualValue != value {
 					matches = false
 					break
 				}

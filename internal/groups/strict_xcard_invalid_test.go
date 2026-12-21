@@ -174,11 +174,10 @@ func strictXCardInvalidReferenceClass(body []byte, contentType string) string {
 	if len(fns) == 0 {
 		return "missing-fn"
 	}
-	if len(fns) != 1 {
-		return "duplicate-fn"
-	}
-	if len(strictXCardInvalidReferenceChildren(fns[0], "text")) != 1 {
-		return "fn-missing-value"
+	for _, fn := range fns {
+		if len(strictXCardInvalidReferenceChildren(fn, "text")) != 1 {
+			return "fn-missing-value"
+		}
 	}
 	n := strictXCardInvalidReferenceFirst(vcard, "n")
 	if n == nil {
@@ -279,7 +278,7 @@ func strictXCardInvalidReferenceNormalizeXCard(body []byte) []byte {
 
 func strictXCardInvalidReferenceNormalizeVCard(body []byte) []byte {
 	text := string(body)
-	text = strings.Replace(text, "TEL;TYPE=work,voice;PREF=1:tel:+1-555-0100", "TEL;PREF=1;TYPE=VOICE,WORK;VALUE=URI:tel:+1-555-0100", 1)
+	text = strings.Replace(text, "TEL;TYPE=work,voice;PREF=1;VALUE=uri:tel:+1-555-0100", "TEL;PREF=1;TYPE=VOICE,WORK;VALUE=URI:tel:+1-555-0100", 1)
 	text = strings.Replace(text, "GEO:geo:37.386013,-122.082932\r\nBDAY:--0203", "BDAY:--0203\r\nGEO:geo:37.386013,-122.082932", 1)
 	text = strings.Replace(text, "contact.FN:Structured Contact\r\n", "contact.FN;VALUE=text:Structured \r\n Contact\r\n", 1)
 	return []byte(text)
@@ -492,6 +491,10 @@ func TestStrictXCardInvalidReferenceClassification(t *testing.T) {
 	if class := strictXCardInvalidReferenceClass(normalized, strictXCardInvalidInputMediaType); class != "valid" {
 		t.Fatalf("normalized control class = %q", class)
 	}
+	duplicateFN := []byte(strings.Replace(string(valid), strictXCardInvalidFN, strictXCardInvalidFN+strictXCardInvalidFN, 1))
+	if class := strictXCardInvalidReferenceClass(duplicateFN, strictXCardInvalidInputMediaType); class != "valid" {
+		t.Fatalf("multiple-FN control class = %q, want valid", class)
+	}
 	root, err := strictParseXML(valid)
 	if err != nil {
 		t.Fatal(err)
@@ -534,7 +537,10 @@ func TestStrictXCardInvalidValueParameters(t *testing.T) {
 		want  bool
 	}{
 		{name: "FN", value: "text", want: true},
-		{name: "TEL", value: "URI", want: true},
+		{name: "TEL", value: "text", want: true},
+		{name: "TEL", value: "URI", want: false},
+		{name: "BDAY", value: "date-and-or-time", want: true},
+		{name: "BDAY", value: "date", want: false},
 		{name: "GEO", value: "text", want: false},
 		{name: "LANG", value: "text", want: false},
 		{name: "X-CALDAVTEST-COFFEE", value: "text", want: false},
@@ -555,43 +561,43 @@ func TestStrictXCardInvalidEndToEnd(t *testing.T) {
 		wantGets     int
 		wantRejected int
 	}{
-		{name: "compliant", want: harness.StatusPass, wantPuts: 67, wantGets: 46, wantRejected: 44},
+		{name: "compliant", want: harness.StatusPass, wantPuts: 64, wantGets: 44, wantRejected: 42},
 		{name: "normalized", setup: func(fake *strictXCardInvalidFake) {
 			fake.normalize = true
-		}, want: harness.StatusPass, wantPuts: 67, wantGets: 46, wantRejected: 44},
+		}, want: harness.StatusPass, wantPuts: 64, wantGets: 44, wantRejected: 42},
 		{name: "HTTP 418 recorded", setup: func(fake *strictXCardInvalidFake) {
 			fake.fault = "status-418"
-		}, want: harness.StatusPass, wantDetail: "HTTP 418", wantPuts: 67, wantGets: 46, wantRejected: 44},
+		}, want: harness.StatusPass, wantDetail: "HTTP 418", wantPuts: 64, wantGets: 44, wantRejected: 42},
 		{name: "xCard input not advertised", setup: func(fake *strictXCardInvalidFake) {
 			fake.inputAdvertised = false
 		}, want: harness.StatusSkip, wantDetail: "xCard input is not advertised"},
 		{name: "version 9.9 advertised", setup: func(fake *strictXCardInvalidFake) {
 			fake.version99 = true
-		}, want: harness.StatusPass, wantDetail: "unsupported-version variants skipped", wantPuts: 64, wantGets: 44, wantRejected: 42},
+		}, want: harness.StatusPass, wantDetail: "unsupported-version variants skipped", wantPuts: 61, wantGets: 42, wantRejected: 40},
 		{name: "text vCard not advertised", setup: func(fake *strictXCardInvalidFake) {
 			fake.textAdvertised = false
-		}, want: harness.StatusPass, wantDetail: "text/vCard 4.0 retrieval skipped", wantPuts: 67, wantGets: 45, wantRejected: 44},
+		}, want: harness.StatusPass, wantDetail: "text/vCard 4.0 retrieval skipped", wantPuts: 64, wantGets: 43, wantRejected: 42},
 		{name: "valid control rejected", setup: func(fake *strictXCardInvalidFake) {
 			fake.fault = "reject-valid"
 		}, want: harness.StatusFail, wantDetail: "valid xCard control", wantPuts: 1, wantRejected: 1},
 		{name: "wrong status", setup: func(fake *strictXCardInvalidFake) {
 			fake.fault = "wrong-status"
-		}, want: harness.StatusFail, wantDetail: "status", wantPuts: 67, wantGets: 46, wantRejected: 44},
+		}, want: harness.StatusFail, wantDetail: "status", wantPuts: 64, wantGets: 44, wantRejected: 42},
 		{name: "wrong precondition", setup: func(fake *strictXCardInvalidFake) {
 			fake.fault = "wrong-precondition"
-		}, want: harness.StatusFail, wantDetail: "preconditions", wantPuts: 67, wantGets: 46, wantRejected: 44},
+		}, want: harness.StatusFail, wantDetail: "preconditions", wantPuts: 64, wantGets: 44, wantRejected: 42},
 		{name: "missing precondition", setup: func(fake *strictXCardInvalidFake) {
 			fake.fault = "missing-precondition"
-		}, want: harness.StatusFail, wantDetail: "preconditions", wantPuts: 67, wantGets: 46, wantRejected: 44},
+		}, want: harness.StatusFail, wantDetail: "preconditions", wantPuts: 64, wantGets: 44, wantRejected: 42},
 		{name: "wrong precondition namespace", setup: func(fake *strictXCardInvalidFake) {
 			fake.fault = "wrong-namespace"
-		}, want: harness.StatusFail, wantDetail: "preconditions", wantPuts: 67, wantGets: 46, wantRejected: 44},
+		}, want: harness.StatusFail, wantDetail: "preconditions", wantPuts: 64, wantGets: 44, wantRejected: 42},
 		{name: "accepted invalid", setup: func(fake *strictXCardInvalidFake) {
 			fake.fault = "accept"
-		}, want: harness.StatusFail, wantDetail: "rejection", wantPuts: 67, wantGets: 68},
+		}, want: harness.StatusFail, wantDetail: "rejection", wantPuts: 64, wantGets: 65},
 		{name: "stored invalid", setup: func(fake *strictXCardInvalidFake) {
 			fake.fault = "source"
-		}, want: harness.StatusFail, wantDetail: "rejected create", wantPuts: 67, wantGets: 68, wantRejected: 44},
+		}, want: harness.StatusFail, wantDetail: "rejected create", wantPuts: 64, wantGets: 65, wantRejected: 42},
 	} {
 		t.Run(profile.name, func(t *testing.T) {
 			fake, items := runStrictXCardInvalidFakeCase(t, profile.setup)

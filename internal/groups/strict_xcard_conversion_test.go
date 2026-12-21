@@ -452,6 +452,74 @@ func TestStrictXCardConversionReference(t *testing.T) {
 	}
 }
 
+func strictXCardConversionDefaultDocument(property string) []byte {
+	return []byte("BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:caldavtest:default-value\r\nFN:Default Contact\r\n" + property + "\r\nEND:VCARD\r\n")
+}
+
+func TestStrictXCardConversionDefaultValues(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		property string
+		base     string
+		wantKind string
+	}{
+		{name: "photo URI", property: "PHOTO:https://example.test/photo.png", base: "PHOTO", wantKind: "uri"},
+		{name: "sound URI", property: "SOUND:https://example.test/sound.au", base: "SOUND", wantKind: "uri"},
+		{name: "key URI", property: "KEY:https://example.test/key.pem", base: "KEY", wantKind: "uri"},
+		{name: "related URI", property: "RELATED:urn:uuid:d89c9c7a-2e1b-4832-82de-7e992d95faa5", base: "RELATED", wantKind: "uri"},
+		{name: "telephone text", property: "TEL:+1-555-0100", base: "TEL", wantKind: "text"},
+		{name: "timezone text", property: "TZ:America/New_York", base: "TZ", wantKind: "text"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			document, err := strictBoundaryParseDocument(strictXCardConversionDefaultDocument(test.property), "4.0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			property := document.properties[len(document.properties)-1]
+			if property.base != test.base || property.kind != test.wantKind {
+				t.Errorf("property = %s kind %s, want %s kind %s", property.base, property.kind, test.base, test.wantKind)
+			}
+		})
+	}
+	for _, test := range []struct {
+		name    string
+		without string
+		with    string
+	}{
+		{name: "photo", without: "PHOTO;MEDIATYPE=image/png:https://example.test/photo.png", with: "PHOTO;MEDIATYPE=image/png;VALUE=\"URI\":https://example.test/photo.png"},
+		{name: "telephone", without: "TEL:+1-555-0100", with: "TEL;VALUE=text:+1-555-0100"},
+		{name: "key", without: "KEY:https://example.test/key.pem", with: "KEY;VALUE=uri:https://example.test/key.pem"},
+		{name: "birthday", without: "BDAY:19960415", with: "BDAY;VALUE=date-and-or-time:19960415"},
+		{name: "grouped and folded", without: "item1.FN:Parameter Contact", with: "item1.FN;VALUE=\"TEXT\":Parameter \r\n Contact"},
+	} {
+		t.Run("equivalent "+test.name, func(t *testing.T) {
+			without := strictXCardConversionDefaultDocument(test.without)
+			with := strictXCardConversionDefaultDocument(test.with)
+			if err := strictXCardConversionPlainEqual(without, with); err != nil {
+				t.Errorf("default VALUE addition changed semantics: %v", err)
+			}
+			if err := strictXCardConversionPlainEqual(with, without); err != nil {
+				t.Errorf("default VALUE removal changed semantics: %v", err)
+			}
+		})
+	}
+	for _, test := range []struct {
+		name   string
+		first  string
+		second string
+	}{
+		{name: "telephone type", first: "TEL;VALUE=uri:tel:+1-555-0100", second: "TEL;VALUE=text:tel:+1-555-0100"},
+		{name: "photo type", first: "PHOTO;VALUE=text:https://example.test/photo.png", second: "PHOTO:https://example.test/photo.png"},
+		{name: "extension type", first: "X-CALDAVTEST-VALUE;VALUE=uri:https://example.test", second: "X-CALDAVTEST-VALUE;VALUE=text:https://example.test"},
+	} {
+		t.Run("different "+test.name, func(t *testing.T) {
+			if err := strictXCardConversionPlainEqual(strictXCardConversionDefaultDocument(test.first), strictXCardConversionDefaultDocument(test.second)); err == nil {
+				t.Error("type-changing VALUE mutation was accepted")
+			}
+		})
+	}
+}
+
 func TestStrictXCardConversionEndToEnd(t *testing.T) {
 	for _, profile := range []struct {
 		name        string

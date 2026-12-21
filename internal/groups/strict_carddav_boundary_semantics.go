@@ -650,9 +650,15 @@ func strictBoundaryCanonicalValue(name, version string, parameters map[string][]
 		}
 		canonical, err := strictBoundaryURI(value)
 		return "uri", canonical, err
-	case "URL", "FBURL", "CALADRURI", "CALURI", "LOGO", "IMPP", "MEMBER", "SOURCE":
+	case "URL", "FBURL", "CALADRURI", "CALURI", "LOGO", "IMPP", "MEMBER", "SOURCE", "PHOTO", "SOUND":
 		canonical, err := strictBoundaryURI(value)
 		return "uri", canonical, err
+	case "KEY", "RELATED":
+		if valueType == "" || valueType == "uri" {
+			canonical, err := strictBoundaryURI(value)
+			return "uri", canonical, err
+		}
+		return text()
 	case "TEL":
 		if valueType == "uri" {
 			canonical, err := strictBoundaryURI(value)

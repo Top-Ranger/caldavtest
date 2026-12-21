@@ -636,6 +636,12 @@ func strictJCalValuePlainProperty(line string) (strictJCalStructuredProperty, er
 	}
 	valueType := strictJCalValueDefaultType(name)
 	if explicit := parameters["VALUE"]; len(explicit) != 0 {
+		if len(explicit) != 1 {
+			return strictJCalStructuredProperty{}, fmt.Errorf("%s has duplicate VALUE parameters", name)
+		}
+		if strings.EqualFold(explicit[0], "UNKNOWN") {
+			return strictJCalStructuredProperty{}, fmt.Errorf("%s uses the reserved VALUE=UNKNOWN", name)
+		}
 		valueType = strings.ToLower(explicit[0])
 	}
 	if valueType == "" {

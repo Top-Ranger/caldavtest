@@ -16,11 +16,12 @@ var (
 	strictJCalValueIntegerPattern  = regexp.MustCompile(`^[+-]?[0-9]+$`)
 	strictJCalValueFloatPattern    = regexp.MustCompile(`^[+-]?[0-9]+(\.[0-9]+)?$`)
 	strictJCalValueDurationPattern = regexp.MustCompile(`^[+-]?P(?:[0-9]+W|[0-9]+D(?:T(?:[0-9]+H(?:[0-9]+M(?:[0-9]+S)?)?|[0-9]+M(?:[0-9]+S)?|[0-9]+S))?|T(?:[0-9]+H(?:[0-9]+M(?:[0-9]+S)?)?|[0-9]+M(?:[0-9]+S)?|[0-9]+S))$`)
+	strictJCalValueWeekdayPattern  = regexp.MustCompile(`^([+-]?[0-9]{1,2})?(SU|MO|TU|WE|TH|FR|SA)$`)
 )
 
 func strictJCalValueDefaultType(name string) string {
 	switch strings.ToUpper(name) {
-	case "VERSION", "PRODID", "UID", "SUMMARY", "DESCRIPTION", "COMMENT", "CATEGORIES", "RESOURCES", "REQUEST-STATUS", "ACTION", "STATUS", "TZID", "TZNAME", "CONTACT", "LOCATION", "CLASS", "TRANSP", "RELATED-TO":
+	case "VERSION", "PRODID", "CALSCALE", "UID", "SUMMARY", "DESCRIPTION", "COMMENT", "CATEGORIES", "RESOURCES", "REQUEST-STATUS", "ACTION", "STATUS", "TZID", "TZNAME", "CONTACT", "LOCATION", "CLASS", "TRANSP", "RELATED-TO":
 		return "text"
 	case "DTSTAMP", "DTSTART", "DTEND", "DUE", "COMPLETED", "CREATED", "LAST-MODIFIED", "RECURRENCE-ID", "EXDATE", "RDATE":
 		return "date-time"
@@ -233,6 +234,194 @@ func strictJCalValueRecurStrings(value string) any {
 	return values
 }
 
+func strictJCalValueRecurInteger(value any) (int64, error) {
+	number, ok := value.(json.Number)
+	if !ok {
+		return 0, fmt.Errorf("RECUR integer has type %T", value)
+	}
+	canonical, err := strictJCalValueNumber(number, true)
+	if err != nil {
+		return 0, err
+	}
+	parsed, err := strconv.ParseInt(canonical, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid RECUR integer %q", number)
+	}
+	return parsed, nil
+}
+
+func strictJCalValueRecurNumberList(value any) ([]int64, error) {
+	values, ok := value.([]any)
+	if !ok {
+		values = []any{value}
+	}
+	if len(values) == 0 {
+		return nil, fmt.Errorf("empty RECUR numeric list")
+	}
+	numbers := make([]int64, 0, len(values))
+	for _, value := range values {
+		number, err := strictJCalValueRecurInteger(value)
+		if err != nil {
+			return nil, err
+		}
+		numbers = append(numbers, number)
+	}
+	return numbers, nil
+}
+
+func strictJCalValueRecurStringList(value any) ([]string, error) {
+	if text, ok := value.(string); ok {
+		return []string{text}, nil
+	}
+	values, ok := value.([]any)
+	if !ok || len(values) == 0 {
+		return nil, fmt.Errorf("invalid RECUR string list %v", value)
+	}
+	strings := make([]string, 0, len(values))
+	for _, value := range values {
+		text, ok := value.(string)
+		if !ok {
+			return nil, fmt.Errorf("RECUR list value has type %T", value)
+		}
+		strings = append(strings, text)
+	}
+	return strings, nil
+}
+
+func strictJCalValueValidWeekday(value string) bool {
+	switch value {
+	case "SU", "MO", "TU", "WE", "TH", "FR", "SA":
+		return true
+	}
+	return false
+}
+
+func strictJCalValueValidFrequency(value string) bool {
+	switch value {
+	case "SECONDLY", "MINUTELY", "HOURLY", "DAILY", "WEEKLY", "MONTHLY", "YEARLY":
+		return true
+	}
+	return false
+}
+
+func strictJCalValueValidateRecur(object map[string]any) error {
+	frequencyValue, exists := object["freq"]
+	if !exists {
+		return fmt.Errorf("RECUR lacks FREQ")
+	}
+	frequency, ok := frequencyValue.(string)
+	if !ok || !strictJCalValueValidFrequency(frequency) {
+		return fmt.Errorf("invalid RECUR FREQ %v", frequencyValue)
+	}
+	if value, exists := object["count"]; exists {
+		count, err := strictJCalValueRecurInteger(value)
+		if err != nil || count <= 0 {
+			return fmt.Errorf("invalid RECUR COUNT %v", value)
+		}
+		if _, until := object["until"]; until {
+			return fmt.Errorf("RECUR combines COUNT and UNTIL")
+		}
+	}
+	if value, exists := object["interval"]; exists {
+		interval, err := strictJCalValueRecurInteger(value)
+		if err != nil || interval <= 0 {
+			return fmt.Errorf("invalid RECUR INTERVAL %v", value)
+		}
+	}
+	if value, exists := object["wkst"]; exists {
+		weekday, ok := value.(string)
+		if !ok || !strictJCalValueValidWeekday(weekday) {
+			return fmt.Errorf("invalid RECUR WKST %v", value)
+		}
+	}
+	ranges := []struct {
+		name    string
+		minimum int64
+		maximum int64
+		signed  bool
+	}{
+		{name: "bysecond", minimum: 0, maximum: 60},
+		{name: "byminute", minimum: 0, maximum: 59},
+		{name: "byhour", minimum: 0, maximum: 23},
+		{name: "bymonthday", minimum: 1, maximum: 31, signed: true},
+		{name: "byyearday", minimum: 1, maximum: 366, signed: true},
+		{name: "byweekno", minimum: 1, maximum: 53, signed: true},
+		{name: "bymonth", minimum: 1, maximum: 12},
+		{name: "bysetpos", minimum: 1, maximum: 366, signed: true},
+	}
+	for _, bounds := range ranges {
+		name := bounds.name
+		value, exists := object[name]
+		if !exists {
+			continue
+		}
+		numbers, err := strictJCalValueRecurNumberList(value)
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		for _, number := range numbers {
+			if bounds.signed {
+				magnitude := number
+				if magnitude < 0 {
+					magnitude = -magnitude
+				}
+				if number == 0 || magnitude < bounds.minimum || magnitude > bounds.maximum {
+					return fmt.Errorf("RECUR %s value %d is out of range", name, number)
+				}
+			} else if number < bounds.minimum || number > bounds.maximum {
+				return fmt.Errorf("RECUR %s value %d is out of range", name, number)
+			}
+		}
+	}
+	if _, exists := object["bymonthday"]; exists && frequency == "WEEKLY" {
+		return fmt.Errorf("RECUR BYMONTHDAY is invalid with WEEKLY")
+	}
+	if _, exists := object["byyearday"]; exists && (frequency == "DAILY" || frequency == "WEEKLY" || frequency == "MONTHLY") {
+		return fmt.Errorf("RECUR BYYEARDAY is invalid with %s", frequency)
+	}
+	if _, exists := object["byweekno"]; exists && frequency != "YEARLY" {
+		return fmt.Errorf("RECUR BYWEEKNO requires YEARLY")
+	}
+	if value, exists := object["byday"]; exists {
+		weekdays, err := strictJCalValueRecurStringList(value)
+		if err != nil {
+			return err
+		}
+		for _, weekday := range weekdays {
+			if !strictJCalValueWeekdayPattern.MatchString(weekday) {
+				return fmt.Errorf("invalid RECUR BYDAY value %q", weekday)
+			}
+			prefix := weekday[:len(weekday)-2]
+			if prefix == "" {
+				continue
+			}
+			ordinal, err := strconv.Atoi(prefix)
+			if err != nil || ordinal == 0 || ordinal > 53 || ordinal < -53 {
+				return fmt.Errorf("invalid RECUR BYDAY ordinal %q", weekday)
+			}
+			if frequency != "MONTHLY" && frequency != "YEARLY" {
+				return fmt.Errorf("numeric RECUR BYDAY requires MONTHLY or YEARLY")
+			}
+			if _, exists := object["byweekno"]; frequency == "YEARLY" && exists {
+				return fmt.Errorf("numeric RECUR BYDAY is invalid with BYWEEKNO")
+			}
+		}
+	}
+	if _, exists := object["bysetpos"]; exists {
+		companion := false
+		for _, name := range []string{"bysecond", "byminute", "byhour", "byday", "bymonthday", "byyearday", "byweekno", "bymonth"} {
+			if _, exists := object[name]; exists {
+				companion = true
+				break
+			}
+		}
+		if !companion {
+			return fmt.Errorf("RECUR BYSETPOS lacks a companion rule part")
+		}
+	}
+	return nil
+}
+
 func strictJCalValuePlainRecur(value string) (map[string]any, error) {
 	result := map[string]any{}
 	for _, part := range strings.Split(value, ";") {
@@ -279,6 +468,9 @@ func strictJCalValuePlainRecur(value string) (map[string]any, error) {
 		default:
 			result[key] = encoded
 		}
+	}
+	if err := strictJCalValueValidateRecur(result); err != nil {
+		return nil, err
 	}
 	return result, nil
 }
@@ -733,6 +925,9 @@ func strictJCalValueCanonicalRecur(value any) (string, error) {
 	object, ok := value.(map[string]any)
 	if !ok {
 		return "", fmt.Errorf("RECUR value has type %T", value)
+	}
+	if err := strictJCalValueValidateRecur(object); err != nil {
+		return "", err
 	}
 	keys := make([]string, 0, len(object))
 	for key := range object {

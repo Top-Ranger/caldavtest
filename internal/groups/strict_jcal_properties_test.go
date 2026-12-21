@@ -149,7 +149,7 @@ func strictJCalPropertyReferenceNormalize(body []byte) []byte {
 
 func strictJCalPropertyReferenceDefaultType(name string) string {
 	switch name {
-	case "UID", "REQUEST-STATUS", "CATEGORIES", "RESOURCES", "ACTION", "DESCRIPTION", "COMMENT", "STATUS", "CONTACT", "LOCATION", "CLASS", "TRANSP", "RELATED-TO", "SUMMARY", "TZID", "TZNAME":
+	case "UID", "CALSCALE", "REQUEST-STATUS", "CATEGORIES", "RESOURCES", "ACTION", "DESCRIPTION", "COMMENT", "STATUS", "CONTACT", "LOCATION", "CLASS", "TRANSP", "RELATED-TO", "SUMMARY", "TZID", "TZNAME":
 		return "TEXT"
 	case "DTSTAMP", "DTSTART", "DTEND", "EXDATE", "RDATE", "COMPLETED", "CREATED", "LAST-MODIFIED", "RECURRENCE-ID":
 		return "DATE-TIME"
@@ -173,8 +173,39 @@ func strictJCalPropertyReferenceDefaultType(name string) string {
 	return ""
 }
 
+func strictJCalPropertyReferenceReorderRecur(line string) string {
+	left, value, found := strings.Cut(line, ":")
+	if !found {
+		return line
+	}
+	parts := strings.Split(value, ";")
+	if len(parts) < 2 {
+		return line
+	}
+	for index := 1; index < len(parts); index++ {
+		name, list, found := strings.Cut(parts[index], "=")
+		if !found || !strings.Contains(list, ",") {
+			continue
+		}
+		values := strings.Split(list, ",")
+		for left, right := 0, len(values)-1; left < right; left, right = left+1, right-1 {
+			values[left], values[right] = values[right], values[left]
+		}
+		parts[index] = name + "=" + strings.Join(values, ",")
+	}
+	tail := parts[1:]
+	for left, right := 0, len(tail)-1; left < right; left, right = left+1, right-1 {
+		tail[left], tail[right] = tail[right], tail[left]
+	}
+	return left + ":" + strings.Join(append(parts[:1], tail...), ";")
+}
+
 func strictJCalPropertyReferenceNormalizeLine(line, fixture string) string {
 	switch fixture {
+	case "recur-secondly", "recur-minutely", "recur-hourly", "recur-weekly-interval", "recur-monthly-byday", "recur-yearly-byday", "recur-yearly-week", "recur-yearly-days":
+		if strings.HasPrefix(line, "RRULE:") {
+			line = strictJCalPropertyReferenceReorderRecur(line)
+		}
 	case "vjournal-date":
 		if strings.HasPrefix(line, "CATEGORIES:") {
 			line = "CATEGORIES:Work,Notes"

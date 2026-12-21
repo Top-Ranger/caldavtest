@@ -10,15 +10,16 @@ import (
 )
 
 type strictJCalValueFixture struct {
-	name       string
-	label      string
-	component  string
-	start      string
-	organizer  string
-	timezone   bool
-	properties []string
-	components []string
-	source     func(string) []byte
+	name               string
+	label              string
+	calendarProperties []string
+	component          string
+	start              string
+	organizer          string
+	timezone           bool
+	properties         []string
+	components         []string
+	source             func(string) []byte
 }
 
 func strictJCalValueLabel(fixture strictJCalValueFixture) string {
@@ -103,6 +104,7 @@ func strictJCalValueSource(uid string, fixture strictJCalValueFixture) []byte {
 		"VERSION:2.0",
 		"PRODID:-//caldavtest//EN",
 	}
+	lines = append(lines, fixture.calendarProperties...)
 	if fixture.timezone {
 		lines = append(lines, strictJCalValueTimezone()...)
 	}

@@ -14,6 +14,7 @@ type strictJCalValueFixture struct {
 	label      string
 	component  string
 	start      string
+	timezone   bool
 	properties []string
 	components []string
 }
@@ -31,7 +32,7 @@ func strictJCalValueFixtures() []strictJCalValueFixture {
 		{name: "boolean", properties: []string{"X-CALDAVTEST-BOOLEAN;VALUE=BOOLEAN:TRUE"}},
 		{name: "cal-address-default", properties: []string{"ATTENDEE;VALUE=CAL-ADDRESS:mailto:attendee@example.test"}},
 		{name: "date", start: "DTSTART;VALUE=DATE:20260202"},
-		{name: "date-time-local", start: "DTSTART;TZID=America/New_York:20260202T090000"},
+		{name: "date-time-local", start: "DTSTART;TZID=Caldavtest-JCal-Zone:20260202T090000", timezone: true},
 		{name: "date-time-floating", start: "DTSTART:20260202T090000"},
 		{name: "duration", properties: []string{"DURATION:P1DT2H3M4S"}},
 		{name: "float", properties: []string{"X-CALDAVTEST-FLOAT;VALUE=FLOAT:1.2500"}},
@@ -42,9 +43,32 @@ func strictJCalValueFixtures() []strictJCalValueFixture {
 		{name: "recur-singleton", properties: []string{"RRULE:FREQ=WEEKLY;COUNT=5;BYDAY=MO;BYSETPOS=1"}},
 		{name: "text-escapes", properties: []string{`SUMMARY:Hello\, world\;\nSecond line\\path`}},
 		{name: "time-utc", properties: []string{"X-CALDAVTEST-TIME;VALUE=TIME:123000Z"}},
-		{name: "time-local", properties: []string{"X-CALDAVTEST-TIME;VALUE=TIME;TZID=Europe/Berlin:123000"}},
+		{name: "time-local", timezone: true, properties: []string{"X-CALDAVTEST-TIME;VALUE=TIME;TZID=Caldavtest-JCal-Zone:123000"}},
 		{name: "uri-default", properties: []string{"URL;VALUE=URI:https://example.test/a,b;c:d"}},
 		{name: "utc-offset", properties: []string{"X-CALDAVTEST-OFFSET;VALUE=UTC-OFFSET:+1245"}},
+	}
+}
+
+func strictJCalValueTimezone() []string {
+	return []string{
+		"BEGIN:VTIMEZONE",
+		"TZID:Caldavtest-JCal-Zone",
+		"LAST-MODIFIED:20260101T000000Z",
+		"BEGIN:STANDARD",
+		"DTSTART:19701101T020000",
+		"TZOFFSETFROM:-0400",
+		"TZOFFSETTO:-0500",
+		"TZNAME:EST",
+		"RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU",
+		"END:STANDARD",
+		"BEGIN:DAYLIGHT",
+		"DTSTART:19700308T020000",
+		"TZOFFSETFROM:-0500",
+		"TZOFFSETTO:-0400",
+		"TZNAME:EDT",
+		"RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU",
+		"END:DAYLIGHT",
+		"END:VTIMEZONE",
 	}
 }
 
@@ -61,16 +85,25 @@ func strictJCalValueSource(uid string, fixture strictJCalValueFixture) []byte {
 		"BEGIN:VCALENDAR",
 		"VERSION:2.0",
 		"PRODID:-//caldavtest//EN",
-		"BEGIN:" + component,
-		"UID:" + uid,
+	}
+	if fixture.timezone {
+		lines = append(lines, strictJCalValueTimezone()...)
+	}
+	lines = append(lines,
+		"BEGIN:"+component,
+		"UID:"+uid,
 		"DTSTAMP:20260101T000000Z",
 		"ORGANIZER;VALUE=CAL-ADDRESS:mailto:organizer@example.test",
 		start,
-	}
+	)
 	lines = append(lines, fixture.properties...)
 	lines = append(lines, fixture.components...)
 	lines = append(lines, "END:"+component, "END:VCALENDAR")
-	return []byte(strings.Join(lines, "\r\n") + "\r\n")
+	var folded []string
+	for _, line := range lines {
+		folded = append(folded, strictPayloadFoldLine(line, 75, true)...)
+	}
+	return []byte(strings.Join(folded, "\r\n") + "\r\n")
 }
 
 func strictJCalValueVerify(t *harness.T, label string, body []byte, expected strictJCalStructuredComponent) bool {

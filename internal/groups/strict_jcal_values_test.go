@@ -21,6 +21,7 @@ import (
 
 type strictJCalValueReferenceFixture struct {
 	start      string
+	timezone   bool
 	properties []string
 }
 
@@ -29,7 +30,7 @@ var strictJCalValueReferenceFixtures = map[string]strictJCalValueReferenceFixtur
 	"boolean":             {properties: []string{`["x-caldavtest-boolean",{},"boolean",true]`}},
 	"cal-address-default": {properties: []string{`["attendee",{},"cal-address","mailto:attendee@example.test"]`}},
 	"date":                {start: `["dtstart",{},"date","2026-02-02"]`},
-	"date-time-local":     {start: `["dtstart",{"tzid":"America/New_York"},"date-time","2026-02-02T09:00:00"]`},
+	"date-time-local":     {start: `["dtstart",{"tzid":"Caldavtest-JCal-Zone"},"date-time","2026-02-02T09:00:00"]`, timezone: true},
 	"date-time-floating":  {start: `["dtstart",{},"date-time","2026-02-02T09:00:00"]`},
 	"duration":            {properties: []string{`["duration",{},"duration","P1DT2H3M4S"]`}},
 	"float":               {properties: []string{`["x-caldavtest-float",{},"float",1.2500e0]`}},
@@ -43,7 +44,7 @@ var strictJCalValueReferenceFixtures = map[string]strictJCalValueReferenceFixtur
 	"recur-singleton": {properties: []string{`["rrule",{},"recur",{"freq":"WEEKLY","count":5.0,"byday":["MO"],"bysetpos":[1]}]`}},
 	"text-escapes":    {properties: []string{`["summary",{},"text","Hello, world;\nSecond line\\path"]`}},
 	"time-utc":        {properties: []string{`["x-caldavtest-time",{},"time","12:30:00Z"]`}},
-	"time-local":      {properties: []string{`["x-caldavtest-time",{"tzid":"Europe/Berlin"},"time","12:30:00"]`}},
+	"time-local":      {timezone: true, properties: []string{`["x-caldavtest-time",{"tzid":"Caldavtest-JCal-Zone"},"time","12:30:00"]`}},
 	"uri-default":     {properties: []string{`["url",{},"uri","https://example.test/a,b;c:d"]`}},
 	"utc-offset":      {properties: []string{`["x-caldavtest-offset",{},"utc-offset","+12:45"]`}},
 }
@@ -56,6 +57,27 @@ func strictJCalValueReferenceProperty(encoded string) []any {
 		panic(err)
 	}
 	return property
+}
+
+func strictJCalValueReferenceTimezone() []any {
+	standard := []any{"standard", []any{
+		[]any{"dtstart", map[string]any{}, "date-time", "1970-11-01T02:00:00"},
+		[]any{"tzoffsetfrom", map[string]any{}, "utc-offset", "-04:00"},
+		[]any{"tzoffsetto", map[string]any{}, "utc-offset", "-05:00"},
+		[]any{"tzname", map[string]any{}, "text", "EST"},
+		[]any{"rrule", map[string]any{}, "recur", map[string]any{"freq": "YEARLY", "bymonth": []any{json.Number("11")}, "byday": []any{"1SU"}}},
+	}, []any{}}
+	daylight := []any{"daylight", []any{
+		[]any{"dtstart", map[string]any{}, "date-time", "1970-03-08T02:00:00"},
+		[]any{"tzoffsetfrom", map[string]any{}, "utc-offset", "-05:00"},
+		[]any{"tzoffsetto", map[string]any{}, "utc-offset", "-04:00"},
+		[]any{"tzname", map[string]any{}, "text", "EDT"},
+		[]any{"rrule", map[string]any{}, "recur", map[string]any{"freq": "YEARLY", "bymonth": []any{json.Number("3")}, "byday": []any{"2SU"}}},
+	}, []any{}}
+	return []any{"vtimezone", []any{
+		[]any{"tzid", map[string]any{}, "text", "Caldavtest-JCal-Zone"},
+		[]any{"last-modified", map[string]any{}, "date-time", "2026-01-01T00:00:00Z"},
+	}, []any{standard, daylight}}
 }
 
 func strictJCalValueReferenceDocument(uid, name string) []byte {
@@ -77,7 +99,12 @@ func strictJCalValueReferenceDocument(uid, name string) []byte {
 	for _, encoded := range fixture.properties {
 		eventProperties = append(eventProperties, strictJCalValueReferenceProperty(encoded))
 	}
-	root := []any{"vcalendar", rootProperties, []any{[]any{"vevent", eventProperties, []any{}}}}
+	components := []any{}
+	if fixture.timezone {
+		components = append(components, strictJCalValueReferenceTimezone())
+	}
+	components = append(components, []any{"vevent", eventProperties, []any{}})
+	root := []any{"vcalendar", rootProperties, components}
 	body, err := json.Marshal(root)
 	if err != nil {
 		panic(err)
@@ -210,6 +237,41 @@ func strictJCalValueReferenceDecode(t *testing.T, body []byte) strictJCalStructu
 	return component
 }
 
+func TestStrictJCalValueSourceBoundaries(t *testing.T) {
+	fixtures := append([]strictJCalValueFixture{}, strictJCalValueFixtures()...)
+	fixtures = append(fixtures, strictJCalPropertyFixtures()...)
+	for _, fixture := range fixtures {
+		t.Run(fixture.name, func(t *testing.T) {
+			uid := "strict-jcal-boundary-0123456789abcdef0123456789abcdef@example.test"
+			source := strictJCalValueSource(uid, fixture)
+			if !bytes.HasSuffix(source, []byte("\r\n")) {
+				t.Error("source lacks final CRLF")
+			}
+			for _, line := range bytes.Split(source, []byte("\r\n")) {
+				if len(line) > 75 {
+					t.Errorf("physical line has %d octets, want at most 75", len(line))
+				}
+				if bytes.Contains(line, []byte("\n")) {
+					t.Error("source contains a bare LF")
+				}
+			}
+			lines, err := strictPayloadLogicalLines(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, raw := range lines {
+				if strings.Contains(string(raw), "TZID=") && !fixture.timezone {
+					t.Errorf("TZID reference lacks a timezone fixture: %s", raw)
+				}
+			}
+			zones := bytes.Count(source, []byte("BEGIN:VTIMEZONE"))
+			if fixture.timezone && zones != 1 || !fixture.timezone && zones != 0 {
+				t.Errorf("VTIMEZONE count = %d, timezone = %t", zones, fixture.timezone)
+			}
+		})
+	}
+}
+
 func TestStrictJCalValueReference(t *testing.T) {
 	fixtures := strictJCalValueFixtures()
 	if len(fixtures) != 18 || len(strictJCalValueReferenceFixtures) != len(fixtures) {
@@ -221,13 +283,28 @@ func TestStrictJCalValueReference(t *testing.T) {
 			expected := strictJCalValueReferenceExpected(t, uid, fixture)
 			referenceBody := strictJCalValueReferenceDocument(uid, fixture.name)
 			reference := strictJCalValueReferenceDecode(t, referenceBody)
-			if len(reference.Properties) != 2 || len(reference.Components) != 1 {
+			wantComponents := 1
+			if fixture.timezone {
+				wantComponents++
+			}
+			if len(reference.Properties) != 2 || len(reference.Components) != wantComponents {
 				t.Fatalf("reference root structure = %+v", reference)
 			}
-			event := reference.Components[0]
+			var event strictJCalStructuredComponent
+			for _, component := range reference.Components {
+				if component.Name == "vevent" {
+					event = component
+				}
+			}
 			wantProperties := 4 + len(strictJCalValueReferenceFixtures[fixture.name].properties)
 			if event.Name != "vevent" || len(event.Properties) != wantProperties || len(event.Components) != 0 {
 				t.Errorf("reference VEVENT structure = %+v, want %d properties", event, wantProperties)
+			}
+			if fixture.timezone {
+				zone := reference.Components[0]
+				if zone.Name != "vtimezone" || len(zone.Properties) != 2 || len(zone.Components) != 2 || zone.Components[0].Name != "standard" || zone.Components[1].Name != "daylight" {
+					t.Errorf("reference VTIMEZONE structure = %+v", zone)
+				}
 			}
 			equal, err := strictJCalValueEqual(expected, reference)
 			if err != nil || !equal {
@@ -306,6 +383,7 @@ func TestStrictJCalValueReferenceMutations(t *testing.T) {
 		{fixture: "boolean", old: `"boolean",true`, new: `"boolean","true"`},
 		{fixture: "date", old: "2026-02-02", new: "2026-02"},
 		{fixture: "date-time-local", old: "2026-02-02T09:00:00", new: "2026-02-02T09:00"},
+		{fixture: "date-time-local", old: "Caldavtest-JCal-Zone", new: "Other-Zone"},
 		{fixture: "duration", old: "P1DT2H3M4S", new: "P1DT"},
 		{fixture: "duration", old: "P1DT2H3M4S", new: "-P1DT2H3M4S"},
 		{fixture: "duration", old: "P1DT2H3M4S", new: "P0D"},
@@ -455,6 +533,15 @@ func strictJCalValueReferenceMutate(body []byte, fault string) []byte {
 	case "recur-mutation":
 		property := strictJCalReferenceProperty(event, "rrule")
 		property[3].(map[string]any)["byday"] = []any{"TU"}
+	case "timezone-loss":
+		components := root[2].([]any)
+		filtered := components[:0]
+		for _, rawComponent := range components {
+			if rawComponent.([]any)[0] != "vtimezone" {
+				filtered = append(filtered, rawComponent)
+			}
+		}
+		root[2] = filtered
 	case "value-leak":
 		property := strictJCalReferenceProperty(event, "url")
 		property[1].(map[string]any)["value"] = "URI"
@@ -635,6 +722,10 @@ func TestStrictJCalValueEndToEnd(t *testing.T) {
 		}, want: harness.StatusFail, wantDetail: "invalid jCal semantics", wantPuts: 2, wantGets: 3},
 		{name: "temporal mutation", setup: func(fake *strictJCalValueFake) {
 			fake.fault = "temporal-mutation"
+			fake.faultFixture = "date-time-local"
+		}, want: harness.StatusFail, wantDetail: "differs from the source", wantPuts: 5, wantGets: 9},
+		{name: "timezone loss", setup: func(fake *strictJCalValueFake) {
+			fake.fault = "timezone-loss"
 			fake.faultFixture = "date-time-local"
 		}, want: harness.StatusFail, wantDetail: "differs from the source", wantPuts: 5, wantGets: 9},
 		{name: "numeric mutation", setup: func(fake *strictJCalValueFake) {

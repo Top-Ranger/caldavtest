@@ -119,4 +119,5 @@ func Register(r *harness.Runner) {
 	registerStrictOrdering(r)
 	registerStrictOrderingPosition(r)
 	registerStrictOrderingCapabilities(r)
+	registerStrictOrderingInvalid(r)
 }

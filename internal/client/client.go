@@ -39,10 +39,27 @@ type Request struct {
 }
 
 type Response struct {
-	Status  int
-	Headers http.Header
-	Body    []byte
-	URL     *url.URL `json:"-" xml:"-"`
+	Status        int
+	Headers       http.Header
+	Body          []byte
+	URL           *url.URL `json:"-" xml:"-"`
+	digestError   string
+	digestWarning string
+	trailer       http.Header
+}
+
+func (r *Response) DigestError() string {
+	if r == nil {
+		return ""
+	}
+	return r.digestError
+}
+
+func (r *Response) DigestWarning() string {
+	if r == nil {
+		return ""
+	}
+	return r.digestWarning
 }
 
 type LoggedExchange struct {
@@ -251,6 +268,7 @@ func (c *Client) doOnce(ctx context.Context, req Request) (*Response, error) {
 	for {
 		if resp.Status != 401 || !c.digestRequestEnabled(req) {
 			if resp.Status != 401 {
+				c.validateDigestAuthenticationInfo(resp, authorization)
 				c.recordDigestNextNonce(resp, authorization)
 			}
 			return resp, nil
@@ -345,7 +363,7 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 	}
 	responseURL := *httpResp.Request.URL
 	responseURL.User = nil
-	return &Response{Status: httpResp.StatusCode, Headers: httpResp.Header, Body: body, URL: &responseURL}, nil
+	return &Response{Status: httpResp.StatusCode, Headers: httpResp.Header, Body: body, URL: &responseURL, trailer: httpResp.Trailer}, nil
 }
 
 func (c *Client) Credentials() (user, pass string) {

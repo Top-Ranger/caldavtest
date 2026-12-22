@@ -18,16 +18,21 @@ import (
 	"caldavtest/internal/harness"
 )
 
+const strictDigestSessionMultistatus = `<D:multistatus xmlns:D="DAV:"/>`
+
 type strictDigestSessionStep struct {
-	scheme             string
-	status             int
-	nonce              string
-	nc                 string
-	opaque             string
-	challenge          string
-	authenticationInfo []string
-	cnonceFrom         int
-	newCnonce          bool
+	scheme                 string
+	status                 int
+	nonce                  string
+	nc                     string
+	opaque                 string
+	challenge              string
+	authenticationInfo     []string
+	authenticationInfoMode string
+	trailerMode            string
+	cnonceFrom             int
+	newCnonce              bool
+	qop                    string
 }
 
 type strictDigestSessionExchange struct {
@@ -94,12 +99,21 @@ func (f *strictDigestSessionFake) ServeHTTP(w http.ResponseWriter, r *http.Reque
 	for _, value := range step.authenticationInfo {
 		w.Header().Add("Authentication-Info", value)
 	}
+	if step.authenticationInfoMode != "" {
+		w.Header().Add("Authentication-Info", strictDigestSessionAuthenticationInfo(f.exchanges[index], step.authenticationInfoMode))
+	}
 	if step.status == http.StatusMultiStatus {
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	}
+	if step.trailerMode != "" {
+		w.Header().Set("Trailer", "Authentication-Info")
+	}
 	w.WriteHeader(step.status)
 	if step.status == http.StatusMultiStatus {
-		_, _ = w.Write([]byte(`<D:multistatus xmlns:D="DAV:"/>`))
+		_, _ = w.Write([]byte(strictDigestSessionMultistatus))
+	}
+	if step.trailerMode != "" {
+		w.Header().Add("Authentication-Info", strictDigestSessionAuthenticationInfo(f.exchanges[index], step.trailerMode))
 	}
 }
 
@@ -109,7 +123,7 @@ func (f *strictDigestSessionFake) snapshot() []strictDigestSessionExchange {
 	return append([]strictDigestSessionExchange{}, f.exchanges...)
 }
 
-func runStrictDigestSessionFakeCase(t *testing.T, fake *strictDigestSessionFake) ([]harness.Result, []strictDigestSessionExchange) {
+func runStrictDigestFakeCaseID(t *testing.T, fake *strictDigestSessionFake, id string) ([]harness.Result, []strictDigestSessionExchange) {
 	t.Helper()
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
@@ -124,12 +138,24 @@ func runStrictDigestSessionFakeCase(t *testing.T, fake *strictDigestSessionFake)
 		FixturePrefixes: []string{"/cal/"},
 	})
 	registerStrictDigest(runner)
-	runner.RunSelected(context.Background(), []string{"19f.12-digest-nonce-session"})
+	runner.RunSelected(context.Background(), []string{id})
 	return results.Snapshot(), fake.snapshot()
 }
 
+func runStrictDigestSessionFakeCase(t *testing.T, fake *strictDigestSessionFake) ([]harness.Result, []strictDigestSessionExchange) {
+	t.Helper()
+	return runStrictDigestFakeCaseID(t, fake, "19f.12-digest-nonce-session")
+}
+
+func strictDigestSessionChallengeQop(nonce, opaque, qop string) string {
+	if qop == "" {
+		return fmt.Sprintf(`Digest realm="dav@example.com", nonce="%s", algorithm=SHA-256, opaque="%s"`, nonce, opaque)
+	}
+	return fmt.Sprintf(`Digest realm="dav@example.com", nonce="%s", algorithm=SHA-256, qop="%s", opaque="%s"`, nonce, qop, opaque)
+}
+
 func strictDigestSessionChallenge(nonce, opaque string) string {
-	return fmt.Sprintf(`Digest realm="dav@example.com", nonce="%s", algorithm=SHA-256, qop="auth", opaque="%s"`, nonce, opaque)
+	return strictDigestSessionChallengeQop(nonce, opaque, "auth")
 }
 
 func strictDigestSessionPrefix(challenge string) []strictDigestSessionStep {
@@ -139,15 +165,86 @@ func strictDigestSessionPrefix(challenge string) []strictDigestSessionStep {
 	}
 }
 
+func strictDigestSessionHash(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
+
 func strictDigestSessionResponse(exchange strictDigestSessionExchange) string {
-	hash := func(value string) string {
-		sum := sha256.Sum256([]byte(value))
-		return hex.EncodeToString(sum[:])
-	}
 	parameters := exchange.parameters
-	ha1 := hash("alice:dav@example.com:secret")
-	ha2 := hash(exchange.method + ":" + parameters["uri"])
-	return hash(ha1 + ":" + parameters["nonce"] + ":" + parameters["nc"] + ":" + parameters["cnonce"] + ":auth:" + ha2)
+	ha1 := strictDigestSessionHash("alice:dav@example.com:secret")
+	a2 := exchange.method + ":" + parameters["uri"]
+	qop := parameters["qop"]
+	if qop == "auth-int" {
+		a2 += ":" + strictDigestSessionHash(exchange.body)
+	}
+	ha2 := strictDigestSessionHash(a2)
+	if qop == "" {
+		return strictDigestSessionHash(ha1 + ":" + parameters["nonce"] + ":" + ha2)
+	}
+	return strictDigestSessionHash(ha1 + ":" + parameters["nonce"] + ":" + parameters["nc"] + ":" + parameters["cnonce"] + ":" + qop + ":" + ha2)
+}
+
+func strictDigestSessionAuthenticationInfo(exchange strictDigestSessionExchange, mode string) string {
+	parameters := exchange.parameters
+	qop := parameters["qop"]
+	ha1 := strictDigestSessionHash("alice:dav@example.com:secret")
+	a2 := ":" + parameters["uri"]
+	if qop == "auth-int" {
+		a2 += ":" + strictDigestSessionHash(strictDigestSessionMultistatus)
+	}
+	ha2 := strictDigestSessionHash(a2)
+	rspauth := ""
+	if qop == "" {
+		rspauth = strictDigestSessionHash(ha1 + ":" + parameters["nonce"] + ":" + ha2)
+	} else {
+		rspauth = strictDigestSessionHash(ha1 + ":" + parameters["nonce"] + ":" + parameters["nc"] + ":" + parameters["cnonce"] + ":" + qop + ":" + ha2)
+	}
+	cnonce := parameters["cnonce"]
+	nc := parameters["nc"]
+	valid := fmt.Sprintf(`rspauth="%s", cnonce="%s", nc=%s, qop=%s`, rspauth, cnonce, nc, qop)
+	switch mode {
+	case "valid-nextnonce":
+		return valid + `, nextnonce="def456nonce"`
+	case "uppercase":
+		return fmt.Sprintf(`RSPAUTH="%s", CNONCE="%s", NC=%s, QOP=%s`, strings.ToUpper(rspauth), cnonce, strings.ToUpper(nc), strings.ToUpper(qop))
+	case "nextnonce-only":
+		return `nextnonce="def456nonce"`
+	case "missing-rspauth":
+		return fmt.Sprintf(`cnonce="%s", nc=%s, qop=%s`, cnonce, nc, qop)
+	case "missing-cnonce":
+		return fmt.Sprintf(`rspauth="%s", nc=%s, qop=%s`, rspauth, nc, qop)
+	case "missing-nc":
+		return fmt.Sprintf(`rspauth="%s", cnonce="%s", qop=%s`, rspauth, cnonce, qop)
+	case "bad-cnonce":
+		return fmt.Sprintf(`rspauth="%s", cnonce="invalid-cnonce", nc=%s, qop=%s`, rspauth, nc, qop)
+	case "bad-nc":
+		badNC := "00000002"
+		if nc == badNC {
+			badNC = "00000001"
+		}
+		return fmt.Sprintf(`rspauth="%s", cnonce="%s", nc=%s, qop=%s`, rspauth, cnonce, badNC, qop)
+	case "short-nc":
+		return fmt.Sprintf(`rspauth="%s", cnonce="%s", nc=1, qop=%s`, rspauth, cnonce, qop)
+	case "bad-rspauth":
+		return fmt.Sprintf(`rspauth="%064d", cnonce="%s", nc=%s, qop=%s`, 0, cnonce, nc, qop)
+	case "warning-qop":
+		otherQop := "auth-int"
+		if qop == "auth-int" {
+			otherQop = "auth"
+		}
+		return fmt.Sprintf(`rspauth="%s", cnonce="%s", nc=%s, qop=%s`, rspauth, cnonce, nc, otherQop)
+	case "omit-qop":
+		return fmt.Sprintf(`rspauth="%s", cnonce="%s", nc=%s`, rspauth, cnonce, nc)
+	case "unknown-qop":
+		return fmt.Sprintf(`rspauth="%s", cnonce="%s", nc=%s, qop=auth-conf`, rspauth, cnonce, nc)
+	case "malformed":
+		return `rspauth="unterminated`
+	case "duplicate":
+		return valid + fmt.Sprintf(`, cnonce="%s"`, cnonce)
+	default:
+		return valid
+	}
 }
 
 func TestStrictDigestSessionEndToEnd(t *testing.T) {

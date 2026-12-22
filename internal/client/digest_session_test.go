@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -26,6 +27,10 @@ type digestScriptStep struct {
 	response           string
 	challenge          string
 	authenticationInfo []string
+	requestBody        string
+	responseBody       string
+	trailerAuthInfo    []string
+	qop                string
 }
 
 func digestScriptServer(t *testing.T, steps []digestScriptStep) (*httptest.Server, *atomic.Int32) {
@@ -39,6 +44,10 @@ func digestScriptServer(t *testing.T, steps []digestScriptStep) (*httptest.Serve
 			return
 		}
 		step := steps[index]
+		body, _ := io.ReadAll(r.Body)
+		if string(body) != step.requestBody {
+			t.Errorf("request %d body = %q, want %q", index+1, body, step.requestBody)
+		}
 		if r.Method != http.MethodGet || r.URL.Path != "/dav/" {
 			t.Errorf("request %d = %s %s", index+1, r.Method, r.URL.Path)
 		}
@@ -69,12 +78,20 @@ func digestScriptServer(t *testing.T, steps []digestScriptStep) (*httptest.Serve
 					"realm":     "dav@example.com",
 					"uri":       "/dav/",
 					"algorithm": algorithm,
-					"qop":       "auth",
 					"nonce":     step.nonce,
 					"cnonce":    step.cnonce,
 					"nc":        step.nc,
 					"opaque":    step.opaque,
 					"response":  step.response,
+				}
+				qop := step.qop
+				if qop == "" {
+					qop = "auth"
+				}
+				if qop != "-" {
+					expected["qop"] = qop
+				} else if parameters["qop"] != "" {
+					t.Errorf("request %d qop = %q, want absent", index+1, parameters["qop"])
 				}
 				for name, want := range expected {
 					if want != "" && parameters[name] != want {
@@ -89,7 +106,16 @@ func digestScriptServer(t *testing.T, steps []digestScriptStep) (*httptest.Serve
 		for _, value := range step.authenticationInfo {
 			w.Header().Add("Authentication-Info", value)
 		}
+		if len(step.trailerAuthInfo) != 0 {
+			w.Header().Set("Trailer", "Authentication-Info")
+		}
 		w.WriteHeader(step.status)
+		if step.responseBody != "" {
+			_, _ = w.Write([]byte(step.responseBody))
+		}
+		for _, value := range step.trailerAuthInfo {
+			w.Header().Add("Authentication-Info", value)
+		}
 	}))
 	t.Cleanup(server.Close)
 	return server, &requests

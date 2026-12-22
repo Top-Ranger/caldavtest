@@ -38,6 +38,9 @@ type digestRequestAuthorization struct {
 	nonce      string
 	generation uint64
 	rank       int
+	session    digestSession
+	uri        string
+	qop        string
 }
 
 func digestTokenByte(value byte) bool {
@@ -327,6 +330,15 @@ func digestSelectQop(offered string) (string, bool) {
 	return "", false
 }
 
+func digestChallengeQop(challenge digestChallenge) string {
+	offered, exists := challenge.parameters["qop"]
+	if !exists {
+		return ""
+	}
+	qop, _ := digestSelectQop(offered)
+	return qop
+}
+
 func digestUserhashUnsupported(parameters map[string]string) bool {
 	userhash, exists := parameters["userhash"]
 	return exists && !strings.EqualFold(userhash, "false")
@@ -560,7 +572,8 @@ func (c *Client) buildDigestAuthorizationLocked(req Request, origin string, chal
 			rank:       rank,
 		}
 	}
-	header, ok := digestAuthorizationForChallengeSessionCount(req.Method, c.requestURI(req.Path), c.user, c.pass, next.challenge, next.cnonce, next.nonceCount, next.ha1Nonce, next.ha1Cnonce, req.Body)
+	uri := c.requestURI(req.Path)
+	header, ok := digestAuthorizationForChallengeSessionCount(req.Method, uri, c.user, c.pass, next.challenge, next.cnonce, next.nonceCount, next.ha1Nonce, next.ha1Cnonce, req.Body)
 	if !ok {
 		return digestRequestAuthorization{}, false
 	}
@@ -572,6 +585,9 @@ func (c *Client) buildDigestAuthorizationLocked(req Request, origin string, chal
 		nonce:      nonce,
 		generation: next.generation,
 		rank:       rank,
+		session:    next,
+		uri:        uri,
+		qop:        digestChallengeQop(next.challenge),
 	}, true
 }
 
@@ -652,7 +668,7 @@ func (c *Client) recordDigestNextNonce(resp *Response, authorization digestReque
 	if authorization.header == "" {
 		return
 	}
-	nextNonce, ok := digestNextNonce(resp.Headers.Values("Authentication-Info"))
+	nextNonce, ok := digestNextNonce(resp.AuthenticationInfoValues())
 	if !ok || nextNonce == authorization.nonce {
 		return
 	}

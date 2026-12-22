@@ -92,13 +92,62 @@ func strictDigestSessionRun(ctx context.Context, t *harness.T) error {
 		if err != nil {
 			return err
 		}
-		authenticationInfo += len(response.Headers.Values("Authentication-Info"))
+		authenticationInfo += len(response.AuthenticationInfoValues())
 		if response.Status != http.StatusMultiStatus {
 			t.Errorf("19f.12 authenticated PROPFIND %d status=%d, want 207", attempt, response.Status)
 			return nil
 		}
 	}
 	t.Notef("19f.12 completed 3 authenticated PROPFINDs; Authentication-Info headers=%d", authenticationInfo)
+	return nil
+}
+
+func strictDigestAuthenticationInfoRun(ctx context.Context, t *harness.T) error {
+	request := strictDigestRequest(t)
+	anonymous, err := t.Client.Do(ctx, request)
+	if err != nil {
+		return err
+	}
+	if anonymous.Status != http.StatusUnauthorized {
+		t.Notef("19f.12a no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
+		return nil
+	}
+	challenges := anonymous.Headers.Values("WWW-Authenticate")
+	if !client.DigestChallengeSupported(challenges) {
+		t.Notef("19f.12a no usable Digest challenge in %d WWW-Authenticate headers", len(challenges))
+		return nil
+	}
+	digestClient, err := strictDigestClient(t)
+	if err != nil {
+		return err
+	}
+	request.NoAuth = false
+	authenticationInfo := 0
+	warnings := 0
+	for attempt := 1; attempt <= 2; attempt++ {
+		response, err := digestClient.Do(ctx, request)
+		if err != nil {
+			return err
+		}
+		if response.Status != http.StatusMultiStatus {
+			t.Errorf("19f.12a authenticated PROPFIND %d status=%d, want 207", attempt, response.Status)
+			return nil
+		}
+		authenticationInfo += len(response.AuthenticationInfoValues())
+		if validationError := response.DigestError(); validationError != "" {
+			t.Errorf("19f.12a authenticated PROPFIND %d: %s", attempt, validationError)
+			return nil
+		}
+		if warning := response.DigestWarning(); warning != "" {
+			warnings++
+			t.Notef("19f.12a SHOULD: authenticated PROPFIND %d %s", attempt, warning)
+		}
+	}
+	if authenticationInfo == 0 {
+		t.Notef("19f.12a optional Authentication-Info not emitted across 2 authenticated PROPFINDs")
+		return nil
+	}
+	t.Notef("19f.12a validated %d Authentication-Info headers across 2 authenticated PROPFINDs; qop warnings=%d", authenticationInfo, warnings)
 	return nil
 }
 
@@ -113,6 +162,10 @@ func registerStrictDigest(r *harness.Runner) {
 			{
 				ID: "19f.12-digest-nonce-session", Group: "strict-digest", Kind: harness.Positive,
 				Run: strictDigestSessionRun,
+			},
+			{
+				ID: "19f.12a-digest-authentication-info", Group: "strict-digest", Kind: harness.Positive,
+				Run: strictDigestAuthenticationInfoRun,
 			},
 		},
 	})

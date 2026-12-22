@@ -117,4 +117,5 @@ func Register(r *harness.Runner) {
 	registerStrictBind(r)
 	registerStrictBindParent(r)
 	registerStrictOrdering(r)
+	registerStrictOrderingPosition(r)
 }

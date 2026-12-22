@@ -179,6 +179,10 @@ func registerStrictDigest(r *harness.Runner) {
 				ID: "19f.14-digest-internationalization", Group: "strict-digest", Kind: harness.Positive,
 				Run: strictDigestInternationalRun,
 			},
+			{
+				ID: "19f.14a-digest-duplicate-usernames", Group: "strict-digest", Kind: harness.Negative,
+				Run: strictDigestDualRun,
+			},
 		},
 	})
 }

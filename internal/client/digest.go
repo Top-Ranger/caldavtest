@@ -732,6 +732,15 @@ func (c *Client) DigestAuthorizationFeatures() (string, bool) {
 	return digestChallengeQop(c.digest.challenge), c.digest.challenge.session
 }
 
+func (c *Client) DigestAuthorizationInternationalization() (string, string, bool) {
+	c.digestMu.Lock()
+	defer c.digestMu.Unlock()
+	if c.digest == nil {
+		return "", "", false
+	}
+	return c.digest.challenge.parameters["charset"], c.digest.challenge.parameters["userhash"], true
+}
+
 func (c *Client) preemptiveDigestAuthorization(req Request) digestRequestAuthorization {
 	return c.preemptiveDigestAuthorizationUserhash(req, digestUserhashDefault)
 }

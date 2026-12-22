@@ -30,6 +30,7 @@ type strictDigestWriteFakeRequest struct {
 	status int
 	digest bool
 	replay bool
+	dual   bool
 	nc     string
 }
 
@@ -51,6 +52,12 @@ type strictDigestWriteFake struct {
 	replayMutate          bool
 	replayCorrupt         bool
 	replayNoop            bool
+	dualStatus            int
+	dualMethod            string
+	dualAccept            bool
+	dualMutate            bool
+	dualExistingOnly      bool
+	dualProtected         bool
 	objects               map[string]strictDigestWriteFakeObject
 	collections           map[string]bool
 	authorizations        map[string]int
@@ -224,7 +231,8 @@ func (f *strictDigestWriteFake) recordRequest(r *http.Request, status int, repla
 	parameters := strictDigestSessionParameters(authorization)
 	f.requests = append(f.requests, strictDigestWriteFakeRequest{
 		method: r.Method, path: r.URL.Path, status: status,
-		digest: strings.HasPrefix(authorization, "Digest "), replay: replay, nc: parameters["nc"],
+		digest: strings.HasPrefix(authorization, "Digest "), replay: replay,
+		dual: parameters["username"] != "" && parameters["username*"] != "", nc: parameters["nc"],
 	})
 }
 
@@ -254,6 +262,32 @@ func (f *strictDigestWriteFake) ServeHTTP(w http.ResponseWriter, r *http.Request
 		f.authorizations[authorization]++
 	}
 	status := f.authorize(r, body)
+	dual := false
+	if status == 0 {
+		parameters := strictDigestSessionParameters(authorization)
+		dual = parameters["username"] != "" && parameters["username*"] != ""
+		if dual {
+			status = http.StatusBadRequest
+			if f.dualMethod == "" || f.dualMethod == r.Method {
+				if f.dualAccept {
+					status = 0
+				} else {
+					if f.dualStatus != 0 {
+						status = f.dualStatus
+					}
+					if f.dualMutate {
+						if f.dualExistingOnly && r.Method == http.MethodPut {
+							if _, exists := f.objects[r.URL.Path]; exists {
+								f.store(r.URL.Path, body)
+							}
+						} else {
+							f.mutateReplay(r, body)
+						}
+					}
+				}
+			}
+		}
+	}
 	if status == 0 && replay && (f.replayMethod == "" || f.replayMethod == r.Method) {
 		switch {
 		case f.replayStatus != 0:
@@ -270,7 +304,13 @@ func (f *strictDigestWriteFake) ServeHTTP(w http.ResponseWriter, r *http.Request
 			w.Header().Set("WWW-Authenticate", f.challenge())
 		}
 		f.recordRequest(r, status, replay)
-		w.WriteHeader(status)
+		if f.dualProtected && dual && (f.dualMethod == "" || f.dualMethod == r.Method) {
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`<D:multistatus xmlns:D="DAV:"><D:response><D:href>/cal/</D:href></D:response></D:multistatus>`))
+		} else {
+			w.WriteHeader(status)
+		}
 		return
 	}
 	status = http.StatusMethodNotAllowed

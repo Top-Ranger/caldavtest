@@ -118,3 +118,15 @@ func TestDigestChallengeInternationalization(t *testing.T) {
 		t.Error("invalid userhash challenge was supported")
 	}
 }
+
+func TestDigestAuthorizationInternationalization(t *testing.T) {
+	client := &Client{}
+	if _, _, ok := client.DigestAuthorizationInternationalization(); ok {
+		t.Error("empty session reported internationalization features")
+	}
+	client.digest = &digestSession{challenge: digestChallenge{parameters: map[string]string{"charset": "UTF-8", "userhash": "true"}}}
+	charset, userhash, ok := client.DigestAuthorizationInternationalization()
+	if !ok || charset != "UTF-8" || userhash != "true" {
+		t.Errorf("session features = %q/%q/%v", charset, userhash, ok)
+	}
+}

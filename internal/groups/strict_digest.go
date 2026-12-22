@@ -41,13 +41,11 @@ func strictDigestRun(ctx context.Context, t *harness.T) error {
 		return err
 	}
 	if anonymous.Status != http.StatusUnauthorized {
-		t.Notef("19f.11 no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
-		return nil
+		return harness.NotApplicablef("19f.11 no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
 	}
 	challenges := anonymous.Headers.Values("WWW-Authenticate")
 	if !client.DigestChallengeSupported(challenges) {
-		t.Notef("19f.11 no usable Digest challenge in %d WWW-Authenticate headers", len(challenges))
-		return nil
+		return harness.NotApplicablef("19f.11 no usable Digest challenge in %d WWW-Authenticate headers", len(challenges))
 	}
 	digestClient, err := strictDigestClient(t)
 	if err != nil {
@@ -73,13 +71,11 @@ func strictDigestSessionRun(ctx context.Context, t *harness.T) error {
 		return err
 	}
 	if anonymous.Status != http.StatusUnauthorized {
-		t.Notef("19f.12 no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
-		return nil
+		return harness.NotApplicablef("19f.12 no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
 	}
 	challenges := anonymous.Headers.Values("WWW-Authenticate")
 	if !client.DigestChallengeSupported(challenges) {
-		t.Notef("19f.12 no usable Digest challenge in %d WWW-Authenticate headers", len(challenges))
-		return nil
+		return harness.NotApplicablef("19f.12 no usable Digest challenge in %d WWW-Authenticate headers", len(challenges))
 	}
 	digestClient, err := strictDigestClient(t)
 	if err != nil {
@@ -109,13 +105,11 @@ func strictDigestAuthenticationInfoRun(ctx context.Context, t *harness.T) error 
 		return err
 	}
 	if anonymous.Status != http.StatusUnauthorized {
-		t.Notef("19f.12a no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
-		return nil
+		return harness.NotApplicablef("19f.12a no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
 	}
 	challenges := anonymous.Headers.Values("WWW-Authenticate")
 	if !client.DigestChallengeSupported(challenges) {
-		t.Notef("19f.12a no usable Digest challenge in %d WWW-Authenticate headers", len(challenges))
-		return nil
+		return harness.NotApplicablef("19f.12a no usable Digest challenge in %d WWW-Authenticate headers", len(challenges))
 	}
 	digestClient, err := strictDigestClient(t)
 	if err != nil {

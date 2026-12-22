@@ -128,13 +128,11 @@ func strictDigestDualDiscover(ctx context.Context, t *harness.T) (*client.Client
 		return nil, false, err
 	}
 	if anonymous.Status != http.StatusUnauthorized {
-		t.Notef("19f.14a no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
-		return nil, false, nil
+		return nil, false, harness.NotApplicablef("19f.14a no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
 	}
 	challenges := anonymous.Headers.Values("WWW-Authenticate")
 	if !client.DigestChallengeSupported(challenges) {
-		t.Notef("19f.14a no usable Digest challenge in %d WWW-Authenticate headers", len(challenges))
-		return nil, false, nil
+		return nil, false, harness.NotApplicablef("19f.14a no usable Digest challenge in %d WWW-Authenticate headers", len(challenges))
 	}
 	digestClient, err := strictDigestClient(t)
 	if err != nil {
@@ -350,8 +348,7 @@ func strictDigestDualRun(ctx context.Context, t *harness.T) error {
 	user, _ := t.Client.Credentials()
 	user, err = strictDigestDualUser(user, charset)
 	if err != nil {
-		t.Notef("19f.14a %v; duplicate-username vector not exercised", err)
-		return nil
+		return harness.NotApplicablef("19f.14a %v; duplicate-username vector not exercised", err)
 	}
 	if err := strictDigestDualPROPFIND(ctx, t, cl, user); err != nil {
 		return err

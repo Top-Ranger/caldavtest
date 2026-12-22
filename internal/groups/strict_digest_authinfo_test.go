@@ -39,11 +39,11 @@ func TestStrictDigestAuthenticationInfoEndToEnd(t *testing.T) {
 	}{
 		{
 			name: "no challenge", steps: []strictDigestSessionStep{{scheme: "none", status: 207}},
-			want: harness.StatusPass, wantDetail: "no authentication challenge",
+			want: harness.StatusSkip, wantDetail: "no authentication challenge",
 		},
 		{
 			name: "Basic only", steps: []strictDigestSessionStep{{scheme: "none", status: 401, challenge: `Basic realm="dav"`}},
-			want: harness.StatusPass, wantDetail: "no usable Digest challenge",
+			want: harness.StatusSkip, wantDetail: "no usable Digest challenge",
 		},
 		{
 			name: "optional header absent", steps: strictDigestAuthInfoSteps(authChallenge, "auth", "", "", true),

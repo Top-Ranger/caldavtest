@@ -22,18 +22,20 @@ func strictDigestReplayRequestCount(requests []strictDigestWriteFakeRequest, rep
 
 func TestStrictDigestReplayEndToEnd(t *testing.T) {
 	for _, profile := range []struct {
-		name          string
-		legacy        bool
-		basicOnly     bool
-		authInt       bool
-		postSupported bool
-		postNoop      bool
-		replayStatus  int
-		replayMethod  string
-		replayNoop    bool
-		wantDetails   []string
-		wantRequests  int
-		wantReplays   int
+		name            string
+		legacy          bool
+		basicOnly       bool
+		anonymousStatus int
+		authInt         bool
+		postSupported   bool
+		postNoop        bool
+		replayStatus    int
+		replayMethod    string
+		replayNoop      bool
+		want            harness.Status
+		wantDetails     []string
+		wantRequests    int
+		wantReplays     int
 	}{
 		{
 			name: "auth accepts PUT and POST replay", postSupported: true,
@@ -77,7 +79,11 @@ func TestStrictDigestReplayEndToEnd(t *testing.T) {
 		},
 		{
 			name: "no Digest challenge", basicOnly: true,
-			wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1,
+			want: harness.StatusSkip, wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1,
+		},
+		{
+			name: "anonymous access", anonymousStatus: 207,
+			want: harness.StatusSkip, wantDetails: []string{"no authentication challenge"}, wantRequests: 1,
 		},
 		{
 			name:         "POST unsupported",
@@ -94,6 +100,7 @@ func TestStrictDigestReplayEndToEnd(t *testing.T) {
 			fake := newStrictDigestWriteFake()
 			fake.legacy = profile.legacy
 			fake.basicOnly = profile.basicOnly
+			fake.anonymousStatus = profile.anonymousStatus
 			fake.authInt = profile.authInt
 			fake.postSupported = profile.postSupported
 			fake.postNoop = profile.postNoop
@@ -101,11 +108,15 @@ func TestStrictDigestReplayEndToEnd(t *testing.T) {
 			fake.replayMethod = profile.replayMethod
 			fake.replayNoop = profile.replayNoop
 			items, requests, objects, collections := runStrictDigestWriteFakeCaseID(t, fake, strictDigestReplayCaseID)
-			if len(items) != 1 || items[0].Status != harness.StatusPass {
+			wanted := profile.want
+			if wanted == "" {
+				wanted = harness.StatusPass
+			}
+			if len(items) != 1 || items[0].Status != wanted {
 				for _, request := range requests {
 					t.Logf("request: %+v", request)
 				}
-				t.Fatalf("result = %+v, want PASS", items)
+				t.Fatalf("result = %+v, want %s", items, wanted)
 			}
 			for _, detail := range profile.wantDetails {
 				if !strings.Contains(items[0].Detail, detail) {

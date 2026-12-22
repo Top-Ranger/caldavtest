@@ -35,13 +35,11 @@ func strictDigestWriteDiscover(ctx context.Context, t *harness.T) (*client.Clien
 		return nil, false, err
 	}
 	if anonymous.Status != http.StatusUnauthorized {
-		t.Notef("19f.13 no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
-		return nil, false, nil
+		return nil, false, harness.NotApplicablef("19f.13 no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
 	}
 	challenges := anonymous.Headers.Values("WWW-Authenticate")
 	if !client.DigestChallengeSupported(challenges) {
-		t.Notef("19f.13 no usable Digest challenge in %d WWW-Authenticate headers", len(challenges))
-		return nil, false, nil
+		return nil, false, harness.NotApplicablef("19f.13 no usable Digest challenge in %d WWW-Authenticate headers", len(challenges))
 	}
 	digestClient, err := strictDigestClient(t)
 	if err != nil {

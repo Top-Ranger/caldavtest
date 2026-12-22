@@ -104,12 +104,33 @@ func TestRunErrorAndPanic(t *testing.T) {
 	}
 }
 
+func TestRunNotApplicableSkips(t *testing.T) {
+	results := &Results{}
+	r := New(Options{Features: testFeatures(), Results: results})
+	r.Register(Group{Name: "g", Cases: []Case{{ID: "skip", Group: "g", Run: func(ctx context.Context, tt *T) error {
+		tt.Notef("anonymous probe completed")
+		return NotApplicablef("Digest authentication is not offered")
+	}}}})
+	r.Run(context.Background())
+	items := results.Snapshot()
+	if len(items) != 1 || items[0].Status != StatusSkip {
+		t.Fatalf("result = %+v, want SKIP", items)
+	}
+	if items[0].Detail != "not applicable: Digest authentication is not offered; notes: anonymous probe completed" {
+		t.Fatalf("detail = %q", items[0].Detail)
+	}
+	if results.HasFailures() {
+		t.Fatal("HasFailures = true, want false")
+	}
+}
+
 func TestRunFailurePrecedesCaseError(t *testing.T) {
 	for _, probe := range []struct {
 		name string
 		err  error
 	}{
 		{name: "unsupported", err: fixtures.ErrUnsupported},
+		{name: "not applicable", err: NotApplicablef("probe unavailable")},
 		{name: "ordinary error", err: errors.New("case failed")},
 	} {
 		t.Run(probe.name, func(t *testing.T) {

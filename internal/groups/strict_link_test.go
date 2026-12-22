@@ -112,7 +112,7 @@ func TestStrictLinkHeaderEndToEnd(t *testing.T) {
 		{name: "repeated headers and quoted commas", options: []string{strictLinkValidHeaderA, strictLinkValidHeaderB}, want: harness.StatusPass, wantDetail: "parsed 5 links from 2 Link headers", wantRequests: 2},
 		{name: "combined response headers independent of order", options: []string{strictLinkValidHeaderB, strictLinkValidHeaderA}, propfind: []string{strictLinkValidHeaderA, strictLinkValidHeaderB}, want: harness.StatusPass, wantDetail: "parsed 10 links from 4 Link headers", wantRequests: 2},
 		{name: "token quoted and whitespace forms", options: []string{`  <child> ; REL = "alternate" ; X = "y" `, `<../other>; rel=start; anchor = "../context"`}, want: harness.StatusPass, wantDetail: "parsed 2 links from 2 Link headers", wantRequests: 2},
-		{name: "no emitted headers", want: harness.StatusPass, wantDetail: "parsed 0 links from 0 Link headers", wantRequests: 2},
+		{name: "no emitted headers", want: harness.StatusSkip, wantDetail: "configured server returned no Link headers across 2 responses", wantRequests: 2},
 		{name: "prior discovery log", preface: []string{strictLinkValidHeaderA, strictLinkValidHeaderB}, want: harness.StatusPass, wantDetail: "parsed 5 links from 2 Link headers", wantRequests: 3},
 		{name: "redirect final context", options: []string{strictLinkValidHeaderA, strictLinkValidHeaderB}, redirect: true, want: harness.StatusPass, wantDetail: "parsed 5 links from 2 Link headers", wantRequests: 3},
 	} {

@@ -50,7 +50,7 @@ func TestStrictMalformedLinkHeaderEndToEnd(t *testing.T) {
 		requests   int
 	}
 	profiles := []profile{
-		{name: "no emitted headers", want: harness.StatusPass, requests: 2},
+		{name: "no emitted headers", want: harness.StatusSkip, wantDetail: "configured server returned no Link headers across 2 responses", requests: 2},
 		{name: "valid repeated headers", options: []string{strictLinkValidHeaderA, strictLinkValidHeaderB}, want: harness.StatusPass, headers: 2, requests: 2},
 		{name: "prior discovery log malformed", preface: []string{`<x>`}, want: harness.StatusFail, wantDetail: "missing rel parameter", headers: 1, malformed: 1, requests: 3},
 		{name: "PROPFIND malformed", options: []string{strictLinkValidHeaderA}, propfind: []string{`<x>; rel="self`}, want: harness.StatusFail, wantDetail: "unterminated quoted-string", headers: 2, malformed: 1, requests: 2},
@@ -67,6 +67,9 @@ func TestStrictMalformedLinkHeaderEndToEnd(t *testing.T) {
 			fake := &strictLinkFake{options: profile.options, propfind: profile.propfind, preface: profile.preface}
 			items := runStrictLinkFakeCase(t, fake, "19f.10-malformed-link-headers")
 			note := fmt.Sprintf("19f.10 checked %d Link headers; malformed responses=%d", profile.headers, profile.malformed)
+			if profile.want == harness.StatusSkip {
+				note = profile.wantDetail
+			}
 			if len(items) != 1 || items[0].Status != profile.want || !strings.Contains(items[0].Detail, note) || profile.wantDetail != "" && !strings.Contains(items[0].Detail, profile.wantDetail) {
 				t.Fatalf("malformed Link result = %+v, want %s containing %q and %q", items, profile.want, note, profile.wantDetail)
 			}

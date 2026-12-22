@@ -81,18 +81,10 @@ func (f *strictDigestInternationalFake) validate(request *http.Request, authoriz
 	values := strictDigestInternationalValues(header)
 	offeredHash := strings.EqualFold(f.userhash, "true")
 	mode := "default"
-	if offeredHash {
-		switch values["userhash"] {
-		case "true":
-		case "false":
-			mode = "false"
-		case "":
-			mode = "omit"
-		default:
-			mode = "invalid"
-		}
-	} else if values["userhash"] == "true" {
-		mode = "invalid"
+	if len(f.modes) == 1 {
+		mode = "false"
+	} else if len(f.modes) >= 2 {
+		mode = "omit"
 	}
 	status := strictDigestInternationalStatus(f.defaultStatus)
 	if mode == "false" {
@@ -123,7 +115,7 @@ func (f *strictDigestInternationalFake) validate(request *http.Request, authoriz
 	if f.charset != "" {
 		user, pass = norm.NFC.String(user), norm.NFC.String(pass)
 	}
-	hashed := offeredHash && mode == "default" || mode == "omit"
+	hashed := offeredHash && mode != "false"
 	expectedUsername := user
 	if hashed {
 		expectedUsername = strictDigestInternationalHash(newHash, user+":"+f.realm)
@@ -135,15 +127,11 @@ func (f *strictDigestInternationalFake) validate(request *http.Request, authoriz
 		check(values["username"] == expectedUsername && values["username*"] == "", "username forms = %q/%q, want %q", values["username"], values["username*"], expectedUsername)
 	}
 	expectedUserhash := f.userhash
-	if offeredHash {
-		switch mode {
-		case "default":
-			expectedUserhash = "true"
-		case "false":
-			expectedUserhash = "false"
-		case "omit":
-			expectedUserhash = ""
-		}
+	switch mode {
+	case "false":
+		expectedUserhash = "false"
+	case "omit":
+		expectedUserhash = ""
 	}
 	check(values["userhash"] == expectedUserhash, "userhash = %q, want %q", values["userhash"], expectedUserhash)
 	ha1 := strictDigestInternationalHash(newHash, user+":"+f.realm+":"+pass)
@@ -226,14 +214,14 @@ func TestStrictDigestInternationalization(t *testing.T) {
 		{
 			name: "UTF-8 username star default", challenge: `Digest realm="dav@example.com", nonce="abc123nonce", algorithm=SHA-256, qop="auth", charset=UTF-8`,
 			user: "Ja\u0308søn Doe", pass: "Cafe\u0301", realm: "dav@example.com", nonce: "abc123nonce", algorithm: "SHA-256", charset: "UTF-8",
-			wantDetails:  []string{"default form=username* charset=\"UTF-8\" userhash=\"\" status=207"},
-			wantRequests: 3, wantModes: []string{"default"},
+			wantDetails:  []string{"default form=username* charset=\"UTF-8\" userhash=\"\" status=207", "unhashed userhash=false form=username* policy=accepted status=207", "missing userhash form=username* policy=accepted status=207"},
+			wantRequests: 5, wantModes: []string{"default", "false", "omit"},
 		},
 		{
 			name: "explicit userhash false", challenge: `Digest realm="dav@example.com", nonce="abc123nonce", algorithm=SHA-256, qop="auth", charset=UTF-8, userhash=false`,
-			user: "Jäsøn Doe", pass: "Café", realm: "dav@example.com", nonce: "abc123nonce", algorithm: "SHA-256", charset: "UTF-8", userhash: "false",
-			wantDetails:  []string{"default form=username*", "userhash=\"false\" status=207"},
-			wantRequests: 3, wantModes: []string{"default"},
+			user: "Jäsøn Doe", pass: "Café", realm: "dav@example.com", nonce: "abc123nonce", algorithm: "SHA-256", charset: "UTF-8", userhash: "false", falseStatus: 401, omitStatus: 403,
+			wantDetails:  []string{"default form=username*", "userhash=\"false\" status=207", "unhashed userhash=false form=username* policy=rejected status=401", "missing userhash form=username* policy=rejected status=403"},
+			wantRequests: 5, wantModes: []string{"default", "false", "omit"},
 		},
 		{
 			name: "ASCII userhash alternatives", challenge: `Digest realm="dav@example.com", nonce="abc123nonce", algorithm=SHA-256, qop="auth", userhash=true`,
@@ -244,15 +232,15 @@ func TestStrictDigestInternationalization(t *testing.T) {
 		{
 			name: "plain Digest not internationalized", challenge: `Digest realm="dav@example.com", nonce="abc123nonce", algorithm=SHA-256, qop="auth"`,
 			user: "alice", pass: "secret", realm: "dav@example.com", nonce: "abc123nonce", algorithm: "SHA-256",
-			wantDetails: []string{"offers no UTF-8 charset or userhash variant"}, wantRequests: 1,
+			want: harness.StatusSkip, wantDetails: []string{"offers no UTF-8 charset or userhash variant"}, wantRequests: 1,
 		},
 		{
 			name: "Basic only", challenge: `Basic realm="dav"`, user: "alice", pass: "secret",
-			wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1,
+			want: harness.StatusSkip, wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1,
 		},
 		{
 			name: "anonymous access", anonymousStatus: 207, user: "alice", pass: "secret",
-			wantDetails: []string{"no authentication challenge"}, wantRequests: 1,
+			want: harness.StatusSkip, wantDetails: []string{"no authentication challenge"}, wantRequests: 1,
 		},
 		{
 			name: "default rejected", challenge: strictDigestInternationalRFCChallenge,
@@ -275,12 +263,12 @@ func TestStrictDigestInternationalization(t *testing.T) {
 		{
 			name: "invalid userhash remains deferred", challenge: `Digest realm="dav@example.com", nonce="abc123nonce", algorithm=SHA-256, qop="auth", userhash=invalid`,
 			user: "alice", pass: "secret", realm: "dav@example.com", nonce: "abc123nonce", algorithm: "SHA-256", userhash: "invalid",
-			wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1,
+			want: harness.StatusSkip, wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1,
 		},
 		{
 			name: "non UTF-8 remains deferred", challenge: `Digest realm="dav@example.com", nonce="abc123nonce", algorithm=SHA-256, qop="auth", charset=ISO-8859-1`,
 			user: "alice", pass: "secret", realm: "dav@example.com", nonce: "abc123nonce", algorithm: "SHA-256", charset: "ISO-8859-1",
-			wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1,
+			want: harness.StatusSkip, wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1,
 		},
 		{
 			name: "invalid default response", challenge: strictDigestInternationalRFCChallenge,

@@ -145,16 +145,18 @@ func strictDigestDualRequestCount(requests []strictDigestWriteFakeRequest) int {
 
 func TestStrictDigestDualEndToEnd(t *testing.T) {
 	for _, profile := range []struct {
-		name          string
-		legacy        bool
-		basicOnly     bool
-		authInt       bool
-		postSupported bool
-		postNoop      bool
-		dualStatus    int
-		wantDetails   []string
-		wantRequests  int
-		wantDuals     int
+		name            string
+		legacy          bool
+		basicOnly       bool
+		anonymousStatus int
+		authInt         bool
+		postSupported   bool
+		postNoop        bool
+		dualStatus      int
+		want            harness.Status
+		wantDetails     []string
+		wantRequests    int
+		wantDuals       int
 	}{
 		{name: "compliant PUT and POST", postSupported: true, wantDetails: []string{"PROPFIND username-first status=400 protected-data=false", "PUT probes=6 statuses=map[400:6]", "POST probes=3 statuses=map[400:3]"}, wantRequests: 77, wantDuals: 10},
 		{name: "appropriate 401 rejection", postSupported: true, dualStatus: 401, wantDetails: []string{"PUT probes=6 statuses=map[401:6]", "POST probes=3 statuses=map[401:3]"}, wantRequests: 77, wantDuals: 10},
@@ -162,22 +164,28 @@ func TestStrictDigestDualEndToEnd(t *testing.T) {
 		{name: "auth int PUT and POST", authInt: true, postSupported: true, wantDetails: []string{"PUT probes=6 statuses=map[400:6]", "POST probes=3 statuses=map[400:3]"}, wantRequests: 77, wantDuals: 10},
 		{name: "POST unsupported", wantDetails: []string{"POST control returned HTTP 405"}, wantRequests: 47, wantDuals: 7},
 		{name: "POST no observable member", postSupported: true, postNoop: true, wantDetails: []string{"POST control produced no observable member"}, wantRequests: 47, wantDuals: 7},
-		{name: "no Digest challenge", basicOnly: true, wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1},
+		{name: "no Digest challenge", basicOnly: true, want: harness.StatusSkip, wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1},
+		{name: "anonymous access", anonymousStatus: 207, want: harness.StatusSkip, wantDetails: []string{"no authentication challenge"}, wantRequests: 1},
 	} {
 		t.Run(profile.name, func(t *testing.T) {
 			fake := newStrictDigestWriteFake()
 			fake.legacy = profile.legacy
 			fake.basicOnly = profile.basicOnly
+			fake.anonymousStatus = profile.anonymousStatus
 			fake.authInt = profile.authInt
 			fake.postSupported = profile.postSupported
 			fake.postNoop = profile.postNoop
 			fake.dualStatus = profile.dualStatus
 			items, requests, objects, collections := runStrictDigestWriteFakeCaseID(t, fake, "19f.14a-digest-duplicate-usernames")
-			if len(items) != 1 || items[0].Status != harness.StatusPass {
+			wanted := profile.want
+			if wanted == "" {
+				wanted = harness.StatusPass
+			}
+			if len(items) != 1 || items[0].Status != wanted {
 				for _, request := range requests {
 					t.Logf("request: %+v", request)
 				}
-				t.Fatalf("result = %+v, want PASS", items)
+				t.Fatalf("result = %+v, want %s", items, wanted)
 			}
 			for _, detail := range profile.wantDetails {
 				if !strings.Contains(items[0].Detail, detail) {
@@ -195,6 +203,27 @@ func TestStrictDigestDualEndToEnd(t *testing.T) {
 			}
 			t.Logf("requests=%d detail=%s", len(requests), items[0].Detail)
 		})
+	}
+}
+
+func TestStrictDigestDualInvalidIdentity(t *testing.T) {
+	fake := newStrictDigestWriteFake()
+	fake.configuredUser = "alice:admin"
+	items, requests, objects, collections := runStrictDigestWriteFakeCaseID(t, fake, "19f.14a-digest-duplicate-usernames")
+	if len(items) != 1 || items[0].Status != harness.StatusSkip {
+		t.Fatalf("result = %+v, want SKIP", items)
+	}
+	if !strings.Contains(items[0].Detail, "duplicate-username vector not exercised") {
+		t.Fatalf("detail = %q", items[0].Detail)
+	}
+	if len(requests) < 2 {
+		t.Fatalf("requests = %d, want valid-control interaction", len(requests))
+	}
+	if got := strictDigestDualRequestCount(requests); got != 0 {
+		t.Fatalf("dual requests = %d, want 0", got)
+	}
+	if objects != 0 || collections != 1 {
+		t.Fatalf("residual objects/collections = %d/%d", objects, collections)
 	}
 }
 

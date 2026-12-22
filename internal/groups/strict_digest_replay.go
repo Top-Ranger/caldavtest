@@ -42,13 +42,11 @@ func strictDigestReplayDiscover(ctx context.Context, t *harness.T) (*client.Clie
 		return nil, false, err
 	}
 	if anonymous.Status != http.StatusUnauthorized {
-		t.Notef("19f.13a no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
-		return nil, false, nil
+		return nil, false, harness.NotApplicablef("19f.13a no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
 	}
 	challenges := anonymous.Headers.Values("WWW-Authenticate")
 	if !client.DigestChallengeSupported(challenges) {
-		t.Notef("19f.13a no usable Digest challenge in %d WWW-Authenticate headers", len(challenges))
-		return nil, false, nil
+		return nil, false, harness.NotApplicablef("19f.13a no usable Digest challenge in %d WWW-Authenticate headers", len(challenges))
 	}
 	digestClient, err := strictDigestClient(t)
 	if err != nil {

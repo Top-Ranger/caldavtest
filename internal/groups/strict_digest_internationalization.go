@@ -64,17 +64,14 @@ func strictDigestInternationalRun(ctx context.Context, t *harness.T) error {
 		return err
 	}
 	if anonymous.Status != http.StatusUnauthorized {
-		t.Notef("19f.14 no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
-		return nil
+		return harness.NotApplicablef("19f.14 no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
 	}
 	charset, userhash, ok := client.DigestChallengeInternationalization(anonymous.Headers.Values("WWW-Authenticate"))
 	if !ok {
-		t.Notef("19f.14 no usable Digest challenge in %d WWW-Authenticate headers", len(anonymous.Headers.Values("WWW-Authenticate")))
-		return nil
+		return harness.NotApplicablef("19f.14 no usable Digest challenge in %d WWW-Authenticate headers", len(anonymous.Headers.Values("WWW-Authenticate")))
 	}
 	if charset == "" && userhash == "" {
-		t.Notef("19f.14 selected Digest challenge offers no UTF-8 charset or userhash variant")
-		return nil
+		return harness.NotApplicablef("19f.14 selected Digest challenge offers no UTF-8 charset or userhash variant")
 	}
 	digestClient, err := strictDigestClient(t)
 	if err != nil {
@@ -97,12 +94,10 @@ func strictDigestInternationalRun(ctx context.Context, t *harness.T) error {
 		t.Errorf("19f.14 default internationalized Digest response validation failed: %s", response.DigestError())
 		return nil
 	}
-	if !hashUsername {
-		return nil
-	}
 	alternateForm := strictDigestInternationalForm(user, false)
 	if err := strictDigestInternationalAlternative(ctx, t, digestClient, request, "false", "unhashed userhash=false", alternateForm); err != nil {
 		return err
 	}
-	return strictDigestInternationalAlternative(ctx, t, digestClient, request, "omit", "missing userhash", "hashed")
+	omittedForm := strictDigestInternationalForm(user, hashUsername)
+	return strictDigestInternationalAlternative(ctx, t, digestClient, request, "omit", "missing userhash", omittedForm)
 }

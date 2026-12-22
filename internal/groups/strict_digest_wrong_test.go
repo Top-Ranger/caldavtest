@@ -192,15 +192,15 @@ func TestStrictDigestWrongCredentials(t *testing.T) {
 		},
 		{
 			name: "Basic only is not applicable", challenges: []string{`Basic realm="dav"`},
-			wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1, wantSchemes: "none",
+			want: harness.StatusSkip, wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1, wantSchemes: "none",
 		},
 		{
 			name: "anonymous access is not applicable", challenges: []string{strictDigestWrongChallenge}, anonymousStatus: 207,
-			wantDetails: []string{"no authentication challenge"}, wantRequests: 1, wantSchemes: "none",
+			want: harness.StatusSkip, wantDetails: []string{"no authentication challenge"}, wantRequests: 1, wantSchemes: "none",
 		},
 		{
 			name: "unsupported initial algorithm is not applicable", challenges: []string{`Digest realm="dav@example.com", nonce="abc123nonce", algorithm=unknown, qop="auth"`},
-			wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1, wantSchemes: "none",
+			want: harness.StatusSkip, wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1, wantSchemes: "none",
 		},
 		{
 			name: "Digest credentials accepted", challenges: []string{strictDigestWrongChallenge}, digestStatus: 207,

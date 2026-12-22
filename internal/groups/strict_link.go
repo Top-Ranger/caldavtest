@@ -106,6 +106,9 @@ func strictLinkRun(ctx context.Context, t *harness.T) error {
 		links += parsed
 		headers += count
 	}
+	if headers == 0 {
+		return harness.NotApplicablef("19f.9 configured server returned no Link headers across %d responses", len(responses))
+	}
 	t.Notef("19f.9 parsed %d links from %d Link headers", links, headers)
 	return nil
 }
@@ -137,6 +140,9 @@ func strictLinkMalformedRun(ctx context.Context, t *harness.T) error {
 		count, invalid := strictLinkCheckMalformedResponse(t, response.label, response.response)
 		headers += count
 		malformed += invalid
+	}
+	if headers == 0 {
+		return harness.NotApplicablef("19f.10 configured server returned no Link headers across %d responses", len(responses))
 	}
 	t.Notef("19f.10 checked %d Link headers; malformed responses=%d", headers, malformed)
 	return nil

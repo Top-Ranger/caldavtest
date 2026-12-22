@@ -31,6 +31,12 @@ const (
 	StatusError Status = "ERROR"
 )
 
+var ErrNotApplicable = errors.New("not applicable")
+
+func NotApplicablef(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrNotApplicable, fmt.Sprintf(format, args...))
+}
+
 type Case struct {
 	ID           string
 	Group        string
@@ -394,6 +400,11 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 		return res
 	}
 	if runErr != nil {
+		if errors.Is(runErr, ErrNotApplicable) {
+			res.Status = StatusSkip
+			res.Detail = runErr.Error()
+			return res
+		}
 		if errors.Is(runErr, fixtures.ErrUnsupported) {
 			res.Status = StatusSkip
 			res.Detail = "server refuses fixture: " + runErr.Error()

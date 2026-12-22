@@ -113,19 +113,19 @@ func TestStrictDigestEndToEnd(t *testing.T) {
 	}{
 		{
 			name: "anonymous access needs no negotiation", anonymousStatus: 207,
-			want: harness.StatusPass, wantDetail: "no authentication challenge", wantSchemes: []string{"none"},
+			want: harness.StatusSkip, wantDetail: "no authentication challenge", wantSchemes: []string{"none"},
 		},
 		{
 			name: "Basic only", challenges: []string{`Basic realm="dav"`},
-			want: harness.StatusPass, wantDetail: "no usable Digest challenge", wantSchemes: []string{"none"},
+			want: harness.StatusSkip, wantDetail: "no usable Digest challenge", wantSchemes: []string{"none"},
 		},
 		{
 			name: "unsupported algorithm", challenges: []string{`Digest realm="dav", nonce="n", algorithm=unknown, qop="auth"`},
-			want: harness.StatusPass, wantDetail: "no usable Digest challenge", wantSchemes: []string{"none"},
+			want: harness.StatusSkip, wantDetail: "no usable Digest challenge", wantSchemes: []string{"none"},
 		},
 		{
 			name: "malformed Digest", challenges: []string{`Digest realm="unterminated, nonce="n", algorithm=MD5`},
-			want: harness.StatusPass, wantDetail: "no usable Digest challenge", wantSchemes: []string{"none"},
+			want: harness.StatusSkip, wantDetail: "no usable Digest challenge", wantSchemes: []string{"none"},
 		},
 		{
 			name: "userhash preferred without downgrade", challenges: []string{

@@ -50,12 +50,10 @@ func strictDigestWrongRun(ctx context.Context, t *harness.T) error {
 		return err
 	}
 	if anonymous.Status != http.StatusUnauthorized {
-		t.Notef("19f.15 no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
-		return nil
+		return harness.NotApplicablef("19f.15 no authentication challenge; unauthenticated PROPFIND status=%d", anonymous.Status)
 	}
 	if !client.DigestChallengeSupported(anonymous.Headers.Values("WWW-Authenticate")) {
-		t.Notef("19f.15 no usable Digest challenge in %d WWW-Authenticate headers", len(anonymous.Headers.Values("WWW-Authenticate")))
-		return nil
+		return harness.NotApplicablef("19f.15 no usable Digest challenge in %d WWW-Authenticate headers", len(anonymous.Headers.Values("WWW-Authenticate")))
 	}
 	configuredUser, configuredPass := t.Client.Credentials()
 	profiles := []struct {

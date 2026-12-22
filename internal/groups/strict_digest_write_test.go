@@ -38,6 +38,8 @@ type strictDigestWriteFake struct {
 	mu                    sync.Mutex
 	legacy                bool
 	basicOnly             bool
+	anonymousStatus       int
+	configuredUser        string
 	authInt               bool
 	postSupported         bool
 	postNoop              bool
@@ -123,7 +125,11 @@ func (f *strictDigestWriteFake) authorize(r *http.Request, body []byte) int {
 			return http.StatusBadRequest
 		}
 	}
-	if parameters["username"] != "alice" || parameters["realm"] != "dav@example.com" {
+	user := f.configuredUser
+	if user == "" {
+		user = "alice"
+	}
+	if parameters["username"] != user || parameters["realm"] != "dav@example.com" {
 		return http.StatusUnauthorized
 	}
 	expectedAlgorithm := "SHA-256"
@@ -168,7 +174,7 @@ func (f *strictDigestWriteFake) authorize(r *http.Request, body []byte) int {
 			return http.StatusBadRequest
 		}
 	}
-	ha1 := strictDigestWriteFakeHash(f.legacy, "alice:dav@example.com:secret")
+	ha1 := strictDigestWriteFakeHash(f.legacy, user+":dav@example.com:secret")
 	ha2Value := r.Method + ":" + parameters["uri"]
 	if f.authInt {
 		ha2Value += ":" + strictDigestWriteFakeHash(false, string(body))
@@ -257,6 +263,11 @@ func (f *strictDigestWriteFake) ServeHTTP(w http.ResponseWriter, r *http.Request
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	authorization := r.Header.Get("Authorization")
+	if authorization == "" && f.anonymousStatus != 0 {
+		f.recordRequest(r, f.anonymousStatus, false)
+		w.WriteHeader(f.anonymousStatus)
+		return
+	}
 	replay := strings.HasPrefix(authorization, "Digest ") && (r.Method == http.MethodPut || r.Method == http.MethodPost) && f.authorizations[authorization] > 0
 	if authorization != "" {
 		f.authorizations[authorization]++
@@ -399,7 +410,11 @@ func runStrictDigestWriteFakeCaseID(t *testing.T, fake *strictDigestWriteFake, i
 	t.Helper()
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
-	clientValue, err := client.New(config.ClientConfig{Server: server.URL, User: "alice", Password: "secret", Auth: "auto"})
+	user := fake.configuredUser
+	if user == "" {
+		user = "alice"
+	}
+	clientValue, err := client.New(config.ClientConfig{Server: server.URL, User: user, Password: "secret", Auth: "auto"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -422,25 +437,28 @@ func runStrictDigestWriteFakeCase(t *testing.T, fake *strictDigestWriteFake) ([]
 
 func TestStrictDigestWriteEndToEnd(t *testing.T) {
 	for _, profile := range []struct {
-		name          string
-		legacy        bool
-		basicOnly     bool
-		postSupported bool
-		postNoop      bool
-		want          harness.Status
-		wantDetails   []string
-		wantRequests  int
+		name            string
+		legacy          bool
+		basicOnly       bool
+		anonymousStatus int
+		postSupported   bool
+		postNoop        bool
+		want            harness.Status
+		wantDetails     []string
+		wantRequests    int
 	}{
 		{name: "compliant PUT and POST", postSupported: true, want: harness.StatusPass, wantDetails: []string{"PUT altered=26 skipped=0 statuses=map[400:18 401:8]", "POST altered=13 skipped=0 statuses=map[400:9 401:4]"}, wantRequests: 239},
 		{name: "legacy no qop", legacy: true, postSupported: true, want: harness.StatusPass, wantDetails: []string{"PUT altered=20 skipped=6", "POST altered=10 skipped=3"}, wantRequests: 194},
 		{name: "POST unsupported", want: harness.StatusPass, wantDetails: []string{"PUT altered=26 skipped=0", "POST valid control returned HTTP 405; POST alterations not exercised"}, wantRequests: 160},
 		{name: "POST no observable member", postSupported: true, postNoop: true, want: harness.StatusPass, wantDetails: []string{"POST valid control produced no observable member; POST alterations not exercised"}, wantRequests: 160},
-		{name: "no Digest challenge", basicOnly: true, want: harness.StatusPass, wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1},
+		{name: "no Digest challenge", basicOnly: true, want: harness.StatusSkip, wantDetails: []string{"no usable Digest challenge"}, wantRequests: 1},
+		{name: "anonymous access", anonymousStatus: 207, want: harness.StatusSkip, wantDetails: []string{"no authentication challenge"}, wantRequests: 1},
 	} {
 		t.Run(profile.name, func(t *testing.T) {
 			fake := newStrictDigestWriteFake()
 			fake.legacy = profile.legacy
 			fake.basicOnly = profile.basicOnly
+			fake.anonymousStatus = profile.anonymousStatus
 			fake.postSupported = profile.postSupported
 			fake.postNoop = profile.postNoop
 			items, requests, objects, collections := runStrictDigestWriteFakeCase(t, fake)

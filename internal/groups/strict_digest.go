@@ -171,6 +171,10 @@ func registerStrictDigest(r *harness.Runner) {
 				ID: "19f.13-digest-altered-write-fields", Group: "strict-digest", Kind: harness.Negative,
 				Run: strictDigestAlteredRun,
 			},
+			{
+				ID: "19f.13a-digest-authorization-replay", Group: "strict-digest", Kind: harness.Negative,
+				Run: strictDigestReplayRun,
+			},
 		},
 	})
 }

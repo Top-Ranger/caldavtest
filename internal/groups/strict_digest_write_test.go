@@ -29,12 +29,15 @@ type strictDigestWriteFakeRequest struct {
 	path   string
 	status int
 	digest bool
+	replay bool
+	nc     string
 }
 
 type strictDigestWriteFake struct {
 	mu                    sync.Mutex
 	legacy                bool
 	basicOnly             bool
+	authInt               bool
 	postSupported         bool
 	postNoop              bool
 	acceptInvalidResponse bool
@@ -43,8 +46,14 @@ type strictDigestWriteFake struct {
 	mutateInvalidQop      bool
 	postControlStatus     int
 	postControlMutate     bool
+	replayStatus          int
+	replayMethod          string
+	replayMutate          bool
+	replayCorrupt         bool
+	replayNoop            bool
 	objects               map[string]strictDigestWriteFakeObject
 	collections           map[string]bool
+	authorizations        map[string]int
 	requests              []strictDigestWriteFakeRequest
 	etag                  int
 	post                  int
@@ -52,8 +61,9 @@ type strictDigestWriteFake struct {
 
 func newStrictDigestWriteFake() *strictDigestWriteFake {
 	return &strictDigestWriteFake{
-		objects:     map[string]strictDigestWriteFakeObject{},
-		collections: map[string]bool{"/cal": true},
+		objects:        map[string]strictDigestWriteFakeObject{},
+		collections:    map[string]bool{"/cal": true},
+		authorizations: map[string]int{},
 	}
 }
 
@@ -67,6 +77,9 @@ func (f *strictDigestWriteFake) challenge() string {
 	}
 	if f.legacy {
 		return `Digest realm="dav@example.com", nonce="abc123nonce", algorithm=MD5`
+	}
+	if f.authInt {
+		return `Digest realm="dav@example.com", nonce="abc123nonce", algorithm=SHA-256, qop="auth-int", opaque="op1"`
 	}
 	return `Digest realm="dav@example.com", nonce="abc123nonce", algorithm=SHA-256, qop="auth", opaque="op1"`
 }
@@ -126,7 +139,11 @@ func (f *strictDigestWriteFake) authorize(r *http.Request, body []byte) int {
 			return http.StatusUnauthorized
 		}
 	} else {
-		if parameters["qop"] != "auth" {
+		expectedQop := "auth"
+		if f.authInt {
+			expectedQop = "auth-int"
+		}
+		if parameters["qop"] != expectedQop {
 			if f.mutateInvalidQop && r.Method == http.MethodPut {
 				if _, exists := f.objects[r.URL.Path]; exists {
 					f.store(r.URL.Path, body)
@@ -145,12 +162,16 @@ func (f *strictDigestWriteFake) authorize(r *http.Request, body []byte) int {
 		}
 	}
 	ha1 := strictDigestWriteFakeHash(f.legacy, "alice:dav@example.com:secret")
-	ha2 := strictDigestWriteFakeHash(f.legacy, r.Method+":"+parameters["uri"])
+	ha2Value := r.Method + ":" + parameters["uri"]
+	if f.authInt {
+		ha2Value += ":" + strictDigestWriteFakeHash(false, string(body))
+	}
+	ha2 := strictDigestWriteFakeHash(f.legacy, ha2Value)
 	expected := ""
 	if f.legacy {
 		expected = strictDigestWriteFakeHash(true, ha1+":"+parameters["nonce"]+":"+ha2)
 	} else {
-		expected = strictDigestWriteFakeHash(false, ha1+":"+parameters["nonce"]+":"+parameters["nc"]+":"+parameters["cnonce"]+":auth:"+ha2)
+		expected = strictDigestWriteFakeHash(false, ha1+":"+parameters["nonce"]+":"+parameters["nc"]+":"+parameters["cnonce"]+":"+parameters["qop"]+":"+ha2)
 	}
 	if !strings.EqualFold(parameters["response"], expected) {
 		if f.acceptInvalidResponse || f.acceptInvalidPost && r.Method == http.MethodPost {
@@ -198,16 +219,57 @@ func (f *strictDigestWriteFake) propfind(w http.ResponseWriter, r *http.Request)
 	return http.StatusMultiStatus
 }
 
+func (f *strictDigestWriteFake) recordRequest(r *http.Request, status int, replay bool) {
+	authorization := r.Header.Get("Authorization")
+	parameters := strictDigestSessionParameters(authorization)
+	f.requests = append(f.requests, strictDigestWriteFakeRequest{
+		method: r.Method, path: r.URL.Path, status: status,
+		digest: strings.HasPrefix(authorization, "Digest "), replay: replay, nc: parameters["nc"],
+	})
+}
+
+func (f *strictDigestWriteFake) mutateReplay(r *http.Request, body []byte) {
+	if f.replayCorrupt {
+		body = []byte("corrupt-replay")
+	}
+	switch r.Method {
+	case http.MethodPut:
+		f.store(r.URL.Path, body)
+	case http.MethodPost:
+		collection := strictDigestWriteFakeCollection(r.URL.Path)
+		if f.collections[collection] {
+			f.post++
+			f.store(fmt.Sprintf("%s/post-%d.txt", collection, f.post), body)
+		}
+	}
+}
+
 func (f *strictDigestWriteFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	authorization := r.Header.Get("Authorization")
+	replay := strings.HasPrefix(authorization, "Digest ") && (r.Method == http.MethodPut || r.Method == http.MethodPost) && f.authorizations[authorization] > 0
+	if authorization != "" {
+		f.authorizations[authorization]++
+	}
 	status := f.authorize(r, body)
+	if status == 0 && replay && (f.replayMethod == "" || f.replayMethod == r.Method) {
+		switch {
+		case f.replayStatus != 0:
+			status = f.replayStatus
+			if f.replayMutate {
+				f.mutateReplay(r, body)
+			}
+		case f.replayNoop:
+			status = http.StatusNoContent
+		}
+	}
 	if status != 0 {
 		if status == http.StatusUnauthorized {
 			w.Header().Set("WWW-Authenticate", f.challenge())
 		}
-		f.requests = append(f.requests, strictDigestWriteFakeRequest{method: r.Method, path: r.URL.Path, status: status, digest: strings.HasPrefix(r.Header.Get("Authorization"), "Digest ")})
+		f.recordRequest(r, status, replay)
 		w.WriteHeader(status)
 		return
 	}
@@ -281,7 +343,7 @@ func (f *strictDigestWriteFake) ServeHTTP(w http.ResponseWriter, r *http.Request
 			status = http.StatusNotFound
 		}
 	}
-	f.requests = append(f.requests, strictDigestWriteFakeRequest{method: r.Method, path: r.URL.Path, status: status, digest: true})
+	f.recordRequest(r, status, replay)
 	if r.Method != http.MethodGet && r.Method != "PROPFIND" {
 		w.WriteHeader(status)
 	}
@@ -293,7 +355,7 @@ func (f *strictDigestWriteFake) snapshot() ([]strictDigestWriteFakeRequest, int,
 	return append([]strictDigestWriteFakeRequest{}, f.requests...), len(f.objects), len(f.collections)
 }
 
-func runStrictDigestWriteFakeCase(t *testing.T, fake *strictDigestWriteFake) ([]harness.Result, []strictDigestWriteFakeRequest, int, int) {
+func runStrictDigestWriteFakeCaseID(t *testing.T, fake *strictDigestWriteFake, id string) ([]harness.Result, []strictDigestWriteFakeRequest, int, int) {
 	t.Helper()
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
@@ -308,9 +370,14 @@ func runStrictDigestWriteFakeCase(t *testing.T, fake *strictDigestWriteFake) ([]
 		FixturePrefixes: []string{"/cal/"},
 	})
 	registerStrictDigest(runner)
-	runner.RunSelected(context.Background(), []string{"19f.13-digest-altered-write-fields"})
+	runner.RunSelected(context.Background(), []string{id})
 	requests, objects, collections := fake.snapshot()
 	return results.Snapshot(), requests, objects, collections
+}
+
+func runStrictDigestWriteFakeCase(t *testing.T, fake *strictDigestWriteFake) ([]harness.Result, []strictDigestWriteFakeRequest, int, int) {
+	t.Helper()
+	return runStrictDigestWriteFakeCaseID(t, fake, "19f.13-digest-altered-write-fields")
 }
 
 func TestStrictDigestWriteEndToEnd(t *testing.T) {

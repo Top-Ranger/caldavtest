@@ -10,6 +10,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
+
+	"caldavtest/internal/client"
 )
 
 type ServiceKind string
@@ -184,4 +187,42 @@ func serviceDNSName(service, proto, domain string) string {
 func dnsNotFound(err error) bool {
 	var dnsErr *net.DNSError
 	return errors.As(err, &dnsErr) && dnsErr.IsNotFound
+}
+
+func discoverDeploymentServices(ctx context.Context, cl *client.Client, features *Features, resolver DNSResolver) {
+	features.AllowInsecure = cl.Insecure()
+	base, err := url.Parse(cl.Base())
+	if err != nil {
+		return
+	}
+	features.ServiceDomain = base.Hostname()
+	if features.ServiceDomain == "" || net.ParseIP(features.ServiceDomain) != nil {
+		return
+	}
+	var kinds []ServiceKind
+	if features.HasCalendar {
+		kinds = append(kinds, ServiceCalDAV)
+	}
+	if features.HasAddressbook {
+		kinds = append(kinds, ServiceCardDAV)
+	}
+	for _, kind := range kinds {
+		callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		endpoint, err := DiscoverService(callCtx, resolver, kind, features.ServiceDomain, base.Scheme == "http", nil)
+		cancel()
+		if err != nil {
+			continue
+		}
+		endpointCopy := endpoint
+		switch kind {
+		case ServiceCalDAV:
+			features.CalDAVService = &endpointCopy
+		case ServiceCardDAV:
+			features.CardDAVService = &endpointCopy
+		}
+		features.HasRealDNS = true
+		if endpoint.Scheme == "https" {
+			features.HasTLS = true
+		}
+	}
 }

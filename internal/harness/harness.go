@@ -37,6 +37,7 @@ type Case struct {
 	Kind         Kind
 	Requires     []string
 	RequiresFunc func(f *discovery.Features) bool
+	SkipDetail   string
 	Run          func(ctx context.Context, t *T) error
 }
 
@@ -321,7 +322,11 @@ func (r *Runner) Run(ctx context.Context) *Results {
 		for _, c := range g.Cases {
 			if !r.opts.Features.Requires(c.Requires...) ||
 				(c.RequiresFunc != nil && !c.RequiresFunc(r.opts.Features)) {
-				results.add(Result{Case: c, Status: StatusSkip, Detail: "not advertised"})
+				detail := c.SkipDetail
+				if detail == "" {
+					detail = "not advertised"
+				}
+				results.add(Result{Case: c, Status: StatusSkip, Detail: detail})
 				continue
 			}
 			wg.Add(1)

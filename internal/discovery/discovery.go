@@ -54,6 +54,12 @@ type Features struct {
 	SupportsXCard          bool
 	HasWebUI               bool
 	HasSecondUser          bool
+	ServiceDomain          string
+	HasRealDNS             bool
+	HasTLS                 bool
+	AllowInsecure          bool
+	CalDAVService          *ServiceEndpoint
+	CardDAVService         *ServiceEndpoint
 }
 
 func (f *Features) Requires(tokens ...string) bool {
@@ -227,6 +233,7 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 			}
 		}
 	}
+	discoverDeploymentServices(ctx, cl, f, nil)
 	return f, nil
 }
 

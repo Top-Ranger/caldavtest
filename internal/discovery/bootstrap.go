@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -28,6 +29,8 @@ type BootstrapOptions struct {
 	Resolver  DNSResolver
 	Random    func(int) int
 	Transport *http.Transport
+	Endpoint  *ServiceEndpoint
+	Insecure  bool
 	Timeout   time.Duration
 	Probe     BootstrapProbe
 }
@@ -90,9 +93,17 @@ func BootstrapService(ctx context.Context, kind ServiceKind, address, password s
 	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(address)), "https://") {
 		allowInsecure = false
 	}
-	endpoint, err := DiscoverService(ctx, opts.Resolver, kind, domain, allowInsecure, opts.Random)
-	if err != nil {
-		return zero, err
+	endpoint := ServiceEndpoint{}
+	if opts.Endpoint != nil {
+		endpoint = *opts.Endpoint
+		if endpoint.Kind != kind {
+			return zero, fmt.Errorf("service endpoint kind mismatch")
+		}
+	} else {
+		endpoint, err = DiscoverService(ctx, opts.Resolver, kind, domain, allowInsecure, opts.Random)
+		if err != nil {
+			return zero, err
+		}
 	}
 	initialURL, err := serviceInitialURL(endpoint)
 	if err != nil {
@@ -105,7 +116,15 @@ func BootstrapService(ctx context.Context, kind ServiceKind, address, password s
 		transport = transport.Clone()
 	}
 	if endpoint.Scheme == "https" {
-		if err := configureServiceTLS(transport, endpoint, domain); err != nil {
+		if opts.Insecure {
+			config := &tls.Config{}
+			if transport.TLSClientConfig != nil {
+				config = transport.TLSClientConfig.Clone()
+			}
+			config.ServerName = strings.TrimSuffix(endpoint.Target, ".")
+			config.InsecureSkipVerify = true
+			transport.TLSClientConfig = config
+		} else if err := configureServiceTLS(transport, endpoint, domain); err != nil {
 			return zero, err
 		}
 	}

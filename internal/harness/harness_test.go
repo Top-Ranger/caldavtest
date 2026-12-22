@@ -145,6 +145,7 @@ func TestRequiresFuncGating(t *testing.T) {
 		{
 			ID: "nosched", Group: "g",
 			RequiresFunc: func(f *discovery.Features) bool { return f.ScheduleInboxURL == "" },
+			SkipDetail:   "schedule inbox unavailable",
 			Run:          func(ctx context.Context, tt *T) error { return nil },
 		},
 	}})
@@ -158,6 +159,11 @@ func TestRequiresFuncGating(t *testing.T) {
 	}
 	if byID["nosched"] != StatusSkip {
 		t.Errorf("nosched = %s, want SKIP", byID["nosched"])
+	}
+	for _, res := range results.Snapshot() {
+		if res.Case.ID == "nosched" && res.Detail != "schedule inbox unavailable" {
+			t.Errorf("nosched detail = %q", res.Detail)
+		}
 	}
 }
 

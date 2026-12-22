@@ -591,6 +591,20 @@ func (c *Client) buildDigestAuthorizationLocked(req Request, origin string, chal
 	}, true
 }
 
+func (c *Client) DigestAuthorizationForRequest(req Request) string {
+	req.Path = normalizePath(req.Path)
+	return c.preemptiveDigestAuthorization(req).header
+}
+
+func (c *Client) DigestAuthorizationFeatures() (string, bool) {
+	c.digestMu.Lock()
+	defer c.digestMu.Unlock()
+	if c.digest == nil {
+		return "", false
+	}
+	return digestChallengeQop(c.digest.challenge), c.digest.challenge.session
+}
+
 func (c *Client) preemptiveDigestAuthorization(req Request) digestRequestAuthorization {
 	if !c.digestRequestEnabled(req) {
 		return digestRequestAuthorization{}

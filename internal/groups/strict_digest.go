@@ -167,6 +167,10 @@ func registerStrictDigest(r *harness.Runner) {
 				ID: "19f.12a-digest-authentication-info", Group: "strict-digest", Kind: harness.Positive,
 				Run: strictDigestAuthenticationInfoRun,
 			},
+			{
+				ID: "19f.13-digest-altered-write-fields", Group: "strict-digest", Kind: harness.Negative,
+				Run: strictDigestAlteredRun,
+			},
 		},
 	})
 }

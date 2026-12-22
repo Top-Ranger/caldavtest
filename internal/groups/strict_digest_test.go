@@ -128,11 +128,11 @@ func TestStrictDigestEndToEnd(t *testing.T) {
 			want: harness.StatusPass, wantDetail: "no usable Digest challenge", wantSchemes: []string{"none"},
 		},
 		{
-			name: "deferred userhash does not downgrade", challenges: []string{
+			name: "userhash preferred without downgrade", challenges: []string{
 				`Digest realm="preferred", nonce="n1", algorithm=SHA-256, qop="auth", userhash=true`,
 				`Digest realm="weaker", nonce="n2", algorithm=MD5, qop="auth"`,
 			},
-			want: harness.StatusPass, wantDetail: "no usable Digest challenge", wantSchemes: []string{"none"},
+			want: harness.StatusPass, wantDetail: "Digest negotiation completed with status=207", wantSchemes: []string{"none", "basic", "digest"}, wantAlgorithm: "SHA-256", wantQop: "auth",
 		},
 		{
 			name: "MD5", challenges: []string{`Digest realm="dav@example.com", nonce="abc123nonce", algorithm=MD5, qop="auth"`},

@@ -9,6 +9,9 @@ import (
 	"fmt"
 	"hash"
 	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 type digestChallenge struct {
@@ -341,8 +344,60 @@ func digestChallengeQop(challenge digestChallenge) string {
 
 func digestUserhashUnsupported(parameters map[string]string) bool {
 	userhash, exists := parameters["userhash"]
-	return exists && !strings.EqualFold(userhash, "false")
+	return exists && !strings.EqualFold(userhash, "true") && !strings.EqualFold(userhash, "false")
 }
+
+func digestNormalizedCredentials(challenge digestChallenge, user, pass string) (string, string, bool) {
+	charset := challenge.parameters["charset"]
+	if charset == "" {
+		return user, pass, true
+	}
+	if !strings.EqualFold(charset, "UTF-8") || !utf8.ValidString(user) || !utf8.ValidString(pass) {
+		return "", "", false
+	}
+	return norm.NFC.String(user), norm.NFC.String(pass), true
+}
+
+func digestUsernameStar(user string) bool {
+	if !utf8.ValidString(user) {
+		return false
+	}
+	for i := 0; i < len(user); i++ {
+		if user[i] >= 0x80 {
+			return true
+		}
+	}
+	return false
+}
+
+func digestAttrChar(value byte) bool {
+	return value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z' || value >= '0' && value <= '9' || strings.ContainsRune("!#$&+-.^_`|~", rune(value))
+}
+
+func digestExtValue(value string) string {
+	const hexadecimal = "0123456789ABCDEF"
+	var result strings.Builder
+	for i := 0; i < len(value); i++ {
+		current := value[i]
+		if digestAttrChar(current) {
+			result.WriteByte(current)
+			continue
+		}
+		result.WriteByte('%')
+		result.WriteByte(hexadecimal[current>>4])
+		result.WriteByte(hexadecimal[current&15])
+	}
+	return result.String()
+}
+
+type digestUserhashOverride int
+
+const (
+	digestUserhashDefault digestUserhashOverride = iota
+	digestUserhashTrue
+	digestUserhashFalse
+	digestUserhashOmit
+)
 
 func digestAuthorizationForChallenge(method, uri, user, pass string, challenge digestChallenge, cnonce string, body []byte) (string, bool) {
 	return digestAuthorizationForChallengeCount(method, uri, user, pass, challenge, cnonce, 1, body)
@@ -353,6 +408,10 @@ func digestAuthorizationForChallengeCount(method, uri, user, pass string, challe
 }
 
 func digestAuthorizationForChallengeSessionCount(method, uri, user, pass string, challenge digestChallenge, cnonce string, nonceCount uint32, ha1Nonce, ha1Cnonce string, body []byte) (string, bool) {
+	return digestAuthorizationForChallengeSessionCountUserhash(method, uri, user, pass, challenge, cnonce, nonceCount, ha1Nonce, ha1Cnonce, body, digestUserhashDefault)
+}
+
+func digestAuthorizationForChallengeSessionCountUserhash(method, uri, user, pass string, challenge digestChallenge, cnonce string, nonceCount uint32, ha1Nonce, ha1Cnonce string, body []byte, userhashOverride digestUserhashOverride) (string, bool) {
 	if challenge.newHash == nil || nonceCount == 0 {
 		return "", false
 	}
@@ -361,6 +420,25 @@ func digestAuthorizationForChallengeSessionCount(method, uri, user, pass string,
 		return "", false
 	}
 	if charset := parameters["charset"]; charset != "" && !strings.EqualFold(charset, "UTF-8") {
+		return "", false
+	}
+	normalizedUser, normalizedPass, credentialsOK := digestNormalizedCredentials(challenge, user, pass)
+	if !credentialsOK {
+		return "", false
+	}
+	user, pass = normalizedUser, normalizedPass
+	userhashValue, userhashExists := parameters["userhash"]
+	hashUsername := userhashExists && strings.EqualFold(userhashValue, "true")
+	includeUserhash := userhashExists
+	switch userhashOverride {
+	case digestUserhashDefault:
+	case digestUserhashTrue:
+		hashUsername, includeUserhash = true, true
+	case digestUserhashFalse:
+		hashUsername, includeUserhash = false, true
+	case digestUserhashOmit:
+		includeUserhash = false
+	default:
 		return "", false
 	}
 	qop := ""
@@ -391,7 +469,12 @@ func digestAuthorizationForChallengeSessionCount(method, uri, user, pass string,
 	} else {
 		response = digestHashHex(hashValue, ha1+":"+parameters["nonce"]+":"+nc+":"+cnonce+":"+qop+":"+ha2)
 	}
-	username, ok := digestQuoted(user)
+	headerUsername := user
+	if hashUsername {
+		headerUsername = digestHashHex(hashValue, user+":"+parameters["realm"])
+	}
+	usernameStar := !hashUsername && digestUsernameStar(user)
+	username, ok := digestQuoted(headerUsername)
 	if !ok {
 		return "", false
 	}
@@ -419,7 +502,14 @@ func digestAuthorizationForChallengeSessionCount(method, uri, user, pass string,
 		}
 	}
 	var header strings.Builder
-	fmt.Fprintf(&header, "Digest username=%s, realm=%s, uri=%s, algorithm=%s, nonce=%s", username, realm, uriValue, algorithm, nonce)
+	header.WriteString("Digest ")
+	if usernameStar {
+		header.WriteString("username*=UTF-8''")
+		header.WriteString(digestExtValue(user))
+	} else {
+		fmt.Fprintf(&header, "username=%s", username)
+	}
+	fmt.Fprintf(&header, ", realm=%s, uri=%s, algorithm=%s, nonce=%s", realm, uriValue, algorithm, nonce)
 	if qop != "" || challenge.session {
 		cnonceValue, ok := digestQuoted(cnonce)
 		if !ok {
@@ -438,8 +528,12 @@ func digestAuthorizationForChallengeSessionCount(method, uri, user, pass string,
 		}
 		fmt.Fprintf(&header, ", opaque=%s", opaqueValue)
 	}
-	if _, exists := parameters["userhash"]; exists {
-		header.WriteString(", userhash=false")
+	if includeUserhash {
+		value := "false"
+		if hashUsername {
+			value = "true"
+		}
+		fmt.Fprintf(&header, ", userhash=%s", value)
 	}
 	return header.String(), true
 }
@@ -489,6 +583,14 @@ func DigestChallengeSupported(values []string) bool {
 	return ok
 }
 
+func DigestChallengeInternationalization(values []string) (string, string, bool) {
+	challenge, ok := selectDigestChallenge(values)
+	if !ok {
+		return "", "", false
+	}
+	return challenge.parameters["charset"], challenge.parameters["userhash"], true
+}
+
 func digestRandomCnonce() (string, error) {
 	cnonceBytes := make([]byte, 16)
 	if _, err := rand.Read(cnonceBytes); err != nil {
@@ -529,6 +631,10 @@ func (c *Client) newDigestCnonce() (string, error) {
 }
 
 func (c *Client) buildDigestAuthorizationLocked(req Request, origin string, challenge digestChallenge) (digestRequestAuthorization, bool) {
+	return c.buildDigestAuthorizationLockedUserhash(req, origin, challenge, digestUserhashDefault)
+}
+
+func (c *Client) buildDigestAuthorizationLockedUserhash(req Request, origin string, challenge digestChallenge, userhashOverride digestUserhashOverride) (digestRequestAuthorization, bool) {
 	current := c.digest
 	realm := challenge.parameters["realm"]
 	nonce := challenge.parameters["nonce"]
@@ -573,7 +679,7 @@ func (c *Client) buildDigestAuthorizationLocked(req Request, origin string, chal
 		}
 	}
 	uri := c.requestURI(req.Path)
-	header, ok := digestAuthorizationForChallengeSessionCount(req.Method, uri, c.user, c.pass, next.challenge, next.cnonce, next.nonceCount, next.ha1Nonce, next.ha1Cnonce, req.Body)
+	header, ok := digestAuthorizationForChallengeSessionCountUserhash(req.Method, uri, c.user, c.pass, next.challenge, next.cnonce, next.nonceCount, next.ha1Nonce, next.ha1Cnonce, req.Body, userhashOverride)
 	if !ok {
 		return digestRequestAuthorization{}, false
 	}
@@ -596,6 +702,27 @@ func (c *Client) DigestAuthorizationForRequest(req Request) string {
 	return c.preemptiveDigestAuthorization(req).header
 }
 
+func (c *Client) DigestAuthorizationForRequestUserhash(req Request, mode string) (string, error) {
+	override := digestUserhashDefault
+	switch mode {
+	case "default":
+	case "true":
+		override = digestUserhashTrue
+	case "false":
+		override = digestUserhashFalse
+	case "omit":
+		override = digestUserhashOmit
+	default:
+		return "", fmt.Errorf("unknown Digest userhash mode %q", mode)
+	}
+	req.Path = normalizePath(req.Path)
+	authorization := c.preemptiveDigestAuthorizationUserhash(req, override)
+	if authorization.header == "" {
+		return "", fmt.Errorf("no Digest session for %s %s", req.Method, req.Path)
+	}
+	return authorization.header, nil
+}
+
 func (c *Client) DigestAuthorizationFeatures() (string, bool) {
 	c.digestMu.Lock()
 	defer c.digestMu.Unlock()
@@ -606,6 +733,10 @@ func (c *Client) DigestAuthorizationFeatures() (string, bool) {
 }
 
 func (c *Client) preemptiveDigestAuthorization(req Request) digestRequestAuthorization {
+	return c.preemptiveDigestAuthorizationUserhash(req, digestUserhashDefault)
+}
+
+func (c *Client) preemptiveDigestAuthorizationUserhash(req Request, userhashOverride digestUserhashOverride) digestRequestAuthorization {
 	if !c.digestRequestEnabled(req) {
 		return digestRequestAuthorization{}
 	}
@@ -615,7 +746,7 @@ func (c *Client) preemptiveDigestAuthorization(req Request) digestRequestAuthori
 	if c.digest == nil || c.digest.origin != origin || c.digest.exhausted {
 		return digestRequestAuthorization{}
 	}
-	authorization, ok := c.buildDigestAuthorizationLocked(req, origin, c.digest.challenge)
+	authorization, ok := c.buildDigestAuthorizationLockedUserhash(req, origin, c.digest.challenge, userhashOverride)
 	if !ok {
 		return digestRequestAuthorization{}
 	}

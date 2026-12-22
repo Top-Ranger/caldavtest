@@ -10,7 +10,7 @@ strict standards coverage.
 
 ## Rules of the road
 
-- All code is Go, stdlib only, no new dependencies without discussion.
+- All code is Go. Use the standard library except `golang.org/x/text/unicode/norm` for RFC 7616 NFC credentials; no new dependencies without discussion.
 - `go build ./...`, `go vet ./...`, `gofmt -l .`, and `go test ./...` must all
   pass before pushing.
 - No code comments; keep code self-explanatory, docs in Markdown.

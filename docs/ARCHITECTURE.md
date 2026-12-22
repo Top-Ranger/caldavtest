@@ -201,5 +201,5 @@ internal/
   harness/                 runner, gating (Requires/RequiresFunc), P/N, assertions
   groups/                  roadmap sections as test groups (groups.Register)
   report/                  console/junit/json, log file, web UI, CLI progress bar
-go.mod                     module caldavtest; stdlib only (no external deps)
+go.mod                     module caldavtest; stdlib plus x/text/unicode/norm for RFC 7616 NFC credentials
 ```

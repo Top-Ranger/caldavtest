@@ -175,6 +175,10 @@ func registerStrictDigest(r *harness.Runner) {
 				ID: "19f.13a-digest-authorization-replay", Group: "strict-digest", Kind: harness.Negative,
 				Run: strictDigestReplayRun,
 			},
+			{
+				ID: "19f.14-digest-internationalization", Group: "strict-digest", Kind: harness.Positive,
+				Run: strictDigestInternationalRun,
+			},
 		},
 	})
 }

@@ -297,12 +297,12 @@ func TestDigestLoopbackNegotiation(t *testing.T) {
 			wantRequests: 2, wantStatus: http.StatusNoContent, wantAlgorithm: "SHA-256", wantQop: "auth",
 		},
 		digestLoopbackProfile{
-			name: "userhash does not downgrade",
+			name: "userhash preferred without downgrade",
 			challenges: []string{
 				`Digest realm="preferred", nonce="n1", algorithm=SHA-256, qop="auth", userhash=true`,
 				`Digest realm="weaker", nonce="n2", algorithm=MD5, qop="auth"`,
 			},
-			wantRequests: 1, wantStatus: http.StatusUnauthorized,
+			wantRequests: 2, wantStatus: http.StatusNoContent, wantAlgorithm: "SHA-256", wantQop: "auth",
 		},
 		digestLoopbackProfile{
 			name: "invalid userhash does not downgrade",

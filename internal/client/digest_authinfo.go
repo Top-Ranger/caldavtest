@@ -65,7 +65,11 @@ func (c *Client) expectedDigestRspauth(authorization digestRequestAuthorization,
 		return ""
 	}
 	hashValue := challenge.newHash
-	ha1 := digestHashHex(hashValue, c.user+":"+session.realm+":"+c.pass)
+	user, pass, ok := digestNormalizedCredentials(challenge, c.user, c.pass)
+	if !ok {
+		return ""
+	}
+	ha1 := digestHashHex(hashValue, user+":"+session.realm+":"+pass)
 	if challenge.session {
 		ha1 = digestHashHex(hashValue, ha1+":"+session.ha1Nonce+":"+session.ha1Cnonce)
 	}

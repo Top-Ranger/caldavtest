@@ -583,6 +583,19 @@ func DigestChallengeSupported(values []string) bool {
 	return ok
 }
 
+func DigestChallengeValid(values []string) bool {
+	for _, challenge := range parseDigestChallenges(values) {
+		if digestUserhashUnsupported(challenge.parameters) {
+			continue
+		}
+		if charset := challenge.parameters["charset"]; charset != "" && !strings.EqualFold(charset, "UTF-8") {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 func DigestChallengeInternationalization(values []string) (string, string, bool) {
 	challenge, ok := selectDigestChallenge(values)
 	if !ok {

@@ -183,6 +183,10 @@ func registerStrictDigest(r *harness.Runner) {
 				ID: "19f.14a-digest-duplicate-usernames", Group: "strict-digest", Kind: harness.Negative,
 				Run: strictDigestDualRun,
 			},
+			{
+				ID: "19f.15-digest-wrong-credentials", Group: "strict-digest", Kind: harness.Negative,
+				Run: strictDigestWrongRun,
+			},
 		},
 	})
 }

@@ -179,6 +179,31 @@ func TestParseDigestChallengesRejectsMalformed(t *testing.T) {
 	}
 }
 
+func TestDigestChallengeValid(t *testing.T) {
+	for _, profile := range []struct {
+		name   string
+		values []string
+		want   bool
+	}{
+		{name: "supported", values: []string{`Digest realm="dav", nonce="n", algorithm=SHA-256, qop="auth"`}, want: true},
+		{name: "unsupported algorithm", values: []string{`Digest realm="dav", nonce="n", algorithm=unknown, qop="auth"`}, want: true},
+		{name: "unsupported qop", values: []string{`Digest realm="dav", nonce="n", algorithm=SHA-256, qop="auth-conf"`}, want: true},
+		{name: "UTF-8 and false userhash", values: []string{`Digest realm="dav", nonce="n", charset=UTF-8, userhash=false`}, want: true},
+		{name: "valid challenge among others", values: []string{`Basic realm="dav"`, `Digest realm="unterminated`, `Digest realm="dav", nonce="n", algorithm=unknown`}, want: true},
+		{name: "malformed", values: []string{`Digest realm="unterminated`}, want: false},
+		{name: "Basic only", values: []string{`Basic realm="dav"`}, want: false},
+		{name: "missing nonce", values: []string{`Digest realm="dav"`}, want: false},
+		{name: "invalid userhash", values: []string{`Digest realm="dav", nonce="n", userhash=invalid`}, want: false},
+		{name: "non UTF-8 charset", values: []string{`Digest realm="dav", nonce="n", charset=ISO-8859-1`}, want: false},
+	} {
+		t.Run(profile.name, func(t *testing.T) {
+			if got := DigestChallengeValid(profile.values); got != profile.want {
+				t.Fatalf("DigestChallengeValid() = %t, want %t", got, profile.want)
+			}
+		})
+	}
+}
+
 type digestLoopbackProfile struct {
 	name          string
 	algorithm     string

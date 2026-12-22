@@ -18,21 +18,50 @@ type BootstrapResult struct {
 	Endpoint       ServiceEndpoint
 	Domain         string
 	InitialURL     string
+	ResolvedURL    string
 	UserIdentifier string
 	Principal      string
 	Attempts       int
+	Requests       int
+	PathFallback   bool
+	RootFallback   bool
+	CacheHit       bool
+	CacheRefresh   bool
 }
 
 type BootstrapProbe func(ctx context.Context, cl *client.Client, request client.Request) (*client.Response, error)
 
 type BootstrapOptions struct {
-	Resolver  DNSResolver
-	Random    func(int) int
-	Transport *http.Transport
-	Endpoint  *ServiceEndpoint
-	Insecure  bool
-	Timeout   time.Duration
-	Probe     BootstrapProbe
+	Resolver   DNSResolver
+	Random     func(int) int
+	Transport  *http.Transport
+	Endpoint   *ServiceEndpoint
+	InitialURL string
+	Insecure   bool
+	Timeout    time.Duration
+	Probe      BootstrapProbe
+	Cache      *BootstrapCache
+}
+
+type BootstrapHTTPError struct {
+	Status int
+	URL    string
+}
+
+func (e *BootstrapHTTPError) Error() string {
+	return fmt.Sprintf("bootstrap PROPFIND returned HTTP %d", e.Status)
+}
+
+type BootstrapTransportError struct {
+	Err error
+}
+
+func (e *BootstrapTransportError) Error() string {
+	return e.Err.Error()
+}
+
+func (e *BootstrapTransportError) Unwrap() error {
+	return e.Err
 }
 
 func ServiceUserIdentifiers(address string) (string, []string, error) {
@@ -84,7 +113,7 @@ func ServiceInitialPath(endpoint ServiceEndpoint) string {
 	return "/.well-known/" + string(endpoint.Kind)
 }
 
-func BootstrapService(ctx context.Context, kind ServiceKind, address, password string, allowInsecure bool, opts BootstrapOptions) (BootstrapResult, error) {
+func bootstrapServiceSingle(ctx context.Context, kind ServiceKind, address, password string, allowInsecure bool, opts BootstrapOptions) (BootstrapResult, error) {
 	var zero BootstrapResult
 	domain, identifiers, err := ServiceUserIdentifiers(address)
 	if err != nil {
@@ -105,7 +134,7 @@ func BootstrapService(ctx context.Context, kind ServiceKind, address, password s
 			return zero, err
 		}
 	}
-	initialURL, err := serviceInitialURL(endpoint)
+	initialURL, err := serviceBootstrapInitialURL(endpoint, opts.InitialURL)
 	if err != nil {
 		return zero, err
 	}
@@ -152,32 +181,26 @@ func BootstrapService(ctx context.Context, kind ServiceKind, address, password s
 		}
 		response, err := probe(ctx, cl, request)
 		if err != nil {
-			return zero, err
-		}
-		if response.Status == http.StatusUnauthorized && index+1 < len(identifiers) {
-			continue
-		}
-		if response.Status == http.StatusUnauthorized {
-			return zero, fmt.Errorf("authentication failed for all service identifiers")
+			return zero, &BootstrapTransportError{Err: err}
 		}
 		if response.Status != http.StatusMultiStatus {
-			return zero, fmt.Errorf("bootstrap PROPFIND returned HTTP %d", response.Status)
+			return zero, &BootstrapHTTPError{Status: response.Status, URL: request.Path}
 		}
 		principal, err := serviceBootstrapPrincipal(response)
 		if err != nil {
 			return zero, err
 		}
 		return BootstrapResult{
-			Endpoint: endpoint, Domain: domain, InitialURL: initialURL,
-			UserIdentifier: identifier, Principal: principal, Attempts: index + 1,
+			Endpoint: endpoint, Domain: domain, InitialURL: initialURL, ResolvedURL: initialURL,
+			UserIdentifier: identifier, Principal: principal, Attempts: index + 1, Requests: 1,
 		}, nil
 	}
 	return zero, fmt.Errorf("no service identifiers available")
 }
 
-func serviceInitialURL(endpoint ServiceEndpoint) (string, error) {
+func serviceOriginURL(endpoint ServiceEndpoint) (string, error) {
 	parsed, err := url.Parse(endpoint.URL)
-	if err != nil {
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return "", fmt.Errorf("invalid service endpoint")
 	}
 	parsed.User = nil
@@ -185,7 +208,34 @@ func serviceInitialURL(endpoint ServiceEndpoint) (string, error) {
 	parsed.RawPath = ""
 	parsed.RawQuery = ""
 	parsed.Fragment = ""
-	return parsed.String() + ServiceInitialPath(endpoint), nil
+	return parsed.String(), nil
+}
+
+func serviceInitialURL(endpoint ServiceEndpoint) (string, error) {
+	origin, err := serviceOriginURL(endpoint)
+	if err != nil {
+		return "", err
+	}
+	return origin + ServiceInitialPath(endpoint), nil
+}
+
+func serviceBootstrapInitialURL(endpoint ServiceEndpoint, override string) (string, error) {
+	if override == "" {
+		return serviceInitialURL(endpoint)
+	}
+	origin, err := serviceOriginURL(endpoint)
+	if err != nil {
+		return "", err
+	}
+	base, err := url.Parse(origin)
+	if err != nil {
+		return "", fmt.Errorf("invalid service endpoint")
+	}
+	candidate, err := url.Parse(override)
+	if err != nil || candidate.Scheme != base.Scheme || candidate.Host != base.Host || candidate.User != nil || candidate.RawQuery != "" || candidate.Fragment != "" || !strings.HasPrefix(candidate.Path, "/") {
+		return "", fmt.Errorf("bootstrap fallback leaves the service origin")
+	}
+	return override, nil
 }
 
 func serviceBootstrapPrincipal(response *client.Response) (string, error) {

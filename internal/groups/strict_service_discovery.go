@@ -47,10 +47,14 @@ func strictDeployedBootstrapAddress(user, domain, scheme string, allowMailbox bo
 }
 
 func strictRunDeployedBootstrap(ctx context.Context, t *harness.T, kind discovery.ServiceKind, endpoint discovery.ServiceEndpoint, transport *http.Transport, allowMailbox, insecure bool) (discovery.BootstrapResult, error) {
+	return strictRunDeployedBootstrapCached(ctx, t, kind, endpoint, transport, allowMailbox, insecure, nil)
+}
+
+func strictRunDeployedBootstrapCached(ctx context.Context, t *harness.T, kind discovery.ServiceKind, endpoint discovery.ServiceEndpoint, transport *http.Transport, allowMailbox, insecure bool, cache *discovery.BootstrapCache) (discovery.BootstrapResult, error) {
 	user, password := t.Client.Credentials()
 	address := strictDeployedBootstrapAddress(user, t.Feats.ServiceDomain, endpoint.Scheme, allowMailbox)
 	return discovery.BootstrapService(ctx, kind, address, password, endpoint.Scheme == "http", discovery.BootstrapOptions{
-		Endpoint: &endpoint, Transport: transport, Insecure: insecure, Timeout: 30 * time.Second,
+		Endpoint: &endpoint, Transport: transport, Insecure: insecure, Timeout: 30 * time.Second, Cache: cache,
 	})
 }
 
@@ -93,6 +97,6 @@ func strictServiceDiscoveryCase(options *strictServiceDiscoveryOptions) harness.
 func registerStrictServiceDiscovery(r *harness.Runner) {
 	r.Register(harness.Group{
 		Name:  "strict-service-discovery",
-		Cases: []harness.Case{strictServiceDiscoveryCase(nil), strictBootstrapCase(nil)},
+		Cases: []harness.Case{strictServiceDiscoveryCase(nil), strictBootstrapCase(nil), strictServiceFallbackCase(nil), strictBootstrapCacheCase(nil)},
 	})
 }

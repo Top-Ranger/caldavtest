@@ -96,17 +96,48 @@ func ServiceContextPath(records []string) (string, bool, error) {
 			if !ok || !strings.EqualFold(key, "path") {
 				continue
 			}
-			if value == "" || !strings.HasPrefix(value, "/") {
+			if value == "" || !strings.HasPrefix(value, "/") || strings.HasPrefix(value, "//") {
 				return "", false, fmt.Errorf("invalid service context path")
 			}
 			parsed, err := url.ParseRequestURI(value)
-			if err != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+			if err != nil || parsed.IsAbs() || parsed.Host != "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
 				return "", false, fmt.Errorf("invalid service context path")
 			}
 			return value, true, nil
 		}
 	}
 	return "", false, nil
+}
+
+func serviceEndpointURL(scheme, target string, port uint16, path string) (string, error) {
+	if strings.TrimSpace(target) != target {
+		return "", fmt.Errorf("invalid service endpoint")
+	}
+	target = strings.TrimSuffix(target, ".")
+	if (scheme != "http" && scheme != "https") || target == "" || port == 0 || strings.ContainsAny(target, "/?#@\\ \t\r\n") {
+		return "", fmt.Errorf("invalid service endpoint")
+	}
+	rawURL := scheme + "://" + net.JoinHostPort(target, strconv.Itoa(int(port))) + path
+	parsed, err := url.Parse(rawURL)
+	if err != nil || parsed.Scheme != scheme || parsed.User != nil || parsed.Hostname() != target || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return "", fmt.Errorf("invalid service endpoint")
+	}
+	return rawURL, nil
+}
+
+func serviceWellKnownEndpoint(kind ServiceKind, domain, scheme string) (ServiceEndpoint, error) {
+	service := string(kind) + "s"
+	port := uint16(443)
+	if scheme == "http" {
+		service = string(kind)
+		port = 80
+	}
+	target := strings.TrimSuffix(strings.TrimSpace(domain), ".")
+	rawURL, err := serviceEndpointURL(scheme, target, port, "")
+	if err != nil {
+		return ServiceEndpoint{}, err
+	}
+	return ServiceEndpoint{Kind: kind, Service: service, Scheme: scheme, Target: target, Port: port, URL: rawURL}, nil
 }
 
 func DiscoverService(ctx context.Context, resolver DNSResolver, kind ServiceKind, domain string, allowInsecure bool, random func(int) int) (ServiceEndpoint, error) {
@@ -148,11 +179,6 @@ func DiscoverService(ctx context.Context, resolver DNSResolver, kind ServiceKind
 		if err != nil {
 			return zero, err
 		}
-		selected := ordered[0]
-		target := strings.TrimSuffix(selected.Target, ".")
-		if target == "" || selected.Target == "." || selected.Port == 0 {
-			return zero, fmt.Errorf("invalid SRV target for %s", candidate.service)
-		}
 		path := ""
 		pathFound := false
 		name := serviceDNSName(candidate.service, "tcp", domain)
@@ -166,16 +192,27 @@ func DiscoverService(ctx context.Context, resolver DNSResolver, kind ServiceKind
 				return zero, err
 			}
 		}
-		host := net.JoinHostPort(target, strconv.Itoa(int(selected.Port)))
-		rawURL := candidate.scheme + "://" + host + path
-		if _, err := url.Parse(rawURL); err != nil {
-			return zero, fmt.Errorf("invalid service URL: %w", err)
+		var targetErr error
+		for _, selected := range ordered {
+			target := strings.TrimSuffix(selected.Target, ".")
+			if target == "" || selected.Target == "." || selected.Port == 0 {
+				targetErr = fmt.Errorf("invalid SRV target for %s", candidate.service)
+				continue
+			}
+			rawURL, err := serviceEndpointURL(candidate.scheme, target, selected.Port, path)
+			if err != nil {
+				targetErr = err
+				continue
+			}
+			return ServiceEndpoint{
+				Kind: kind, Service: candidate.service, Scheme: candidate.scheme,
+				Target: selected.Target, Port: selected.Port, Path: path,
+				PathFound: pathFound, Records: len(records), URL: rawURL,
+			}, nil
 		}
-		return ServiceEndpoint{
-			Kind: kind, Service: candidate.service, Scheme: candidate.scheme,
-			Target: selected.Target, Port: selected.Port, Path: path,
-			PathFound: pathFound, Records: len(records), URL: rawURL,
-		}, nil
+		if targetErr != nil {
+			return zero, targetErr
+		}
 	}
 	return zero, fmt.Errorf("%w for %s at %s", ErrNoServiceRecords, kind, domain)
 }

@@ -115,4 +115,5 @@ func Register(r *harness.Runner) {
 	registerStrictCardUnsupportedFilters(r)
 	registerStrictQuota(r)
 	registerStrictBind(r)
+	registerStrictBindParent(r)
 }

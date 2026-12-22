@@ -266,6 +266,6 @@ func strictServiceLiveDomain(t *harness.T) (string, bool) {
 func registerStrictServiceDiscovery(r *harness.Runner) {
 	r.Register(harness.Group{
 		Name:  "strict-service-discovery",
-		Cases: []harness.Case{strictServiceDiscoveryCase(nil)},
+		Cases: []harness.Case{strictServiceDiscoveryCase(nil), strictBootstrapCase(nil)},
 	})
 }

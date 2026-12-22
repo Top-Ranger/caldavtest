@@ -89,6 +89,10 @@ type Client struct {
 }
 
 func New(cfg config.ClientConfig) (*Client, error) {
+	return NewWithTransport(cfg, nil)
+}
+
+func NewWithTransport(cfg config.ClientConfig, tr *http.Transport) (*Client, error) {
 	if cfg.Server == "" {
 		return nil, fmt.Errorf("server URL is empty")
 	}
@@ -100,8 +104,10 @@ func New(cfg config.ClientConfig) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	tr := &http.Transport{
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: cfg.Insecure},
+	if tr == nil {
+		tr = &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: cfg.Insecure},
+		}
 	}
 	baseURL, err := url.Parse(strings.TrimRight(cfg.Server, "/"))
 	if err != nil {

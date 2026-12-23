@@ -1350,6 +1350,11 @@ func registerSharing(r *harness.Runner) {
 				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return threeUsersCS(f) && calRequired(f) },
 				Run: strictShareeNotificationsRun,
 			},
+			{
+				ID: "19h.6-malformed-share-reply-matrix", Group: "sharing-cs", Kind: harness.Negative,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return threeUsersCS(f) && calRequired(f) },
+				Run: strictShareeInvalidRun,
+			},
 		},
 	})
 	r.Register(harness.Group{

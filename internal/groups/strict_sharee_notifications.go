@@ -50,6 +50,7 @@ type strictShareeExpectation struct {
 }
 
 type strictShareeProfileFlow struct {
+	label              string
 	calendar           string
 	token              string
 	ownerPath          string
@@ -58,6 +59,13 @@ type strictShareeProfileFlow struct {
 	ownerOwned         map[string]bool
 	recipients         []*strictShareeRecipient
 	cleaned            bool
+}
+
+func strictShareeOperationLabel(flow *strictShareeProfileFlow) string {
+	if flow.label != "" {
+		return flow.label
+	}
+	return "19h.5a"
 }
 
 type strictShareeInviteState struct {
@@ -301,7 +309,7 @@ func strictShareeApply(ctx context.Context, t *harness.T, flow *strictShareeProf
 		}
 		beforeStates[instruction.recipient.name] = state
 	}
-	if err := strictSharingPostOwner(ctx, t, flow.calendar, strictShareeInstructionBody(instructions), "19h.5a "+flow.token+" CS:share"); err != nil {
+	if err := strictSharingPostOwner(ctx, t, flow.calendar, strictShareeInstructionBody(instructions), strictShareeOperationLabel(flow)+" "+flow.token+" CS:share"); err != nil {
 		return err
 	}
 	expectations := []strictShareeExpectation{}

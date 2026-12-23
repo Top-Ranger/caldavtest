@@ -231,6 +231,49 @@ func (f *strictShareeFake) addNotification(user, calendar, address, uid, status,
 	}
 }
 
+func strictShareeFakeInstructionValid(instruction *strictXMLNode) bool {
+	hrefs := strictXMLChildren(instruction, davNamespace, "href")
+	if len(hrefs) != 1 || strings.TrimSpace(strictXMLText(hrefs[0])) == "" {
+		return false
+	}
+	if instruction.Name.Local == "remove" {
+		return len(instruction.Children) == 1
+	}
+	access := 0
+	for _, child := range instruction.Children {
+		if child.Name.Space == davNamespace && child.Name.Local == "href" || child.Name.Space == calendarserverNS && (child.Name.Local == "common-name" || child.Name.Local == "summary") {
+			continue
+		}
+		if child.Name.Space == calendarserverNS && (child.Name.Local == "read" || child.Name.Local == "read-write") {
+			access++
+			continue
+		}
+		return false
+	}
+	return access == 1
+}
+
+func strictShareeFakeShareValid(root *strictXMLNode) bool {
+	if root.Name.Space != calendarserverNS || root.Name.Local != "share" || len(root.Children) == 0 {
+		return false
+	}
+	for _, instruction := range root.Children {
+		if instruction.Name.Space != calendarserverNS || instruction.Name.Local != "set" && instruction.Name.Local != "remove" || !strictShareeFakeInstructionValid(instruction) {
+			return false
+		}
+	}
+	return true
+}
+
+func strictShareeFakePartialShare(root *strictXMLNode) bool {
+	if root.Name.Space != calendarserverNS || root.Name.Local != "share" || len(root.Children) != 2 {
+		return false
+	}
+	first := strictShareeFakeInstructionValid(root.Children[0])
+	second := strictShareeFakeInstructionValid(root.Children[1])
+	return first != second
+}
+
 func (f *strictShareeFake) serveShare(w http.ResponseWriter, path string, body []byte) {
 	if f.fault == "share-refused" || !f.calendars[path] {
 		w.WriteHeader(http.StatusForbidden)
@@ -239,6 +282,20 @@ func (f *strictShareeFake) serveShare(w http.ResponseWriter, path string, body [
 	f.sharePosts++
 	root, err := strictParseXML(body)
 	if err != nil {
+		if f.fault == "invalid-status-200" {
+			w.WriteHeader(http.StatusOK)
+		} else {
+			w.WriteHeader(http.StatusBadRequest)
+		}
+		return
+	}
+	valid := strictShareeFakeShareValid(root)
+	partial := f.fault == "mixed-partial" && strictShareeFakePartialShare(root)
+	if !valid && f.fault == "invalid-status-200" || !valid && f.fault == "empty-share-accepted" && len(root.Children) == 0 {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if !valid && f.fault != "share-invalid-mutation" && !partial {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -247,6 +304,9 @@ func (f *strictShareeFake) serveShare(w http.ResponseWriter, path string, body [
 	}
 	for _, instruction := range root.Children {
 		if instruction.Name.Space != calendarserverNS || instruction.Name.Local != "set" && instruction.Name.Local != "remove" {
+			continue
+		}
+		if partial && !strictShareeFakeInstructionValid(instruction) {
 			continue
 		}
 		address := strictXMLText(strictXMLFirst(instruction, davNamespace, "href"))
@@ -301,6 +361,109 @@ func (f *strictShareeFake) serveShare(w http.ResponseWriter, path string, body [
 	w.WriteHeader(http.StatusOK)
 }
 
+func (f *strictShareeFake) replyValid(root *strictXMLNode, user string) (string, string, string, bool) {
+	info := strictShareeFakeUsers[user]
+	if root.Name.Space != calendarserverNS || root.Name.Local != "invite-reply" {
+		return "", "", "", false
+	}
+	hrefs := strictXMLChildren(root, davNamespace, "href")
+	if len(hrefs) != 1 || strictXMLText(hrefs[0]) != info.address {
+		return "", "", "", false
+	}
+	action := ""
+	for _, child := range root.Children {
+		switch {
+		case child.Name.Space == davNamespace && child.Name.Local == "href":
+		case child.Name.Space == calendarserverNS && (child.Name.Local == "hosturl" || child.Name.Local == "in-reply-to" || child.Name.Local == "summary"):
+		case child.Name.Space == calendarserverNS && (child.Name.Local == "invite-accepted" || child.Name.Local == "invite-declined"):
+			if action != "" {
+				return "", "", "", false
+			}
+			action = child.Name.Local
+		default:
+			return "", "", "", false
+		}
+	}
+	if action == "" {
+		return "", "", "", false
+	}
+	hosts := strictXMLChildren(root, calendarserverNS, "hosturl")
+	replies := strictXMLChildren(root, calendarserverNS, "in-reply-to")
+	if len(hosts) != 1 || len(replies) != 1 {
+		return "", "", "", false
+	}
+	hostHrefs := strictXMLChildren(hosts[0], davNamespace, "href")
+	uid := strings.TrimSpace(strictXMLText(replies[0]))
+	if len(hostHrefs) != 1 || uid == "" {
+		return "", "", "", false
+	}
+	calendar := strictXMLText(hostHrefs[0])
+	invite := f.invites[calendar][info.address]
+	if invite == nil || invite.uid != uid {
+		return "", "", "", false
+	}
+	return calendar, uid, action, true
+}
+
+func (f *strictShareeFake) addReplyNotification(user, calendar, uid, action string) {
+	f.counter++
+	href := fmt.Sprintf("%sreply-%d.xml", strictShareeFakeUsers["alice"].notifications, f.counter)
+	status := "invite-accepted"
+	if action == "invite-declined" {
+		status = "invite-declined"
+	}
+	body := `<CS:notification xmlns:CS="` + csNS + `" xmlns:D="DAV:"><CS:dtstamp>2026-02-03T04:05:06Z</CS:dtstamp><CS:invite-reply><D:href>` + xmlEsc(strictShareeFakeUsers[user].address) + `</D:href><CS:` + status + `/><CS:hosturl><D:href>` + xmlEsc(calendar) + `</D:href></CS:hosturl><CS:in-reply-to>` + xmlEsc(uid) + `</CS:in-reply-to></CS:invite-reply></CS:notification>`
+	property := `<CS:notificationtype xmlns:CS="` + csNS + `"><CS:invite-reply/></CS:notificationtype>`
+	f.notifications["alice"][href] = strictShareeFakeNotification{body: body, property: property}
+}
+
+func (f *strictShareeFake) serveReply(w http.ResponseWriter, r *http.Request, user string, body []byte) {
+	root, err := strictParseXML(body)
+	if err != nil {
+		if f.fault == "invalid-status-200" {
+			w.WriteHeader(http.StatusOK)
+		} else {
+			w.WriteHeader(http.StatusBadRequest)
+		}
+		return
+	}
+	calendar, uid, action, valid := f.replyValid(root, user)
+	if !valid && f.fault == "invalid-status-200" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if !valid && f.fault == "reply-invalid-mutation" {
+		calendar = strictXMLText(strictXMLFirst(strictXMLFirst(root, calendarserverNS, "hosturl"), davNamespace, "href"))
+		uid = strictXMLText(strictXMLFirst(root, calendarserverNS, "in-reply-to"))
+		action = "invite-accepted"
+		f.counter++
+		mount := fmt.Sprintf("%smount-%d", strictShareeFakeUsers[user].home, f.counter)
+		f.mounts[user][mount] = calendar
+		f.addReplyNotification(user, calendar, uid, action)
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprintf(w, `<CS:shared-as xmlns:CS="%s" xmlns:D="DAV:"><D:href>%s</D:href></CS:shared-as>`, csNS, mount)
+		return
+	}
+	if !valid {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	info := strictShareeFakeUsers[user]
+	f.invites[calendar][info.address].status = action
+	f.addReplyNotification(user, calendar, uid, action)
+	if action == "invite-declined" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	f.counter++
+	mount := fmt.Sprintf("%smount-%d", info.home, f.counter)
+	f.mounts[user][mount] = calendar
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = fmt.Fprintf(w, `<CS:shared-as xmlns:CS="%s" xmlns:D="DAV:"><D:href>%s</D:href></CS:shared-as>`, csNS, mount)
+}
+
 func (f *strictShareeFake) deleteCalendar(path string) {
 	for address, invite := range f.invites[path] {
 		user := ""
@@ -353,6 +516,10 @@ func (f *strictShareeFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "POST" && f.calendars[path] {
 		f.serveShare(w, path, body)
+		return
+	}
+	if r.Method == "POST" && (path == info.home || path == strings.TrimSuffix(info.home, "/")) {
+		f.serveReply(w, r, user, body)
 		return
 	}
 	if r.Method == "GET" {

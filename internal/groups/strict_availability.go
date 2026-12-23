@@ -323,13 +323,16 @@ func strictAvailabilityPreflightAbsent(ctx context.Context, t *harness.T, reques
 	return fmt.Errorf("%s fixture path is not new", label)
 }
 
-func strictAvailabilityCalendar(ctx context.Context, t *harness.T, name string) (string, error) {
+func strictAvailabilityCalendar(ctx context.Context, t *harness.T, name string, components ...string) (string, error) {
 	calendar := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, name), "/")
+	if len(components) == 0 {
+		components = []string{"VAVAILABILITY"}
+	}
 	if err := strictAvailabilityPreflightAbsent(ctx, t, calendar, "availability MKCALENDAR "+calendar); err != nil {
 		return "", err
 	}
 	t.Fixtures.Track(calendar)
-	response, err := t.Fixtures.RequestNoRedirect(ctx, "MKCALENDAR", calendar, dav.MkcalendarBody("availability", "VAVAILABILITY"), nil)
+	response, err := t.Fixtures.RequestNoRedirect(ctx, "MKCALENDAR", calendar, dav.MkcalendarBody("availability", components...), nil)
 	if err != nil {
 		return "", err
 	}
@@ -759,7 +762,7 @@ func strictAvailabilitySecondRequest(ctx context.Context, t *harness.T, home, me
 	headers := map[string]string{}
 	if body != nil {
 		headers["Content-Type"] = "text/calendar; charset=utf-8"
-		if method == "MKCALENDAR" || method == "PROPFIND" || method == "PROPPATCH" {
+		if method == "MKCALENDAR" || method == "PROPFIND" || method == "PROPPATCH" || method == "REPORT" {
 			headers["Content-Type"] = "application/xml; charset=utf-8"
 		}
 	}
@@ -1341,6 +1344,24 @@ func registerStrictAvailability(r *harness.Runner) {
 				Requires: []string{"calendar-availability"}, RequiresFunc: strictAvailabilityRequired,
 				SkipDetail: "calendar-availability is not advertised",
 				Run:        strictAvailabilityRangeRun,
+			},
+			{
+				ID: "19g.9c-overlay-report", Group: "strict-availability", Kind: harness.Positive,
+				Requires: []string{"calendar-availability"}, RequiresFunc: strictAvailabilityRequired,
+				SkipDetail: "calendar-availability is not advertised",
+				Run:        strictAvailabilityOverlayReportRun,
+			},
+			{
+				ID: "19g.9c-overlay-itip", Group: "strict-availability", Kind: harness.Positive,
+				Requires: []string{"calendar-availability", "calendar-auto-schedule"}, RequiresFunc: strictAvailabilityOverlayITIPRequired,
+				SkipDetail: "second-user iTIP free-busy is not available",
+				Run:        strictAvailabilityOverlayITIPRun,
+			},
+			{
+				ID: "19g.9c-inbox-overlay", Group: "strict-availability", Kind: harness.Positive,
+				Requires: []string{"calendar-availability", "calendar-auto-schedule"}, RequiresFunc: strictAvailabilityOverlayITIPRequired,
+				SkipDetail: "second-user iTIP free-busy is not available",
+				Run:        strictAvailabilityOverlayInboxRun,
 			},
 		},
 	})

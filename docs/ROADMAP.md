@@ -366,7 +366,6 @@ kept separate from client parser and selection vectors.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19h.9c | P | Apple sharing §5.5.1/§5.5.5/§6.13: read-write shared-data changes | On a non-scheduling fixture, a read-write sharee can change permitted shared calendar data and the owner's instance reflects the same semantic change; scheduling-specific restrictions and per-user data remain separate |
 | 19h.9d | N | Apple sharing §5.5.1/§5.5.3–§5.5.4/§6.12: read-only shared-data writes | A read-only sharee cannot PUT, DELETE, MOVE, or otherwise change ordinary shared calendar data; require an appropriate non-2xx with actual status recorded and no shared-state change. The explicit exceptions are per-user WebDAV properties, TRANSP, and VALARM under 19h.8/19h.9 |
 | 19h.10 | N | Apple sharing §5.5.2: sharing attempted when `can-be-shared` is absent | Sharing MUST NOT become enabled and creates no invite, mount, access, or notification; record the actual status because the draft assigns none; `can-be-shared` and `can-be-published` accurately advertise allowed modes, but this frozen draft defines no publication request flow, so do not invent a publishing test or 403 |
 | 19h.11 | P | Apple notifications §5.3/§5.3.4: per-user `notify-changes` | Each accessible user can set the unprotected property independently, including on read-only accessible calendars; absent means enabled. Another user's create/update/delete generates the enabled notification, and disabling it suppresses that user's resource-change notifications |

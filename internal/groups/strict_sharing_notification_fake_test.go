@@ -87,6 +87,8 @@ type strictSharingNotificationFake struct {
 	moveRequests      int
 	unrelatedAdded    bool
 	attendeeUpdated   bool
+	dataDeleteRefused bool
+	dataDeleteIgnored bool
 }
 
 type strictSharingNotificationSnapshot struct {
@@ -1508,7 +1510,7 @@ func strictSharingFakeCloneComponents(components map[string]strictSharingFakeCom
 func (f *strictSharingNotificationFake) renderObject(user, path string, base []byte) []byte {
 	key := strictSharingFakeObjectKey{user: user, path: path}
 	components, ok := f.componentObjects[key]
-	calendarFault := strings.HasPrefix(f.fault, "calendar9-") || strings.HasPrefix(f.fault, "attendee-")
+	calendarFault := strings.HasPrefix(f.fault, "calendar9-") || strings.HasPrefix(f.fault, "attendee-") || strings.HasPrefix(f.fault, "data-")
 	if !ok && !calendarFault {
 		data := f.perUserObjects[key]
 		return strictSharingFakeRenderICal(base, data)
@@ -1591,8 +1593,50 @@ func (f *strictSharingNotificationFake) renderObject(user, path string, base []b
 				components[recurrenceID] = current
 			}
 		}
+	case "data-owner-transp-leak":
+		if user == "bob" && f.attendeeUpdated {
+			for recurrenceID, data := range other {
+				current := components[recurrenceID]
+				current.transp = data.transp
+				components[recurrenceID] = current
+			}
+		}
+	case "data-sharee-transp-leak":
+		if user == "alice" && f.attendeeUpdated {
+			for recurrenceID, data := range other {
+				current := components[recurrenceID]
+				current.transp = data.transp
+				components[recurrenceID] = current
+			}
+		}
+	case "data-sharee-alarm-leak":
+		if user == "alice" && f.attendeeUpdated {
+			for recurrenceID, data := range other {
+				current := components[recurrenceID]
+				current.alarms = data.alarms
+				components[recurrenceID] = current
+			}
+		}
+	case "data-own-alarm-loss":
+		if user == "bob" && f.attendeeUpdated {
+			for recurrenceID, current := range components {
+				current.alarms = nil
+				components[recurrenceID] = current
+			}
+		}
+	case "data-owner-alarm-propagation":
+		if user == "bob" && f.attendeeUpdated {
+			for recurrenceID, data := range other {
+				current := components[recurrenceID]
+				current.alarms = append(current.alarms, data.alarms...)
+				components[recurrenceID] = current
+			}
+		}
 	}
 	document := strictSharingFakeRenderComponents(base, components)
+	if f.fault == "data-owner-shared-mutation" && user == "alice" && f.attendeeUpdated {
+		document = strictSharingFakeSetProperty(document, "SUMMARY", "Owner stale")
+	}
 	if f.fault == "calendar9-roundtrip-loss" && user == "bob" {
 		document = strictSharingFakeDropRecurrence(document, "20260203T090000Z")
 	}
@@ -1679,6 +1723,14 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 		w.WriteHeader(http.StatusForbidden)
 		return true
 	}
+	if invite.access == "read-write" && !exists && f.fault == "data-create-refused" {
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	}
+	if invite.access == "read-write" && exists && changed && f.fault == "data-update-refused" {
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	}
 	store := func() {
 		if changed {
 			f.objects[objectPath] = shared
@@ -1732,10 +1784,14 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 		w.WriteHeader(http.StatusForbidden)
 		return true
 	}
+	if sharedChange && !exists && f.fault == "data-create-ignored" {
+		w.WriteHeader(http.StatusCreated)
+		return true
+	}
 	if sharedChange {
 		f.attendeeUpdated = true
 	}
-	if sharedChange && f.fault == "attendee-update-ignored" {
+	if sharedChange && (f.fault == "attendee-update-ignored" || f.fault == "data-update-ignored" && exists) {
 		f.perUserObjects[key] = data
 		f.componentObjects[key] = strictSharingFakeComponentICal(body)
 		w.WriteHeader(status)
@@ -2138,8 +2194,24 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		deleteTarget := strings.HasSuffix(path, "/delete.ics")
+		if deleteTarget && f.fault == "data-delete-refused" && !f.dataDeleteRefused {
+			f.dataDeleteRefused = true
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if deleteTarget && f.fault == "data-delete-source-remains" && !f.dataDeleteIgnored {
+			f.dataDeleteIgnored = true
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		f.deletePerUserProperties(path, user)
 		f.deleteCalendarObjects(path, user)
+		if deleteTarget && f.fault == "data-delete-unrelated" {
+			keep := strings.TrimSuffix(path, "delete.ics") + "keep.ics"
+			f.deletePerUserProperties(keep, user)
+			f.deleteCalendarObjects(keep, user)
+		}
 		if strings.HasPrefix(path, "/calendars/alice/") && f.calendars[path] {
 			if invite := f.invites[path]; invite != nil && f.fault != "missing-notification" {
 				f.addNotification("bob", "invite-notification", "invite-deleted", invite.uid, path, "")

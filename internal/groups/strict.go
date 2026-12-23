@@ -18,12 +18,13 @@ import (
 )
 
 const (
-	davNamespace     = "DAV:"
-	caldavNamespace  = "urn:ietf:params:xml:ns:caldav"
-	carddavNamespace = "urn:ietf:params:xml:ns:carddav"
-	calendarserverNS = "http://calendarserver.org/ns/"
-	xmlNamespace     = "http://www.w3.org/XML/1998/namespace"
-	testNamespace    = "urn:caldavtest:test"
+	davNamespace       = "DAV:"
+	caldavNamespace    = "urn:ietf:params:xml:ns:caldav"
+	carddavNamespace   = "urn:ietf:params:xml:ns:carddav"
+	calendarserverNS   = "http://calendarserver.org/ns/"
+	appleICALNamespace = "http://apple.com/ns/ical/"
+	xmlNamespace       = "http://www.w3.org/XML/1998/namespace"
+	testNamespace      = "urn:caldavtest:test"
 )
 
 func strictNoteStatus(t *harness.T, label string, resp *client.Response) {

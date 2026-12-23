@@ -43,18 +43,35 @@ type strictSharingProtectedTarget struct {
 	skip        bool
 }
 
-func strictSharingPropertyLabel(name strictSharingPropertyName) string {
-	if name.space == davNamespace {
-		return "DAV:" + name.local
+func strictSharingPropertyXMLName(name strictSharingPropertyName) (string, string) {
+	switch name.space {
+	case davNamespace:
+		return "D", davNamespace
+	case caldavNamespace:
+		return "C", caldavNamespace
+	case appleICALNamespace:
+		return "ICAL", appleICALNamespace
+	default:
+		return "CS", calendarserverNS
 	}
-	return "CS:" + name.local
+}
+
+func strictSharingPropertyLabel(name strictSharingPropertyName) string {
+	switch name.space {
+	case davNamespace:
+		return "DAV:" + name.local
+	case caldavNamespace:
+		return "CALDAV:" + name.local
+	case appleICALNamespace:
+		return "ICAL:" + name.local
+	default:
+		return "CS:" + name.local
+	}
 }
 
 func strictSharingEmptyProperty(name strictSharingPropertyName) string {
-	if name.space == davNamespace {
-		return `<D:` + name.local + ` xmlns:D="DAV:"/>`
-	}
-	return `<CS:` + name.local + ` xmlns:CS="` + csNS + `"/>`
+	prefix, namespace := strictSharingPropertyXMLName(name)
+	return `<` + prefix + `:` + name.local + ` xmlns:` + prefix + `="` + namespace + `"/>`
 }
 
 func strictSharingSuccessfulProperties(response *strictXMLNode, name strictSharingPropertyName) ([]*strictXMLNode, error) {

@@ -23,6 +23,13 @@ type strictSharingFakeNotification struct {
 	property string
 }
 
+type strictSharingFakePerUserKey struct {
+	user     string
+	calendar string
+	space    string
+	local    string
+}
+
 type strictSharingNotificationFake struct {
 	mu                sync.Mutex
 	fault             string
@@ -38,6 +45,7 @@ type strictSharingNotificationFake struct {
 	principalCopies   map[string]string
 	deadProperties    map[string]bool
 	deadControls      map[string]string
+	perUserProperties map[strictSharingFakePerUserKey]string
 	counter           int
 	created           int
 	sharePosts        int
@@ -70,6 +78,7 @@ type strictSharingNotificationSnapshot struct {
 	principalCopies      int
 	deadProperties       int
 	deadControls         int
+	perUserProperties    int
 	copyRequests         int
 	moveRequests         int
 	notificationURLAlice string
@@ -110,6 +119,7 @@ func newStrictSharingNotificationFake(fault string) *strictSharingNotificationFa
 		fault: fault, calendars: map[string]bool{}, collections: map[string]bool{}, sharedOwners: map[string]bool{}, mounts: map[string]bool{}, mountOwners: map[string]string{}, invites: map[string]*strictSharingFakeInvite{},
 		propertyOverrides: map[string]string{}, notificationURLs: map[string]string{"alice": "/notifications/alice/", "bob": "/notifications/bob/"},
 		principalCopies: map[string]string{}, deadProperties: map[string]bool{}, deadControls: map[string]string{},
+		perUserProperties: map[strictSharingFakePerUserKey]string{},
 		notifications: map[string]strictSharingFakeNotification{
 			"/notifications/alice/existing.xml": strictSharingFakeExistingNotification("alice"),
 			"/notifications/bob/existing.xml":   strictSharingFakeExistingNotification("bob"),
@@ -129,7 +139,7 @@ func (f *strictSharingNotificationFake) snapshot() strictSharingNotificationSnap
 		calendars: len(f.calendars), collections: len(f.collections), sharedOwners: len(f.sharedOwners), mounts: len(f.mounts), mountOwners: len(f.mountOwners), invites: len(f.invites), notifications: len(f.notifications),
 		created: f.created, sharePosts: f.sharePosts, replyPosts: f.replyPosts, documentReads: f.documentReads,
 		putRequests: f.putRequests, mkcolRequests: f.mkcolRequests, patchRequests: f.patchRequests,
-		propertyOverrides: len(f.propertyOverrides), principalCopies: len(f.principalCopies), deadProperties: len(f.deadProperties), deadControls: len(f.deadControls),
+		propertyOverrides: len(f.propertyOverrides), principalCopies: len(f.principalCopies), deadProperties: len(f.deadProperties), deadControls: len(f.deadControls), perUserProperties: len(f.perUserProperties),
 		copyRequests: f.copyRequests, moveRequests: f.moveRequests, notificationURLAlice: f.notificationURLs["alice"], notificationURLBob: f.notificationURLs["bob"],
 	}
 }
@@ -1014,12 +1024,171 @@ func (f *strictSharingNotificationFake) serveDeadControlPropfind(w http.Response
 	_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:"><D:response><D:href>%s</D:href><D:propstat><D:prop>%s</D:prop><D:status>%s</D:status></D:propstat></D:response></D:multistatus>`, xmlEsc(path), property, status)
 }
 
+func strictSharingFakePerUserName(name strictSharingPropertyName) bool {
+	if name.space == davNamespace && name.local == "displayname" || name.space == caldavNamespace && (name.local == "calendar-description" || name.local == "schedule-calendar-transp") || name.space == appleICALNamespace && name.local == "calendar-color" {
+		return true
+	}
+	return name.space == davNamespace && name.local == "resourcetype"
+}
+
+func strictSharingFakePerUserTarget(body []byte) (strictSharingPropertyName, bool, string, bool) {
+	root, err := strictParseXML(body)
+	if err != nil || root.Name.Space != davNamespace {
+		return strictSharingPropertyName{}, false, "", false
+	}
+	var prop *strictXMLNode
+	set := false
+	switch root.Name.Local {
+	case "propfind":
+		prop = strictXMLFirst(root, davNamespace, "prop")
+	case "propertyupdate":
+		setNode := strictXMLFirst(root, davNamespace, "set")
+		removeNode := strictXMLFirst(root, davNamespace, "remove")
+		container := setNode
+		set = setNode != nil
+		if container == nil {
+			container = removeNode
+		}
+		prop = strictXMLFirst(container, davNamespace, "prop")
+	default:
+		return strictSharingPropertyName{}, false, "", false
+	}
+	if prop == nil || len(prop.Children) != 1 {
+		return strictSharingPropertyName{}, false, "", false
+	}
+	target := prop.Children[0]
+	name := strictSharingPropertyName{space: target.Name.Space, local: target.Name.Local}
+	if !strictSharingFakePerUserName(name) {
+		return strictSharingPropertyName{}, false, "", false
+	}
+	return name, set, strictXMLText(target), true
+}
+
+func strictSharingFakePerUserXML(name strictSharingPropertyName, value string) string {
+	prefix := "CS"
+	namespace := calendarserverNS
+	switch name.space {
+	case davNamespace:
+		prefix, namespace = "D", davNamespace
+	case caldavNamespace:
+		prefix, namespace = "C", caldavNamespace
+	case appleICALNamespace:
+		prefix, namespace = "ICAL", appleICALNamespace
+	}
+	if value == "" {
+		return `<` + prefix + `:` + name.local + ` xmlns:` + prefix + `="` + namespace + `"/>`
+	}
+	return `<` + prefix + `:` + name.local + ` xmlns:` + prefix + `="` + namespace + `">` + xmlEsc(value) + `</` + prefix + `:` + name.local + `>`
+}
+
+func strictSharingFakePerUserResponse(w http.ResponseWriter, path, property string, code int) {
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(http.StatusMultiStatus)
+	_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:"><D:response><D:href>%s</D:href><D:propstat><D:prop>%s</D:prop><D:status>HTTP/1.1 %d %s</D:status></D:propstat></D:response></D:multistatus>`, xmlEsc(path), property, code, http.StatusText(code))
+}
+
+func strictSharingFakePerUserDuplicateResponse(w http.ResponseWriter, path, property string) {
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(http.StatusMultiStatus)
+	_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:"><D:response><D:href>%s</D:href><D:propstat><D:prop>%s</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat><D:propstat><D:prop>%s</D:prop><D:status>HTTP/1.1 403 Forbidden</D:status></D:propstat></D:response></D:multistatus>`, xmlEsc(path), property, property)
+}
+
+func (f *strictSharingNotificationFake) servePerUserProperty(w http.ResponseWriter, r *http.Request, user, path string, body []byte) bool {
+	if r.Method != "PROPFIND" && r.Method != "PROPPATCH" || !f.calendars[path] && !f.mounts[path] {
+		return false
+	}
+	name, _, value, ok := strictSharingFakePerUserTarget(body)
+	if !ok || name.local == "resourcetype" && r.Method != "PROPPATCH" {
+		return false
+	}
+	owner := path
+	if f.mounts[path] {
+		owner = f.mountOwners[path]
+	}
+	key := strictSharingFakePerUserKey{user: user, calendar: owner, space: name.space, local: name.local}
+	if f.fault == "per-user-shared-value" {
+		key.user = "shared"
+	}
+	if r.Method == "PROPFIND" {
+		stored, present := f.perUserProperties[key]
+		code := http.StatusNotFound
+		property := strictSharingFakePerUserXML(name, "")
+		if present {
+			code = http.StatusOK
+			property = strictSharingFakePerUserXML(name, stored)
+			if f.fault == "per-user-wrong-namespace" && name.local == "calendar-color" {
+				property = `<CS:calendar-color xmlns:CS="` + calendarserverNS + `">` + xmlEsc(stored) + `</CS:calendar-color>`
+			}
+		}
+		strictSharingFakePerUserResponse(w, path, property, code)
+		return true
+	}
+	f.patchRequests++
+	if name.local == "resourcetype" {
+		code := http.StatusForbidden
+		if f.fault == "per-user-live-per-user" {
+			code = http.StatusOK
+		}
+		strictSharingFakePatch(w, path, strictSharingFakePerUserXML(name, ""), code)
+		return true
+	}
+	store := func() {
+		stored := value
+		if f.fault == "per-user-wrong-value" {
+			stored = "wrong"
+		}
+		f.perUserProperties[key] = stored
+		if f.fault == "per-user-sharee-overwrites-owner" && user == "bob" {
+			ownerKey := key
+			ownerKey.user = "alice"
+			f.perUserProperties[ownerKey] = stored
+		}
+	}
+	if f.fault == "per-user-high-level-success" {
+		store()
+		w.WriteHeader(http.StatusNoContent)
+		return true
+	}
+	if f.fault == "per-user-duplicate-propstat" {
+		store()
+		strictSharingFakePerUserDuplicateResponse(w, path, strictSharingFakePerUserXML(name, ""))
+		return true
+	}
+	code := http.StatusOK
+	if f.fault == "per-user-readonly-refused" && user == "bob" && f.invites[owner] != nil && f.invites[owner].access == "read" {
+		code = http.StatusForbidden
+	}
+	if f.fault == "per-user-refused-mutation" {
+		code = http.StatusForbidden
+	}
+	if code == http.StatusOK || f.fault == "per-user-refused-mutation" {
+		store()
+	}
+	strictSharingFakePatch(w, path, strictSharingFakePerUserXML(name, ""), code)
+	return true
+}
+
+func (f *strictSharingNotificationFake) deletePerUserProperties(path, user string) {
+	owner := path
+	if f.mounts[path] {
+		owner = f.mountOwners[path]
+	}
+	for key := range f.perUserProperties {
+		if key.calendar == owner && (owner == path || key.user == user || key.user == "shared") {
+			delete(f.perUserProperties, key)
+		}
+	}
+}
+
 func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	user := strictSharingFakeUser(r)
 	path := r.URL.Path
 	body, _ := io.ReadAll(r.Body)
+	if f.servePerUserProperty(w, r, user, path, body) {
+		return
+	}
 	if r.Method == "COPY" || r.Method == "MOVE" {
 		f.serveTransfer(w, r, user, path)
 		return
@@ -1148,6 +1317,7 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		f.deletePerUserProperties(path, user)
 		if strings.HasPrefix(path, "/calendars/alice/") && f.calendars[path] {
 			if invite := f.invites[path]; invite != nil && f.fault != "missing-notification" {
 				f.addNotification("bob", "invite-notification", "invite-deleted", invite.uid, path, "")

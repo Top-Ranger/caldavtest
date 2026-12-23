@@ -711,6 +711,12 @@ func registerStrictRedirectRefs(r *harness.Runner) {
 				SkipDetail: "redirectrefs is not advertised",
 				Run:        strictRedirectDepthRun,
 			},
+			{
+				ID: "19g.7a-direct-apply-get-put", Group: "strict-redirectrefs", Kind: harness.Negative,
+				Requires: []string{"redirectrefs"}, RequiresFunc: func(features *discovery.Features) bool { return features.HasRedirectRefs },
+				SkipDetail: "redirectrefs is not advertised",
+				Run:        strictRedirectApplyRun,
+			},
 		},
 	})
 }

@@ -241,8 +241,56 @@ func TestStrictRedirectDepthFaults(t *testing.T) {
 	}
 }
 
+func TestStrictRedirectApply(t *testing.T) {
+	fake := newStrictRedirectFake("")
+	result := runStrictRedirectCase(t, fake, "19g.7a-direct-apply-get-put", nil)
+	if result.Status != harness.StatusPass {
+		t.Fatalf("status = %s, detail = %s", result.Status, result.Detail)
+	}
+	snapshot := strictRedirectExpectClean(t, fake)
+	strictRedirectExpectNextRequest(t, snapshot, 21, "DELETE")
+}
+
+func TestStrictRedirectApplySetupRefused(t *testing.T) {
+	fake := newStrictRedirectFake("apply-setup-refused")
+	result := runStrictRedirectCase(t, fake, "19g.7a-direct-apply-get-put", nil)
+	if result.Status != harness.StatusSkip || !strings.Contains(result.Detail, "MKREDIRECTREF returned HTTP 405") {
+		t.Fatalf("status = %s, detail = %q", result.Status, result.Detail)
+	}
+	strictRedirectExpectClean(t, fake)
+}
+
+func TestStrictRedirectApplyFaults(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		fault  string
+		detail string
+	}{
+		{name: "GET redirected", fault: "apply-get-redirect", detail: "GET returned HTTP 302"},
+		{name: "GET returned content", fault: "apply-get-status", detail: "GET returned HTTP 200"},
+		{name: "GET mutated target", fault: "apply-get-mutates-target", detail: "after GET target content differs"},
+		{name: "PUT redirected", fault: "apply-put-redirect", detail: "PUT returned HTTP 302"},
+		{name: "PUT succeeded", fault: "apply-put-status", detail: "PUT returned HTTP 204"},
+		{name: "PUT mutated target", fault: "apply-put-mutates-target", detail: "after PUT target content differs"},
+		{name: "PUT mutated reference", fault: "apply-put-mutates-reference", detail: "after PUT reference state ="},
+		{name: "ordinary control refused", fault: "apply-control-refused", detail: "ordinary PUT control returned HTTP 403"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fake := newStrictRedirectFake(test.fault)
+			result := runStrictRedirectCase(t, fake, "19g.7a-direct-apply-get-put", nil)
+			if result.Status != harness.StatusFail {
+				t.Fatalf("status = %s, want FAIL; detail = %s", result.Status, result.Detail)
+			}
+			if !strings.Contains(result.Detail, test.detail) {
+				t.Errorf("detail = %q, want substring %q", result.Detail, test.detail)
+			}
+			strictRedirectExpectClean(t, fake)
+		})
+	}
+}
+
 func TestStrictRedirectFeatureGates(t *testing.T) {
-	for _, id := range []string{"19g.7-redirectref-lifetimes", "19g.7-updateredirectref", "19g.7-collection-redirections", "19g.7-collection-depth-defaults"} {
+	for _, id := range []string{"19g.7-redirectref-lifetimes", "19g.7-updateredirectref", "19g.7-collection-redirections", "19g.7-collection-depth-defaults", "19g.7a-direct-apply-get-put"} {
 		t.Run(id, func(t *testing.T) {
 			fake := newStrictRedirectFake("")
 			features := &discovery.Features{DAVTokens: map[string]bool{}, PlainHome: "/dav/"}

@@ -277,9 +277,35 @@ func (f *strictRedirectFake) mkcol(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 }
 
+func (f *strictRedirectFake) mutateApplyTarget(requestPath string) {
+	reference := f.refs[requestPath]
+	if reference == nil {
+		return
+	}
+	targetPath := path.Join(path.Dir(requestPath), reference.target)
+	if _, ok := f.objects[targetPath]; ok {
+		f.objects[targetPath] = []byte("mutated-target\n")
+	}
+}
+
 func (f *strictRedirectFake) put(w http.ResponseWriter, r *http.Request, body []byte) {
 	requestPath := path.Clean(r.URL.Path)
-	if f.refs[requestPath] != nil {
+	if reference := f.refs[requestPath]; reference != nil {
+		switch f.fault {
+		case "apply-put-status":
+			w.WriteHeader(http.StatusNoContent)
+		case "apply-put-mutates-target":
+			f.mutateApplyTarget(requestPath)
+			w.WriteHeader(http.StatusForbidden)
+		case "apply-put-mutates-reference":
+			reference.target = "wrong.txt"
+			w.WriteHeader(http.StatusForbidden)
+		default:
+			w.WriteHeader(http.StatusForbidden)
+		}
+		return
+	}
+	if f.fault == "apply-control-refused" && r.Header.Get("Apply-To-Redirect-Ref") == "T" {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
@@ -311,6 +337,10 @@ func (f *strictRedirectFake) mkredirectref(w http.ResponseWriter, r *http.Reques
 	root, err := strictParseXML(body)
 	if err != nil || root.Name.Space != davNamespace || root.Name.Local != "mkredirectref" {
 		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if f.fault == "apply-setup-refused" {
+		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 	target := strictXMLText(strictXMLFirst(strictXMLFirst(root, davNamespace, "reftarget"), davNamespace, "href"))
@@ -544,7 +574,8 @@ func (f *strictRedirectFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if f.fault == "lock-zero-apply-f" && r.Method == "LOCK" && r.Header.Get("Depth") == "0" && r.Header.Get("Apply-To-Redirect-Ref") != "T" && f.refs[requestPath] != nil {
 		f.locks[requestPath] = "urn:uuid:redirect-lock"
 	}
-	if referencePath, reference := f.leftmostRef(requestPath); reference != nil && r.Header.Get("Apply-To-Redirect-Ref") != "T" {
+	forceRedirect := f.fault == "apply-get-redirect" && r.Method == http.MethodGet || f.fault == "apply-put-redirect" && r.Method == http.MethodPut
+	if referencePath, reference := f.leftmostRef(requestPath); reference != nil && (r.Header.Get("Apply-To-Redirect-Ref") != "T" || forceRedirect) {
 		if f.fault == "collection-404" && requestPath != referencePath {
 			w.WriteHeader(http.StatusNotFound)
 			return
@@ -559,7 +590,16 @@ func (f *strictRedirectFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.put(w, r, body)
 	case http.MethodGet:
 		if f.refs[requestPath] != nil {
-			w.WriteHeader(http.StatusForbidden)
+			switch f.fault {
+			case "apply-get-status":
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte("apply-target\n"))
+			case "apply-get-mutates-target":
+				f.mutateApplyTarget(requestPath)
+				w.WriteHeader(http.StatusForbidden)
+			default:
+				w.WriteHeader(http.StatusForbidden)
+			}
 			return
 		}
 		if content, ok := f.objects[requestPath]; ok {

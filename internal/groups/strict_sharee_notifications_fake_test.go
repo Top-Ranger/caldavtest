@@ -34,9 +34,13 @@ type strictShareeFake struct {
 	invites       map[string]map[string]*strictShareeFakeInvite
 	notifications map[string]map[string]strictShareeFakeNotification
 	mounts        map[string]map[string]string
+	objects       map[string][]byte
+	everShared    map[string]bool
+	removeSeen    map[string]bool
 	counter       int
 	created       int
 	sharePosts    int
+	replyPosts    int
 	documentReads int
 }
 
@@ -45,8 +49,10 @@ type strictShareeFakeSnapshot struct {
 	invites       int
 	mounts        int
 	notifications int
+	objects       int
 	created       int
 	sharePosts    int
+	replyPosts    int
 	documentReads int
 }
 
@@ -67,6 +73,7 @@ func newStrictShareeFake(fault string) *strictShareeFake {
 	fake := &strictShareeFake{
 		fault: fault, calendars: map[string]bool{}, invites: map[string]map[string]*strictShareeFakeInvite{},
 		notifications: map[string]map[string]strictShareeFakeNotification{}, mounts: map[string]map[string]string{},
+		objects: map[string][]byte{}, everShared: map[string]bool{}, removeSeen: map[string]bool{},
 	}
 	for user, info := range strictShareeFakeUsers {
 		fake.notifications[user] = map[string]strictShareeFakeNotification{info.notifications + "existing.xml": strictShareeFakeExistingNotification()}
@@ -81,7 +88,7 @@ func newStrictShareeFake(fault string) *strictShareeFake {
 func (f *strictShareeFake) snapshot() strictShareeFakeSnapshot {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	snapshot := strictShareeFakeSnapshot{calendars: len(f.calendars), created: f.created, sharePosts: f.sharePosts, documentReads: f.documentReads}
+	snapshot := strictShareeFakeSnapshot{calendars: len(f.calendars), objects: len(f.objects), created: f.created, sharePosts: f.sharePosts, replyPosts: f.replyPosts, documentReads: f.documentReads}
 	for _, invites := range f.invites {
 		snapshot.invites += len(invites)
 	}
@@ -134,6 +141,17 @@ func (f *strictShareeFake) servePrincipal(w http.ResponseWriter, r *http.Request
 
 func (f *strictShareeFake) serveCalendarPropfind(w http.ResponseWriter, path string, body []byte) {
 	property := ""
+	if strings.Contains(string(body), "resourcetype") {
+		shared := len(f.invites[path]) != 0 || f.fault == "owner-marker-stale" && f.everShared[path]
+		if f.fault == "owner-marker-partial" && f.removeSeen[path] {
+			shared = false
+		}
+		marker := ""
+		if shared && f.fault != "owner-marker-missing" {
+			marker = `<CS:shared-owner/>`
+		}
+		property += `<D:resourcetype xmlns:CS="` + csNS + `" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:collection/><C:calendar/>` + marker + `</D:resourcetype>`
+	}
 	if strings.Contains(string(body), "allowed-sharing-modes") {
 		modes := `<CS:can-be-shared/>`
 		if f.fault == "sharing-disabled" {
@@ -198,13 +216,20 @@ func (f *strictShareeFake) addNotification(user, calendar, address, uid, status,
 	if f.fault == "missing-second" && user == "bob" || f.fault == "missing-third" && user == "charlie" || f.fault == "missing-multi-third" && user == "charlie" && f.sharePosts > 0 {
 		return
 	}
+	if status == "invite-deleted" && (f.fault == "missing-delete-second" && user == "bob" || f.fault == "missing-delete-third" && user == "charlie") {
+		return
+	}
 	notificationStatus := status
-	if f.fault == "wrong-status" {
+	if f.fault == "wrong-status" || f.fault == "wrong-delete-status" && status == "invite-deleted" {
 		if status == "invite-deleted" {
 			notificationStatus = "invite-noresponse"
 		} else {
 			notificationStatus = "invite-deleted"
 		}
+	}
+	notificationUID := uid
+	if f.fault == "wrong-delete-uid" && status == "invite-deleted" {
+		notificationUID = "wrong-" + uid
 	}
 	notificationAccess := access
 	if f.fault == "wrong-access" {
@@ -221,7 +246,7 @@ func (f *strictShareeFake) addNotification(user, calendar, address, uid, status,
 		f.counter++
 		href = fmt.Sprintf("%sn-%d.xml", strictShareeFakeUsers[user].notifications, f.counter)
 	}
-	body := `<CS:notification xmlns:CS="` + csNS + `" xmlns:D="DAV:"><CS:dtstamp>2026-02-03T04:05:06Z</CS:dtstamp><CS:invite-notification><CS:uid>` + xmlEsc(uid) + `</CS:uid><D:href>` + xmlEsc(address) + `</D:href><CS:` + notificationStatus + `/><CS:access><CS:` + notificationAccess + `/></CS:access><CS:hosturl><D:href>` + xmlEsc(calendar) + `</D:href></CS:hosturl><CS:organizer><D:href>mailto:alice@example.test</D:href></CS:organizer></CS:invite-notification></CS:notification>`
+	body := `<CS:notification xmlns:CS="` + csNS + `" xmlns:D="DAV:"><CS:dtstamp>2026-02-03T04:05:06Z</CS:dtstamp><CS:invite-notification><CS:uid>` + xmlEsc(notificationUID) + `</CS:uid><D:href>` + xmlEsc(address) + `</D:href><CS:` + notificationStatus + `/><CS:access><CS:` + notificationAccess + `/></CS:access><CS:hosturl><D:href>` + xmlEsc(calendar) + `</D:href></CS:hosturl><CS:organizer><D:href>mailto:alice@example.test</D:href></CS:organizer></CS:invite-notification></CS:notification>`
 	property := `<CS:notificationtype xmlns:CS="` + csNS + `"><CS:invite-notification/></CS:notificationtype>`
 	f.notifications[user][href] = strictShareeFakeNotification{body: body, property: property}
 	if f.fault == "duplicate-changed" {
@@ -323,6 +348,7 @@ func (f *strictShareeFake) serveShare(w http.ResponseWriter, path string, body [
 		}
 		current := f.invites[path][address]
 		if instruction.Name.Local == "set" {
+			f.everShared[path] = true
 			mode := "read"
 			if strictXMLFirst(instruction, calendarserverNS, "read-write") != nil {
 				mode = "read-write"
@@ -346,11 +372,32 @@ func (f *strictShareeFake) serveShare(w http.ResponseWriter, path string, body [
 			continue
 		}
 		if current != nil {
+			f.removeSeen[path] = true
 			f.addNotification(user, path, address, current.uid, "invite-deleted", current.access)
-			delete(f.invites[path], address)
-			for mount, owner := range f.mounts[user] {
-				if owner == path {
-					delete(f.mounts[user], mount)
+			if f.fault != "invite-retained" {
+				delete(f.invites[path], address)
+			}
+			if f.fault == "owner-data-lost" {
+				for object := range f.objects {
+					if strings.HasPrefix(object, strings.TrimSuffix(path, "/")+"/") {
+						delete(f.objects, object)
+					}
+				}
+			}
+			if f.fault != "access-retained" {
+				for mount, owner := range f.mounts[user] {
+					if owner == path {
+						delete(f.mounts[user], mount)
+					}
+				}
+			}
+			if f.fault == "access-revoked-early" {
+				for candidate := range f.mounts {
+					for mount, owner := range f.mounts[candidate] {
+						if owner == path {
+							delete(f.mounts[candidate], mount)
+						}
+					}
 				}
 			}
 		} else if f.fault == "duplicate-unchanged" {
@@ -418,6 +465,7 @@ func (f *strictShareeFake) addReplyNotification(user, calendar, uid, action stri
 }
 
 func (f *strictShareeFake) serveReply(w http.ResponseWriter, r *http.Request, user string, body []byte) {
+	f.replyPosts++
 	root, err := strictParseXML(body)
 	if err != nil {
 		if f.fault == "invalid-status-200" {
@@ -464,6 +512,96 @@ func (f *strictShareeFake) serveReply(w http.ResponseWriter, r *http.Request, us
 	_, _ = fmt.Fprintf(w, `<CS:shared-as xmlns:CS="%s" xmlns:D="DAV:"><D:href>%s</D:href></CS:shared-as>`, csNS, mount)
 }
 
+func (f *strictShareeFake) serveObjectGet(w http.ResponseWriter, user, path string) bool {
+	if body, ok := f.objects[path]; ok && user == "alice" {
+		w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(body)
+		return true
+	}
+	for mount, owner := range f.mounts[user] {
+		prefix := strings.TrimSuffix(mount, "/") + "/"
+		if !strings.HasPrefix(path, prefix) {
+			continue
+		}
+		body, ok := f.objects[strings.TrimSuffix(owner, "/")+"/"+strings.TrimPrefix(path, prefix)]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return true
+		}
+		w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(body)
+		return true
+	}
+	for calendar := range f.calendars {
+		prefix := strings.TrimSuffix(calendar, "/") + "/"
+		if !strings.HasPrefix(path, prefix) {
+			continue
+		}
+		body, ok := f.objects[path]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return true
+		}
+		invite := f.invites[calendar][strictShareeFakeUsers[user].address]
+		if user != "alice" && (invite == nil || invite.status != "invite-accepted") {
+			w.WriteHeader(http.StatusForbidden)
+			return true
+		}
+		w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(body)
+		return true
+	}
+	return false
+}
+
+func (f *strictShareeFake) serveObjectPut(w http.ResponseWriter, user, path string, body []byte) bool {
+	for mount, owner := range f.mounts[user] {
+		prefix := strings.TrimSuffix(mount, "/") + "/"
+		if !strings.HasPrefix(path, prefix) {
+			continue
+		}
+		invite := f.invites[owner][strictShareeFakeUsers[user].address]
+		if invite == nil || invite.status != "invite-accepted" || invite.access != "read-write" {
+			w.WriteHeader(http.StatusForbidden)
+			return true
+		}
+		target := strings.TrimSuffix(owner, "/") + "/" + strings.TrimPrefix(path, prefix)
+		status := http.StatusCreated
+		if _, ok := f.objects[target]; ok {
+			status = http.StatusNoContent
+		}
+		f.objects[target] = append([]byte(nil), body...)
+		w.WriteHeader(status)
+		return true
+	}
+	for calendar := range f.calendars {
+		prefix := strings.TrimSuffix(calendar, "/") + "/"
+		if !strings.HasPrefix(path, prefix) {
+			continue
+		}
+		invite := f.invites[calendar][strictShareeFakeUsers[user].address]
+		allowed := user == "alice" || invite != nil && invite.status == "invite-accepted" && invite.access == "read-write"
+		if !allowed {
+			if f.fault == "refused-write-mutation" {
+				f.objects[path] = append([]byte(nil), body...)
+			}
+			w.WriteHeader(http.StatusForbidden)
+			return true
+		}
+		status := http.StatusCreated
+		if _, ok := f.objects[path]; ok {
+			status = http.StatusNoContent
+		}
+		f.objects[path] = append([]byte(nil), body...)
+		w.WriteHeader(status)
+		return true
+	}
+	return false
+}
+
 func (f *strictShareeFake) deleteCalendar(path string) {
 	for address, invite := range f.invites[path] {
 		user := ""
@@ -479,6 +617,13 @@ func (f *strictShareeFake) deleteCalendar(path string) {
 	}
 	delete(f.calendars, path)
 	delete(f.invites, path)
+	delete(f.everShared, path)
+	delete(f.removeSeen, path)
+	for object := range f.objects {
+		if strings.HasPrefix(object, strings.TrimSuffix(path, "/")+"/") {
+			delete(f.objects, object)
+		}
+	}
 }
 
 func (f *strictShareeFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -522,6 +667,9 @@ func (f *strictShareeFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.serveReply(w, r, user, body)
 		return
 	}
+	if r.Method == "PUT" && f.serveObjectPut(w, user, path, body) {
+		return
+	}
 	if r.Method == "GET" {
 		if notification, ok := f.notifications[user][path]; ok {
 			f.documentReads++
@@ -530,8 +678,16 @@ func (f *strictShareeFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(notification.body))
 			return
 		}
+		if f.serveObjectGet(w, user, path) {
+			return
+		}
 		if f.calendars[path] {
-			w.WriteHeader(http.StatusOK)
+			invite := f.invites[path][info.address]
+			if user != "alice" && (invite == nil || invite.status != "invite-accepted") {
+				w.WriteHeader(http.StatusForbidden)
+			} else {
+				w.WriteHeader(http.StatusOK)
+			}
 			return
 		}
 		if _, ok := f.mounts[user][path]; ok {
@@ -551,6 +707,7 @@ func (f *strictShareeFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		delete(f.notifications[user], path)
 		delete(f.mounts[user], path)
+		delete(f.objects, path)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

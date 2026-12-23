@@ -47,6 +47,7 @@ type strictShareeExpectation struct {
 	recipient *strictShareeRecipient
 	status    string
 	access    string
+	uids      map[string]bool
 }
 
 type strictShareeProfileFlow struct {
@@ -58,6 +59,7 @@ type strictShareeProfileFlow struct {
 	ownerBaseline      map[string]bool
 	ownerOwned         map[string]bool
 	recipients         []*strictShareeRecipient
+	inviteUIDs         map[string]map[string]bool
 	cleaned            bool
 }
 
@@ -267,7 +269,10 @@ func strictShareeNewNotifications(before map[string]string, after []strictSharee
 }
 
 func strictShareeMatches(notification strictShareeNotification, expectation strictShareeExpectation) bool {
-	return notification.status == expectation.status && (expectation.access == "" || notification.access == expectation.access)
+	if notification.status != expectation.status || expectation.access != "" && notification.access != expectation.access {
+		return false
+	}
+	return len(expectation.uids) == 0 || expectation.uids[notification.uid]
 }
 
 func strictShareeInstructionBody(instructions []strictShareeInstruction) []byte {
@@ -290,6 +295,7 @@ func strictShareeReadInviteState(ctx context.Context, t *harness.T, calendar str
 }
 
 func strictShareeApply(ctx context.Context, t *harness.T, flow *strictShareeProfileFlow, instructions []strictShareeInstruction, changes []strictShareeChange, unchanged []*strictShareeRecipient) error {
+	label := strictShareeOperationLabel(flow)
 	beforeNotifications := map[string]map[string]string{}
 	beforeStates := map[string]strictShareeInviteState{}
 	for _, recipient := range flow.recipients {
@@ -322,22 +328,22 @@ func strictShareeApply(ctx context.Context, t *harness.T, flow *strictShareeProf
 		switch change.kind {
 		case "add":
 			if before.found || !after.found {
-				t.Errorf("19h.5a add transition for %s was not observed", change.recipient.name)
+				t.Errorf("%s add transition for %s was not observed", label, change.recipient.name)
 				return fmt.Errorf("invalid add transition")
 			}
 			expectations = append(expectations, strictShareeExpectation{recipient: change.recipient, status: after.status, access: after.access})
 		case "modify":
 			if !before.found || !after.found || before.status == after.status && before.access == after.access {
-				t.Errorf("19h.5a modify transition for %s was not observed", change.recipient.name)
+				t.Errorf("%s modify transition for %s was not observed", label, change.recipient.name)
 				return fmt.Errorf("invalid modify transition")
 			}
 			expectations = append(expectations, strictShareeExpectation{recipient: change.recipient, status: after.status, access: after.access})
 		case "remove":
 			if !before.found || after.found {
-				t.Errorf("19h.5a remove transition for %s was not observed", change.recipient.name)
+				t.Errorf("%s remove transition for %s was not observed", label, change.recipient.name)
 				return fmt.Errorf("invalid remove transition")
 			}
-			expectations = append(expectations, strictShareeExpectation{recipient: change.recipient, status: "invite-deleted"})
+			expectations = append(expectations, strictShareeExpectation{recipient: change.recipient, status: "invite-deleted", uids: flow.inviteUIDs[change.recipient.name]})
 		}
 	}
 	for _, recipient := range unchanged {
@@ -347,7 +353,7 @@ func strictShareeApply(ctx context.Context, t *harness.T, flow *strictShareeProf
 			return err
 		}
 		if before != after {
-			t.Errorf("19h.5a unchanged profile changed %s invite state", recipient.name)
+			t.Errorf("%s unchanged profile changed %s invite state", label, recipient.name)
 			return fmt.Errorf("unchanged profile changed invite state")
 		}
 	}
@@ -384,24 +390,25 @@ func strictShareeApply(ctx context.Context, t *harness.T, flow *strictShareeProf
 				}
 			}
 			if count == 0 {
-				t.Errorf("19h.5a MUST notification missing for %s status %s access %s", recipient.name, expectation.status, expectation.access)
+				t.Errorf("%s MUST notification missing for %s status %s access %s", label, recipient.name, expectation.status, expectation.access)
 				return fmt.Errorf("missing changed-sharee notification")
 			}
 			if count > 1 {
-				t.Notef("19h.5a duplicate changed-sharee notifications for %s status %s: %d", recipient.name, expectation.status, count)
+				t.Notef("%s duplicate changed-sharee notifications for %s status %s: %d", label, recipient.name, expectation.status, count)
 			}
 		}
 		for eventIndex, event := range events {
 			if matched[eventIndex] {
 				continue
 			}
-			t.Notef("19h.5a SHOULD NOT/unmatched notification for %s status %s access %s href %s", recipient.name, event.status, event.access, event.href)
+			t.Notef("%s SHOULD NOT/unmatched notification for %s status %s access %s href %s", label, recipient.name, event.status, event.access, event.href)
 		}
 	}
 	return nil
 }
 
 func strictShareeCleanupHome(ctx context.Context, flow *strictShareeProfileFlow, recipient *strictShareeRecipient) error {
+	label := strictShareeOperationLabel(flow)
 	root, err := strictSharingPropfindRoot(ctx, recipient.cl, recipient.home, dav.PropfindBody(false, "<D:resourcetype/>", `<CS:shared-url xmlns:CS="`+csNS+`"/>`), "1")
 	if err != nil {
 		return err
@@ -439,7 +446,7 @@ func strictShareeCleanupHome(ctx context.Context, flow *strictShareeProfileFlow,
 		if strictHrefPath(resolved) != strictHrefPath(flow.ownerPath) && !strings.Contains(raw, flow.token) {
 			continue
 		}
-		if err := strictSharingDeleteVerified(ctx, recipient.cl, candidate, "19h.5a instant mount "+candidate); err != nil && first == nil {
+		if err := strictSharingDeleteVerified(ctx, recipient.cl, candidate, label+" instant mount "+candidate); err != nil && first == nil {
 			first = err
 		}
 	}
@@ -447,6 +454,7 @@ func strictShareeCleanupHome(ctx context.Context, flow *strictShareeProfileFlow,
 }
 
 func strictShareeCleanup(ctx context.Context, t *harness.T, flow *strictShareeProfileFlow) error {
+	label := strictShareeOperationLabel(flow)
 	var first error
 	record := func(err error) {
 		if err != nil && first == nil {
@@ -456,10 +464,10 @@ func strictShareeCleanup(ctx context.Context, t *harness.T, flow *strictShareePr
 	for _, recipient := range flow.recipients {
 		record(strictShareeCleanupHome(ctx, flow, recipient))
 	}
-	record(strictSharingDeleteVerified(ctx, t.Client, flow.ownerPath, "19h.5a owner calendar"))
-	record(strictSharingCleanupNotifications(ctx, t.Client, flow.ownerNotifications, flow.ownerBaseline, flow.ownerOwned, flow.token, "19h.5a owner"))
+	record(strictSharingDeleteVerified(ctx, t.Client, flow.ownerPath, label+" owner calendar"))
+	record(strictSharingCleanupNotifications(ctx, t.Client, flow.ownerNotifications, flow.ownerBaseline, flow.ownerOwned, flow.token, label+" owner"))
 	for _, recipient := range flow.recipients {
-		record(strictSharingCleanupNotifications(ctx, recipient.cl, recipient.notifications, recipient.baseline, recipient.owned, flow.token, "19h.5a "+recipient.name))
+		record(strictSharingCleanupNotifications(ctx, recipient.cl, recipient.notifications, recipient.baseline, recipient.owned, flow.token, label+" "+recipient.name))
 	}
 	if first == nil {
 		flow.cleaned = true

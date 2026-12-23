@@ -1387,6 +1387,36 @@ func registerStrictAvailability(r *harness.Runner) {
 				SkipDetail: "calendar-availability with ACL and a second user is not available",
 				Run:        strictAvailabilityInvalidUnauthorizedRun,
 			},
+			{
+				ID: "19g.10a-object-removal", Group: "strict-availability", Kind: harness.Positive,
+				Requires: []string{"calendar-availability"}, RequiresFunc: strictAvailabilityRequired,
+				SkipDetail: "calendar-availability is not advertised",
+				Run:        strictAvailabilityPrivacyObjectRun,
+			},
+			{
+				ID: "19g.10a-property-removal", Group: "strict-availability", Kind: harness.Positive,
+				Requires: []string{"calendar-availability", "calendar-auto-schedule"}, RequiresFunc: strictAvailabilityPropertyRequired,
+				SkipDetail: "calendar-availability with calendar-auto-schedule and a scheduling Inbox is not advertised",
+				Run:        strictAvailabilityPrivacyPropertyRun,
+			},
+			{
+				ID: "19g.10a-report-privacy", Group: "strict-availability", Kind: harness.Negative,
+				Requires: []string{"calendar-availability"}, RequiresFunc: strictAvailabilityRequired,
+				SkipDetail: "calendar-availability is not advertised",
+				Run:        strictAvailabilityPrivacyReportRun,
+			},
+			{
+				ID: "19g.10a-itip-privacy", Group: "strict-availability", Kind: harness.Negative,
+				Requires: []string{"calendar-availability", "calendar-auto-schedule"}, RequiresFunc: strictAvailabilityOverlayITIPRequired,
+				SkipDetail: "second-user iTIP free-busy is not available",
+				Run:        strictAvailabilityPrivacyITIPRun,
+			},
+			{
+				ID: "19g.10a-inbox-privacy", Group: "strict-availability", Kind: harness.Negative,
+				Requires: []string{"calendar-availability", "calendar-auto-schedule"}, RequiresFunc: strictAvailabilityOverlayITIPRequired,
+				SkipDetail: "second-user iTIP free-busy is not available",
+				Run:        strictAvailabilityPrivacyInboxRun,
+			},
 		},
 	})
 }

@@ -450,10 +450,19 @@ func (f *strictAvailabilityOverlayFake) ServeHTTP(w http.ResponseWriter, r *http
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
+		_, exists := f.objects[path]
+		if f.fault == "removal-refused" && exists {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		if f.fault == "storage-mutation" && strings.HasSuffix(path, "/event-busy.ics") {
 			body = []byte(strings.Replace(string(body), "DTEND:20260202T140000Z", "DTEND:20260202T130000Z", 1))
 		}
 		f.objects[path] = append([]byte(nil), body...)
+		if exists {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
 		w.WriteHeader(http.StatusCreated)
 	case "GET":
 		if body, ok := f.objects[path]; ok {
@@ -533,6 +542,10 @@ func (f *strictAvailabilityOverlayFake) serveProppatch(w http.ResponseWriter, pa
 	}
 	f.patchCount++
 	property := `<C:calendar-availability xmlns:C="urn:ietf:params:xml:ns:caldav"/>`
+	if f.fault == "property-removal-refused" && f.patchCount == 2 {
+		strictAvailabilityFakeMultistatus(w, path+"/", property, 403, "")
+		return
+	}
 	if f.fault == "property-protected" || f.fault == "restore-failure" && f.patchCount > 1 {
 		precondition := ""
 		if f.fault == "property-protected" {
@@ -585,9 +598,36 @@ func (f *strictAvailabilityOverlayFake) serveReport(w http.ResponseWriter, path,
 	if f.fault == "ignore-report" {
 		periods = nil
 	}
+	reply := strictAvailabilityFakeFreeBusy(start.Format("20060102T150405Z"), end.Format("20060102T150405Z"), periods, "")
+	text := string(reply)
+	if f.fault == "privacy-leak-report" {
+		text = strings.Replace(text, "END:VFREEBUSY", "SUMMARY:Private generated summary\r\nEND:VFREEBUSY", 1)
+	}
+	if f.fault == "privacy-copy-uid-report" {
+		if uid := strictAvailabilityOverlayFakeSourceUID(f.objects); uid != "" {
+			text = strings.Replace(text, "UID:availability-freebusy@caldavtest.local", "UID:"+uid, 1)
+		}
+	}
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(strictAvailabilityFakeFreeBusy(start.Format("20060102T150405Z"), end.Format("20060102T150405Z"), periods, ""))
+	_, _ = w.Write([]byte(text))
+}
+
+func strictAvailabilityOverlayFakeSourceUID(objects map[string][]byte) string {
+	for path, body := range objects {
+		if !strings.HasSuffix(path, "/availability.ics") {
+			continue
+		}
+		root, err := strictAvailabilityParseComponent(body)
+		if err != nil || len(root.children) != 1 {
+			continue
+		}
+		values := strictAvailabilityProperties(root.children[0], "UID")
+		if len(values) == 1 {
+			return strings.TrimSpace(values[0].value)
+		}
+	}
+	return ""
 }
 
 func strictAvailabilityOverlayFakeValue(body []byte, name string) string {
@@ -645,8 +685,17 @@ func (f *strictAvailabilityOverlayFake) servePost(w http.ResponseWriter, path, u
 	}
 	reply := strictAvailabilityFakeFreeBusy(startValue, endValue, periods, "REPLY")
 	text := string(reply)
-	text = strings.Replace(text, "UID:availability-freebusy@caldavtest.local", "UID:"+uid, 1)
+	replyUID := uid
+	if f.fault == "privacy-copy-uid-itip" {
+		if sourceUID := strictAvailabilityOverlayFakeSourceUID(f.objects); sourceUID != "" {
+			replyUID = sourceUID
+		}
+	}
+	text = strings.Replace(text, "UID:availability-freebusy@caldavtest.local", "UID:"+replyUID, 1)
 	text = strings.Replace(text, "END:VFREEBUSY", "ORGANIZER:"+organizer+"\r\nATTENDEE:"+recipient+"\r\nEND:VFREEBUSY", 1)
+	if f.fault == "privacy-leak-itip" {
+		text = strings.Replace(text, "END:VFREEBUSY", "DESCRIPTION:Private generated description\r\nEND:VFREEBUSY", 1)
+	}
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = fmt.Fprintf(w, `<C:schedule-response xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><C:response><C:recipient><D:href>%s</D:href></C:recipient><C:request-status>2.0;Success</C:request-status><C:calendar-data>%s</C:calendar-data></C:response></C:schedule-response>`, xmlEsc(recipient), xmlEsc(text))

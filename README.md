@@ -9,7 +9,7 @@ servers, written in Go. The suite needs only a running server and valid credenti
 it never touches server internals, and it creates and cleans up all of its own test
 data, so runs are repeatable and non-destructive.
 
-**Status:** 537 test cases in `internal/groups/` are listed with their case IDs in
+**Status:** 542 test cases in `internal/groups/` are listed with their case IDs in
 [docs/FEATURES.md](docs/FEATURES.md). A strict feature audit found missing and
 overly permissive coverage across the listed specifications; [roadmap section 19](docs/ROADMAP.md#19-strict-compliance-audit-backlog)
 now tracks the new tests and the existing cases that must be tightened. A green

@@ -9,7 +9,7 @@ servers, written in Go. The suite needs only a running server and valid credenti
 it never touches server internals, and it creates and cleans up all of its own test
 data, so runs are repeatable and non-destructive.
 
-**Status:** 547 test cases in `internal/groups/` are listed with their case IDs in
+**Status:** 548 test cases in `internal/groups/` are listed with their case IDs in
 [docs/FEATURES.md](docs/FEATURES.md). A strict feature audit found missing and
 overly permissive coverage across the listed specifications; [roadmap section 19](docs/ROADMAP.md#19-strict-compliance-audit-backlog)
 now tracks the new tests and the existing cases that must be tightened. A green
@@ -133,6 +133,7 @@ All flags have env equivalents (`CALDAVTEST_SERVER`, `CALDAVTEST_USER`,
 | `-pass-stdin` | `false` | Read the password from the first line of stdin |
 | `-netrc` | `~/.netrc` if present | netrc file with `machine`/`login`/`password` entries |
 | `-user2` / `-pass2` | — | Optional second account for multi-user ACL/proxy tests |
+| `-user3` / `-pass3` | — | Optional third account for multi-sharee notification tests |
 | `-auth` | `auto` | `auto`, `basic`, or `digest` (RFC 7616) |
 | `-insecure` | `false` | Skip TLS verification (lab servers only) |
 | `-req-timeout` | `30s` | Per-request timeout |

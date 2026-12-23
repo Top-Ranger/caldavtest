@@ -50,6 +50,7 @@ type Case struct {
 type T struct {
 	Client   *client.Client
 	Client2  *client.Client
+	Client3  *client.Client
 	Feats    *discovery.Features
 	Fixtures *fixtures.Run
 	failures []string
@@ -246,6 +247,7 @@ func (r *Results) HasFailures() bool {
 type Options struct {
 	Client          *client.Client
 	Client2         *client.Client
+	Client3         *client.Client
 	Features        *discovery.Features
 	Parallel        int
 	Timeout         time.Duration
@@ -364,7 +366,7 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 		}
 		res.Duration = time.Since(start)
 	}()
-	t := &T{Client: r.opts.Client, Client2: r.opts.Client2, Feats: r.opts.Features}
+	t := &T{Client: r.opts.Client, Client2: r.opts.Client2, Client3: r.opts.Client3, Feats: r.opts.Features}
 	defer func() {
 		if len(t.notes) == 0 {
 			return

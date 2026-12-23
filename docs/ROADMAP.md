@@ -186,7 +186,8 @@ Apple "CalDAV Sharing and Publishing" notes (September 2012,
 (2016, `DAV:` namespace). Cases here assert only that draft-defined surface;
 server-specific extras (public links, per-object permissions, admin access
 levels) are out of scope. Sharee-side cases need a second account
-(`-user2`/`-pass2`); without one they report `SKIP`.
+(`-user2`/`-pass2`); without one they report `SKIP`. Cases requiring multiple
+sharees also need a distinct third account (`-user3`/`-pass3`).
 
 ### 18a. CalendarServer sharing (`calendarserver-sharing`) — CS: namespace
 | # | Type | Test | Expected |
@@ -365,7 +366,6 @@ kept separate from client parser and selection vectors.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19h.5a | P | Apple sharing §5.3.2: notifications for changed and unchanged sharees | Every added, modified, or removed sharee whose status changes receives the corresponding invite-notification, including every affected sharee in a multi-instruction request. Notifications to sharees whose status is unchanged are **SHOULD NOT**, so report duplicates or unchanged-state notices separately from MUST-level missing notifications |
 | 19h.6 | N | Apple sharing §5.3.2/§5.4.1: malformed share/remove/reply requests and unknown invite identifiers | Record the actual status because the draft assigns no universal 400/403; invalid requests create no unauthorized invite, mount, access, or notification, but multi-sharee atomicity is unspecified, so do not assert rollback of unrelated valid instructions; record the prose/DTD contradiction over an empty set/remove list |
 | 19h.7 | P | Apple sharing §5.3.1/§5.3.2: owner unsharing and notification matrix | Sharee mount deletion, owner-data preservation, and literal status recording are implemented in 18.11. Still verify that removing every sharee with CS:remove sends invite-deleted, revokes access, and removes `shared-owner` |
 | 19h.8 | P | Apple sharing §5.5.3/§7: per-user WebDAV properties on read-only and read-write shares | The draft explicitly MUST treat displayname, calendar-description, schedule-calendar-transp, and calendar-color as per-user and writable even by a read-only sharee, with each value accessible only to its creator. The same section also MUST NOT treat live properties as per-user, conflicting with those named live properties; record that specification blocker and implemented profile rather than claiming both rules can be enforced simultaneously. Other live properties MUST NOT be made per-user |

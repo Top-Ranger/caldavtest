@@ -54,6 +54,7 @@ type Features struct {
 	SupportsXCard          bool
 	HasWebUI               bool
 	HasSecondUser          bool
+	HasThirdUser           bool
 	ServiceDomain          string
 	HasRealDNS             bool
 	HasTLS                 bool

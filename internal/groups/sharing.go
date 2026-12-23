@@ -34,6 +34,9 @@ func davShareRequired(f *discovery.Features) bool {
 
 // twoUsersCS requires the CS sharing token plus a working second account.
 func twoUsersCS(f *discovery.Features) bool { return csShareRequired(f) && f.HasSecondUser }
+func threeUsersCS(f *discovery.Features) bool {
+	return twoUsersCS(f) && f.HasThirdUser
+}
 
 // twoUsersDAV requires the resource-sharing token plus a second account.
 func twoUsersDAV(f *discovery.Features) bool { return davShareRequired(f) && f.HasSecondUser }
@@ -1341,6 +1344,11 @@ func registerSharing(r *harness.Runner) {
 				ID: "19h.4b-copy-move-property-matrix", Group: "sharing-cs", Kind: harness.Positive,
 				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
 				Run: strictSharingTransferRun,
+			},
+			{
+				ID: "19h.5a-sharee-notification-matrix", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return threeUsersCS(f) && calRequired(f) },
+				Run: strictShareeNotificationsRun,
 			},
 		},
 	})

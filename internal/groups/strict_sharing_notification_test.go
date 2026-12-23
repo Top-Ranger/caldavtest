@@ -12,7 +12,7 @@ import (
 	"caldavtest/internal/harness"
 )
 
-func runStrictSharingNotificationCase(t *testing.T, fake *strictSharingNotificationFake) harness.Result {
+func runStrictSharingCase(t *testing.T, fake *strictSharingNotificationFake, id string) harness.Result {
 	t.Helper()
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
@@ -30,11 +30,16 @@ func runStrictSharingNotificationCase(t *testing.T, fake *strictSharingNotificat
 	}
 	runner := harness.New(harness.Options{Client: cl, Client2: cl2, Features: features, Seed: 73, FixturePrefixes: []string{"/calendars/alice/"}})
 	registerSharing(runner)
-	results := runner.RunSelected(context.Background(), []string{"19h.2-notification-type-agreement"}).Snapshot()
+	results := runner.RunSelected(context.Background(), []string{id}).Snapshot()
 	if len(results) != 1 {
 		t.Fatalf("got %d results, want 1", len(results))
 	}
 	return results[0]
+}
+
+func runStrictSharingNotificationCase(t *testing.T, fake *strictSharingNotificationFake) harness.Result {
+	t.Helper()
+	return runStrictSharingCase(t, fake, "19h.2-notification-type-agreement")
 }
 
 func strictSharingReferenceInvite(status string) (string, *strictXMLNode) {

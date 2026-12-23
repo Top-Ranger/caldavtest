@@ -26,6 +26,7 @@ type strictSharingNotificationFake struct {
 	mu             sync.Mutex
 	fault          string
 	calendars      map[string]bool
+	collections    map[string]bool
 	mounts         map[string]bool
 	invites        map[string]*strictSharingFakeInvite
 	notifications  map[string]strictSharingFakeNotification
@@ -34,11 +35,15 @@ type strictSharingNotificationFake struct {
 	sharePosts     int
 	replyPosts     int
 	documentReads  int
+	putRequests    int
+	mkcolRequests  int
+	patchRequests  int
 	unrelatedAdded bool
 }
 
 type strictSharingNotificationSnapshot struct {
 	calendars     int
+	collections   int
 	mounts        int
 	invites       int
 	notifications int
@@ -46,6 +51,9 @@ type strictSharingNotificationSnapshot struct {
 	sharePosts    int
 	replyPosts    int
 	documentReads int
+	putRequests   int
+	mkcolRequests int
+	patchRequests int
 }
 
 func strictSharingFakeProperty(user, body string) string {
@@ -79,7 +87,7 @@ func strictSharingFakeExistingNotification(user string) strictSharingFakeNotific
 
 func newStrictSharingNotificationFake(fault string) *strictSharingNotificationFake {
 	fake := &strictSharingNotificationFake{
-		fault: fault, calendars: map[string]bool{}, mounts: map[string]bool{}, invites: map[string]*strictSharingFakeInvite{},
+		fault: fault, calendars: map[string]bool{}, collections: map[string]bool{}, mounts: map[string]bool{}, invites: map[string]*strictSharingFakeInvite{},
 		notifications: map[string]strictSharingFakeNotification{
 			"/notifications/alice/existing.xml": strictSharingFakeExistingNotification("alice"),
 			"/notifications/bob/existing.xml":   strictSharingFakeExistingNotification("bob"),
@@ -92,8 +100,9 @@ func (f *strictSharingNotificationFake) snapshot() strictSharingNotificationSnap
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return strictSharingNotificationSnapshot{
-		calendars: len(f.calendars), mounts: len(f.mounts), invites: len(f.invites), notifications: len(f.notifications),
+		calendars: len(f.calendars), collections: len(f.collections), mounts: len(f.mounts), invites: len(f.invites), notifications: len(f.notifications),
 		created: f.created, sharePosts: f.sharePosts, replyPosts: f.replyPosts, documentReads: f.documentReads,
+		putRequests: f.putRequests, mkcolRequests: f.mkcolRequests, patchRequests: f.patchRequests,
 	}
 }
 
@@ -176,12 +185,20 @@ func (f *strictSharingNotificationFake) serveNotifications(w http.ResponseWriter
 			hrefs = append(hrefs, href)
 		}
 	}
+	for href := range f.collections {
+		if strings.HasPrefix(href, prefix) {
+			hrefs = append(hrefs, href)
+		}
+	}
 	sort.Strings(hrefs)
 	var body strings.Builder
 	body.WriteString(`<D:multistatus xmlns:D="DAV:">`)
 	for _, href := range hrefs {
-		notification := f.notifications[href]
-		_, _ = fmt.Fprintf(&body, `<D:response><D:href>%s</D:href><D:propstat><D:prop>%s</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`, xmlEsc(href), notification.property)
+		if notification, ok := f.notifications[href]; ok {
+			_, _ = fmt.Fprintf(&body, `<D:response><D:href>%s</D:href><D:propstat><D:prop>%s</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`, xmlEsc(href), notification.property)
+		} else {
+			_, _ = fmt.Fprintf(&body, `<D:response><D:href>%s</D:href><D:propstat><D:prop><CS:notificationtype xmlns:CS="%s"/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response>`, xmlEsc(href), csNS)
+		}
 	}
 	body.WriteString(`</D:multistatus>`)
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
@@ -288,6 +305,94 @@ func (f *strictSharingNotificationFake) serveReply(w http.ResponseWriter, body [
 	_, _ = fmt.Fprintf(w, `<CS:shared-as xmlns:CS="%s" xmlns:D="DAV:"><D:href>%s</D:href></CS:shared-as>`, csNS, mount)
 }
 
+func strictSharingFakePatch(w http.ResponseWriter, path, property string, code int) {
+	status := "HTTP/1.1 403 Forbidden"
+	if code == 200 {
+		status = "HTTP/1.1 200 OK"
+	}
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(http.StatusMultiStatus)
+	_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:"><D:response><D:href>%s</D:href><D:propstat><D:prop>%s</D:prop><D:status>%s</D:status></D:propstat></D:response></D:multistatus>`, xmlEsc(path), property, status)
+}
+
+func (f *strictSharingNotificationFake) serveResourcePropfind(w http.ResponseWriter, path string, body []byte) {
+	if f.collections[path] {
+		if strings.Contains(string(body), "notificationtype") {
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(http.StatusMultiStatus)
+			_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:"><D:response><D:href>%s</D:href><D:propstat><D:prop><CS:notificationtype xmlns:CS="%s"/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response></D:multistatus>`, xmlEsc(path), csNS)
+			return
+		}
+		strictSharingFakeMultistatus(w, path, `<D:resourcetype><D:collection/></D:resourcetype>`)
+		return
+	}
+	notification := f.notifications[path]
+	property := `<D:resourcetype/>`
+	if strings.Contains(string(body), "allprop") {
+		property = `<D:displayname>notification</D:displayname>`
+		if f.fault == "allprop-includes" {
+			property += notification.property
+		}
+	} else if strings.Contains(string(body), "notificationtype") {
+		property = notification.property
+	}
+	strictSharingFakeMultistatus(w, path, property)
+}
+
+func (f *strictSharingNotificationFake) servePutNotification(w http.ResponseWriter, path string, body []byte) {
+	f.putRequests++
+	if f.fault == "put-accept" || f.fault == "put-mutation" {
+		f.notifications[path] = strictSharingFakeNotification{body: string(body), property: `<CS:notificationtype xmlns:CS="` + csNS + `"><CS:systemstatus type="low"/></CS:notificationtype>`}
+	}
+	if f.fault == "put-accept" {
+		w.WriteHeader(http.StatusCreated)
+		return
+	}
+	w.WriteHeader(http.StatusForbidden)
+}
+
+func (f *strictSharingNotificationFake) serveMkcolNotification(w http.ResponseWriter, path string) {
+	f.mkcolRequests++
+	if f.fault == "mkcol-accept" || f.fault == "mkcol-mutation" {
+		f.collections[path] = true
+	}
+	if f.fault == "mkcol-accept" {
+		w.WriteHeader(http.StatusCreated)
+		return
+	}
+	w.WriteHeader(http.StatusForbidden)
+}
+
+func (f *strictSharingNotificationFake) servePatchNotification(w http.ResponseWriter, path string) {
+	f.patchRequests++
+	notification, ok := f.notifications[path]
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if f.fault == "proppatch-ok" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if f.fault == "proppatch-high-level" {
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`<D:error xmlns:D="DAV:"><D:cannot-modify-protected-property/></D:error>`))
+		return
+	}
+	property := `<CS:notificationtype xmlns:CS="` + csNS + `"/>`
+	code := 403
+	if f.fault == "proppatch-accept" {
+		code = 200
+	}
+	if f.fault == "proppatch-accept" || f.fault == "proppatch-mutation" {
+		notification.property = `<CS:notificationtype xmlns:CS="` + csNS + `"><CS:invite-reply/></CS:notificationtype>`
+		f.notifications[path] = notification
+		property = notification.property
+	}
+	strictSharingFakePatch(w, path, property, code)
+}
+
 func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -299,7 +404,31 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 		return
 	}
 	if r.Method == "PROPFIND" && strings.HasPrefix(path, "/notifications/") {
-		f.serveNotifications(w, user)
+		if path == "/notifications/"+user+"/" || path == "/notifications/"+user {
+			f.serveNotifications(w, user)
+			return
+		}
+		if _, ok := f.notifications[path]; ok {
+			f.serveResourcePropfind(w, path, body)
+			return
+		}
+		if f.collections[path] {
+			f.serveResourcePropfind(w, path, body)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if r.Method == "PUT" && strings.HasPrefix(path, "/notifications/") {
+		f.servePutNotification(w, path, body)
+		return
+	}
+	if r.Method == "MKCOL" && strings.HasPrefix(path, "/notifications/") {
+		f.serveMkcolNotification(w, path)
+		return
+	}
+	if r.Method == "PROPPATCH" && strings.HasPrefix(path, "/notifications/") {
+		f.servePatchNotification(w, path)
 		return
 	}
 	if r.Method == "MKCALENDAR" {
@@ -344,7 +473,7 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 			_, _ = w.Write([]byte(notification.body))
 			return
 		}
-		if f.calendars[path] || f.mounts[path] {
+		if f.calendars[path] || f.collections[path] || f.mounts[path] {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -363,6 +492,7 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 			delete(f.invites, path)
 		}
 		delete(f.calendars, path)
+		delete(f.collections, path)
 		delete(f.mounts, path)
 		delete(f.notifications, path)
 		w.WriteHeader(http.StatusNoContent)

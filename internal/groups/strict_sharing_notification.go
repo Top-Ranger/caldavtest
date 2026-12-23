@@ -47,6 +47,7 @@ type strictSharingNotificationFlow struct {
 	shareeSeen     map[string]string
 	ownerOwned     map[string]bool
 	shareeOwned    map[string]bool
+	attempted      []string
 	mount          string
 	cleaned        bool
 }
@@ -598,6 +599,17 @@ func strictSharingFlowCleanup(ctx context.Context, t *harness.T, flow *strictSha
 			first = err
 		}
 	}
+	remainingAttempts := flow.attempted[:0]
+	for _, path := range flow.attempted {
+		if err := strictNotificationAbsent(ctx, t.Client2, path); err == nil {
+			continue
+		}
+		if err := strictSharingDeleteVerified(ctx, t.Client2, path, "19h.3 attempted notification creation"); err != nil {
+			record(err)
+			remainingAttempts = append(remainingAttempts, path)
+		}
+	}
+	flow.attempted = remainingAttempts
 	if flow.mount != "" {
 		mount, err := strictSharingResolvePath(t.Client2, flow.env.home, flow.mount)
 		if err == nil {

@@ -121,4 +121,5 @@ func Register(r *harness.Runner) {
 	registerStrictOrderingCapabilities(r)
 	registerStrictOrderingInvalid(r)
 	registerStrictRedirectRefs(r)
+	registerStrictAvailability(r)
 }

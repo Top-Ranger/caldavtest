@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -34,6 +35,9 @@ type strictSharingNotificationFake struct {
 	notifications     map[string]strictSharingFakeNotification
 	propertyOverrides map[string]string
 	notificationURLs  map[string]string
+	principalCopies   map[string]string
+	deadProperties    map[string]bool
+	deadControls      map[string]string
 	counter           int
 	created           int
 	sharePosts        int
@@ -42,6 +46,8 @@ type strictSharingNotificationFake struct {
 	putRequests       int
 	mkcolRequests     int
 	patchRequests     int
+	copyRequests      int
+	moveRequests      int
 	unrelatedAdded    bool
 }
 
@@ -61,6 +67,11 @@ type strictSharingNotificationSnapshot struct {
 	mkcolRequests        int
 	patchRequests        int
 	propertyOverrides    int
+	principalCopies      int
+	deadProperties       int
+	deadControls         int
+	copyRequests         int
+	moveRequests         int
 	notificationURLAlice string
 	notificationURLBob   string
 }
@@ -98,6 +109,7 @@ func newStrictSharingNotificationFake(fault string) *strictSharingNotificationFa
 	fake := &strictSharingNotificationFake{
 		fault: fault, calendars: map[string]bool{}, collections: map[string]bool{}, sharedOwners: map[string]bool{}, mounts: map[string]bool{}, mountOwners: map[string]string{}, invites: map[string]*strictSharingFakeInvite{},
 		propertyOverrides: map[string]string{}, notificationURLs: map[string]string{"alice": "/notifications/alice/", "bob": "/notifications/bob/"},
+		principalCopies: map[string]string{}, deadProperties: map[string]bool{}, deadControls: map[string]string{},
 		notifications: map[string]strictSharingFakeNotification{
 			"/notifications/alice/existing.xml": strictSharingFakeExistingNotification("alice"),
 			"/notifications/bob/existing.xml":   strictSharingFakeExistingNotification("bob"),
@@ -117,7 +129,8 @@ func (f *strictSharingNotificationFake) snapshot() strictSharingNotificationSnap
 		calendars: len(f.calendars), collections: len(f.collections), sharedOwners: len(f.sharedOwners), mounts: len(f.mounts), mountOwners: len(f.mountOwners), invites: len(f.invites), notifications: len(f.notifications),
 		created: f.created, sharePosts: f.sharePosts, replyPosts: f.replyPosts, documentReads: f.documentReads,
 		putRequests: f.putRequests, mkcolRequests: f.mkcolRequests, patchRequests: f.patchRequests,
-		propertyOverrides: len(f.propertyOverrides), notificationURLAlice: f.notificationURLs["alice"], notificationURLBob: f.notificationURLs["bob"],
+		propertyOverrides: len(f.propertyOverrides), principalCopies: len(f.principalCopies), deadProperties: len(f.deadProperties), deadControls: len(f.deadControls),
+		copyRequests: f.copyRequests, moveRequests: f.moveRequests, notificationURLAlice: f.notificationURLs["alice"], notificationURLBob: f.notificationURLs["bob"],
 	}
 }
 
@@ -182,15 +195,33 @@ func strictSharingFakeUser(r *http.Request) string {
 	return "alice"
 }
 
-func (f *strictSharingNotificationFake) notificationURLProperty(user string) string {
-	href := f.notificationURLs[user]
+func strictSharingFakeNotificationURLHref(href string) string {
 	if href == "" {
 		return ""
 	}
 	return `<CS:notification-URL xmlns:CS="` + csNS + `" xmlns:D="DAV:"><D:href>` + xmlEsc(href) + `</D:href></CS:notification-URL>`
 }
 
+func (f *strictSharingNotificationFake) notificationURLProperty(user string) string {
+	return strictSharingFakeNotificationURLHref(f.notificationURLs[user])
+}
+
 func (f *strictSharingNotificationFake) servePrincipal(w http.ResponseWriter, r *http.Request, user string, body []byte) {
+	path := r.URL.Path
+	if href, ok := f.principalCopies[path]; ok {
+		property := strictSharingFakeNotificationURLHref(href)
+		if strings.Contains(string(body), "allprop") {
+			property = `<D:displayname>principal copy</D:displayname>`
+		}
+		if strings.Contains(string(body), "notification-URL") && property == "" {
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(http.StatusMultiStatus)
+			_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:"><D:response><D:href>%s</D:href><D:propstat><D:prop><CS:notification-URL xmlns:CS="%s"/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response></D:multistatus>`, xmlEsc(path), csNS)
+			return
+		}
+		strictSharingFakeMultistatus(w, path, property)
+		return
+	}
 	if strings.Contains(string(body), "allprop") {
 		property := `<D:displayname>principal</D:displayname>`
 		if f.fault == "principal-allprop-includes" || f.fault == "allprop-protection-includes" {
@@ -484,6 +515,15 @@ func (f *strictSharingNotificationFake) servePatchCalendarResource(w http.Respon
 	if strictSharingFakeHighLevelPatch(w, f.fault) {
 		return
 	}
+	if f.deadProperties[path+"|"+local] {
+		value := ""
+		if set {
+			value = strictSharingFakeMutatedProperty(local)
+		}
+		f.propertyOverrides[path+"|"+local] = value
+		strictSharingFakePatch(w, path, strictSharingFakeEmptyProperty(local), 200)
+		return
+	}
 	action := f.patchAction(path, local)
 	code := 403
 	if action == "patch-accept" {
@@ -509,8 +549,29 @@ func (f *strictSharingNotificationFake) servePatchPrincipal(w http.ResponseWrite
 	if strictSharingFakeHighLevelPatch(w, f.fault) {
 		return
 	}
+	urls := f.notificationURLs
+	key := user
+	if _, ok := f.principalCopies[path]; ok {
+		urls = f.principalCopies
+		key = path
+	}
+	if f.deadProperties[path+"|"+local] {
+		if set {
+			if href == "" {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			urls[key] = href
+		} else if _, ok := f.principalCopies[path]; ok {
+			f.principalCopies[path] = ""
+		} else {
+			delete(urls, key)
+		}
+		strictSharingFakePatch(w, path, strictSharingFakeEmptyProperty(local), 200)
+		return
+	}
 	action := f.patchAction(path, local)
-	writable := f.fault == "notification-url-writable"
+	writable := f.fault == "notification-url-writable" || f.fault == "copy-source-mutates-principal-notification-URL"
 	code := 403
 	if action == "patch-accept" || writable {
 		code = 200
@@ -521,9 +582,11 @@ func (f *strictSharingNotificationFake) servePatchPrincipal(w http.ResponseWrite
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
-			f.notificationURLs[user] = href
+			urls[key] = href
+		} else if _, ok := f.principalCopies[path]; ok {
+			f.principalCopies[path] = ""
 		} else {
-			delete(f.notificationURLs, user)
+			delete(urls, key)
 		}
 	}
 	strictSharingFakePatch(w, path, strictSharingFakeEmptyProperty(local), code)
@@ -540,6 +603,15 @@ func (f *strictSharingNotificationFake) servePatchNotification(w http.ResponseWr
 		return
 	}
 	local, set, _ := strictSharingFakePatchRequest(body)
+	if f.deadProperties[path+"|"+local] {
+		notification.property = ""
+		if set {
+			notification.property = strictSharingFakeMutatedProperty(local)
+		}
+		f.notifications[path] = notification
+		strictSharingFakePatch(w, path, strictSharingFakeEmptyProperty(local), 200)
+		return
+	}
 	action := f.patchAction(path, local)
 	if action != "" {
 		code := 403
@@ -567,6 +639,215 @@ func (f *strictSharingNotificationFake) servePatchNotification(w http.ResponseWr
 		property = notification.property
 	}
 	strictSharingFakePatch(w, path, property, code)
+}
+
+func strictSharingFakeTransferDestination(r *http.Request) (string, bool) {
+	destination, err := url.Parse(strings.TrimSpace(r.Header.Get("Destination")))
+	if err != nil || !destination.IsAbs() || destination.Host == "" || destination.Scheme != "http" && destination.Scheme != "https" || destination.Host != r.Host || destination.User != nil || destination.RawQuery != "" || destination.Fragment != "" {
+		return "", false
+	}
+	path := destination.EscapedPath()
+	if path == "" {
+		path = "/"
+	}
+	return path, true
+}
+
+func (f *strictSharingNotificationFake) transferExists(path string) bool {
+	if f.calendars[path] || f.collections[path] || f.mounts[path] {
+		return true
+	}
+	if _, ok := f.notifications[path]; ok {
+		return true
+	}
+	_, ok := f.principalCopies[path]
+	return ok
+}
+
+func (f *strictSharingNotificationFake) transferKind(path, user string) string {
+	switch {
+	case f.calendars[path]:
+		return "owner"
+	case f.mounts[path]:
+		return "mount"
+	case f.notifications[path] != (strictSharingFakeNotification{}):
+		return "notification"
+	case path == "/principals/"+user || path == "/principals/"+user+"/":
+		return "principal"
+	default:
+		if _, ok := f.principalCopies[path]; ok {
+			return "principal"
+		}
+	}
+	return ""
+}
+
+func (f *strictSharingNotificationFake) transferRefused(method, kind string) bool {
+	name := strings.ToLower(method)
+	if f.fault == "transfer-refused" || f.fault == name+"-refused" || f.fault == name+"-refused-"+kind {
+		return true
+	}
+	if f.fault == "copy-refused-required" && method == "COPY" && kind != "principal" {
+		return true
+	}
+	if f.fault == "copy-refused-mutation-owner" && method == "COPY" && kind == "owner" {
+		return true
+	}
+	return f.fault == "principal-copy-refused" && method == "COPY" && kind == "principal"
+}
+
+func (f *strictSharingNotificationFake) transferDrop(method, kind, local string) bool {
+	prefix := strings.ToLower(method) + "-drop-"
+	if !strings.HasPrefix(f.fault, prefix) {
+		return false
+	}
+	target := strings.TrimPrefix(f.fault, prefix)
+	return target == kind+"-"+local || target == local
+}
+
+func (f *strictSharingNotificationFake) transferDead(method, kind, local string) bool {
+	if f.fault == "dead-principal-notification-URL" && kind == "principal" && local == "notification-URL" {
+		return true
+	}
+	prefix := strings.ToLower(method) + "-dead-"
+	if !strings.HasPrefix(f.fault, prefix) {
+		return false
+	}
+	target := strings.TrimPrefix(f.fault, prefix)
+	return target == kind+"-"+local || target == local
+}
+
+func (f *strictSharingNotificationFake) transferSourceMutation(kind, local string) bool {
+	return f.fault == "copy-source-mutates-"+kind+"-"+local
+}
+
+func (f *strictSharingNotificationFake) deleteTransferState(path, kind string) {
+	delete(f.deadControls, path)
+	switch kind {
+	case "owner":
+		delete(f.calendars, path)
+		delete(f.sharedOwners, path)
+		delete(f.invites, path)
+	case "mount":
+		delete(f.mounts, path)
+		delete(f.mountOwners, path)
+	case "notification":
+		delete(f.notifications, path)
+	case "principal":
+		delete(f.principalCopies, path)
+	}
+	for key := range f.propertyOverrides {
+		if strings.HasPrefix(key, path+"|") {
+			delete(f.propertyOverrides, key)
+		}
+	}
+	for key := range f.deadProperties {
+		if strings.HasPrefix(key, path+"|") {
+			delete(f.deadProperties, key)
+		}
+	}
+}
+
+func (f *strictSharingNotificationFake) cloneTransfer(method, source, destination, kind, user string) {
+	locals := []string{}
+	switch kind {
+	case "owner":
+		f.calendars[destination] = true
+		if f.sharedOwners[source] {
+			f.sharedOwners[destination] = true
+		}
+		locals = []string{"invite", "allowed-sharing-modes"}
+		for _, local := range locals {
+			body := `<CS:` + local + ` xmlns:CS="` + csNS + `"/>`
+			f.propertyOverrides[destination+"|"+local] = f.ownerCalendarProperty(source, body)
+		}
+	case "mount":
+		f.mounts[destination] = true
+		f.mountOwners[destination] = f.mountOwners[source]
+		locals = []string{"invite", "allowed-sharing-modes", "shared-url"}
+		for _, local := range locals {
+			if value, ok := f.propertyOverrides[source+"|"+local]; ok {
+				f.propertyOverrides[destination+"|"+local] = value
+			}
+		}
+	case "notification":
+		f.notifications[destination] = f.notifications[source]
+		locals = []string{"notificationtype"}
+	case "principal":
+		href := f.notificationURLs[user]
+		if value, ok := f.principalCopies[source]; ok {
+			href = value
+		}
+		f.principalCopies[destination] = href
+		locals = []string{"notification-URL"}
+	}
+	for _, local := range locals {
+		if f.transferDrop(method, kind, local) {
+			switch kind {
+			case "owner", "mount":
+				f.propertyOverrides[destination+"|"+local] = ""
+			case "notification":
+				notification := f.notifications[destination]
+				notification.property = ""
+				f.notifications[destination] = notification
+			case "principal":
+				f.principalCopies[destination] = ""
+			}
+		}
+		if f.transferDead(method, kind, local) {
+			f.deadProperties[destination+"|"+local] = true
+		}
+		if method == "COPY" && f.transferSourceMutation(kind, local) {
+			switch kind {
+			case "owner", "mount":
+				f.propertyOverrides[source+"|"+local] = strictSharingFakeMutatedProperty(local)
+			case "notification":
+				notification := f.notifications[source]
+				notification.property = strictSharingFakeMutatedProperty(local)
+				f.notifications[source] = notification
+			case "principal":
+				f.notificationURLs[user] = "/notifications/" + user + "/mutated/"
+			}
+		}
+	}
+}
+
+func (f *strictSharingNotificationFake) serveTransfer(w http.ResponseWriter, r *http.Request, user, source string) {
+	if r.Method == "COPY" {
+		f.copyRequests++
+	} else {
+		f.moveRequests++
+	}
+	destination, ok := strictSharingFakeTransferDestination(r)
+	if !ok || r.Header.Get("Overwrite") != "F" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	kind := f.transferKind(source, user)
+	if kind == "" {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if kind != "notification" && r.Header.Get("Depth") != "0" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if f.transferExists(destination) {
+		w.WriteHeader(http.StatusPreconditionFailed)
+		return
+	}
+	if f.transferRefused(r.Method, kind) {
+		if f.fault == "copy-refused-mutation-owner" && r.Method == "COPY" && kind == "owner" {
+			f.cloneTransfer(r.Method, source, destination, kind, user)
+		}
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	f.cloneTransfer(r.Method, source, destination, kind, user)
+	if r.Method == "MOVE" && f.fault != "move-source-remains" && f.fault != "move-source-remains-"+kind {
+		f.deleteTransferState(source, kind)
+	}
+	w.WriteHeader(http.StatusCreated)
 }
 
 func (f *strictSharingNotificationFake) ownerCalendarProperty(path, body string) string {
@@ -707,12 +988,72 @@ func (f *strictSharingNotificationFake) serveHome(w http.ResponseWriter) {
 	_, _ = w.Write([]byte(body.String()))
 }
 
+func strictSharingFakeDeadControl(body []byte) (string, bool) {
+	root, err := strictParseXML(body)
+	if err != nil {
+		return "", false
+	}
+	set := strictXMLFirst(root, davNamespace, "set")
+	prop := strictXMLFirst(set, davNamespace, "prop")
+	for _, child := range strictXMLChildren(prop, testNamespace, "sharing-transfer-probe") {
+		return strictXMLText(child), true
+	}
+	return "", false
+}
+
+func (f *strictSharingNotificationFake) serveDeadControlPropfind(w http.ResponseWriter, path string) {
+	value := f.deadControls[path]
+	property := `<X:sharing-transfer-probe xmlns:X="` + testNamespace + `"/>`
+	status := "HTTP/1.1 404 Not Found"
+	if value != "" {
+		property = `<X:sharing-transfer-probe xmlns:X="` + testNamespace + `">` + xmlEsc(value) + `</X:sharing-transfer-probe>`
+		status = "HTTP/1.1 200 OK"
+	}
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(http.StatusMultiStatus)
+	_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:"><D:response><D:href>%s</D:href><D:propstat><D:prop>%s</D:prop><D:status>%s</D:status></D:propstat></D:response></D:multistatus>`, xmlEsc(path), property, status)
+}
+
 func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	user := strictSharingFakeUser(r)
 	path := r.URL.Path
 	body, _ := io.ReadAll(r.Body)
+	if r.Method == "COPY" || r.Method == "MOVE" {
+		f.serveTransfer(w, r, user, path)
+		return
+	}
+	if r.Method == "PROPFIND" && strings.Contains(string(body), "sharing-transfer-probe") {
+		f.serveDeadControlPropfind(w, path)
+		return
+	}
+	if r.Method == "PROPPATCH" {
+		if value, ok := strictSharingFakeDeadControl(body); ok {
+			f.patchRequests++
+			_, principalCopy := f.principalCopies[path]
+			property := `<X:sharing-transfer-probe xmlns:X="` + testNamespace + `">` + xmlEsc(value) + `</X:sharing-transfer-probe>`
+			code := 200
+			if f.fault == "dead-control-refused" || f.fault == "principal-dead-control-refused" && principalCopy {
+				property = `<X:sharing-transfer-probe xmlns:X="` + testNamespace + `"/>`
+				code = 403
+			} else {
+				f.deadControls[path] = value
+			}
+			strictSharingFakePatch(w, path, property, code)
+			return
+		}
+	}
+	if r.Method == "PROPFIND" || r.Method == "PROPPATCH" {
+		if _, ok := f.principalCopies[path]; ok {
+			if r.Method == "PROPFIND" {
+				f.servePrincipal(w, r, user, body)
+			} else {
+				f.servePatchPrincipal(w, path, user, body)
+			}
+			return
+		}
+	}
 	if r.Method == "PROPFIND" && (path == "/" || path == "/principals/"+user || path == "/principals/"+user+"/") {
 		f.servePrincipal(w, r, user, body)
 		return
@@ -784,6 +1125,10 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 		return
 	}
 	if r.Method == "GET" {
+		if _, ok := f.principalCopies[path]; ok {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
 		if notification, ok := f.notifications[path]; ok {
 			f.documentReads++
 			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
@@ -815,9 +1160,16 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 		delete(f.mounts, path)
 		delete(f.mountOwners, path)
 		delete(f.notifications, path)
+		delete(f.principalCopies, path)
+		delete(f.deadControls, path)
 		for key := range f.propertyOverrides {
 			if strings.HasPrefix(key, path+"|") {
 				delete(f.propertyOverrides, key)
+			}
+		}
+		for key := range f.deadProperties {
+			if strings.HasPrefix(key, path+"|") {
+				delete(f.deadProperties, key)
 			}
 		}
 		w.WriteHeader(http.StatusNoContent)

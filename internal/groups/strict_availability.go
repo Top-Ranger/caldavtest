@@ -182,7 +182,7 @@ func strictAvailabilityValidateComponent(component *strictAvailabilityComponent,
 		if parent != "VCALENDAR" || mode != "availability" {
 			return fmt.Errorf("VAVAILABILITY has invalid parent %s", parent)
 		}
-		if err := strictAvailabilityCheckProperties(component, []string{"UID", "DTSTAMP"}, []string{"DTSTART", "DTEND", "DURATION", "BUSYTYPE"}); err != nil {
+		if err := strictAvailabilityCheckProperties(component, []string{"UID", "DTSTAMP"}, []string{"DTSTART", "DTEND", "DURATION", "BUSYTYPE", "PRIORITY"}); err != nil {
 			return err
 		}
 		if len(strictAvailabilityProperties(component, "DTEND")) != 0 && len(strictAvailabilityProperties(component, "DURATION")) != 0 {
@@ -1329,6 +1329,12 @@ func registerStrictAvailability(r *harness.Runner) {
 				Requires: []string{"calendar-availability"}, RequiresFunc: strictAvailabilityRequired,
 				SkipDetail: "calendar-availability is not advertised",
 				Run:        strictAvailabilityComplexityRun,
+			},
+			{
+				ID: "19g.9a-priority-busytype", Group: "strict-availability", Kind: harness.Positive,
+				Requires: []string{"calendar-availability"}, RequiresFunc: strictAvailabilityRequired,
+				SkipDetail: "calendar-availability is not advertised",
+				Run:        strictAvailabilityPriorityRun,
 			},
 		},
 	})

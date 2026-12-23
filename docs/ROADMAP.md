@@ -366,7 +366,6 @@ kept separate from client parser and selection vectors.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19h.9a | N | Apple sharing §5.5.5: wrong ORGANIZER, sharee MOVE, and shared default calendar | A sharee component with an ORGANIZER other than the owner, a sharee MOVE to another collection, and use of a shared calendar as the corresponding user's scheduling default are rejected with the actual draft-unassigned status recorded and no object, namespace, or default-calendar change |
 | 19h.9b | P | Apple sharing §5.5.5: allowed sharee attendee changes | With write access, a listed sharee can change their own ATTENDEE participation status and an unlisted sharee can add themselves, without changing the owner ORGANIZER or leaking another user's per-user data |
 | 19h.9c | P | Apple sharing §5.5.1/§5.5.5/§6.13: read-write shared-data changes | On a non-scheduling fixture, a read-write sharee can change permitted shared calendar data and the owner's instance reflects the same semantic change; scheduling-specific restrictions and per-user data remain separate |
 | 19h.9d | N | Apple sharing §5.5.1/§5.5.3–§5.5.4/§6.12: read-only shared-data writes | A read-only sharee cannot PUT, DELETE, MOVE, or otherwise change ordinary shared calendar data; require an appropriate non-2xx with actual status recorded and no shared-state change. The explicit exceptions are per-user WebDAV properties, TRANSP, and VALARM under 19h.8/19h.9 |

@@ -27,7 +27,9 @@ type strictSharingNotificationFake struct {
 	fault          string
 	calendars      map[string]bool
 	collections    map[string]bool
+	sharedOwners   map[string]bool
 	mounts         map[string]bool
+	mountOwners    map[string]string
 	invites        map[string]*strictSharingFakeInvite
 	notifications  map[string]strictSharingFakeNotification
 	counter        int
@@ -44,7 +46,9 @@ type strictSharingNotificationFake struct {
 type strictSharingNotificationSnapshot struct {
 	calendars     int
 	collections   int
+	sharedOwners  int
 	mounts        int
+	mountOwners   int
 	invites       int
 	notifications int
 	created       int
@@ -87,11 +91,15 @@ func strictSharingFakeExistingNotification(user string) strictSharingFakeNotific
 
 func newStrictSharingNotificationFake(fault string) *strictSharingNotificationFake {
 	fake := &strictSharingNotificationFake{
-		fault: fault, calendars: map[string]bool{}, collections: map[string]bool{}, mounts: map[string]bool{}, invites: map[string]*strictSharingFakeInvite{},
+		fault: fault, calendars: map[string]bool{}, collections: map[string]bool{}, sharedOwners: map[string]bool{}, mounts: map[string]bool{}, mountOwners: map[string]string{}, invites: map[string]*strictSharingFakeInvite{},
 		notifications: map[string]strictSharingFakeNotification{
 			"/notifications/alice/existing.xml": strictSharingFakeExistingNotification("alice"),
 			"/notifications/bob/existing.xml":   strictSharingFakeExistingNotification("bob"),
 		},
+	}
+	if fault == "preexisting-mount" {
+		fake.mounts["/calendars/bob/existing-shared"] = true
+		fake.mountOwners["/calendars/bob/existing-shared"] = "/calendars/alice/preexisting"
 	}
 	return fake
 }
@@ -100,7 +108,7 @@ func (f *strictSharingNotificationFake) snapshot() strictSharingNotificationSnap
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return strictSharingNotificationSnapshot{
-		calendars: len(f.calendars), collections: len(f.collections), mounts: len(f.mounts), invites: len(f.invites), notifications: len(f.notifications),
+		calendars: len(f.calendars), collections: len(f.collections), sharedOwners: len(f.sharedOwners), mounts: len(f.mounts), mountOwners: len(f.mountOwners), invites: len(f.invites), notifications: len(f.notifications),
 		created: f.created, sharePosts: f.sharePosts, replyPosts: f.replyPosts, documentReads: f.documentReads,
 		putRequests: f.putRequests, mkcolRequests: f.mkcolRequests, patchRequests: f.patchRequests,
 	}
@@ -229,6 +237,7 @@ func (f *strictSharingNotificationFake) serveShare(w http.ResponseWriter, path s
 	remove := strictXMLFirst(root, calendarserverNS, "remove")
 	invite := f.invites[path]
 	if set != nil {
+		f.sharedOwners[path] = true
 		sharee := strictXMLText(strictXMLFirst(set, davNamespace, "href"))
 		access := "read"
 		if strictXMLFirst(set, calendarserverNS, "read-write") != nil {
@@ -236,7 +245,7 @@ func (f *strictSharingNotificationFake) serveShare(w http.ResponseWriter, path s
 		}
 		status := "invite-noresponse"
 		if invite == nil {
-			if f.fault == "instant-accepted" || f.fault == "instant-accepted-coalesce" {
+			if f.fault == "instant-accepted" || f.fault == "instant-accepted-coalesce" || f.fault == "instant-accepted-property" {
 				status = "invite-accepted"
 			}
 			f.counter++
@@ -252,7 +261,16 @@ func (f *strictSharingNotificationFake) serveShare(w http.ResponseWriter, path s
 		if !((f.fault == "ignore-accepted-update" && status == "invite-accepted") || (f.fault == "ignore-declined-update" && status == "invite-declined") || f.fault == "missing-notification") {
 			f.addNotification("bob", "invite-notification", status, invite.uid, path, "")
 		}
+		if f.fault == "instant-accepted-property" && len(f.mountOwners) == 0 {
+			f.counter++
+			mount := fmt.Sprintf("/calendars/bob/mount-%d", f.counter)
+			f.mounts[mount] = true
+			f.mountOwners[mount] = path
+		}
 	} else if remove != nil && invite != nil {
+		if f.fault != "owner-marker-stale" {
+			delete(f.sharedOwners, path)
+		}
 		if f.fault != "missing-notification" {
 			f.addNotification("bob", "invite-notification", "invite-deleted", invite.uid, path, "")
 		}
@@ -300,6 +318,7 @@ func (f *strictSharingNotificationFake) serveReply(w http.ResponseWriter, body [
 	f.counter++
 	mount := fmt.Sprintf("/calendars/bob/mount-%d", f.counter)
 	f.mounts[mount] = true
+	f.mountOwners[mount] = invite.calendar
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = fmt.Fprintf(w, `<CS:shared-as xmlns:CS="%s" xmlns:D="DAV:"><D:href>%s</D:href></CS:shared-as>`, csNS, mount)
@@ -393,6 +412,113 @@ func (f *strictSharingNotificationFake) servePatchNotification(w http.ResponseWr
 	strictSharingFakePatch(w, path, property, code)
 }
 
+func (f *strictSharingNotificationFake) ownerCalendarProperty(path, body string) string {
+	property := ""
+	if strings.Contains(body, "resourcetype") {
+		marker := ""
+		if f.sharedOwners[path] && f.fault != "owner-marker-missing" {
+			marker += `<CS:shared-owner/>`
+		}
+		if f.sharedOwners[path] && f.fault == "owner-shared-marker" {
+			marker += `<CS:shared/>`
+		}
+		property += `<D:resourcetype xmlns:CS="` + csNS + `"><D:collection/><C:calendar xmlns:C="urn:ietf:params:xml:ns:caldav"/>` + marker + `</D:resourcetype>`
+	}
+	if strings.Contains(body, "allowed-sharing-modes") {
+		modes := `<CS:can-be-shared/>`
+		if f.fault == "sharing-disabled" {
+			modes = ""
+		}
+		if f.fault == "publish-allowed" {
+			modes += `<CS:can-be-published/>`
+		}
+		if f.fault == "modes-duplicate" {
+			modes += `<CS:can-be-shared/>`
+		}
+		if f.fault == "modes-unknown" {
+			modes += `<CS:unknown-mode/>`
+		}
+		property += `<CS:allowed-sharing-modes xmlns:CS="` + csNS + `">` + modes + `</CS:allowed-sharing-modes>`
+	}
+	if strings.Contains(body, "invite") {
+		if invite := f.invites[path]; invite != nil {
+			property += `<CS:invite xmlns:CS="` + csNS + `" xmlns:D="DAV:"><CS:user><D:href>` + xmlEsc(invite.sharee) + `</D:href><CS:` + invite.status + `/><CS:access><CS:` + invite.access + `/></CS:access></CS:user></CS:invite>`
+		} else {
+			property += `<CS:invite xmlns:CS="` + csNS + `" xmlns:D="DAV:"/>`
+		}
+	}
+	return property
+}
+
+func (f *strictSharingNotificationFake) mountProperty(path string) string {
+	ownerCalendar := f.mountOwners[path]
+	marker := `<CS:shared/>`
+	if f.fault == "sharee-marker-missing" {
+		marker = ""
+	}
+	if f.fault == "sharee-owner-marker" {
+		marker += `<CS:shared-owner/>`
+	}
+	property := `<D:resourcetype xmlns:CS="` + csNS + `"><D:collection/><C:calendar xmlns:C="urn:ietf:params:xml:ns:caldav"/>` + marker + `</D:resourcetype>`
+	if f.fault != "shared-url-missing" {
+		target := ownerCalendar
+		if f.fault == "shared-url-wrong" {
+			target = "/calendars/alice/wrong"
+		}
+		property += `<CS:shared-url xmlns:CS="` + csNS + `" xmlns:D="DAV:"><D:href>` + xmlEsc(target) + `</D:href></CS:shared-url>`
+	}
+	if f.fault != "owner-missing" {
+		owner := "/principals/alice/"
+		if f.fault == "owner-wrong" {
+			owner = "/principals/bob/"
+		}
+		property += `<D:owner><D:href>` + owner + `</D:href></D:owner>`
+	}
+	if f.fault != "mount-invite-missing" {
+		invite := `<CS:invite xmlns:CS="` + csNS + `" xmlns:D="DAV:">`
+		if f.fault != "organizer-missing" {
+			organizer := "mailto:alice@example.test"
+			if f.fault == "organizer-wrong" {
+				organizer = "mailto:bob@example.test"
+			}
+			invite += `<CS:organizer><D:href>` + organizer + `</D:href></CS:organizer>`
+		}
+		if f.fault != "privacy-no-users" {
+			status := "invite-accepted"
+			access := "read-write"
+			if current := f.invites[ownerCalendar]; current != nil {
+				status = current.status
+				access = current.access
+			}
+			invite += `<CS:user><D:href>mailto:bob@example.test</D:href><CS:` + status + `/><CS:access><CS:` + access + `/></CS:access></CS:user>`
+		}
+		property += invite + `</CS:invite>`
+	}
+	if f.fault != "mount-modes-absent" {
+		property += `<CS:allowed-sharing-modes xmlns:CS="` + csNS + `"><CS:can-be-shared/></CS:allowed-sharing-modes>`
+	}
+	return property
+}
+
+func (f *strictSharingNotificationFake) serveHome(w http.ResponseWriter) {
+	hrefs := make([]string, 0)
+	for href := range f.mounts {
+		if strings.HasPrefix(href, "/calendars/bob/") {
+			hrefs = append(hrefs, href)
+		}
+	}
+	sort.Strings(hrefs)
+	var body strings.Builder
+	body.WriteString(`<D:multistatus xmlns:D="DAV:">`)
+	for _, href := range hrefs {
+		_, _ = fmt.Fprintf(&body, `<D:response><D:href>%s</D:href><D:propstat><D:prop>%s</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`, xmlEsc(href), f.mountProperty(href))
+	}
+	body.WriteString(`</D:multistatus>`)
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(http.StatusMultiStatus)
+	_, _ = w.Write([]byte(body.String()))
+}
+
 func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -441,20 +567,12 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 		w.WriteHeader(http.StatusCreated)
 		return
 	}
+	if r.Method == "PROPFIND" && user == "bob" && (path == "/calendars/bob" || path == "/calendars/bob/") {
+		f.serveHome(w)
+		return
+	}
 	if r.Method == "PROPFIND" && f.calendars[path] {
-		property := ""
-		if strings.Contains(string(body), "allowed-sharing-modes") {
-			property = `<CS:allowed-sharing-modes xmlns:CS="` + csNS + `"><CS:can-be-shared/></CS:allowed-sharing-modes>`
-			if f.fault == "sharing-disabled" {
-				property = `<CS:allowed-sharing-modes xmlns:CS="` + csNS + `"/>`
-			}
-		} else if strings.Contains(string(body), "invite") {
-			property = `<CS:invite xmlns:CS="` + csNS + `" xmlns:D="DAV:"/>`
-			if invite := f.invites[path]; invite != nil {
-				property = `<CS:invite xmlns:CS="` + csNS + `" xmlns:D="DAV:"><CS:user><D:href>` + xmlEsc(invite.sharee) + `</D:href><CS:` + invite.status + `/><CS:access><CS:` + invite.access + `/></CS:access></CS:user></CS:invite>`
-			}
-		}
-		strictSharingFakeMultistatus(w, path, property)
+		strictSharingFakeMultistatus(w, path, f.ownerCalendarProperty(path, string(body)))
 		return
 	}
 	if r.Method == "POST" && strings.HasPrefix(path, "/calendars/alice/") {
@@ -493,7 +611,9 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 		}
 		delete(f.calendars, path)
 		delete(f.collections, path)
+		delete(f.sharedOwners, path)
 		delete(f.mounts, path)
+		delete(f.mountOwners, path)
 		delete(f.notifications, path)
 		w.WriteHeader(http.StatusNoContent)
 		return

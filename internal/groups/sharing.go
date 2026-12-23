@@ -1365,6 +1365,11 @@ func registerSharing(r *harness.Runner) {
 				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
 				Run: strictSharingPerUserRun,
 			},
+			{
+				ID: "19h.8a-cross-user-isolation-matrix", Group: "sharing-cs", Kind: harness.Negative,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingIsolationRun,
+			},
 		},
 	})
 	r.Register(harness.Group{

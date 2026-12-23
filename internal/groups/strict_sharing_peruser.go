@@ -97,8 +97,11 @@ func strictSharingPerUserWriteResponse(t *harness.T, response *client.Response, 
 }
 
 func strictSharingPerUserWrite(ctx context.Context, t *harness.T, cl *client.Client, path, profile, actor string, property strictSharingPerUserProperty, value string) error {
-	name := property.name
-	label := "19h.8 " + profile + " " + actor + " " + strictSharingPropertyLabel(name)
+	label := "19h.8 " + profile + " " + actor + " " + strictSharingPropertyLabel(property.name)
+	return strictSharingPerUserWriteLabel(ctx, t, cl, path, label, property.name, value)
+}
+
+func strictSharingPerUserWriteLabel(ctx context.Context, t *harness.T, cl *client.Client, path, label string, name strictSharingPropertyName, value string) error {
 	before, beforePresent, err := strictSharingPerUserRead(ctx, cl, path, name)
 	if err != nil {
 		return err

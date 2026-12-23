@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"caldavtest/internal/ical"
 )
 
 type strictSharingFakeInvite struct {
@@ -30,6 +32,16 @@ type strictSharingFakePerUserKey struct {
 	local    string
 }
 
+type strictSharingFakeObjectKey struct {
+	user string
+	path string
+}
+
+type strictSharingFakePerUserData struct {
+	transp string
+	alarm  string
+}
+
 type strictSharingNotificationFake struct {
 	mu                sync.Mutex
 	fault             string
@@ -46,6 +58,8 @@ type strictSharingNotificationFake struct {
 	deadProperties    map[string]bool
 	deadControls      map[string]string
 	perUserProperties map[strictSharingFakePerUserKey]string
+	objects           map[string][]byte
+	perUserObjects    map[strictSharingFakeObjectKey]strictSharingFakePerUserData
 	counter           int
 	created           int
 	sharePosts        int
@@ -54,6 +68,8 @@ type strictSharingNotificationFake struct {
 	putRequests       int
 	mkcolRequests     int
 	patchRequests     int
+	objectPuts        int
+	reportRequests    int
 	copyRequests      int
 	moveRequests      int
 	unrelatedAdded    bool
@@ -74,11 +90,15 @@ type strictSharingNotificationSnapshot struct {
 	putRequests          int
 	mkcolRequests        int
 	patchRequests        int
+	objectPuts           int
+	reportRequests       int
 	propertyOverrides    int
 	principalCopies      int
 	deadProperties       int
 	deadControls         int
 	perUserProperties    int
+	objects              int
+	perUserObjects       int
 	copyRequests         int
 	moveRequests         int
 	notificationURLAlice string
@@ -119,7 +139,8 @@ func newStrictSharingNotificationFake(fault string) *strictSharingNotificationFa
 		fault: fault, calendars: map[string]bool{}, collections: map[string]bool{}, sharedOwners: map[string]bool{}, mounts: map[string]bool{}, mountOwners: map[string]string{}, invites: map[string]*strictSharingFakeInvite{},
 		propertyOverrides: map[string]string{}, notificationURLs: map[string]string{"alice": "/notifications/alice/", "bob": "/notifications/bob/"},
 		principalCopies: map[string]string{}, deadProperties: map[string]bool{}, deadControls: map[string]string{},
-		perUserProperties: map[strictSharingFakePerUserKey]string{},
+		perUserProperties: map[strictSharingFakePerUserKey]string{}, objects: map[string][]byte{},
+		perUserObjects: map[strictSharingFakeObjectKey]strictSharingFakePerUserData{},
 		notifications: map[string]strictSharingFakeNotification{
 			"/notifications/alice/existing.xml": strictSharingFakeExistingNotification("alice"),
 			"/notifications/bob/existing.xml":   strictSharingFakeExistingNotification("bob"),
@@ -138,8 +159,8 @@ func (f *strictSharingNotificationFake) snapshot() strictSharingNotificationSnap
 	return strictSharingNotificationSnapshot{
 		calendars: len(f.calendars), collections: len(f.collections), sharedOwners: len(f.sharedOwners), mounts: len(f.mounts), mountOwners: len(f.mountOwners), invites: len(f.invites), notifications: len(f.notifications),
 		created: f.created, sharePosts: f.sharePosts, replyPosts: f.replyPosts, documentReads: f.documentReads,
-		putRequests: f.putRequests, mkcolRequests: f.mkcolRequests, patchRequests: f.patchRequests,
-		propertyOverrides: len(f.propertyOverrides), principalCopies: len(f.principalCopies), deadProperties: len(f.deadProperties), deadControls: len(f.deadControls), perUserProperties: len(f.perUserProperties),
+		putRequests: f.putRequests, mkcolRequests: f.mkcolRequests, patchRequests: f.patchRequests, objectPuts: f.objectPuts, reportRequests: f.reportRequests,
+		propertyOverrides: len(f.propertyOverrides), principalCopies: len(f.principalCopies), deadProperties: len(f.deadProperties), deadControls: len(f.deadControls), perUserProperties: len(f.perUserProperties), objects: len(f.objects), perUserObjects: len(f.perUserObjects),
 		copyRequests: f.copyRequests, moveRequests: f.moveRequests, notificationURLAlice: f.notificationURLs["alice"], notificationURLBob: f.notificationURLs["bob"],
 	}
 }
@@ -1180,6 +1201,266 @@ func (f *strictSharingNotificationFake) deletePerUserProperties(path, user strin
 	}
 }
 
+func strictSharingFakeSharedICal(body []byte) []byte {
+	var out []string
+	alarmDepth := 0
+	for _, line := range ical.Unfold(string(body)) {
+		upper := strings.ToUpper(strings.TrimSpace(line))
+		if strings.HasPrefix(upper, "BEGIN:VALARM") {
+			alarmDepth++
+			continue
+		}
+		if alarmDepth != 0 {
+			if strings.HasPrefix(upper, "END:VALARM") {
+				alarmDepth--
+			}
+			continue
+		}
+		if strings.HasPrefix(upper, "TRANSP:") {
+			continue
+		}
+		out = append(out, line)
+	}
+	return []byte(strings.Join(out, "\r\n") + "\r\n")
+}
+
+func strictSharingFakePerUserICal(body []byte) strictSharingFakePerUserData {
+	data := strictSharingFakePerUserData{}
+	inAlarm := false
+	for _, line := range ical.Unfold(string(body)) {
+		upper := strings.ToUpper(strings.TrimSpace(line))
+		switch {
+		case strings.HasPrefix(upper, "BEGIN:VALARM"):
+			inAlarm = true
+		case strings.HasPrefix(upper, "END:VALARM"):
+			inAlarm = false
+		case inAlarm && strings.HasPrefix(upper, "DESCRIPTION:") && data.alarm == "":
+			data.alarm = line
+		case !inAlarm && strings.HasPrefix(upper, "TRANSP:") && data.transp == "":
+			data.transp = line
+		}
+	}
+	return data
+}
+
+func strictSharingFakeRenderICal(base []byte, data strictSharingFakePerUserData) []byte {
+	if data.transp == "" && data.alarm == "" {
+		return append([]byte(nil), base...)
+	}
+	var out []string
+	for _, line := range ical.Unfold(string(base)) {
+		upper := strings.ToUpper(strings.TrimSpace(line))
+		if upper == "END:VEVENT" && data.alarm != "" {
+			out = append(out, "BEGIN:VALARM", "ACTION:DISPLAY", data.alarm, "TRIGGER:-PT15M", "END:VALARM")
+		}
+		out = append(out, line)
+		if strings.HasPrefix(upper, "SUMMARY:") && data.transp != "" {
+			out = append(out, data.transp)
+		}
+	}
+	return []byte(strings.Join(out, "\r\n") + "\r\n")
+}
+
+func strictSharingFakeDropOverride(body []byte) []byte {
+	lines := ical.Unfold(string(body))
+	drop := map[int]bool{}
+	for _, frame := range strictAllowedChangeFrames(lines) {
+		if frame.name != "VEVENT" || frame.recurrenceID == "" {
+			continue
+		}
+		for i := frame.start; i <= frame.end; i++ {
+			drop[i] = true
+		}
+	}
+	var out []string
+	for i, line := range lines {
+		if !drop[i] {
+			out = append(out, line)
+		}
+	}
+	return []byte(strings.Join(out, "\r\n") + "\r\n")
+}
+
+func (f *strictSharingNotificationFake) objectLocation(user, path string) (string, string, bool) {
+	for calendar := range f.calendars {
+		prefix := strings.TrimSuffix(calendar, "/") + "/"
+		if !strings.HasPrefix(path, prefix) {
+			continue
+		}
+		if user != "alice" && f.invites[calendar] == nil {
+			return "", "", false
+		}
+		return calendar, path, true
+	}
+	for mount, calendar := range f.mountOwners {
+		if !f.mounts[mount] {
+			continue
+		}
+		prefix := strings.TrimSuffix(mount, "/") + "/"
+		if strings.HasPrefix(path, prefix) {
+			return calendar, strings.TrimSuffix(calendar, "/") + "/" + strings.TrimPrefix(path, prefix), true
+		}
+	}
+	return "", "", false
+}
+
+func (f *strictSharingNotificationFake) renderObject(user, path string, base []byte) []byte {
+	data := f.perUserObjects[strictSharingFakeObjectKey{user: user, path: path}]
+	return strictSharingFakeRenderICal(base, data)
+}
+
+func (f *strictSharingNotificationFake) serveObjectGet(w http.ResponseWriter, user, path string) bool {
+	_, objectPath, ok := f.objectLocation(user, path)
+	if !ok {
+		return false
+	}
+	base, ok := f.objects[objectPath]
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		return true
+	}
+	renderUser := user
+	if f.fault == "isolation-get-leak" && user == "bob" {
+		renderUser = "alice"
+	}
+	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(f.renderObject(renderUser, objectPath, base))
+	return true
+}
+
+func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, user, path string, body []byte) bool {
+	calendar, objectPath, ok := f.objectLocation(user, path)
+	if !ok {
+		return false
+	}
+	f.objectPuts++
+	base, exists := f.objects[objectPath]
+	if user != "alice" && !exists {
+		w.WriteHeader(http.StatusNotFound)
+		return true
+	}
+	shared := strictSharingFakeSharedICal(body)
+	changed := !exists || string(shared) != string(base)
+	data := strictSharingFakePerUserICal(body)
+	status := http.StatusCreated
+	if exists {
+		status = http.StatusNoContent
+	}
+	if user == "alice" {
+		f.objects[objectPath] = shared
+		f.perUserObjects[strictSharingFakeObjectKey{user: user, path: objectPath}] = data
+		w.WriteHeader(status)
+		return true
+	}
+	invite := f.invites[calendar]
+	if invite == nil {
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	}
+	if changed && invite.access == "read" {
+		if f.fault == "isolation-readonly-shared-accepted" {
+			f.objects[objectPath] = shared
+			f.perUserObjects[strictSharingFakeObjectKey{user: user, path: objectPath}] = data
+			w.WriteHeader(status)
+			return true
+		}
+		if f.fault == "isolation-shared-mutation-refused" {
+			f.objects[objectPath] = shared
+		}
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	}
+	if !changed && invite.access == "read" && f.fault == "isolation-readonly-peruser-refused" {
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	}
+	if changed {
+		f.objects[objectPath] = shared
+	}
+	key := strictSharingFakeObjectKey{user: user, path: objectPath}
+	f.perUserObjects[key] = data
+	if f.fault == "isolation-put-overwrites-creator" {
+		ownerKey := key
+		ownerKey.user = "alice"
+		f.perUserObjects[ownerKey] = data
+	}
+	w.WriteHeader(status)
+	return true
+}
+
+func (f *strictSharingNotificationFake) serveObjectReport(w http.ResponseWriter, r *http.Request, user, path string, body []byte) bool {
+	if r.Method != "REPORT" || !f.calendars[path] && !f.mounts[path] {
+		return false
+	}
+	f.reportRequests++
+	root, err := strictParseXML(body)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return true
+	}
+	hrefs := strictXMLChildren(root, davNamespace, "href")
+	if len(hrefs) == 0 {
+		w.WriteHeader(http.StatusBadRequest)
+		return true
+	}
+	var response strings.Builder
+	response.WriteString(`<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`)
+	for _, href := range hrefs {
+		requestPath := strings.TrimSpace(strictXMLText(href))
+		_, objectPath, ok := f.objectLocation(user, requestPath)
+		base, exists := f.objects[objectPath]
+		if !ok || !exists {
+			w.WriteHeader(http.StatusNotFound)
+			return true
+		}
+		renderUser := user
+		if f.fault == "isolation-report-leak" && user == "bob" {
+			renderUser = "alice"
+		}
+		document := f.renderObject(renderUser, objectPath, base)
+		if f.fault == "isolation-report-drop-override" && user == "bob" {
+			document = strictSharingFakeDropOverride(document)
+		}
+		response.WriteString(`<D:response><D:href>` + xmlEsc(requestPath) + `</D:href><D:propstat><D:prop><C:calendar-data>` + xmlEsc(string(document)) + `</C:calendar-data></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`)
+	}
+	response.WriteString(`</D:multistatus>`)
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(http.StatusMultiStatus)
+	_, _ = w.Write([]byte(response.String()))
+	return true
+}
+
+func (f *strictSharingNotificationFake) deleteCalendarObjects(path, user string) {
+	if f.mounts[path] {
+		prefix := strings.TrimSuffix(f.mountOwners[path], "/") + "/"
+		for key := range f.perUserObjects {
+			if key.user == user && strings.HasPrefix(key.path, prefix) {
+				delete(f.perUserObjects, key)
+			}
+		}
+	}
+	if f.calendars[path] {
+		prefix := strings.TrimSuffix(path, "/") + "/"
+		for object := range f.objects {
+			if strings.HasPrefix(object, prefix) {
+				delete(f.objects, object)
+			}
+		}
+		for key := range f.perUserObjects {
+			if strings.HasPrefix(key.path, prefix) {
+				delete(f.perUserObjects, key)
+			}
+		}
+	}
+	delete(f.objects, path)
+	for key := range f.perUserObjects {
+		if key.path == path && key.user == user {
+			delete(f.perUserObjects, key)
+		}
+	}
+}
+
 func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -1187,6 +1468,9 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 	path := r.URL.Path
 	body, _ := io.ReadAll(r.Body)
 	if f.servePerUserProperty(w, r, user, path, body) {
+		return
+	}
+	if f.serveObjectReport(w, r, user, path, body) {
 		return
 	}
 	if r.Method == "COPY" || r.Method == "MOVE" {
@@ -1293,6 +1577,12 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 		f.serveReply(w, body)
 		return
 	}
+	if r.Method == "PUT" && f.serveObjectPut(w, user, path, body) {
+		return
+	}
+	if r.Method == "GET" && f.serveObjectGet(w, user, path) {
+		return
+	}
 	if r.Method == "GET" {
 		if _, ok := f.principalCopies[path]; ok {
 			w.WriteHeader(http.StatusOK)
@@ -1318,6 +1608,7 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 			return
 		}
 		f.deletePerUserProperties(path, user)
+		f.deleteCalendarObjects(path, user)
 		if strings.HasPrefix(path, "/calendars/alice/") && f.calendars[path] {
 			if invite := f.invites[path]; invite != nil && f.fault != "missing-notification" {
 				f.addNotification("bob", "invite-notification", "invite-deleted", invite.uid, path, "")

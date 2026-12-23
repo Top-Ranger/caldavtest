@@ -366,7 +366,6 @@ kept separate from client parser and selection vectors.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19h.8a | N | Apple sharing §5.5.3–§5.5.4/§7: cross-user per-user data isolation | Another user cannot read or overwrite the creator's per-user WebDAV properties, TRANSP, VALARM, or recurrence overrides through GET, PROPFIND, REPORT, PUT, or PROPPATCH; shared non-per-user data remains governed by the share access level |
 | 19h.9 | P | Apple sharing §5.5.4/§7: per-user TRANSP and VALARM data | Each user's transparency and alarms round-trip independently while shared event identity remains intact and other users cannot read them; redundant recurrence-override elimination and not propagating owner alarms by default are **SHOULD**, not mandatory byte-level output rules |
 | 19h.9a | N | Apple sharing §5.5.5: wrong ORGANIZER, sharee MOVE, and shared default calendar | A sharee component with an ORGANIZER other than the owner, a sharee MOVE to another collection, and use of a shared calendar as the corresponding user's scheduling default are rejected with the actual draft-unassigned status recorded and no object, namespace, or default-calendar change |
 | 19h.9b | P | Apple sharing §5.5.5: allowed sharee attendee changes | With write access, a listed sharee can change their own ATTENDEE participation status and an unlisted sharee can add themselves, without changing the owner ORGANIZER or leaking another user's per-user data |

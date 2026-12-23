@@ -86,6 +86,7 @@ type strictSharingNotificationFake struct {
 	copyRequests      int
 	moveRequests      int
 	unrelatedAdded    bool
+	attendeeUpdated   bool
 }
 
 type strictSharingNotificationSnapshot struct {
@@ -131,6 +132,9 @@ func (f *strictSharingNotificationFake) strictSharingFakeProperty(user, body str
 		return `<D:current-user-principal><D:href>/principals/` + user + `/</D:href></D:current-user-principal>`
 	}
 	if strings.Contains(body, "calendar-user-address-set") {
+		if f.fault == "attendee-owner-address-missing" && user == "alice" {
+			return `<C:calendar-user-address-set xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:D="DAV:"/>`
+		}
 		return `<C:calendar-user-address-set xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:D="DAV:"><D:href>mailto:` + user + `@example.test</D:href></C:calendar-user-address-set>`
 	}
 	if strings.Contains(body, "calendar-home-set") {
@@ -1504,7 +1508,7 @@ func strictSharingFakeCloneComponents(components map[string]strictSharingFakeCom
 func (f *strictSharingNotificationFake) renderObject(user, path string, base []byte) []byte {
 	key := strictSharingFakeObjectKey{user: user, path: path}
 	components, ok := f.componentObjects[key]
-	calendarFault := strings.HasPrefix(f.fault, "calendar9-")
+	calendarFault := strings.HasPrefix(f.fault, "calendar9-") || strings.HasPrefix(f.fault, "attendee-")
 	if !ok && !calendarFault {
 		data := f.perUserObjects[key]
 		return strictSharingFakeRenderICal(base, data)
@@ -1548,6 +1552,45 @@ func (f *strictSharingNotificationFake) renderObject(user, path string, base []b
 				components[recurrenceID] = current
 			}
 		}
+	case "attendee-owner-transp-leak":
+		if user == "bob" && f.attendeeUpdated {
+			for recurrenceID, data := range other {
+				current := components[recurrenceID]
+				current.transp = data.transp
+				components[recurrenceID] = current
+			}
+		}
+	case "attendee-sharee-transp-leak":
+		if user == "alice" && f.attendeeUpdated {
+			for recurrenceID, data := range other {
+				current := components[recurrenceID]
+				current.transp = data.transp
+				components[recurrenceID] = current
+			}
+		}
+	case "attendee-sharee-alarm-leak":
+		if user == "alice" && f.attendeeUpdated {
+			for recurrenceID, data := range other {
+				current := components[recurrenceID]
+				current.alarms = data.alarms
+				components[recurrenceID] = current
+			}
+		}
+	case "attendee-own-alarm-loss":
+		if user == "bob" && f.attendeeUpdated {
+			for recurrenceID, current := range components {
+				current.alarms = nil
+				components[recurrenceID] = current
+			}
+		}
+	case "attendee-owner-alarm-propagation":
+		if user == "bob" && f.attendeeUpdated {
+			for recurrenceID, data := range other {
+				current := components[recurrenceID]
+				current.alarms = append(current.alarms, data.alarms...)
+				components[recurrenceID] = current
+			}
+		}
 	}
 	document := strictSharingFakeRenderComponents(base, components)
 	if f.fault == "calendar9-roundtrip-loss" && user == "bob" {
@@ -1582,6 +1625,26 @@ func (f *strictSharingNotificationFake) serveObjectGet(w http.ResponseWriter, us
 	return true
 }
 
+func strictSharingFakeHasAttendee(body []byte, address string) bool {
+	for _, property := range strictICalProperties(body, "ATTENDEE") {
+		if strings.EqualFold(strings.TrimSpace(property.Value), address) {
+			return true
+		}
+	}
+	return false
+}
+
+func strictSharingFakeSetProperty(body []byte, name, value string) []byte {
+	lines := ical.Unfold(string(body))
+	for i, line := range lines {
+		property, _, _ := strictAllowedChangeLineProperty(line)
+		if property == strings.ToUpper(name) {
+			lines[i] = strings.ToUpper(name) + ":" + value
+		}
+	}
+	return strictSharingFakeSerialize(lines)
+}
+
 func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, user, path string, body []byte) bool {
 	calendar, objectPath, ok := f.objectLocation(user, path)
 	if !ok {
@@ -1602,6 +1665,9 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 		owner = "alice"
 	}
 	if user == owner {
+		if !exists {
+			f.attendeeUpdated = false
+		}
 		f.objects[objectPath] = shared
 		f.perUserObjects[key] = data
 		f.componentObjects[key] = strictSharingFakeComponentICal(body)
@@ -1658,6 +1724,43 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 	if !changed && invite.access == "read" && f.fault == "isolation-readonly-peruser-refused" {
 		w.WriteHeader(http.StatusForbidden)
 		return true
+	}
+	sharedChange := changed && invite.access == "read-write"
+	baseHasSharee := sharedChange && strictSharingFakeHasAttendee(base, "mailto:bob@example.test")
+	bodyHasSharee := sharedChange && strictSharingFakeHasAttendee(body, "mailto:bob@example.test")
+	if sharedChange && (f.fault == "attendee-partstat-refused" && baseHasSharee && bodyHasSharee || f.fault == "attendee-add-refused" && !baseHasSharee && bodyHasSharee) {
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	}
+	if sharedChange {
+		f.attendeeUpdated = true
+	}
+	if sharedChange && f.fault == "attendee-update-ignored" {
+		f.perUserObjects[key] = data
+		f.componentObjects[key] = strictSharingFakeComponentICal(body)
+		w.WriteHeader(status)
+		return true
+	}
+	if sharedChange && f.fault == "attendee-organizer-mutation" {
+		shared = strictSharingFakeSetProperty(shared, "ORGANIZER", "mailto:bob@example.test")
+	}
+	if sharedChange && f.fault == "attendee-other-mutation" {
+		if updated, err := strictForceSendSetParameter(shared, "ATTENDEE", "mailto:other@example.test", "PARTSTAT", "DECLINED"); err == nil {
+			shared = updated
+		}
+	}
+	if sharedChange && f.fault == "attendee-time-mutation" {
+		shared = strictSharingFakeSetProperty(shared, "DTSTART", "20260203T090000Z")
+	}
+	if sharedChange && f.fault == "attendee-extra-mutation" {
+		if updated, err := strictSharingAttendeeInsertProperty(shared, []string{strictSharingAttendeeLine("mailto:extra@example.test", "Extra", "ACCEPTED")}); err == nil {
+			shared = updated
+		}
+	}
+	if sharedChange && f.fault == "attendee-agent-mutation" {
+		if updated, err := strictAllowedChangeRemoveParameter(shared, "ATTENDEE", "mailto:bob@example.test", "SCHEDULE-AGENT"); err == nil {
+			shared = updated
+		}
 	}
 	store()
 	if f.fault == "isolation-put-overwrites-creator" {
@@ -1976,6 +2079,7 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 		}
 		f.calendars[path] = true
 		f.calendarOwners[path] = user
+		f.attendeeUpdated = false
 		f.created++
 		w.WriteHeader(http.StatusCreated)
 		return

@@ -1336,6 +1336,12 @@ func registerStrictAvailability(r *harness.Runner) {
 				SkipDetail: "calendar-availability is not advertised",
 				Run:        strictAvailabilityPriorityRun,
 			},
+			{
+				ID: "19g.9b-time-range-recurrence", Group: "strict-availability", Kind: harness.Positive,
+				Requires: []string{"calendar-availability"}, RequiresFunc: strictAvailabilityRequired,
+				SkipDetail: "calendar-availability is not advertised",
+				Run:        strictAvailabilityRangeRun,
+			},
 		},
 	})
 }

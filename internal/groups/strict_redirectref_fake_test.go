@@ -96,6 +96,9 @@ func (f *strictRedirectFake) location(r *http.Request, requestPath, referencePat
 	base := &url.URL{Scheme: "http", Host: r.Host, Path: referencePath}
 	target, err := base.Parse(reference.target)
 	if err != nil {
+		if f.fault == "failure-create-accept-illegal" || f.fault == "failure-update-accept-illegal" {
+			return "/"
+		}
 		f.unexpected = append(f.unexpected, err.Error())
 		return ""
 	}
@@ -184,6 +187,9 @@ func (f *strictRedirectFake) resourceProps(requestPath string, body []byte) stri
 		success += `<D:redirect-lifetime><D:` + reference.lifetime + `/></D:redirect-lifetime>`
 	} else if !allprop && wants("redirect-lifetime") {
 		missing += `<D:redirect-lifetime/>`
+	}
+	if f.fault == "failure-method-property-advertised" && wants("supported-method-set") {
+		success += `<D:supported-method-set><D:supported-method name="UPDATEREDIRECTREF"/></D:supported-method-set>`
 	}
 	if wants("supported-report-set") {
 		if f.fault == "report-unsupported" {
@@ -332,30 +338,97 @@ func (f *strictRedirectFake) put(w http.ResponseWriter, r *http.Request, body []
 	w.WriteHeader(http.StatusCreated)
 }
 
+func (f *strictRedirectFake) writeError(w http.ResponseWriter, status int, precondition string) {
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	if f.fault == "failure-no-cache" {
+		w.Header().Del("Cache-Control")
+	} else {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
+	w.WriteHeader(status)
+	if precondition == "" {
+		_, _ = w.Write([]byte(`<?xml version="1.0"?><D:error xmlns:D="DAV:"/>`))
+		return
+	}
+	_, _ = w.Write([]byte(`<?xml version="1.0"?><D:error xmlns:D="DAV:"><D:` + precondition + `/></D:error>`))
+}
+
+func strictRedirectFakeLegalTarget(target string) bool {
+	if target == "" {
+		return false
+	}
+	_, err := url.Parse(target)
+	return err == nil
+}
+
+func (f *strictRedirectFake) lockMissingToken(requestPath string, r *http.Request) bool {
+	token := f.locks[requestPath]
+	return token != "" && !strings.Contains(r.Header.Get("If"), token) && f.fault != "failure-lock-ignored"
+}
+
 func (f *strictRedirectFake) mkredirectref(w http.ResponseWriter, r *http.Request, body []byte) {
 	requestPath := path.Clean(r.URL.Path)
 	root, err := strictParseXML(body)
 	if err != nil || root.Name.Space != davNamespace || root.Name.Local != "mkredirectref" {
-		w.WriteHeader(http.StatusBadRequest)
+		f.writeError(w, http.StatusBadRequest, "")
 		return
 	}
 	if f.fault == "apply-setup-refused" {
-		w.WriteHeader(http.StatusMethodNotAllowed)
+		f.writeError(w, http.StatusMethodNotAllowed, "")
 		return
 	}
-	target := strictXMLText(strictXMLFirst(strictXMLFirst(root, davNamespace, "reftarget"), davNamespace, "href"))
+	if f.fault == "failure-control-create-refused" && strings.Contains(requestPath, "create-control") {
+		f.writeError(w, http.StatusForbidden, "")
+		return
+	}
+	if f.collections[path.Dir(requestPath)] == nil {
+		f.writeError(w, http.StatusConflict, "parent-resource-must-be-non-null")
+		return
+	}
+	if f.collections[requestPath] != nil || f.objects[requestPath] != nil || f.refs[requestPath] != nil {
+		if f.fault == "failure-create-mutate-existing" && f.refs[requestPath] != nil {
+			f.refs[requestPath].target = "b.txt"
+		}
+		f.writeError(w, http.StatusConflict, "resource-must-be-null")
+		return
+	}
+	if len(path.Base(requestPath)) > 255 && f.fault != "name-allowed-accepted" {
+		f.writeError(w, http.StatusForbidden, "name-allowed")
+		return
+	}
+	targetNode := strictXMLFirst(root, davNamespace, "reftarget")
+	hrefNode := strictXMLFirst(targetNode, davNamespace, "href")
+	if targetNode == nil || hrefNode == nil {
+		f.writeError(w, http.StatusBadRequest, "")
+		return
+	}
+	target := strictXMLText(hrefNode)
+	if !strictRedirectFakeLegalTarget(target) && f.fault != "failure-create-accept-illegal" {
+		precondition := "legal-reftarget"
+		if f.fault == "failure-create-wrong-precondition" {
+			precondition = "wrong-precondition"
+		}
+		f.writeError(w, http.StatusForbidden, precondition)
+		return
+	}
 	lifetime := "temporary"
 	if lifetimeNode := strictXMLFirst(root, davNamespace, "redirect-lifetime"); lifetimeNode != nil {
-		if strictXMLFirst(lifetimeNode, davNamespace, "permanent") != nil {
+		switch {
+		case strictXMLFirst(lifetimeNode, davNamespace, "temporary") != nil && strictXMLFirst(lifetimeNode, davNamespace, "permanent") == nil:
+			lifetime = "temporary"
+		case strictXMLFirst(lifetimeNode, davNamespace, "permanent") != nil && strictXMLFirst(lifetimeNode, davNamespace, "temporary") == nil:
 			lifetime = "permanent"
+		default:
+			f.writeError(w, http.StatusForbidden, "redirect-lifetime-supported")
+			return
 		}
 	}
 	if lifetime == "permanent" && f.fault == "permanent-refused" {
-		w.WriteHeader(http.StatusForbidden)
+		f.writeError(w, http.StatusForbidden, "redirect-lifetime-supported")
 		return
 	}
-	if f.collections[path.Dir(requestPath)] == nil || f.collections[requestPath] != nil || f.objects[requestPath] != nil || f.refs[requestPath] != nil {
-		w.WriteHeader(http.StatusConflict)
+	if f.lockMissingToken(path.Dir(requestPath), r) {
+		f.writeError(w, http.StatusForbidden, "locked-update-allowed")
 		return
 	}
 	if f.fault == "wrong-target" {
@@ -379,11 +452,19 @@ func (f *strictRedirectFake) updateredirectref(w http.ResponseWriter, r *http.Re
 	requestPath := path.Clean(r.URL.Path)
 	reference := f.refs[requestPath]
 	if reference == nil {
-		w.WriteHeader(http.StatusForbidden)
+		precondition := "must-be-redirectref"
+		if f.fault == "failure-update-wrong-precondition" {
+			precondition = "wrong-precondition"
+		}
+		f.writeError(w, http.StatusForbidden, precondition)
 		return
 	}
 	if f.fault == "update-method-refused" {
-		w.WriteHeader(http.StatusMethodNotAllowed)
+		f.writeError(w, http.StatusMethodNotAllowed, "")
+		return
+	}
+	if f.fault == "failure-control-update-refused" && strings.Contains(requestPath, "update-control") {
+		f.writeError(w, http.StatusForbidden, "")
 		return
 	}
 	if f.fault != "update-no-cache" && f.fault != "missing-cache" {
@@ -393,25 +474,62 @@ func (f *strictRedirectFake) updateredirectref(w http.ResponseWriter, r *http.Re
 		f.writeRedirect(w, r, requestPath, requestPath, reference)
 		return
 	}
-	root, err := strictParseXML(body)
-	if err != nil || root.Name.Space != davNamespace || root.Name.Local != "updateredirectref" {
-		w.WriteHeader(http.StatusBadRequest)
+	if f.lockMissingToken(requestPath, r) {
+		f.writeError(w, http.StatusForbidden, "locked-update-allowed")
 		return
 	}
+	root, err := strictParseXML(body)
+	if err != nil || root.Name.Space != davNamespace || root.Name.Local != "updateredirectref" {
+		f.writeError(w, http.StatusBadRequest, "")
+		return
+	}
+	targetNode := strictXMLFirst(root, davNamespace, "reftarget")
+	target := ""
+	if targetNode != nil {
+		target = strictXMLText(strictXMLFirst(targetNode, davNamespace, "href"))
+		if !strictRedirectFakeLegalTarget(target) && f.fault != "failure-update-accept-illegal" {
+			if f.fault == "failure-update-header" {
+				reference.redirectRef = "b.txt"
+			}
+			f.writeError(w, http.StatusForbidden, "legal-reftarget")
+			return
+		}
+	}
 	lifetimeNode := strictXMLFirst(root, davNamespace, "redirect-lifetime")
-	if lifetimeNode != nil && strictXMLFirst(lifetimeNode, davNamespace, "permanent") != nil && f.fault == "lifetime-update-refused" {
-		w.WriteHeader(http.StatusForbidden)
+	lifetime := ""
+	if lifetimeNode != nil {
+		switch {
+		case strictXMLFirst(lifetimeNode, davNamespace, "temporary") != nil && strictXMLFirst(lifetimeNode, davNamespace, "permanent") == nil:
+			lifetime = "temporary"
+		case strictXMLFirst(lifetimeNode, davNamespace, "permanent") != nil && strictXMLFirst(lifetimeNode, davNamespace, "temporary") == nil:
+			lifetime = "permanent"
+		default:
+			if f.fault == "failure-update-partial" && targetNode != nil {
+				reference.target = target
+			}
+			f.writeError(w, http.StatusForbidden, "redirect-lifetime-supported")
+			return
+		}
+	}
+	if lifetime == "permanent" && f.fault == "permanent-refused" {
+		f.writeError(w, http.StatusForbidden, "redirect-lifetime-supported")
+		return
+	}
+	if lifetime == "permanent" && f.fault == "lifetime-update-refused" {
+		f.writeError(w, http.StatusForbidden, "redirect-lifetime-update-supported")
+		return
+	}
+	if f.fault == "failure-update-accept-illegal" && targetNode != nil && !strictRedirectFakeLegalTarget(target) {
+		reference.target = target
+		w.WriteHeader(http.StatusOK)
 		return
 	}
 	if f.fault != "update-ignored" {
-		if targetNode := strictXMLFirst(root, davNamespace, "reftarget"); targetNode != nil {
-			reference.target = strictXMLText(strictXMLFirst(targetNode, davNamespace, "href"))
+		if targetNode != nil {
+			reference.target = target
 		}
 		if lifetimeNode != nil {
-			reference.lifetime = "temporary"
-			if strictXMLFirst(lifetimeNode, davNamespace, "permanent") != nil {
-				reference.lifetime = "permanent"
-			}
+			reference.lifetime = lifetime
 		}
 	}
 	w.WriteHeader(http.StatusOK)
@@ -529,6 +647,10 @@ func (f *strictRedirectFake) lock(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
+	if f.fault == "failure-lock-refused" {
+		f.writeError(w, http.StatusMethodNotAllowed, "")
+		return
+	}
 	requestPath := path.Clean(r.URL.Path)
 	if f.fault == "method-redirect" && r.Header.Get("Apply-To-Redirect-Ref") != "T" {
 		if collection := f.collections[requestPath]; collection != nil {
@@ -615,7 +737,11 @@ func (f *strictRedirectFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case http.MethodHead:
 		w.WriteHeader(http.StatusOK)
 	case http.MethodOptions:
-		w.Header().Set("Allow", "OPTIONS, GET, PROPFIND, REPORT, MKREDIRECTREF, UPDATEREDIRECTREF")
+		allow := "OPTIONS, GET, PROPFIND, REPORT, MKREDIRECTREF"
+		if f.fault != "failure-method-unadvertised" && f.fault != "failure-method-property-advertised" {
+			allow += ", UPDATEREDIRECTREF"
+		}
+		w.Header().Set("Allow", allow)
 		w.Header().Set("DAV", "1, 2, redirectrefs")
 		w.WriteHeader(http.StatusOK)
 	case "PROPFIND", "REPORT":

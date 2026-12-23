@@ -290,7 +290,7 @@ func TestStrictRedirectApplyFaults(t *testing.T) {
 }
 
 func TestStrictRedirectFeatureGates(t *testing.T) {
-	for _, id := range []string{"19g.7-redirectref-lifetimes", "19g.7-updateredirectref", "19g.7-collection-redirections", "19g.7-collection-depth-defaults", "19g.7a-direct-apply-get-put"} {
+	for _, id := range []string{"19g.7-redirectref-lifetimes", "19g.7-updateredirectref", "19g.7-collection-redirections", "19g.7-collection-depth-defaults", "19g.7a-direct-apply-get-put", "19g.8-mkredirectref-failures", "19g.8-updateredirectref-failures"} {
 		t.Run(id, func(t *testing.T) {
 			fake := newStrictRedirectFake("")
 			features := &discovery.Features{DAVTokens: map[string]bool{}, PlainHome: "/dav/"}

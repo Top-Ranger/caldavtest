@@ -717,6 +717,18 @@ func registerStrictRedirectRefs(r *harness.Runner) {
 				SkipDetail: "redirectrefs is not advertised",
 				Run:        strictRedirectApplyRun,
 			},
+			{
+				ID: "19g.8-mkredirectref-failures", Group: "strict-redirectrefs", Kind: harness.Negative,
+				Requires: []string{"redirectrefs"}, RequiresFunc: func(features *discovery.Features) bool { return features.HasRedirectRefs },
+				SkipDetail: "redirectrefs is not advertised",
+				Run:        strictRedirectCreateFailuresRun,
+			},
+			{
+				ID: "19g.8-updateredirectref-failures", Group: "strict-redirectrefs", Kind: harness.Negative,
+				Requires: []string{"redirectrefs"}, RequiresFunc: func(features *discovery.Features) bool { return features.HasRedirectRefs },
+				SkipDetail: "redirectrefs is not advertised",
+				Run:        strictRedirectUpdateFailuresRun,
+			},
 		},
 	})
 }

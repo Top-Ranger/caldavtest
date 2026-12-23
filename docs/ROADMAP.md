@@ -366,7 +366,6 @@ kept separate from client parser and selection vectors.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19h.9 | P | Apple sharing §5.5.4/§7: per-user TRANSP and VALARM data | Each user's transparency and alarms round-trip independently while shared event identity remains intact and other users cannot read them; redundant recurrence-override elimination and not propagating owner alarms by default are **SHOULD**, not mandatory byte-level output rules |
 | 19h.9a | N | Apple sharing §5.5.5: wrong ORGANIZER, sharee MOVE, and shared default calendar | A sharee component with an ORGANIZER other than the owner, a sharee MOVE to another collection, and use of a shared calendar as the corresponding user's scheduling default are rejected with the actual draft-unassigned status recorded and no object, namespace, or default-calendar change |
 | 19h.9b | P | Apple sharing §5.5.5: allowed sharee attendee changes | With write access, a listed sharee can change their own ATTENDEE participation status and an unlisted sharee can add themselves, without changing the owner ORGANIZER or leaking another user's per-user data |
 | 19h.9c | P | Apple sharing §5.5.1/§5.5.5/§6.13: read-write shared-data changes | On a non-scheduling fixture, a read-write sharee can change permitted shared calendar data and the owner's instance reflects the same semantic change; scheduling-specific restrictions and per-user data remain separate |

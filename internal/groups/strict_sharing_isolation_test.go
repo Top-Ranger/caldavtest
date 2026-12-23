@@ -10,8 +10,8 @@ import (
 func strictSharingIsolationClean(t *testing.T, fake *strictSharingNotificationFake, preexisting bool) strictSharingNotificationSnapshot {
 	t.Helper()
 	snapshot := strictSharingPerUserClean(t, fake, preexisting)
-	if snapshot.objects != 0 || snapshot.perUserObjects != 0 {
-		t.Errorf("residual calendar objects = %d overlays = %d", snapshot.objects, snapshot.perUserObjects)
+	if snapshot.objects != 0 || snapshot.perUserObjects != 0 || snapshot.componentObjects != 0 {
+		t.Errorf("residual calendar objects = %d overlays = %d component overlays = %d", snapshot.objects, snapshot.perUserObjects, snapshot.componentObjects)
 	}
 	return snapshot
 }

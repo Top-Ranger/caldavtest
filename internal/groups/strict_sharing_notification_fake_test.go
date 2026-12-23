@@ -42,6 +42,11 @@ type strictSharingFakePerUserData struct {
 	alarm  string
 }
 
+type strictSharingFakeComponentData struct {
+	transp string
+	alarms [][]string
+}
+
 type strictSharingNotificationFake struct {
 	mu                sync.Mutex
 	fault             string
@@ -60,6 +65,7 @@ type strictSharingNotificationFake struct {
 	perUserProperties map[strictSharingFakePerUserKey]string
 	objects           map[string][]byte
 	perUserObjects    map[strictSharingFakeObjectKey]strictSharingFakePerUserData
+	componentObjects  map[strictSharingFakeObjectKey]map[string]strictSharingFakeComponentData
 	counter           int
 	created           int
 	sharePosts        int
@@ -99,6 +105,7 @@ type strictSharingNotificationSnapshot struct {
 	perUserProperties    int
 	objects              int
 	perUserObjects       int
+	componentObjects     int
 	copyRequests         int
 	moveRequests         int
 	notificationURLAlice string
@@ -140,7 +147,7 @@ func newStrictSharingNotificationFake(fault string) *strictSharingNotificationFa
 		propertyOverrides: map[string]string{}, notificationURLs: map[string]string{"alice": "/notifications/alice/", "bob": "/notifications/bob/"},
 		principalCopies: map[string]string{}, deadProperties: map[string]bool{}, deadControls: map[string]string{},
 		perUserProperties: map[strictSharingFakePerUserKey]string{}, objects: map[string][]byte{},
-		perUserObjects: map[strictSharingFakeObjectKey]strictSharingFakePerUserData{},
+		perUserObjects: map[strictSharingFakeObjectKey]strictSharingFakePerUserData{}, componentObjects: map[strictSharingFakeObjectKey]map[string]strictSharingFakeComponentData{},
 		notifications: map[string]strictSharingFakeNotification{
 			"/notifications/alice/existing.xml": strictSharingFakeExistingNotification("alice"),
 			"/notifications/bob/existing.xml":   strictSharingFakeExistingNotification("bob"),
@@ -160,7 +167,7 @@ func (f *strictSharingNotificationFake) snapshot() strictSharingNotificationSnap
 		calendars: len(f.calendars), collections: len(f.collections), sharedOwners: len(f.sharedOwners), mounts: len(f.mounts), mountOwners: len(f.mountOwners), invites: len(f.invites), notifications: len(f.notifications),
 		created: f.created, sharePosts: f.sharePosts, replyPosts: f.replyPosts, documentReads: f.documentReads,
 		putRequests: f.putRequests, mkcolRequests: f.mkcolRequests, patchRequests: f.patchRequests, objectPuts: f.objectPuts, reportRequests: f.reportRequests,
-		propertyOverrides: len(f.propertyOverrides), principalCopies: len(f.principalCopies), deadProperties: len(f.deadProperties), deadControls: len(f.deadControls), perUserProperties: len(f.perUserProperties), objects: len(f.objects), perUserObjects: len(f.perUserObjects),
+		propertyOverrides: len(f.propertyOverrides), principalCopies: len(f.principalCopies), deadProperties: len(f.deadProperties), deadControls: len(f.deadControls), perUserProperties: len(f.perUserProperties), objects: len(f.objects), perUserObjects: len(f.perUserObjects), componentObjects: len(f.componentObjects),
 		copyRequests: f.copyRequests, moveRequests: f.moveRequests, notificationURLAlice: f.notificationURLs["alice"], notificationURLBob: f.notificationURLs["bob"],
 	}
 }
@@ -1261,11 +1268,74 @@ func strictSharingFakeRenderICal(base []byte, data strictSharingFakePerUserData)
 	return []byte(strings.Join(out, "\r\n") + "\r\n")
 }
 
-func strictSharingFakeDropOverride(body []byte) []byte {
+func strictSharingFakeComponentICal(body []byte) map[string]strictSharingFakeComponentData {
+	lines := ical.Unfold(string(body))
+	frames := strictAllowedChangeFrames(lines)
+	components := map[string]strictSharingFakeComponentData{}
+	for _, frame := range frames {
+		if frame.name != "VEVENT" {
+			continue
+		}
+		data := strictSharingFakeComponentData{}
+		alarmDepth := 0
+		for i := frame.start + 1; i < frame.end; i++ {
+			upper := strings.ToUpper(strings.TrimSpace(lines[i]))
+			if strings.HasPrefix(upper, "BEGIN:VALARM") {
+				alarmDepth++
+				continue
+			}
+			if strings.HasPrefix(upper, "END:VALARM") {
+				alarmDepth--
+				continue
+			}
+			if alarmDepth == 0 && strings.HasPrefix(upper, "TRANSP:") && data.transp == "" {
+				data.transp = lines[i]
+			}
+		}
+		for _, alarm := range frames {
+			if alarm.name == "VALARM" && alarm.start > frame.start && alarm.end < frame.end {
+				data.alarms = append(data.alarms, append([]string(nil), lines[alarm.start:alarm.end+1]...))
+			}
+		}
+		components[frame.recurrenceID] = data
+	}
+	return components
+}
+
+func strictSharingFakeRenderComponents(base []byte, components map[string]strictSharingFakeComponentData) []byte {
+	var out []string
+	recurrenceID := ""
+	inEvent := false
+	for _, line := range ical.Unfold(string(base)) {
+		upper := strings.ToUpper(strings.TrimSpace(line))
+		if upper == "BEGIN:VEVENT" {
+			recurrenceID = ""
+			inEvent = true
+		}
+		if inEvent && strings.HasPrefix(upper, "RECURRENCE-ID") {
+			_, value, _ := strictAllowedChangeLineProperty(line)
+			recurrenceID = strings.TrimSpace(value)
+		}
+		data := components[recurrenceID]
+		if upper == "END:VEVENT" {
+			for _, alarm := range data.alarms {
+				out = append(out, alarm...)
+			}
+			inEvent = false
+		}
+		out = append(out, line)
+		if inEvent && strings.HasPrefix(upper, "SUMMARY:") && data.transp != "" {
+			out = append(out, data.transp)
+		}
+	}
+	return []byte(strings.Join(out, "\r\n") + "\r\n")
+}
+
+func strictSharingFakeDropRecurrence(body []byte, recurrenceID string) []byte {
 	lines := ical.Unfold(string(body))
 	drop := map[int]bool{}
 	for _, frame := range strictAllowedChangeFrames(lines) {
-		if frame.name != "VEVENT" || frame.recurrenceID == "" {
+		if frame.name != "VEVENT" || frame.recurrenceID == "" || recurrenceID != "" && frame.recurrenceID != recurrenceID {
 			continue
 		}
 		for i := frame.start; i <= frame.end; i++ {
@@ -1279,6 +1349,10 @@ func strictSharingFakeDropOverride(body []byte) []byte {
 		}
 	}
 	return []byte(strings.Join(out, "\r\n") + "\r\n")
+}
+
+func strictSharingFakeDropOverride(body []byte) []byte {
+	return strictSharingFakeDropRecurrence(body, "")
 }
 
 func (f *strictSharingNotificationFake) objectLocation(user, path string) (string, string, bool) {
@@ -1304,9 +1378,73 @@ func (f *strictSharingNotificationFake) objectLocation(user, path string) (strin
 	return "", "", false
 }
 
+func strictSharingFakeCloneComponents(components map[string]strictSharingFakeComponentData) map[string]strictSharingFakeComponentData {
+	clone := map[string]strictSharingFakeComponentData{}
+	for recurrenceID, data := range components {
+		clone[recurrenceID] = data
+	}
+	return clone
+}
+
 func (f *strictSharingNotificationFake) renderObject(user, path string, base []byte) []byte {
-	data := f.perUserObjects[strictSharingFakeObjectKey{user: user, path: path}]
-	return strictSharingFakeRenderICal(base, data)
+	key := strictSharingFakeObjectKey{user: user, path: path}
+	components, ok := f.componentObjects[key]
+	calendarFault := strings.HasPrefix(f.fault, "calendar9-")
+	if !ok && !calendarFault {
+		data := f.perUserObjects[key]
+		return strictSharingFakeRenderICal(base, data)
+	}
+	components = strictSharingFakeCloneComponents(components)
+	otherUser := "alice"
+	if user == "alice" {
+		otherUser = "bob"
+	}
+	other := f.componentObjects[strictSharingFakeObjectKey{user: otherUser, path: path}]
+	switch f.fault {
+	case "calendar9-owner-transp-leak":
+		if user == "bob" {
+			for recurrenceID, data := range other {
+				current := components[recurrenceID]
+				current.transp = data.transp
+				components[recurrenceID] = current
+			}
+		}
+	case "calendar9-owner-alarm-propagation":
+		if user == "bob" {
+			for recurrenceID, data := range other {
+				current := components[recurrenceID]
+				current.alarms = append(current.alarms, data.alarms...)
+				components[recurrenceID] = current
+			}
+		}
+	case "calendar9-sharee-transp-leak":
+		if user == "alice" {
+			for recurrenceID, data := range other {
+				current := components[recurrenceID]
+				current.transp = data.transp
+				components[recurrenceID] = current
+			}
+		}
+	case "calendar9-sharee-alarm-leak":
+		if user == "alice" {
+			for recurrenceID, data := range other {
+				current := components[recurrenceID]
+				current.alarms = data.alarms
+				components[recurrenceID] = current
+			}
+		}
+	}
+	document := strictSharingFakeRenderComponents(base, components)
+	if f.fault == "calendar9-roundtrip-loss" && user == "bob" {
+		document = strictSharingFakeDropRecurrence(document, "20260203T090000Z")
+	}
+	if f.fault == "calendar9-eliminate-redundant" && user == "bob" && !ok {
+		document = strictSharingFakeDropRecurrence(document, "20260203T090000Z")
+	}
+	if f.fault == "calendar9-shared-override-loss" && user == "bob" {
+		document = strictSharingFakeDropRecurrence(document, "20260204T090000Z")
+	}
+	return document
 }
 
 func (f *strictSharingNotificationFake) serveObjectGet(w http.ResponseWriter, user, path string) bool {
@@ -1348,8 +1486,10 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 		status = http.StatusNoContent
 	}
 	if user == "alice" {
+		key := strictSharingFakeObjectKey{user: user, path: objectPath}
 		f.objects[objectPath] = shared
-		f.perUserObjects[strictSharingFakeObjectKey{user: user, path: objectPath}] = data
+		f.perUserObjects[key] = data
+		f.componentObjects[key] = strictSharingFakeComponentICal(body)
 		w.WriteHeader(status)
 		return true
 	}
@@ -1380,10 +1520,12 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 	}
 	key := strictSharingFakeObjectKey{user: user, path: objectPath}
 	f.perUserObjects[key] = data
+	f.componentObjects[key] = strictSharingFakeComponentICal(body)
 	if f.fault == "isolation-put-overwrites-creator" {
 		ownerKey := key
 		ownerKey.user = "alice"
 		f.perUserObjects[ownerKey] = data
+		f.componentObjects[ownerKey] = strictSharingFakeComponentICal(body)
 	}
 	w.WriteHeader(status)
 	return true
@@ -1439,6 +1581,11 @@ func (f *strictSharingNotificationFake) deleteCalendarObjects(path, user string)
 				delete(f.perUserObjects, key)
 			}
 		}
+		for key := range f.componentObjects {
+			if key.user == user && strings.HasPrefix(key.path, prefix) {
+				delete(f.componentObjects, key)
+			}
+		}
 	}
 	if f.calendars[path] {
 		prefix := strings.TrimSuffix(path, "/") + "/"
@@ -1452,11 +1599,21 @@ func (f *strictSharingNotificationFake) deleteCalendarObjects(path, user string)
 				delete(f.perUserObjects, key)
 			}
 		}
+		for key := range f.componentObjects {
+			if strings.HasPrefix(key.path, prefix) {
+				delete(f.componentObjects, key)
+			}
+		}
 	}
 	delete(f.objects, path)
 	for key := range f.perUserObjects {
 		if key.path == path && key.user == user {
 			delete(f.perUserObjects, key)
+		}
+	}
+	for key := range f.componentObjects {
+		if key.path == path && key.user == user {
+			delete(f.componentObjects, key)
 		}
 	}
 }

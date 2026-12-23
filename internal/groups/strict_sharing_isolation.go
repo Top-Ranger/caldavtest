@@ -163,11 +163,14 @@ func strictSharingIsolationPropertyExpect(ctx context.Context, t *harness.T, cl 
 }
 
 func strictSharingIsolationAccept(ctx context.Context, t *harness.T, flow *strictSharingNotificationFlow, uid, profile string) error {
+	return strictSharingIsolationAcceptLabel(ctx, t, flow, uid, "19h.8a "+profile+" invite-reply accept")
+}
+
+func strictSharingIsolationAcceptLabel(ctx context.Context, t *harness.T, flow *strictSharingNotificationFlow, uid, label string) error {
 	response, err := strictSharingRequest(ctx, t.Client2, "POST", flow.env.home, csInviteReplyBody(flow.env.sharee, uid, "/"+flow.calendar, "accept"), "")
 	if err != nil {
 		return err
 	}
-	label := "19h.8a " + profile + " invite-reply accept"
 	strictNoteStatus(t, label, response)
 	if response.Status < 200 || response.Status >= 300 {
 		t.Errorf("%s returned HTTP %d", label, response.Status)

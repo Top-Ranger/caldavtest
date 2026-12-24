@@ -18,6 +18,7 @@ type strictSharingNotifyProfile struct {
 	name       string
 	access     string
 	actorOwner bool
+	components []string
 }
 
 type strictSharingNotifyFixture struct {
@@ -174,7 +175,11 @@ func strictSharingNotifyEstablishAbsent(ctx context.Context, t *harness.T, cl *c
 
 func strictSharingNotifySetup(ctx context.Context, t *harness.T, fixture *strictSharingNotifyFixture) error {
 	name := "strict-sharing-notify-" + fixture.profile.name
-	calendar, err := strictAvailabilityCalendar(ctx, t, name, "VEVENT")
+	components := fixture.profile.components
+	if len(components) == 0 {
+		components = []string{"VEVENT"}
+	}
+	calendar, err := strictAvailabilityCalendar(ctx, t, name, components...)
 	if err != nil {
 		return err
 	}

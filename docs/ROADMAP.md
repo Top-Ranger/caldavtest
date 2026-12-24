@@ -364,9 +364,7 @@ kept separate from client parser and selection vectors.
 
 ### 19h. Apple sharing and notification drafts
 
-| # | Type | Test | Expected |
-|---|------|------|----------|
-| 19h.12b | P | Apple notifications §5.3.2/§5.3.2.1: recurrence-change notification matrix | When calendar-changes details are emitted, table-drive unchanged/changed override addition, override change/removal/cancellation, and override operations without a master. Verify the recurrence identifier in UTC for non-floating values and the added/removed/changes/master semantics, including changes only when a removed override differs from its derived master. Record the prose `recurrence-id` versus DTD `recurrenceid` naming and the cancellation master/recurrence-choice tension instead of forcing incompatible XML into one element; omitted optional details remain allowed by §5.3.1 |
+All rows in this section are implemented and recorded in [FEATURES.md](FEATURES.md).
 
 ### 19i. Apple proxy and principal property search
 

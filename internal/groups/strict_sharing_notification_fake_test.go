@@ -188,7 +188,7 @@ func newStrictSharingNotificationFake(fault string) *strictSharingNotificationFa
 			"/notifications/bob/existing.xml":   strictSharingFakeExistingNotification("bob"),
 		},
 	}
-	if fault == "preexisting-mount" || fault == "resource-preexisting" {
+	if fault == "preexisting-mount" || fault == "resource-preexisting" || fault == "recurrence-preexisting" {
 		fake.mounts["/calendars/bob/existing-shared"] = true
 		fake.mountOwners["/calendars/bob/existing-shared"] = "/calendars/alice/preexisting"
 	}
@@ -382,6 +382,10 @@ func (f *strictSharingNotificationFake) resourceDetails(objectPath, operation st
 }
 
 func (f *strictSharingNotificationFake) addResourceChange(actor, calendar, objectPath, operation string) {
+	f.addResourceChangeBodies(actor, calendar, objectPath, operation, nil, nil)
+}
+
+func (f *strictSharingNotificationFake) addResourceChangeBodies(actor, calendar, objectPath, operation string, before, after []byte) {
 	if !strings.Contains(calendar, "strict-sharing-notify-") || f.fault == "notify-enabled-missing" || f.fault == "notify-"+operation+"-missing" {
 		return
 	}
@@ -419,7 +423,7 @@ func (f *strictSharingNotificationFake) addResourceChange(actor, calendar, objec
 		f.counter++
 		href := fmt.Sprintf("/notifications/%s/n-%d.xml", recipient, f.counter)
 		objectHref := objectPath
-		if (f.fault == "notify-mount-href" || f.fault == "resource-mount") && recipient == "bob" {
+		if (f.fault == "notify-mount-href" || f.fault == "resource-mount" || f.fault == "recurrence-mount") && recipient == "bob" {
 			for mount, ownerCalendar := range f.mountOwners {
 				if ownerCalendar == calendar {
 					prefix := strings.TrimSuffix(calendar, "/") + "/"
@@ -431,7 +435,7 @@ func (f *strictSharingNotificationFake) addResourceChange(actor, calendar, objec
 		if f.fault == "notify-wrong-href" {
 			objectHref += "-wrong"
 		}
-		body := `<CS:notification xmlns:CS="` + csNS + `" xmlns:D="DAV:"><CS:dtstamp>` + f.resourceStamp() + `</CS:dtstamp><CS:resource-change><CS:` + operation + `><D:href>` + xmlEsc(objectHref) + `</D:href>` + f.resourceChangedBy(actor) + f.resourceDetails(objectPath, operation) + `</CS:` + operation + `></CS:resource-change></CS:notification>`
+		body := `<CS:notification xmlns:CS="` + csNS + `" xmlns:D="DAV:"><CS:dtstamp>` + f.resourceStamp() + `</CS:dtstamp><CS:resource-change><CS:` + operation + `><D:href>` + xmlEsc(objectHref) + `</D:href>` + f.resourceChangedBy(actor) + f.resourceNotificationDetails(objectPath, operation, before, after) + `</CS:` + operation + `></CS:resource-change></CS:notification>`
 		propertyName := "resource-change"
 		if f.fault == "resource-type-mismatch" {
 			propertyName = "invite-notification"
@@ -641,7 +645,7 @@ func (f *strictSharingNotificationFake) serveShare(w http.ResponseWriter, path s
 		}
 		status := "invite-noresponse"
 		if invite == nil {
-			if f.fault == "instant-accepted" || f.fault == "instant-accepted-coalesce" || f.fault == "instant-accepted-property" || f.fault == "resource-instant" {
+			if f.fault == "instant-accepted" || f.fault == "instant-accepted-coalesce" || f.fault == "instant-accepted-property" || f.fault == "resource-instant" || f.fault == "recurrence-instant" {
 				status = "invite-accepted"
 			}
 			f.counter++
@@ -657,7 +661,7 @@ func (f *strictSharingNotificationFake) serveShare(w http.ResponseWriter, path s
 		if !((f.fault == "ignore-accepted-update" && status == "invite-accepted") || (f.fault == "ignore-declined-update" && status == "invite-declined") || f.fault == "missing-notification" || f.fault == "capability-control-no-notification" && capabilityControl) {
 			f.addNotification("bob", "invite-notification", status, invite.uid, path, "")
 		}
-		if (f.fault == "instant-accepted-property" || f.fault == "resource-instant") && len(f.mountOwners) == 0 {
+		if (f.fault == "instant-accepted-property" || f.fault == "resource-instant" || f.fault == "recurrence-instant") && len(f.mountOwners) == 0 {
 			f.counter++
 			mount := fmt.Sprintf("/calendars/bob/mount-%d", f.counter)
 			f.mounts[mount] = true
@@ -2132,6 +2136,20 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 		w.WriteHeader(http.StatusForbidden)
 		return true
 	}
+	if strings.Contains(calendar, "strict-sharing-notify-recurrence-matrix") && (f.fault == "recurrence-orphan-refused" || f.fault == "recurrence-orphan-mutation") {
+		components, _ := strictSharingResourceChangeComponents(body)
+		orphan := len(components) == 1
+		for key := range components {
+			orphan = orphan && key != ""
+		}
+		if orphan {
+			if f.fault == "recurrence-orphan-mutation" {
+				f.objects[objectPath] = shared
+			}
+			w.WriteHeader(http.StatusForbidden)
+			return true
+		}
+	}
 	owner := f.calendarOwners[calendar]
 	if owner == "" {
 		owner = "alice"
@@ -2148,7 +2166,7 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 			if !exists {
 				operation = "created"
 			}
-			f.addResourceChange(user, calendar, objectPath, operation)
+			f.addResourceChangeBodies(user, calendar, objectPath, operation, base, shared)
 		}
 		w.WriteHeader(status)
 		return true
@@ -2272,7 +2290,7 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 		if !exists {
 			operation = "created"
 		}
-		f.addResourceChange(user, calendar, objectPath, operation)
+		f.addResourceChangeBodies(user, calendar, objectPath, operation, base, shared)
 	}
 	w.WriteHeader(status)
 	return true

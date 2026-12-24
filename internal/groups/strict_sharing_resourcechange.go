@@ -32,10 +32,20 @@ type strictSharingResourceChangeTransition struct {
 
 type strictSharingResourceChangeFixture struct {
 	*strictSharingNotifyFixture
-	identity  strictSharingResourceChangeIdentity
-	recipient *client.Client
-	history   map[string][]strictSharingResourceChangeTransition
-	cleaned   bool
+	identity            strictSharingResourceChangeIdentity
+	recipient           *client.Client
+	history             map[string][]strictSharingResourceChangeTransition
+	batch               string
+	recurrenceValidator func([]*strictXMLNode, strictSharingResourceChangeTransition) error
+	unsupportedRefusal  bool
+	cleaned             bool
+}
+
+func (fixture *strictSharingResourceChangeFixture) batchLabel() string {
+	if fixture.batch != "" {
+		return fixture.batch
+	}
+	return "19h.12"
 }
 
 type strictSharingResourceProperty struct {
@@ -780,9 +790,18 @@ func (fixture *strictSharingResourceChangeFixture) validateDirectTransition(chil
 			return fmt.Errorf("updated content was emitted without an actual body change")
 		}
 	}
-	for _, changes := range strictXMLChildren(child, calendarserverNS, "calendar-changes") {
-		if err := strictSharingResourceChangeValidateCalendarChanges(changes, transition); err != nil {
-			return err
+	changeNodes := strictXMLChildren(child, calendarserverNS, "calendar-changes")
+	if fixture.recurrenceValidator != nil {
+		if len(changeNodes) != 0 {
+			if err := fixture.recurrenceValidator(changeNodes, transition); err != nil {
+				return err
+			}
+		}
+	} else {
+		for _, changes := range changeNodes {
+			if err := strictSharingResourceChangeValidateCalendarChanges(changes, transition); err != nil {
+				return err
+			}
 		}
 	}
 	for _, details := range strictXMLChildren(child, calendarserverNS, "deleted-details") {
@@ -1068,7 +1087,7 @@ func strictSharingResourceChangeReadBoth(ctx context.Context, t *harness.T, fixt
 }
 
 func (fixture *strictSharingResourceChangeFixture) operate(ctx context.Context, t *harness.T, stage, operation string, body []byte) error {
-	label := "19h.12 " + stage + " " + operation
+	label := fixture.batchLabel() + " " + stage + " " + operation
 	actorPath := strictSharingReadonlyPath(fixture.actorCollection(), stage+".ics")
 	recipientPath := strictSharingReadonlyPath(fixture.recipientCollection(), stage+".ics")
 	actor := fixture.actorClient(t)
@@ -1117,6 +1136,17 @@ func (fixture *strictSharingResourceChangeFixture) operate(ctx context.Context, 
 			valid = response.Status == http.StatusCreated
 		}
 		if !valid {
+			if fixture.unsupportedRefusal {
+				storedBody, readErr := strictSharingResourceChangeReadBoth(ctx, t, fixture, actorPath, recipientPath, label+" refused read-back")
+				if readErr != nil {
+					return readErr
+				}
+				if strictSharingDataSameProjection(storedBody, beforeBody) {
+					return sharingUnsupported(label + " orphan recurrence fixture returned HTTP " + strconv.Itoa(response.Status) + " without changing the stored object")
+				}
+				t.Errorf("%s refused orphan recurrence fixture mutated the stored object", label)
+				return fmt.Errorf("refused orphan recurrence fixture mutated state")
+			}
 			t.Errorf("%s PUT returned HTTP %d", label, response.Status)
 			return fmt.Errorf("shared object mutation failed")
 		}

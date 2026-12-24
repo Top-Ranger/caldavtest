@@ -928,12 +928,12 @@ func (f *strictSharingNotificationFake) serveObjectMove(w http.ResponseWriter, r
 	sourceCollection := source[:strings.LastIndex(source, "/")]
 	destinationCollection := destination[:strings.LastIndex(destination, "/")]
 	sharedMove := f.sharedObject(user, source) && sourceCollection != destinationCollection
-	if sharedMove && f.fault != "scheduling-move-accepted" {
-		if f.fault == "scheduling-move-mutation" {
+	if sharedMove && f.fault != "scheduling-move-accepted" && f.fault != "readonly-move-accepted" {
+		if f.fault == "scheduling-move-mutation" || f.fault == "readonly-move-mutation" {
 			f.moveObjectState(sourceObject, destinationObject)
 		}
 		status := http.StatusForbidden
-		if f.fault == "scheduling-high-level" {
+		if f.fault == "scheduling-high-level" || f.fault == "readonly-high-level" {
 			status = http.StatusMethodNotAllowed
 		}
 		w.WriteHeader(status)
@@ -944,6 +944,44 @@ func (f *strictSharingNotificationFake) serveObjectMove(w http.ResponseWriter, r
 		return true
 	}
 	f.moveObjectState(sourceObject, destinationObject)
+	w.WriteHeader(http.StatusCreated)
+	return true
+}
+
+func (f *strictSharingNotificationFake) serveObjectCopy(w http.ResponseWriter, user, source, destination string) bool {
+	_, sourceObject, sourceOK := f.objectLocation(user, source)
+	destinationCalendar, destinationObject, destinationOK := f.objectLocation(user, destination)
+	if !sourceOK || !destinationOK {
+		return false
+	}
+	body, exists := f.objects[sourceObject]
+	if !exists {
+		w.WriteHeader(http.StatusNotFound)
+		return true
+	}
+	if _, exists := f.objects[destinationObject]; exists {
+		w.WriteHeader(http.StatusPreconditionFailed)
+		return true
+	}
+	owner := f.calendarOwners[destinationCalendar]
+	if owner == "" {
+		owner = "alice"
+	}
+	invite := f.invites[destinationCalendar]
+	readonly := user != owner && invite != nil && invite.access == "read"
+	if readonly && f.fault != "readonly-copy-accepted" && f.fault != "readonly-copy-mutation" {
+		status := http.StatusForbidden
+		if f.fault == "readonly-high-level" {
+			status = http.StatusMethodNotAllowed
+		}
+		w.WriteHeader(status)
+		return true
+	}
+	f.objects[destinationObject] = body
+	if readonly && f.fault == "readonly-copy-mutation" {
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	}
 	w.WriteHeader(http.StatusCreated)
 	return true
 }
@@ -962,6 +1000,9 @@ func (f *strictSharingNotificationFake) serveTransfer(w http.ResponseWriter, r *
 	kind := f.transferKind(source, user)
 	if kind == "" {
 		if r.Method == "MOVE" && f.serveObjectMove(w, r, user, source, destination) {
+			return
+		}
+		if r.Method == "COPY" && f.serveObjectCopy(w, user, source, destination) {
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
@@ -1761,16 +1802,23 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 		return true
 	}
 	if changed && invite.access == "read" {
-		if f.fault == "isolation-readonly-shared-accepted" {
-			f.objects[objectPath] = shared
-			f.perUserObjects[key] = data
+		if f.fault == "isolation-readonly-shared-accepted" || f.fault == "readonly-create-accepted" && !exists || f.fault == "readonly-overwrite-accepted" && exists {
+			store()
 			w.WriteHeader(status)
 			return true
 		}
-		if f.fault == "isolation-shared-mutation-refused" {
+		if f.fault == "readonly-create-ignored" && !exists || f.fault == "readonly-update-ignored" && exists {
+			w.WriteHeader(status)
+			return true
+		}
+		if f.fault == "isolation-shared-mutation-refused" || f.fault == "readonly-create-mutation" && !exists || f.fault == "readonly-overwrite-mutation" && exists {
 			f.objects[objectPath] = shared
 		}
-		w.WriteHeader(http.StatusForbidden)
+		refusalStatus := http.StatusForbidden
+		if f.fault == "readonly-high-level" {
+			refusalStatus = http.StatusMethodNotAllowed
+		}
+		w.WriteHeader(refusalStatus)
 		return true
 	}
 	if !changed && invite.access == "read" && f.fault == "isolation-readonly-peruser-refused" {
@@ -2034,6 +2082,25 @@ func (f *strictSharingNotificationFake) serveInboxPatch(w http.ResponseWriter, u
 	strictSharingFakePatch(w, path, property, code)
 }
 
+func (f *strictSharingNotificationFake) readonlyObjectDelete(user, path string) bool {
+	calendar, objectPath, ok := f.objectLocation(user, path)
+	if !ok {
+		return false
+	}
+	if _, exists := f.objects[objectPath]; !exists {
+		return false
+	}
+	owner := f.calendarOwners[calendar]
+	if owner == "" {
+		owner = "alice"
+	}
+	if user == owner {
+		return false
+	}
+	invite := f.invites[calendar]
+	return invite != nil && invite.access == "read"
+}
+
 func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -2144,7 +2211,7 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 		f.serveHome(w)
 		return
 	}
-	if r.Method == "PROPFIND" && r.Header.Get("Depth") == "1" && strings.Contains(path, "strict-sharing-scheduling") && (f.mounts[path] || f.calendars[path]) {
+	if r.Method == "PROPFIND" && r.Header.Get("Depth") == "1" && (strings.Contains(path, "strict-sharing-scheduling") || strings.Contains(path, "strict-sharing-readonly")) && (f.mounts[path] || f.calendars[path]) {
 		f.serveSchedulingMembers(w, path)
 		return
 	}
@@ -2205,6 +2272,15 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		readonlyDelete := f.readonlyObjectDelete(user, path)
+		if readonlyDelete && f.fault != "readonly-delete-accepted" && f.fault != "readonly-delete-mutation" {
+			status := http.StatusForbidden
+			if f.fault == "readonly-high-level" {
+				status = http.StatusMethodNotAllowed
+			}
+			w.WriteHeader(status)
+			return
+		}
 		f.deletePerUserProperties(path, user)
 		f.deleteCalendarObjects(path, user)
 		if deleteTarget && f.fault == "data-delete-unrelated" {
@@ -2236,6 +2312,10 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 			if strings.HasPrefix(key, path+"|") {
 				delete(f.deadProperties, key)
 			}
+		}
+		if readonlyDelete && f.fault == "readonly-delete-mutation" {
+			w.WriteHeader(http.StatusForbidden)
+			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return

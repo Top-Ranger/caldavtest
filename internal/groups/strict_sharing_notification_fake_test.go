@@ -679,6 +679,14 @@ func (f *strictSharingNotificationFake) serveShare(w http.ResponseWriter, path s
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
+	if f.fault == "status-unknown-discarded" {
+		delete(f.notifications, "/notifications/alice/unknown.xml")
+	}
+	if f.fault == "status-valid-mutation" {
+		notification := strictSharingFakeExistingNotification("alice")
+		notification.body = strings.Replace(notification.body, "Existing", "Changed", 1)
+		f.notifications["/notifications/alice/existing.xml"] = notification
+	}
 	w.WriteHeader(http.StatusOK)
 }
 

@@ -350,6 +350,45 @@ func (f *strictSharingNotificationFake) serveShare(w http.ResponseWriter, path s
 		return
 	}
 	f.sharePosts++
+	capability := strings.Contains(path, "strict-sharing-capability-")
+	capabilityControl := capability && (strings.HasSuffix(path, "-control") || f.fault == "capability-all-capable") && f.fault != "sharing-disabled"
+	capabilityNegative := capability && !capabilityControl
+	if capabilityControl && f.fault == "capability-control-refused" {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	if capabilityControl && f.fault == "capability-control-ignored" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	capabilityMutation := capabilityNegative && (f.fault == "capability-share-accepted" || f.fault == "capability-refused-mutation")
+	if capabilityNegative && !capabilityMutation {
+		switch f.fault {
+		case "capability-invite-only":
+			f.counter++
+			f.invites[path] = &strictSharingFakeInvite{uid: fmt.Sprintf("invite-%d", f.counter), calendar: path, sharee: "mailto:bob@example.test", status: "invite-noresponse", access: "read-write"}
+		case "capability-mount-only":
+			f.counter++
+			mount := fmt.Sprintf("/calendars/bob/capability-mount-%d", f.counter)
+			f.mounts[mount] = true
+			f.mountOwners[mount] = path
+		case "capability-owner-notification":
+			f.addNotification("alice", "invite-reply", "invite-accepted", "capability-owner", path, "capability-owner")
+		case "capability-sharee-notification":
+			f.addNotification("bob", "invite-notification", "invite-noresponse", "capability-sharee", path, "")
+		case "capability-modes-mutation":
+			f.propertyOverrides[path+"|allowed-sharing-modes"] = `<CS:allowed-sharing-modes xmlns:CS="` + csNS + `"><CS:can-be-shared/></CS:allowed-sharing-modes>`
+		}
+		status := http.StatusForbidden
+		if f.fault == "capability-high-level" {
+			status = http.StatusMethodNotAllowed
+		}
+		if f.fault == "capability-ignored" {
+			status = http.StatusOK
+		}
+		w.WriteHeader(status)
+		return
+	}
 	if f.fault == "unrelated-notification" && !f.unrelatedAdded {
 		f.notifications["/notifications/bob/unrelated.xml"] = strictSharingFakeExistingNotification("bob")
 		f.unrelatedAdded = true
@@ -384,7 +423,7 @@ func (f *strictSharingNotificationFake) serveShare(w http.ResponseWriter, path s
 		if f.fault == "invalid-status" && invite.status != "invite-noresponse" {
 			status = "invite-invalid"
 		}
-		if !((f.fault == "ignore-accepted-update" && status == "invite-accepted") || (f.fault == "ignore-declined-update" && status == "invite-declined") || f.fault == "missing-notification") {
+		if !((f.fault == "ignore-accepted-update" && status == "invite-accepted") || (f.fault == "ignore-declined-update" && status == "invite-declined") || f.fault == "missing-notification" || f.fault == "capability-control-no-notification" && capabilityControl) {
 			f.addNotification("bob", "invite-notification", status, invite.uid, path, "")
 		}
 		if f.fault == "instant-accepted-property" && len(f.mountOwners) == 0 {
@@ -403,6 +442,10 @@ func (f *strictSharingNotificationFake) serveShare(w http.ResponseWriter, path s
 		delete(f.invites, path)
 	} else {
 		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if capabilityNegative && f.fault == "capability-refused-mutation" || capabilityControl && f.fault == "capability-control-refused-mutation" {
+		w.WriteHeader(http.StatusForbidden)
 		return
 	}
 	w.WriteHeader(http.StatusOK)
@@ -1053,20 +1096,45 @@ func (f *strictSharingNotificationFake) ownerCalendarProperty(path, body string)
 		if override, ok := f.propertyOverrides[path+"|allowed-sharing-modes"]; ok {
 			property += override
 		} else {
+			capability := strings.Contains(path, "strict-sharing-capability-")
+			modesAbsent := capability && strings.HasSuffix(path, "-modes-absent")
 			modes := `<CS:can-be-shared/>`
-			if f.fault == "sharing-disabled" {
-				modes = ""
+			if capability {
+				switch {
+				case strings.HasSuffix(path, "-empty"):
+					modes = ""
+				case strings.HasSuffix(path, "-publish-only"):
+					modes = `<CS:can-be-published/>`
+				case modesAbsent:
+					modes = ""
+				}
+				if f.fault == "capability-invalid-modes" {
+					modes += `<CS:can-be-shared/><CS:can-be-shared/>`
+				}
+				if f.fault == "capability-all-capable" {
+					modes = `<CS:can-be-shared/>`
+					modesAbsent = false
+				}
+				if f.fault == "sharing-disabled" && strings.HasSuffix(path, "-control") {
+					modes = ""
+				}
+			} else {
+				if f.fault == "sharing-disabled" {
+					modes = ""
+				}
+				if f.fault == "publish-allowed" {
+					modes += `<CS:can-be-published/>`
+				}
+				if f.fault == "modes-duplicate" {
+					modes += `<CS:can-be-shared/>`
+				}
+				if f.fault == "modes-unknown" {
+					modes += `<CS:unknown-mode/>`
+				}
 			}
-			if f.fault == "publish-allowed" {
-				modes += `<CS:can-be-published/>`
+			if !modesAbsent {
+				property += `<CS:allowed-sharing-modes xmlns:CS="` + csNS + `">` + modes + `</CS:allowed-sharing-modes>`
 			}
-			if f.fault == "modes-duplicate" {
-				modes += `<CS:can-be-shared/>`
-			}
-			if f.fault == "modes-unknown" {
-				modes += `<CS:unknown-mode/>`
-			}
-			property += `<CS:allowed-sharing-modes xmlns:CS="` + csNS + `">` + modes + `</CS:allowed-sharing-modes>`
 		}
 	}
 	if strings.Contains(body, "invite") {

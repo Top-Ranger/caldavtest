@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"caldavtest/internal/ical"
 )
@@ -131,6 +132,13 @@ type strictSharingNotificationSnapshot struct {
 }
 
 func (f *strictSharingNotificationFake) strictSharingFakeProperty(user, body string) string {
+	if strings.Contains(body, "displayname") {
+		name := "Alice Example"
+		if user == "bob" {
+			name = "Bob Example"
+		}
+		return `<D:displayname>` + name + `</D:displayname>`
+	}
 	if strings.Contains(body, "notification-URL") {
 		return `<CS:notification-URL xmlns:CS="` + csNS + `" xmlns:D="DAV:"><D:href>/notifications/` + user + `/</D:href></CS:notification-URL>`
 	}
@@ -180,7 +188,7 @@ func newStrictSharingNotificationFake(fault string) *strictSharingNotificationFa
 			"/notifications/bob/existing.xml":   strictSharingFakeExistingNotification("bob"),
 		},
 	}
-	if fault == "preexisting-mount" {
+	if fault == "preexisting-mount" || fault == "resource-preexisting" {
 		fake.mounts["/calendars/bob/existing-shared"] = true
 		fake.mountOwners["/calendars/bob/existing-shared"] = "/calendars/alice/preexisting"
 	}
@@ -267,6 +275,112 @@ func (f *strictSharingNotificationFake) notifyChangeEnabled(user, calendar strin
 	return !present || enabled
 }
 
+func (f *strictSharingNotificationFake) resourceRich() bool {
+	return strings.HasPrefix(f.fault, "resource-")
+}
+
+func (f *strictSharingNotificationFake) resourceStamp() string {
+	if f.resourceRich() {
+		if f.fault == "resource-root-time" {
+			return "not-a-timestamp"
+		}
+		return time.Now().UTC().Format(time.RFC3339)
+	}
+	return "2026-02-03T04:05:06Z"
+}
+
+func (f *strictSharingNotificationFake) resourceChangedBy(actor string) string {
+	if !f.resourceRich() {
+		return ""
+	}
+	name := "Alice Example"
+	first := "Alice"
+	last := "Example"
+	href := "/principals/alice/"
+	if actor == "bob" {
+		name = "Bob Example"
+		first = "Bob"
+		href = "/principals/bob/"
+	}
+	if f.fault == "resource-changed-by-name" {
+		name = "Mallory Wrong"
+	}
+	if f.fault == "resource-changed-by-href" {
+		href = "/principals/bob/"
+	}
+	stamp := time.Now().UTC().Format(time.RFC3339)
+	if f.fault == "resource-changed-by-time" {
+		stamp = "2000-01-01T00:00:00Z"
+	}
+	if f.fault == "resource-changed-by-zone" {
+		stamp = time.Now().In(time.FixedZone("west", -5*60*60)).Format(time.RFC3339)
+	}
+	nameXML := `<CS:common-name>` + xmlEsc(name) + `</CS:common-name>`
+	stampXML := `<CS:dtstamp>` + stamp + `</CS:dtstamp>`
+	if f.fault == "resource-first-last" {
+		nameXML = `<CS:first-name>` + first + `</CS:first-name><CS:last-name>` + last + `</CS:last-name>`
+		stampXML = ""
+	}
+	return `<CS:changed-by>` + nameXML + stampXML + `<D:href>` + xmlEsc(href) + `</D:href></CS:changed-by>`
+}
+
+func (f *strictSharingNotificationFake) resourceDetails(objectPath, operation string) string {
+	if !f.resourceRich() {
+		return ""
+	}
+	if operation == "updated" {
+		details := `<CS:content/>`
+		if strings.HasSuffix(objectPath, "/event.ics") {
+			property := "SUMMARY"
+			parameter := ""
+			if f.fault == "resource-changed-property" {
+				property = "DTSTART"
+			}
+			if f.fault == "resource-changed-parameter" {
+				parameter = `<CS:changed-parameter name="LANGUAGE"/>`
+			}
+			return details + `<CS:calendar-changes><CS:recurrence><CS:master/><CS:changes><CS:changed-property name="` + property + `">` + parameter + `</CS:changed-property><CS:changed-property name="LOCATION"><CS:changed-parameter name="LANGUAGE"/></CS:changed-property></CS:changes></CS:recurrence></CS:calendar-changes>`
+		}
+		recurrenceID := "20990202T090000Z"
+		flag := "added"
+		if f.fault == "resource-recurrence-id" {
+			recurrenceID = "20990203T090000Z"
+		}
+		if f.fault == "resource-recurrence-flag" {
+			flag = "removed"
+		}
+		return details + `<CS:calendar-changes><CS:recurrence><CS:recurrenceid>` + recurrenceID + `</CS:recurrenceid><CS:` + flag + `/></CS:recurrence></CS:calendar-changes>`
+	}
+	if operation != "deleted" {
+		return ""
+	}
+	component := "VEVENT"
+	summary := "Resource recurrence"
+	next := "20990202T090000Z"
+	more := strings.HasSuffix(objectPath, "/recurrence.ics")
+	if strings.HasSuffix(objectPath, "/event.ics") {
+		summary = "Resource event updated"
+	}
+	if f.fault == "resource-deleted-component" {
+		component = "VTODO"
+	}
+	if f.fault == "resource-deleted-summary" {
+		summary = "Wrong summary"
+	}
+	if f.fault == "resource-deleted-next" {
+		next = "20990203T090000Z"
+	}
+	if f.fault == "resource-deleted-more" {
+		more = true
+	}
+	details := `<CS:deleted-details><CS:deleted-component>` + component + `</CS:deleted-component><CS:deleted-summary>` + xmlEsc(summary) + `</CS:deleted-summary><CS:deleted-next-instance>` + next + `</CS:deleted-next-instance>`
+	if more {
+		details += `<CS:deleted-had-more-instances/>`
+	}
+	details += `</CS:deleted-details><CS:calendar-changes><CS:recurrence><CS:master/><CS:removed/></CS:recurrence></CS:calendar-changes>`
+	return details
+}
+
 func (f *strictSharingNotificationFake) addResourceChange(actor, calendar, objectPath, operation string) {
 	if !strings.Contains(calendar, "strict-sharing-notify-") || f.fault == "notify-enabled-missing" || f.fault == "notify-"+operation+"-missing" {
 		return
@@ -298,14 +412,14 @@ func (f *strictSharingNotificationFake) addResourceChange(actor, calendar, objec
 		if !f.notifyChangeEnabled(recipient, calendar) {
 			continue
 		}
-		if f.fault == "notify-collection" || f.fault == "notify-collection-wrong-count" {
+		if f.fault == "notify-collection" || f.fault == "notify-collection-wrong-count" || f.fault == "resource-collection" || f.fault == "resource-count-zero" || f.fault == "resource-count-delta" || f.fault == "resource-count-text" || f.fault == "resource-count-unrelated" {
 			f.addCollectionResourceChange(recipient, calendar, operation)
 			continue
 		}
 		f.counter++
 		href := fmt.Sprintf("/notifications/%s/n-%d.xml", recipient, f.counter)
 		objectHref := objectPath
-		if f.fault == "notify-mount-href" && recipient == "bob" {
+		if (f.fault == "notify-mount-href" || f.fault == "resource-mount") && recipient == "bob" {
 			for mount, ownerCalendar := range f.mountOwners {
 				if ownerCalendar == calendar {
 					prefix := strings.TrimSuffix(calendar, "/") + "/"
@@ -317,8 +431,12 @@ func (f *strictSharingNotificationFake) addResourceChange(actor, calendar, objec
 		if f.fault == "notify-wrong-href" {
 			objectHref += "-wrong"
 		}
-		body := `<CS:notification xmlns:CS="` + csNS + `" xmlns:D="DAV:"><CS:dtstamp>2026-02-03T04:05:06Z</CS:dtstamp><CS:resource-change><CS:` + operation + `><D:href>` + xmlEsc(objectHref) + `</D:href></CS:` + operation + `></CS:resource-change></CS:notification>`
-		property := `<CS:notificationtype xmlns:CS="` + csNS + `"><CS:resource-change/></CS:notificationtype>`
+		body := `<CS:notification xmlns:CS="` + csNS + `" xmlns:D="DAV:"><CS:dtstamp>` + f.resourceStamp() + `</CS:dtstamp><CS:resource-change><CS:` + operation + `><D:href>` + xmlEsc(objectHref) + `</D:href>` + f.resourceChangedBy(actor) + f.resourceDetails(objectPath, operation) + `</CS:` + operation + `></CS:resource-change></CS:notification>`
+		propertyName := "resource-change"
+		if f.fault == "resource-type-mismatch" {
+			propertyName = "invite-notification"
+		}
+		property := `<CS:notificationtype xmlns:CS="` + csNS + `"><CS:` + propertyName + `/></CS:notificationtype>`
 		f.notifications[href] = strictSharingFakeNotification{body: body, property: property}
 	}
 }
@@ -330,6 +448,12 @@ func (f *strictSharingNotificationFake) addCollectionResourceChange(recipient, c
 		counts = map[string]int{}
 	}
 	counts[operation]++
+	if f.fault == "resource-count-delta" {
+		counts[operation]++
+	}
+	if f.fault == "resource-count-unrelated" && operation == "updated" {
+		counts["created"]++
+	}
 	f.notifyChangeCounts[key] = counts
 	href := ""
 	for candidate, notification := range f.notifications {
@@ -345,14 +469,18 @@ func (f *strictSharingNotificationFake) addCollectionResourceChange(recipient, c
 	var children strings.Builder
 	for _, candidate := range []string{"created", "updated", "deleted"} {
 		count := counts[candidate]
-		if f.fault == "notify-collection-wrong-count" && candidate == operation {
+		if f.fault == "notify-collection-wrong-count" && candidate == operation || f.fault == "resource-count-zero" && candidate == operation {
 			count = 0
 		}
-		if count > 0 || f.fault == "notify-collection-wrong-count" && candidate == operation {
-			_, _ = fmt.Fprintf(&children, `<CS:child-%s>%d</CS:child-%s>`, candidate, count, candidate)
+		value := fmt.Sprintf("%d", count)
+		if f.fault == "resource-count-text" && candidate == operation {
+			value = "one"
+		}
+		if count > 0 || (f.fault == "notify-collection-wrong-count" || f.fault == "resource-count-zero" || f.fault == "resource-count-text") && candidate == operation {
+			_, _ = fmt.Fprintf(&children, `<CS:child-%s>%s</CS:child-%s>`, candidate, value, candidate)
 		}
 	}
-	body := `<CS:notification xmlns:CS="` + csNS + `" xmlns:D="DAV:"><CS:dtstamp>2026-02-03T04:05:06Z</CS:dtstamp><CS:resource-change><CS:collection-changes><D:href>` + xmlEsc(calendar) + `</D:href>` + children.String() + `</CS:collection-changes></CS:resource-change></CS:notification>`
+	body := `<CS:notification xmlns:CS="` + csNS + `" xmlns:D="DAV:"><CS:dtstamp>` + f.resourceStamp() + `</CS:dtstamp><CS:resource-change><CS:collection-changes><D:href>` + xmlEsc(calendar) + `</D:href>` + f.resourceChangedBy("alice") + children.String() + `</CS:collection-changes></CS:resource-change></CS:notification>`
 	property := `<CS:notificationtype xmlns:CS="` + csNS + `"><CS:resource-change/></CS:notificationtype>`
 	f.notifications[href] = strictSharingFakeNotification{body: body, property: property}
 }
@@ -513,7 +641,7 @@ func (f *strictSharingNotificationFake) serveShare(w http.ResponseWriter, path s
 		}
 		status := "invite-noresponse"
 		if invite == nil {
-			if f.fault == "instant-accepted" || f.fault == "instant-accepted-coalesce" || f.fault == "instant-accepted-property" {
+			if f.fault == "instant-accepted" || f.fault == "instant-accepted-coalesce" || f.fault == "instant-accepted-property" || f.fault == "resource-instant" {
 				status = "invite-accepted"
 			}
 			f.counter++
@@ -529,7 +657,7 @@ func (f *strictSharingNotificationFake) serveShare(w http.ResponseWriter, path s
 		if !((f.fault == "ignore-accepted-update" && status == "invite-accepted") || (f.fault == "ignore-declined-update" && status == "invite-declined") || f.fault == "missing-notification" || f.fault == "capability-control-no-notification" && capabilityControl) {
 			f.addNotification("bob", "invite-notification", status, invite.uid, path, "")
 		}
-		if f.fault == "instant-accepted-property" && len(f.mountOwners) == 0 {
+		if (f.fault == "instant-accepted-property" || f.fault == "resource-instant") && len(f.mountOwners) == 0 {
 			f.counter++
 			mount := fmt.Sprintf("/calendars/bob/mount-%d", f.counter)
 			f.mounts[mount] = true

@@ -1410,6 +1410,11 @@ func registerSharing(r *harness.Runner) {
 				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
 				Run: strictSharingSelfNotifyRun,
 			},
+			{
+				ID: "19h.12-resource-change-documents", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingResourceChangeRun,
+			},
 		},
 	})
 	r.Register(harness.Group{

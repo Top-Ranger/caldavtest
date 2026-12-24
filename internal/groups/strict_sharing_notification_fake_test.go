@@ -53,42 +53,44 @@ type strictSharingFakeDefaultCalendar struct {
 }
 
 type strictSharingNotificationFake struct {
-	mu                sync.Mutex
-	fault             string
-	calendars         map[string]bool
-	calendarOwners    map[string]string
-	defaultCalendars  map[string]strictSharingFakeDefaultCalendar
-	collections       map[string]bool
-	sharedOwners      map[string]bool
-	mounts            map[string]bool
-	mountOwners       map[string]string
-	invites           map[string]*strictSharingFakeInvite
-	notifications     map[string]strictSharingFakeNotification
-	propertyOverrides map[string]string
-	notificationURLs  map[string]string
-	principalCopies   map[string]string
-	deadProperties    map[string]bool
-	deadControls      map[string]string
-	perUserProperties map[strictSharingFakePerUserKey]string
-	objects           map[string][]byte
-	perUserObjects    map[strictSharingFakeObjectKey]strictSharingFakePerUserData
-	componentObjects  map[strictSharingFakeObjectKey]map[string]strictSharingFakeComponentData
-	counter           int
-	created           int
-	sharePosts        int
-	replyPosts        int
-	documentReads     int
-	putRequests       int
-	mkcolRequests     int
-	patchRequests     int
-	objectPuts        int
-	reportRequests    int
-	copyRequests      int
-	moveRequests      int
-	unrelatedAdded    bool
-	attendeeUpdated   bool
-	dataDeleteRefused bool
-	dataDeleteIgnored bool
+	mu                 sync.Mutex
+	fault              string
+	calendars          map[string]bool
+	calendarOwners     map[string]string
+	defaultCalendars   map[string]strictSharingFakeDefaultCalendar
+	collections        map[string]bool
+	sharedOwners       map[string]bool
+	mounts             map[string]bool
+	mountOwners        map[string]string
+	invites            map[string]*strictSharingFakeInvite
+	notifications      map[string]strictSharingFakeNotification
+	propertyOverrides  map[string]string
+	notificationURLs   map[string]string
+	principalCopies    map[string]string
+	deadProperties     map[string]bool
+	deadControls       map[string]string
+	perUserProperties  map[strictSharingFakePerUserKey]string
+	notifyChanges      map[strictSharingFakePerUserKey]bool
+	notifyChangeCounts map[string]map[string]int
+	objects            map[string][]byte
+	perUserObjects     map[strictSharingFakeObjectKey]strictSharingFakePerUserData
+	componentObjects   map[strictSharingFakeObjectKey]map[string]strictSharingFakeComponentData
+	counter            int
+	created            int
+	sharePosts         int
+	replyPosts         int
+	documentReads      int
+	putRequests        int
+	mkcolRequests      int
+	patchRequests      int
+	objectPuts         int
+	reportRequests     int
+	copyRequests       int
+	moveRequests       int
+	unrelatedAdded     bool
+	attendeeUpdated    bool
+	dataDeleteRefused  bool
+	dataDeleteIgnored  bool
 }
 
 type strictSharingNotificationSnapshot struct {
@@ -117,6 +119,8 @@ type strictSharingNotificationSnapshot struct {
 	deadProperties       int
 	deadControls         int
 	perUserProperties    int
+	notifyChanges        int
+	notifyChangeCounts   int
 	objects              int
 	perUserObjects       int
 	componentObjects     int
@@ -169,7 +173,7 @@ func newStrictSharingNotificationFake(fault string) *strictSharingNotificationFa
 		fault: fault, calendars: map[string]bool{}, calendarOwners: map[string]string{}, defaultCalendars: map[string]strictSharingFakeDefaultCalendar{}, collections: map[string]bool{}, sharedOwners: map[string]bool{}, mounts: map[string]bool{}, mountOwners: map[string]string{}, invites: map[string]*strictSharingFakeInvite{},
 		propertyOverrides: map[string]string{}, notificationURLs: map[string]string{"alice": "/notifications/alice/", "bob": "/notifications/bob/"},
 		principalCopies: map[string]string{}, deadProperties: map[string]bool{}, deadControls: map[string]string{},
-		perUserProperties: map[strictSharingFakePerUserKey]string{}, objects: map[string][]byte{},
+		perUserProperties: map[strictSharingFakePerUserKey]string{}, notifyChanges: map[strictSharingFakePerUserKey]bool{}, notifyChangeCounts: map[string]map[string]int{}, objects: map[string][]byte{},
 		perUserObjects: map[strictSharingFakeObjectKey]strictSharingFakePerUserData{}, componentObjects: map[strictSharingFakeObjectKey]map[string]strictSharingFakeComponentData{},
 		notifications: map[string]strictSharingFakeNotification{
 			"/notifications/alice/existing.xml": strictSharingFakeExistingNotification("alice"),
@@ -196,7 +200,7 @@ func (f *strictSharingNotificationFake) snapshot() strictSharingNotificationSnap
 		calendars: len(f.calendars), calendarOwners: len(f.calendarOwners), defaultCalendars: len(f.defaultCalendars), defaultPresent: defaultCalendar.present, defaultHref: defaultCalendar.href, collections: len(f.collections), sharedOwners: len(f.sharedOwners), mounts: len(f.mounts), mountOwners: len(f.mountOwners), invites: len(f.invites), notifications: len(f.notifications),
 		created: f.created, sharePosts: f.sharePosts, replyPosts: f.replyPosts, documentReads: f.documentReads,
 		putRequests: f.putRequests, mkcolRequests: f.mkcolRequests, patchRequests: f.patchRequests, objectPuts: f.objectPuts, reportRequests: f.reportRequests,
-		propertyOverrides: len(f.propertyOverrides), principalCopies: len(f.principalCopies), deadProperties: len(f.deadProperties), deadControls: len(f.deadControls), perUserProperties: len(f.perUserProperties), objects: len(f.objects), perUserObjects: len(f.perUserObjects), componentObjects: len(f.componentObjects),
+		propertyOverrides: len(f.propertyOverrides), principalCopies: len(f.principalCopies), deadProperties: len(f.deadProperties), deadControls: len(f.deadControls), perUserProperties: len(f.perUserProperties), notifyChanges: len(f.notifyChanges), notifyChangeCounts: len(f.notifyChangeCounts), objects: len(f.objects), perUserObjects: len(f.perUserObjects), componentObjects: len(f.componentObjects),
 		copyRequests: f.copyRequests, moveRequests: f.moveRequests, notificationURLAlice: f.notificationURLs["alice"], notificationURLBob: f.notificationURLs["bob"],
 	}
 }
@@ -251,6 +255,99 @@ func (f *strictSharingNotificationFake) addNotification(user, kind, status, uid,
 		propertyChild = `<CS:` + propertyName + propertyAttribute + `>copied</CS:` + propertyName + `>`
 	}
 	property := `<CS:notificationtype xmlns:CS="` + csNS + `">` + propertyChild + `</CS:notificationtype>`
+	f.notifications[href] = strictSharingFakeNotification{body: body, property: property}
+}
+
+func (f *strictSharingNotificationFake) notifyChangeEnabled(user, calendar string) bool {
+	key := strictSharingFakePerUserKey{user: user, calendar: calendar, space: calendarserverNS, local: "notify-changes"}
+	enabled, present := f.notifyChanges[key]
+	if f.fault == "notify-disabled-ignored" {
+		return true
+	}
+	return !present || enabled
+}
+
+func (f *strictSharingNotificationFake) addResourceChange(actor, calendar, objectPath, operation string) {
+	if !strings.Contains(calendar, "strict-sharing-notify-") || f.fault == "notify-enabled-missing" || f.fault == "notify-"+operation+"-missing" {
+		return
+	}
+	owner := f.calendarOwners[calendar]
+	if owner == "" {
+		owner = "alice"
+	}
+	recipients := map[string]bool{}
+	if actor != owner {
+		recipients[owner] = true
+	}
+	if invite := f.invites[calendar]; invite != nil {
+		inviteUser := "bob"
+		if strings.Contains(invite.sharee, "alice") {
+			inviteUser = "alice"
+		}
+		if actor != inviteUser {
+			recipients[inviteUser] = true
+		}
+	}
+	for recipient := range recipients {
+		if !f.notifyChangeEnabled(recipient, calendar) {
+			continue
+		}
+		if f.fault == "notify-collection" || f.fault == "notify-collection-wrong-count" {
+			f.addCollectionResourceChange(recipient, calendar, operation)
+			continue
+		}
+		f.counter++
+		href := fmt.Sprintf("/notifications/%s/n-%d.xml", recipient, f.counter)
+		objectHref := objectPath
+		if f.fault == "notify-mount-href" && recipient == "bob" {
+			for mount, ownerCalendar := range f.mountOwners {
+				if ownerCalendar == calendar {
+					prefix := strings.TrimSuffix(calendar, "/") + "/"
+					objectHref = strings.TrimSuffix(mount, "/") + "/" + strings.TrimPrefix(objectPath, prefix)
+					break
+				}
+			}
+		}
+		if f.fault == "notify-wrong-href" {
+			objectHref += "-wrong"
+		}
+		body := `<CS:notification xmlns:CS="` + csNS + `" xmlns:D="DAV:"><CS:dtstamp>2026-02-03T04:05:06Z</CS:dtstamp><CS:resource-change><CS:` + operation + `><D:href>` + xmlEsc(objectHref) + `</D:href></CS:` + operation + `></CS:resource-change></CS:notification>`
+		property := `<CS:notificationtype xmlns:CS="` + csNS + `"><CS:resource-change/></CS:notificationtype>`
+		f.notifications[href] = strictSharingFakeNotification{body: body, property: property}
+	}
+}
+
+func (f *strictSharingNotificationFake) addCollectionResourceChange(recipient, calendar, operation string) {
+	key := recipient + "|" + calendar
+	counts := f.notifyChangeCounts[key]
+	if counts == nil {
+		counts = map[string]int{}
+	}
+	counts[operation]++
+	f.notifyChangeCounts[key] = counts
+	href := ""
+	for candidate, notification := range f.notifications {
+		if strings.HasPrefix(candidate, "/notifications/"+recipient+"/") && strings.Contains(notification.body, "<CS:collection-changes>") && strings.Contains(notification.body, xmlEsc(calendar)) {
+			href = candidate
+			break
+		}
+	}
+	if href == "" {
+		f.counter++
+		href = fmt.Sprintf("/notifications/%s/n-%d.xml", recipient, f.counter)
+	}
+	var children strings.Builder
+	for _, candidate := range []string{"created", "updated", "deleted"} {
+		count := counts[candidate]
+		if f.fault == "notify-collection-wrong-count" && candidate == operation {
+			count = 0
+		}
+		if count > 0 || f.fault == "notify-collection-wrong-count" && candidate == operation {
+			_, _ = fmt.Fprintf(&children, `<CS:child-%s>%d</CS:child-%s>`, candidate, count, candidate)
+		}
+	}
+	body := `<CS:notification xmlns:CS="` + csNS + `" xmlns:D="DAV:"><CS:dtstamp>2026-02-03T04:05:06Z</CS:dtstamp><CS:resource-change><CS:collection-changes><D:href>` + xmlEsc(calendar) + `</D:href>` + children.String() + `</CS:collection-changes></CS:resource-change></CS:notification>`
+	property := `<CS:notificationtype xmlns:CS="` + csNS + `"><CS:resource-change/></CS:notificationtype>`
 	f.notifications[href] = strictSharingFakeNotification{body: body, property: property}
 }
 
@@ -1272,7 +1369,7 @@ func (f *strictSharingNotificationFake) serveDeadControlPropfind(w http.Response
 }
 
 func strictSharingFakePerUserName(name strictSharingPropertyName) bool {
-	if name.space == davNamespace && name.local == "displayname" || name.space == caldavNamespace && (name.local == "calendar-description" || name.local == "schedule-calendar-transp") || name.space == appleICALNamespace && name.local == "calendar-color" {
+	if name.space == davNamespace && name.local == "displayname" || name.space == caldavNamespace && (name.local == "calendar-description" || name.local == "schedule-calendar-transp") || name.space == appleICALNamespace && name.local == "calendar-color" || name.space == calendarserverNS && name.local == "notify-changes" {
 		return true
 	}
 	return name.space == davNamespace && name.local == "resourcetype"
@@ -1308,7 +1405,14 @@ func strictSharingFakePerUserTarget(body []byte) (strictSharingPropertyName, boo
 	if !strictSharingFakePerUserName(name) {
 		return strictSharingPropertyName{}, false, "", false
 	}
-	return name, set, strictXMLText(target), true
+	value := strictXMLText(target)
+	if name.space == calendarserverNS && name.local == "notify-changes" && set {
+		value = ""
+		if len(target.Children) == 1 {
+			value = target.Children[0].Name.Local
+		}
+	}
+	return name, set, value, true
 }
 
 func strictSharingFakePerUserXML(name strictSharingPropertyName, value string) string {
@@ -1328,6 +1432,13 @@ func strictSharingFakePerUserXML(name strictSharingPropertyName, value string) s
 	return `<` + prefix + `:` + name.local + ` xmlns:` + prefix + `="` + namespace + `">` + xmlEsc(value) + `</` + prefix + `:` + name.local + `>`
 }
 
+func strictSharingFakeNotifyChangesXML(value string) string {
+	if value == "" {
+		return `<CS:notify-changes xmlns:CS="` + csNS + `"/>`
+	}
+	return `<CS:notify-changes xmlns:CS="` + csNS + `"><CS:` + value + `/></CS:notify-changes>`
+}
+
 func strictSharingFakePerUserResponse(w http.ResponseWriter, path, property string, code int) {
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	w.WriteHeader(http.StatusMultiStatus)
@@ -1344,7 +1455,7 @@ func (f *strictSharingNotificationFake) servePerUserProperty(w http.ResponseWrit
 	if r.Method != "PROPFIND" && r.Method != "PROPPATCH" || !f.calendars[path] && !f.mounts[path] {
 		return false
 	}
-	name, _, value, ok := strictSharingFakePerUserTarget(body)
+	name, set, value, ok := strictSharingFakePerUserTarget(body)
 	if !ok || name.local == "resourcetype" && r.Method != "PROPPATCH" {
 		return false
 	}
@@ -1355,6 +1466,10 @@ func (f *strictSharingNotificationFake) servePerUserProperty(w http.ResponseWrit
 	key := strictSharingFakePerUserKey{user: user, calendar: owner, space: name.space, local: name.local}
 	if f.fault == "per-user-shared-value" {
 		key.user = "shared"
+	}
+	if name.space == calendarserverNS && name.local == "notify-changes" {
+		f.serveNotifyChanges(w, r, user, path, owner, key, set, value)
+		return true
 	}
 	if r.Method == "PROPFIND" {
 		stored, present := f.perUserProperties[key]
@@ -1415,6 +1530,59 @@ func (f *strictSharingNotificationFake) servePerUserProperty(w http.ResponseWrit
 	return true
 }
 
+func (f *strictSharingNotificationFake) serveNotifyChanges(w http.ResponseWriter, r *http.Request, user, path, owner string, key strictSharingFakePerUserKey, set bool, value string) {
+	if r.Method == "PROPFIND" {
+		enabled, present := f.notifyChanges[key]
+		code := http.StatusNotFound
+		property := strictSharingFakeNotifyChangesXML("")
+		if present {
+			code = http.StatusOK
+			value := "false"
+			if enabled {
+				value = "true"
+			}
+			property = strictSharingFakeNotifyChangesXML(value)
+		}
+		strictSharingFakePerUserResponse(w, path, property, code)
+		return
+	}
+	f.patchRequests++
+	code := http.StatusOK
+	if set && value != "true" && value != "false" {
+		code = http.StatusBadRequest
+	}
+	if f.fault == "notify-property-refused" || f.fault == "notify-property-refused-mutation" || f.fault == "notify-remove-refused" && !set || f.fault == "notify-readonly-refused" && user == "bob" && f.invites[owner] != nil && f.invites[owner].access == "read" {
+		code = http.StatusForbidden
+	}
+	store := func() {
+		storeKey := key
+		if f.fault == "notify-property-cross-user" {
+			if user == "alice" {
+				storeKey.user = "bob"
+			} else {
+				storeKey.user = "alice"
+			}
+		}
+		if !set {
+			delete(f.notifyChanges, storeKey)
+			return
+		}
+		enabled := value == "true"
+		if f.fault == "notify-property-wrong-value" {
+			enabled = !enabled
+		}
+		f.notifyChanges[storeKey] = enabled
+	}
+	if code == http.StatusOK || f.fault == "notify-property-refused-mutation" {
+		store()
+	}
+	propertyValue := ""
+	if set {
+		propertyValue = value
+	}
+	strictSharingFakePatch(w, path, strictSharingFakeNotifyChangesXML(propertyValue), code)
+}
+
 func (f *strictSharingNotificationFake) deletePerUserProperties(path, user string) {
 	owner := path
 	if f.mounts[path] {
@@ -1423,6 +1591,11 @@ func (f *strictSharingNotificationFake) deletePerUserProperties(path, user strin
 	for key := range f.perUserProperties {
 		if key.calendar == owner && (owner == path || key.user == user || key.user == "shared") {
 			delete(f.perUserProperties, key)
+		}
+	}
+	for key := range f.notifyChanges {
+		if key.calendar == owner && (owner == path || key.user == user || key.user == "shared") {
+			delete(f.notifyChanges, key)
 		}
 	}
 }
@@ -1824,6 +1997,13 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 		f.objects[objectPath] = shared
 		f.perUserObjects[key] = data
 		f.componentObjects[key] = strictSharingFakeComponentICal(body)
+		if changed {
+			operation := "updated"
+			if !exists {
+				operation = "created"
+			}
+			f.addResourceChange(user, calendar, objectPath, operation)
+		}
 		w.WriteHeader(status)
 		return true
 	}
@@ -1940,6 +2120,13 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 		ownerKey.user = "alice"
 		f.perUserObjects[ownerKey] = data
 		f.componentObjects[ownerKey] = strictSharingFakeComponentICal(body)
+	}
+	if changed {
+		operation := "updated"
+		if !exists {
+			operation = "created"
+		}
+		f.addResourceChange(user, calendar, objectPath, operation)
 	}
 	w.WriteHeader(status)
 	return true
@@ -2349,14 +2536,32 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 			w.WriteHeader(status)
 			return
 		}
+		deleteCalendar := ""
+		deleteObject := ""
+		deleteObjectOK := false
+		if calendar, objectPath, ok := f.objectLocation(user, path); ok && !f.calendars[path] && !f.mounts[path] {
+			if _, exists := f.objects[objectPath]; exists {
+				deleteCalendar = calendar
+				deleteObject = objectPath
+				deleteObjectOK = true
+			}
+		}
 		f.deletePerUserProperties(path, user)
 		f.deleteCalendarObjects(path, user)
+		if deleteObjectOK {
+			f.addResourceChange(user, deleteCalendar, deleteObject, "deleted")
+		}
 		if deleteTarget && f.fault == "data-delete-unrelated" {
 			keep := strings.TrimSuffix(path, "delete.ics") + "keep.ics"
 			f.deletePerUserProperties(keep, user)
 			f.deleteCalendarObjects(keep, user)
 		}
 		if strings.HasPrefix(path, "/calendars/alice/") && f.calendars[path] {
+			for key := range f.notifyChangeCounts {
+				if strings.HasSuffix(key, "|"+path) {
+					delete(f.notifyChangeCounts, key)
+				}
+			}
 			if invite := f.invites[path]; invite != nil && f.fault != "missing-notification" {
 				f.addNotification("bob", "invite-notification", "invite-deleted", invite.uid, path, "")
 			}

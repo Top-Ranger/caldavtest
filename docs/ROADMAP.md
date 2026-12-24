@@ -137,9 +137,11 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 
 The base `principal-property-search` REPORT is RFC 3744; the
 `calendarserver-principal-property-search` DAV token and the
-`CS:email-address-set` property are Apple's extension. Advertised by Apple
-CalendarServer and by sabre/dav ≥ 1.7.2 (2012; visible in real Nextcloud
-`DAV` headers), so stable and widespread enough to assert at draft level.
+`CS:email-address-set` property are Apple's extension. RFC 3744 base behavior
+is implemented in 19i.5. Apple-token discovery and semantics remain unasserted
+until a normative document and revision are pinned; the registered section 13a
+cases report `SKIP (specification not pinned)` without executing their old
+Apple-specific assertions.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
@@ -370,17 +372,14 @@ All rows in this section are implemented and recorded in [FEATURES.md](FEATURES.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19i.5 | P | RFC 3744 §9.4 as used by Apple PPS: AND criteria, apply-to collection set, mixed content, and return props | Use discovered searchable properties and unique full-value fixtures because matching method and case sensitivity are server-defined; criteria are ANDed, unsupported properties do not match, and requested properties are returned across selected collections with any inaccessible property reported by propstat |
 
 **Apple PPS specification blocker:** the README cites RFC 3744 for the base
 REPORT but no frozen Apple document defining the
 `calendarserver-principal-property-search` token or `CS:email-address-set`.
-The Apple directory containing the other cited drafts has no such specification.
-Do not turn implementation-observed behavior into a compliance requirement.
-Before adding Apple-specific positive/negative cases, pin the normative document
-and revision; until then, only the RFC 3744 base cases above may be asserted,
-and token-specific discovery or semantic cases must report
-`SKIP (specification not pinned)` rather than pass.
+RFC 3744 base behavior is implemented in 19i.5. Apple-specific token discovery
+and semantic cases remain `SKIP (specification not pinned)` until a normative
+document and revision are supplied; implementation-observed behavior is not
+promoted to a compliance requirement.
 
 ### 19j. Apple private events draft (`calendarserver-private-events`)
 

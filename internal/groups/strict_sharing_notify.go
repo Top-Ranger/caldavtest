@@ -22,6 +22,7 @@ type strictSharingNotifyProfile struct {
 
 type strictSharingNotifyFixture struct {
 	env       *strictSharingNotificationEnvironment
+	batch     string
 	profile   strictSharingNotifyProfile
 	flow      *strictSharingNotificationFlow
 	ownerPath string
@@ -34,6 +35,13 @@ func strictSharingNotifyProfiles() []strictSharingNotifyProfile {
 		{name: "read-only", access: "read", actorOwner: true},
 		{name: "read-write", access: "read-write", actorOwner: false},
 	}
+}
+
+func strictSharingNotifyBatch(fixture *strictSharingNotifyFixture) string {
+	if fixture.batch != "" {
+		return fixture.batch
+	}
+	return "19h.11"
 }
 
 func strictSharingNotifyName() strictSharingPropertyName {
@@ -191,7 +199,7 @@ func strictSharingNotifySetup(ctx context.Context, t *harness.T, fixture *strict
 		ownerSeen: map[string]string{}, shareeSeen: map[string]string{}, ownerOwned: map[string]bool{}, shareeOwned: map[string]bool{},
 	}
 	fixture.flow = flow
-	label := "19h.11 " + fixture.profile.name
+	label := strictSharingNotifyBatch(fixture) + " " + fixture.profile.name
 	if err := strictSharingPostOwner(ctx, t, calendar, csShareBody(fixture.env.sharee, "Sharee", fixture.profile.access), label+" CS:share"); err != nil {
 		return err
 	}
@@ -442,6 +450,10 @@ func strictSharingNotifyOperate(ctx context.Context, t *harness.T, fixture *stri
 }
 
 func strictSharingNotifyCleanup(ctx context.Context, t *harness.T, fixture *strictSharingNotifyFixture) error {
+	return strictSharingNotifyCleanupStages(ctx, t, fixture, []string{"enabled", "disabled", "reenabled"})
+}
+
+func strictSharingNotifyCleanupStages(ctx context.Context, t *harness.T, fixture *strictSharingNotifyFixture, stages []string) error {
 	var first error
 	record := func(err error) {
 		if err != nil && first == nil {
@@ -453,7 +465,7 @@ func strictSharingNotifyCleanup(ctx context.Context, t *harness.T, fixture *stri
 		return first
 	}
 	objectPaths := []string{}
-	for _, stage := range []string{"enabled", "disabled", "reenabled"} {
+	for _, stage := range stages {
 		objectPaths = append(objectPaths,
 			strictSharingReadonlyPath(fixture.actorCollection(), stage+".ics"),
 			strictSharingReadonlyPath(fixture.recipientCollection(), stage+".ics"),
@@ -478,7 +490,7 @@ func strictSharingNotifyCleanup(ctx context.Context, t *harness.T, fixture *stri
 			if target.baseline[href] {
 				continue
 			}
-			record(strictSharingDeleteVerified(ctx, target.cl, href, "19h.11 "+fixture.profile.name+" residual resource-change "+href))
+			record(strictSharingDeleteVerified(ctx, target.cl, href, strictSharingNotifyBatch(fixture)+" "+fixture.profile.name+" residual resource-change "+href))
 		}
 	}
 	return first

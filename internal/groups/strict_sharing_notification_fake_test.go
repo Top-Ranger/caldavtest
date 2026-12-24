@@ -288,6 +288,12 @@ func (f *strictSharingNotificationFake) addResourceChange(actor, calendar, objec
 			recipients[inviteUser] = true
 		}
 	}
+	if f.fault == "notify-self-change" {
+		recipients[actor] = true
+	}
+	if f.fault == "notify-actor-disabled-suppresses-other" && !f.notifyChangeEnabled(actor, calendar) {
+		return
+	}
 	for recipient := range recipients {
 		if !f.notifyChangeEnabled(recipient, calendar) {
 			continue
@@ -1986,6 +1992,10 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 		status = http.StatusNoContent
 	}
 	key := strictSharingFakeObjectKey{user: user, path: objectPath}
+	if strings.Contains(calendar, "strict-sharing-notify-") && f.fault == "notify-operation-refused" {
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	}
 	owner := f.calendarOwners[calendar]
 	if owner == "" {
 		owner = "alice"

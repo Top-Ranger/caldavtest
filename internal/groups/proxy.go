@@ -1054,6 +1054,11 @@ func registerProxy(r *harness.Runner) {
 				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: proxySchedRequired,
 				Run: strictProxyRemovalRun,
 			},
+			{
+				ID: "19i.4a-invalid-group-hrefs", Group: "calendar-proxy", Kind: harness.Negative,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
+				Run: strictProxyInvalidRun,
+			},
 		},
 	})
 }

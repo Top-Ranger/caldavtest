@@ -38,6 +38,7 @@ type strictProxyFake struct {
 	staleRead      bool
 	removalSeen    bool
 	removalCount   int
+	invalidCount   int
 	messageCounter int
 	requests       int
 	patches        int
@@ -71,6 +72,9 @@ func newStrictProxyFake(fault string) *strictProxyFake {
 	}
 	if fault == "removal-unrelated" {
 		fake.members[strictProxyFakeWrite] = []string{strictProxyFakeOther}
+	}
+	if fault == "invalid-cleanup-residual" {
+		fake.members[strictProxyFakeRead] = append(fake.members[strictProxyFakeRead], strictProxyFakeWrite)
 	}
 	fake.baseline = map[string][]string{}
 	for group, members := range fake.members {
@@ -342,6 +346,10 @@ func (f *strictProxyFake) servePatch(w http.ResponseWriter, path string, body []
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
+	if f.fault == "invalid-cleanup-residual" && f.invalidCount >= 5 {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
 	removing := strictProxyFakeContains(f.members[path], strictProxyFakeUser2) && !strictProxyFakeContains(members, strictProxyFakeUser2)
 	if removing {
 		f.removalSeen = true
@@ -390,6 +398,9 @@ func (f *strictProxyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if f.serveInvalid(w, r, path, body) {
 		return
 	}
 	if f.serveDenial(w, r, path, body) {

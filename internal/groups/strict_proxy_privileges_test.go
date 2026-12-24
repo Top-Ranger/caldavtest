@@ -29,6 +29,9 @@ func strictProxyFakePrivilegeProperty(fake *strictProxyFake, path string) string
 			baseline[strictProxyPrivilegeKey(davNamespace, "write")] = true
 		}
 	}
+	if fake.fault == "invalid-public-write" && (path == strictProxyFakeRead || path == strictProxyFakeWrite) {
+		baseline[strictProxyPrivilegeKey(davNamespace, "write")] = true
+	}
 	readAccess := strictProxyFakeReachable(fake, strictProxyFakeRead, strictProxyFakeUser2, false)
 	writeAccess := strictProxyFakeReachable(fake, strictProxyFakeWrite, strictProxyFakeUser2, false)
 	if fake.removalSeen && fake.fault == "removal-privilege-stale" {

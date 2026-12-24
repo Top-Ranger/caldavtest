@@ -31,6 +31,8 @@ type strictProxyFake struct {
 	mu        sync.Mutex
 	members   map[string][]string
 	baseline  map[string][]string
+	calendars map[string]bool
+	staleRead bool
 	patches   int
 	propfinds int
 }
@@ -41,6 +43,7 @@ func newStrictProxyFake(fault string) *strictProxyFake {
 		strictProxyFakeWrite: {},
 		strictProxyFakeOther: {},
 	}}
+	fake.calendars = map[string]bool{}
 	if fault == "preexisting-indirect" {
 		fake.members[strictProxyFakeOther] = []string{strictProxyFakeUser2}
 	}
@@ -216,7 +219,7 @@ func (f *strictProxyFake) servePropfind(w http.ResponseWriter, r *http.Request, 
 		_, _ = w.Write([]byte(response.String()))
 		return
 	}
-	known := path == strictProxyFakeOwner || path == strictProxyFakeUser2 || path == strictProxyFakeOther
+	known := path == strictProxyFakeOwner || path == strictProxyFakeUser2 || path == strictProxyFakeOther || path == strictProxyFakeInbox || path == strictProxyFakeOutbox || f.calendars[path]
 	_, group := strictProxyFakeGroup(f, path)
 	if !known && !group {
 		w.WriteHeader(http.StatusNotFound)
@@ -255,6 +258,26 @@ func (f *strictProxyFake) servePropfind(w http.ResponseWriter, r *http.Request, 
 				hrefs = strictProxyFakeReverse(f, local)
 			}
 			add(calendarserverNS, local, hrefs, known && f.fault != "property-missing")
+		}
+	}
+	if strings.Contains(string(body), "current-user-privilege-set") {
+		if f.fault == "privilege-malformed" {
+			w.WriteHeader(http.StatusMultiStatus)
+			_, _ = w.Write([]byte(`not-xml`))
+			return
+		}
+		if f.fault == "privilege-baseline-hidden" && f.calendars[path] && !strictProxyFakeReachable(f, strictProxyFakeRead, strictProxyFakeUser2, false) && !strictProxyFakeReachable(f, strictProxyFakeWrite, strictProxyFakeUser2, false) {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if f.fault == "privilege-propstat-shape" {
+			success, _ := strictProxyFakeProperty(davNamespace, "current-user-privilege-set", nil, true)
+			missing, _ := strictProxyFakeProperty(davNamespace, "current-user-privilege-set", nil, false)
+			properties = append(properties, success, missing)
+			statuses = append(statuses, http.StatusOK, http.StatusNotFound)
+		} else {
+			properties = append(properties, strictProxyFakePrivilegeProperty(f, path))
+			statuses = append(statuses, http.StatusOK)
 		}
 	}
 	if len(properties) == 0 {
@@ -323,6 +346,32 @@ func (f *strictProxyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
+	if r.Method == "MKCALENDAR" && strings.HasPrefix(path, "/calendars/alice/") {
+		if f.fault == "calendar-refused" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		f.calendars[path] = true
+		w.WriteHeader(http.StatusCreated)
+		return
+	}
+	if r.Method == "DELETE" && strings.HasPrefix(path, "/calendars/alice/") {
+		if !f.calendars[path] {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		delete(f.calendars, path)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.Method == "GET" && strings.HasPrefix(path, "/calendars/alice/") {
+		if !f.calendars[path] {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	if r.Method == "PROPFIND" {
 		f.servePropfind(w, r, path, body)
 		return
@@ -346,8 +395,12 @@ func runStrictProxyCase(t *testing.T, fake *strictProxyFake, id string) harness.
 	if err != nil {
 		t.Fatal(err)
 	}
-	features := &discovery.Features{DAVTokens: map[string]bool{"calendar-proxy": true, "calendar-access": true}, HasCalendarProxy: true, HasCalendar: true, CalendarHome: "/calendars/alice/", CurrentPrincipal: strictProxyFakeOwner, HasSecondUser: true}
-	runner := harness.New(harness.Options{Client: cl, Client2: cl2, Features: features, Seed: 73, FixturePrefixes: []string{strictProxyFakeOwner}})
+	inbox := strictProxyFakeInbox
+	if fake.fault == "schedule-missing" {
+		inbox = ""
+	}
+	features := &discovery.Features{DAVTokens: map[string]bool{"calendar-proxy": true, "calendar-access": true}, HasCalendarProxy: true, HasCalendar: true, CalendarHome: "/calendars/alice/", CurrentPrincipal: strictProxyFakeOwner, HasSecondUser: true, ScheduleInboxURL: inbox, ScheduleOutboxURL: strictProxyFakeOutbox}
+	runner := harness.New(harness.Options{Client: cl, Client2: cl2, Features: features, Seed: 73, FixturePrefixes: []string{strictProxyFakeOwner, "/calendars/alice/"}})
 	registerProxy(runner)
 	results := runner.RunSelected(context.Background(), []string{id}).Snapshot()
 	if len(results) != 1 {
@@ -367,6 +420,9 @@ func strictProxyFakeClean(t *testing.T, fake *strictProxyFake) {
 	}
 	if fake.propfinds == 0 {
 		t.Errorf("request counts = patches %d propfinds %d", fake.patches, fake.propfinds)
+	}
+	if len(fake.calendars) != 0 {
+		t.Errorf("residual calendars = %v", fake.calendars)
 	}
 }
 

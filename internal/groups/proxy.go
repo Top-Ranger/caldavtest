@@ -1039,6 +1039,11 @@ func registerProxy(r *harness.Runner) {
 				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
 				Run: strictProxyMembershipRun,
 			},
+			{
+				ID: "19i.3-proxy-privilege-matrix", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: proxySchedRequired,
+				Run: strictProxyPrivilegeRun,
+			},
 		},
 	})
 }

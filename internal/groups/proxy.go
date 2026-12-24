@@ -1034,6 +1034,11 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "19i.1-proxy-group-membership", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
+				Run: strictProxyMembershipRun,
+			},
 		},
 	})
 }

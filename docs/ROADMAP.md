@@ -370,7 +370,6 @@ All rows in this section are implemented and recorded in [FEATURES.md](FEATURES.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19i.1 | P | Apple proxy §5.3: direct and indirect group membership | `calendar-proxy-read-for` and `calendar-proxy-write-for` include owners reached through direct and indirect nested groups. Exercise cyclic group data for termination, but record duplicate and cycle-handling policy separately as robustness because the draft does not assign those behaviors a conformance requirement |
 | 19i.3 | P | Apple proxy §5.4: complete exact privilege matrix | Basic read/write/scheduling operations and selected privilege properties are implemented in 7.6–7.10. Across calendar, inbox, and outbox resources, verify read and read-write proxies receive DAV:read, only read-write receives DAV:write and CALDAV:schedule, and read-only/non-proxies receive no additional privilege |
 | 19i.3a | N | Apple proxy §5.4 and RFC 3744 §7.1.1: read-only and non-proxy privilege denial | Read-only proxies cannot write calendar data or send scheduling messages, and non-proxies receive no granted access; denied operations return the applicable `need-privileges` response, normally 403 unless existence is hidden, and cause no content, property, namespace, or scheduling change |
 | 19i.4 | P | Apple proxy §5.2/§5.3: membership removal | Removing a direct or indirect member revokes that member's proxy-for entries and access immediately, without changing unrelated members |

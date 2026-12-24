@@ -155,6 +155,17 @@ func normalizePath(p string) string {
 	return p
 }
 
+func (c *Client) DoOnce(ctx context.Context, req Request) (*Response, error) {
+	req.Path = normalizePath(req.Path)
+	resp, err := c.doOnce(ctx, req)
+	if err == nil {
+		c.mu.Lock()
+		c.log = append(c.log, LoggedExchange{Request: req, Response: *resp})
+		c.mu.Unlock()
+	}
+	return resp, err
+}
+
 func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	req.Path = normalizePath(req.Path)
 	var lastErr error

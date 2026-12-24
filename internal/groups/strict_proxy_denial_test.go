@@ -115,6 +115,7 @@ func (f *strictProxyFake) serveDenial(w http.ResponseWriter, r *http.Request, pa
 			f.gets++
 			if content, ok := f.objects[path]; ok {
 				readAccess := strictProxyFakeReachable(f, strictProxyFakeRead, strictProxyFakeUser2, false) || strictProxyFakeReachable(f, strictProxyFakeWrite, strictProxyFakeUser2, false)
+				readAccess = readAccess || f.fault == "public-baseline" || f.removalSeen && f.fault == "removal-access-stale"
 				if user != "alice" && !readAccess && f.fault != "denial-get-accepted" {
 					strictProxyFakeNeedPrivileges(f, w, path, davNamespace, "read")
 					return true
@@ -141,6 +142,7 @@ func (f *strictProxyFake) serveDenial(w http.ResponseWriter, r *http.Request, pa
 				return true
 			}
 			writeAccess := strictProxyFakeReachable(f, strictProxyFakeWrite, strictProxyFakeUser2, false)
+			writeAccess = writeAccess || f.removalSeen && f.fault == "removal-access-stale"
 			_, existed := f.objects[path]
 			if f.fault == "denial-create-mutation" && user != "alice" && !writeAccess && existed {
 				strictProxyFakeNeedPrivileges(f, w, path, davNamespace, "write")

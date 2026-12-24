@@ -36,7 +36,10 @@ type strictProxyFake struct {
 	messages       map[string]map[string][]byte
 	displaynames   map[string]string
 	staleRead      bool
+	removalSeen    bool
+	removalCount   int
 	messageCounter int
+	requests       int
 	patches        int
 	propfinds      int
 	gets           int
@@ -65,6 +68,9 @@ func newStrictProxyFake(fault string) *strictProxyFake {
 	}
 	if fault == "preexisting-indirect" {
 		fake.members[strictProxyFakeOther] = []string{strictProxyFakeUser2}
+	}
+	if fault == "removal-unrelated" {
+		fake.members[strictProxyFakeWrite] = []string{strictProxyFakeOther}
 	}
 	fake.baseline = map[string][]string{}
 	for group, members := range fake.members {
@@ -126,7 +132,8 @@ func strictProxyFakeReverse(fake *strictProxyFake, local string) []string {
 	if local == "calendar-proxy-write-for" {
 		group = strictProxyFakeWrite
 	}
-	if !strictProxyFakeReachable(fake, group, strictProxyFakeUser2, fake.fault == "indirect-missing") {
+	reachable := strictProxyFakeReachable(fake, group, strictProxyFakeUser2, fake.fault == "indirect-missing")
+	if !reachable && !(fake.removalSeen && fake.fault == "removal-reverse-stale") {
 		return nil
 	}
 	if fake.fault == "duplicate-output" {
@@ -141,6 +148,9 @@ func strictProxyFakeMemberships(fake *strictProxyFake) []string {
 		if strictProxyFakeContains(members, strictProxyFakeUser2) {
 			groups = append(groups, group)
 		}
+	}
+	if fake.removalSeen && fake.fault == "removal-group-stale" {
+		groups = append(groups, strictProxyFakeRead)
 	}
 	sort.Strings(groups)
 	return groups
@@ -332,6 +342,15 @@ func (f *strictProxyFake) servePatch(w http.ResponseWriter, path string, body []
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
+	removing := strictProxyFakeContains(f.members[path], strictProxyFakeUser2) && !strictProxyFakeContains(members, strictProxyFakeUser2)
+	if removing {
+		f.removalSeen = true
+		f.removalCount++
+	}
+	if f.fault == "removal-refused" && removing && f.removalCount == 1 || f.fault == "removal-cleanup-residual" && f.removalCount >= 4 {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
 	updated := map[string][]string{}
 	for group, current := range f.members {
 		updated[group] = current
@@ -352,6 +371,13 @@ func (f *strictProxyFake) servePatch(w http.ResponseWriter, path string, body []
 		return
 	}
 	f.members[path] = members
+	if removing && f.fault == "removal-unrelated-mutation" {
+		other := strictProxyFakeWrite
+		if path == strictProxyFakeWrite {
+			other = strictProxyFakeRead
+		}
+		f.members[other] = append(f.members[other], strictProxyFakeOther)
+	}
 	property := `<D:group-member-set xmlns:D="DAV:"/>`
 	strictProxyFakeMultistatus(w, path, []string{property}, []int{http.StatusOK})
 }
@@ -359,6 +385,7 @@ func (f *strictProxyFake) servePatch(w http.ResponseWriter, path string, body []
 func (f *strictProxyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.requests++
 	path := r.URL.Path
 	body, err := io.ReadAll(r.Body)
 	if err != nil {

@@ -31,6 +31,10 @@ func strictProxyFakePrivilegeProperty(fake *strictProxyFake, path string) string
 	}
 	readAccess := strictProxyFakeReachable(fake, strictProxyFakeRead, strictProxyFakeUser2, false)
 	writeAccess := strictProxyFakeReachable(fake, strictProxyFakeWrite, strictProxyFakeUser2, false)
+	if fake.removalSeen && fake.fault == "removal-privilege-stale" {
+		readAccess = true
+		writeAccess = true
+	}
 	if fake.fault == "privilege-stale-read" && readAccess {
 		fake.staleRead = true
 	}

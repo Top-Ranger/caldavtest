@@ -370,7 +370,6 @@ All rows in this section are implemented and recorded in [FEATURES.md](FEATURES.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19i.4 | P | Apple proxy §5.2/§5.3: membership removal | Removing a direct or indirect member revokes that member's proxy-for entries and access immediately, without changing unrelated members |
 | 19i.4a | N | Apple proxy §5.2/§5.3 and RFC 4918 §9.2: invalid group hrefs | Invalid non-principal or unauthorized membership updates return 207 with a failing propstat and the applicable error, or a high-level 4xx before body processing; record the actual status and cause no partial membership or proxy-for change |
 | 19i.5 | P | RFC 3744 §9.4 as used by Apple PPS: AND criteria, apply-to collection set, mixed content, and return props | Use discovered searchable properties and unique full-value fixtures because matching method and case sensitivity are server-defined; criteria are ANDed, unsupported properties do not match, and requested properties are returned across selected collections with any inaccessible property reported by propstat |
 

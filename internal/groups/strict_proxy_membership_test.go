@@ -27,14 +27,22 @@ const (
 )
 
 type strictProxyFake struct {
-	fault     string
-	mu        sync.Mutex
-	members   map[string][]string
-	baseline  map[string][]string
-	calendars map[string]bool
-	staleRead bool
-	patches   int
-	propfinds int
+	fault          string
+	mu             sync.Mutex
+	members        map[string][]string
+	baseline       map[string][]string
+	calendars      map[string]bool
+	objects        map[string][]byte
+	messages       map[string]map[string][]byte
+	displaynames   map[string]string
+	staleRead      bool
+	messageCounter int
+	patches        int
+	propfinds      int
+	gets           int
+	puts           int
+	posts          int
+	deletes        int
 }
 
 func newStrictProxyFake(fault string) *strictProxyFake {
@@ -44,6 +52,17 @@ func newStrictProxyFake(fault string) *strictProxyFake {
 		strictProxyFakeOther: {},
 	}}
 	fake.calendars = map[string]bool{}
+	fake.objects = map[string][]byte{}
+	fake.messages = map[string]map[string][]byte{
+		strictProxyFakeInbox:      {},
+		strictProxyFakeOutbox:     {},
+		strictProxyFakeUser2Inbox: {},
+	}
+	fake.displaynames = map[string]string{
+		strictProxyFakeInbox:      "Alice Inbox",
+		strictProxyFakeOutbox:     "Alice Outbox",
+		strictProxyFakeUser2Inbox: "Bob Inbox",
+	}
 	if fault == "preexisting-indirect" {
 		fake.members[strictProxyFakeOther] = []string{strictProxyFakeUser2}
 	}
@@ -346,12 +365,16 @@ func (f *strictProxyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
+	if f.serveDenial(w, r, path, body) {
+		return
+	}
 	if r.Method == "MKCALENDAR" && strings.HasPrefix(path, "/calendars/alice/") {
 		if f.fault == "calendar-refused" {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
 		f.calendars[path] = true
+		f.displaynames[path] = "Strict proxy denial"
 		w.WriteHeader(http.StatusCreated)
 		return
 	}
@@ -361,6 +384,7 @@ func (f *strictProxyFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		delete(f.calendars, path)
+		delete(f.displaynames, path)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -399,7 +423,7 @@ func runStrictProxyCase(t *testing.T, fake *strictProxyFake, id string) harness.
 	if fake.fault == "schedule-missing" {
 		inbox = ""
 	}
-	features := &discovery.Features{DAVTokens: map[string]bool{"calendar-proxy": true, "calendar-access": true}, HasCalendarProxy: true, HasCalendar: true, CalendarHome: "/calendars/alice/", CurrentPrincipal: strictProxyFakeOwner, HasSecondUser: true, ScheduleInboxURL: inbox, ScheduleOutboxURL: strictProxyFakeOutbox}
+	features := &discovery.Features{DAVTokens: map[string]bool{"calendar-proxy": true, "calendar-access": true}, HasCalendarProxy: true, HasCalendar: true, CalendarHome: "/calendars/alice/", CurrentPrincipal: strictProxyFakeOwner, HasSecondUser: true, CalendarUserAddresses: []string{"mailto:alice@example.test"}, ScheduleInboxURL: inbox, ScheduleOutboxURL: strictProxyFakeOutbox}
 	runner := harness.New(harness.Options{Client: cl, Client2: cl2, Features: features, Seed: 73, FixturePrefixes: []string{strictProxyFakeOwner, "/calendars/alice/"}})
 	registerProxy(runner)
 	results := runner.RunSelected(context.Background(), []string{id}).Snapshot()
@@ -423,6 +447,17 @@ func strictProxyFakeClean(t *testing.T, fake *strictProxyFake) {
 	}
 	if len(fake.calendars) != 0 {
 		t.Errorf("residual calendars = %v", fake.calendars)
+	}
+	if len(fake.objects) != 0 {
+		t.Errorf("residual objects = %v", fake.objects)
+	}
+	for collection, messages := range fake.messages {
+		if len(messages) != 0 {
+			t.Errorf("residual messages on %s = %v", collection, messages)
+		}
+	}
+	if len(fake.displaynames) != 3 || fake.displaynames[strictProxyFakeInbox] != "Alice Inbox" || fake.displaynames[strictProxyFakeOutbox] != "Alice Outbox" || fake.displaynames[strictProxyFakeUser2Inbox] != "Bob Inbox" {
+		t.Errorf("residual displaynames = %v", fake.displaynames)
 	}
 }
 

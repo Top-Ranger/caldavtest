@@ -246,7 +246,7 @@ violation per fixture.
 | Apple sharing and notifications | Section 18a | Partial; sharing, notification, malformed-request, and owner-unsharing matrices are implemented, while remaining per-user state and shared-data rules stay in 19h |
 | Apple proxy and principal property search | Sections 7, 13a | Partial; indirect groups and base RFC 3744 REPORT behavior are missing; the Apple-specific PPS document is not pinned — 19i |
 | Apple private events and private comments | Sections 19j and 19k.1–19k.6 | Private events and the complete private-comments roadmap are implemented, including discovery, attendee REPLYs, organizer comment creation/update, clearing, attendee removal, CANCEL sanitization, No/No processing, client-forgery/duplicate rejection, server-output validation, and recurring/multi-component/two-attendee mapping |
-| WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Sections 18b and 19l.1–19l.3 | Partial; single-sharee media type/204 behavior, token/share-privilege/initial-state discovery, DAV:share enforcement, and multiple-sharee addition/modification/removal matrices are implemented, while instant-access semantics, the accept/Location flow, and remaining property semantics stay in 19l.3a–19l.10a |
+| WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Sections 18b and 19l.1–19l.3a | Partial; single-sharee media type/204 behavior, token/share-privilege/initial-state discovery, DAV:share enforcement, multiple-sharee addition/modification/removal matrices, and feature-gated instant read/write access are implemented, while the accept/Location flow and remaining property semantics stay in 19l.4–19l.10a |
 | WebDAV-Push (`draft-bitfire-webdav-push`) | None | Remains excluded: it is an active, non-Apple draft and no exact revision is pinned. Pin a revision before adding tests; do not treat the unversioned README link as a stable compliance target |
 
 ### 19b. HTTP and core WebDAV compliance
@@ -514,11 +514,26 @@ invitation/instant profiles are recorded independently per sharee without
 asserting immediate access, mount, or notification semantics. No invalid mixed
 request or atomicity rule is invented. Namespace-linked mounts and
 notifications are explicitly cleaned, with original home, unrelated invite,
-ACL, and notification baselines restored. Remaining work starts in 19l.3a.
+ACL, and notification baselines restored. The feature-gated instant read/write
+profile is implemented separately in 19l.3a.
+
+Roadmap 19l.3a issues one read-write share and requires an empty 204 plus an
+exact single-sharee invite. Accepted status requires one unambiguous new
+CALDAV calendar mount and immediate semantic read/write access. A
+noresponse status without a mount, or with access that cannot be confirmed,
+reports SKIP for the invitation profile; immediate access with noresponse
+passes because accepted status is optional. Mount discovery uses the sharee
+home baseline delta and does not require share-resource-uri. Owner baseline
+data is read after the share and after every write attempt. Notifications are
+observed as optional in both directions without asserting emission or document
+semantics. No accept/reply, read-only denial, owner-reflection, per-instance
+property, malformed-request, or atomicity assertion is made. Explicit cleanup
+removes the mount, objects, calendar, and fixture notifications, then restores
+original home, invite, ACL, and notification baselines. Remaining work starts
+in 19l.4.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19l.3a | P | Resource sharing §4.5.2: feature-gated instant sharing | When instant sharing is selected, access is immediate and sharees behave as immediately accepted (and may show accepted status); no invitation notifications are required |
 | 19l.4 | N | Resource sharing §4.3/§5.1: missing/wrong media type and malformed sharee entries | Wrong media type is rejected **SHOULD**; malformed sharee status is unassigned, so record it; invalid sharees receive no access, and multi-sharee atomicity is unspecified, so verify only specification-defined effects rather than unrelated rollback |
 | 19l.5 | P | Resource sharing §4.5.1/§4.6.1: invitation and update notifications | In invitation mode, each mutation generates the specified invite notification; validate emitted documents against the prose: updates retain current status, revocation removes the sharee from DAV:invite, and reply-url is absent for no-access/non-noresponse states; `application/davnotification+xml` appears in examples but is not clearly registered/required, so record the actual media type; record the `share-resource-uri` versus stale `sharer-resource-uri` contradiction without requiring both, and treat coalescing as **SHOULD** |
 | 19l.6 | P | Resource sharing §4.6.2/§4.7.1: accept reply and owner state | Accept with create-in returns 201 **SHOULD** and a mandatory full Location URL identifying the mount; owner invite status changes to accepted. share-resource-uri presence is **SHOULD**; when emitted, its value MUST stably identify the original resource; share-reply notification and initial-invite removal are **SHOULD**, while slug and comment are optional |

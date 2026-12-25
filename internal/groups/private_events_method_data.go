@@ -62,8 +62,8 @@ func strictPrivateEventsMethodDocument(uid, access, secret string) []byte {
 }
 
 func strictPrivateEventsMethodPropertyAllowed(access, component, property string) bool {
-	if access == "RESTRICTED" && component == "VEVENT" && (property == "SUMMARY" || property == "LOCATION") {
-		return true
+	if access == "RESTRICTED" {
+		return strictPrivateEventsRestrictedPropertyAllowed(component, property)
 	}
 	return strictPrivateEventsConfidentialPropertyAllowed(component, property)
 }

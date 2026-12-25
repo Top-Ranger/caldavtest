@@ -338,6 +338,16 @@ func strictPrivateEventsConfidentialCheckData(t *harness.T, label string, data [
 			valid = false
 		}
 	}
+	if applyFilter && object.access == "RESTRICTED" {
+		if err := strictPrivateEventsRestrictedValidateFiltered(data, true); err != nil {
+			t.Errorf("%s returned data outside the RESTRICTED allowlist: %v", label, err)
+			valid = false
+		}
+		if object.secret != "" && strings.Contains(string(data), object.secret) {
+			t.Errorf("%s leaked restricted marker %q", label, object.secret)
+			valid = false
+		}
+	}
 	expected := object.body
 	if applyFilter {
 		expected = object.filtered
@@ -451,6 +461,10 @@ func strictPrivateEventsConfidentialReportRun(ctx context.Context, t *harness.T,
 		}
 		if report.applyFilter && object.access == "CONFIDENTIAL" && object.secret != "" && strings.Contains(string(responseBody), object.secret) {
 			t.Errorf("%s leaked confidential marker %q outside calendar-data validation", report.label, object.secret)
+			valid = false
+		}
+		if report.applyFilter && object.access == "RESTRICTED" && object.secret != "" && strings.Contains(string(responseBody), object.secret) {
+			t.Errorf("%s leaked restricted marker %q outside calendar-data validation", report.label, object.secret)
 			valid = false
 		}
 		values := strictSuccessfulCalendarData(response)

@@ -338,6 +338,7 @@ func registerPrivateEvents(r *harness.Runner) {
 			strictPrivateEventsPrivateCase(),
 			strictPrivateEventsConfidentialCase(),
 			strictPrivateEventsMethodCase(),
+			strictPrivateEventsRestrictedCase(),
 		},
 	})
 }

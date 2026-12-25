@@ -15,6 +15,11 @@ import (
 
 func runStrictPrivateCommentsCase(t *testing.T, fake *strictSchedulingFake) harness.Result {
 	t.Helper()
+	return runStrictPrivateCommentsCaseID(t, fake, "19k.1-attendee-private-comment-reply")
+}
+
+func runStrictPrivateCommentsCaseID(t *testing.T, fake *strictSchedulingFake, id string) harness.Result {
+	t.Helper()
 	private := fake.privateComments
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
@@ -50,7 +55,7 @@ func runStrictPrivateCommentsCase(t *testing.T, fake *strictSchedulingFake) harn
 	}
 	runner := harness.New(harness.Options{Client: cl, Client2: cl2, Features: features, Seed: 34, FixturePrefixes: []string{"/calendars/", "/inbox/", "/outbox/"}})
 	registerPrivateComments(runner)
-	results := runner.RunSelected(context.Background(), []string{"19k.1-attendee-private-comment-reply"}).Snapshot()
+	results := runner.RunSelected(context.Background(), []string{id}).Snapshot()
 	if len(results) != 1 {
 		t.Fatalf("got %d results, want 1", len(results))
 	}

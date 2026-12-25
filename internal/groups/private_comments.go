@@ -33,6 +33,7 @@ type strictPrivateCommentsObject struct {
 }
 
 type strictPrivateCommentsFixture struct {
+	batch        string
 	organizer    string
 	attendee     string
 	namespace    string
@@ -47,6 +48,13 @@ type strictPrivateCommentsFixture struct {
 
 func strictPrivateCommentsRequired(f *discovery.Features) bool {
 	return f.HasCalendar && f.CalendarHome != "" && f.HasSecondUser && len(f.CalendarUserAddresses) > 0 && f.DAVTokens["calendarserver-private-comments"]
+}
+
+func strictPrivateCommentsBatch(fixture *strictPrivateCommentsFixture) string {
+	if fixture.batch != "" {
+		return fixture.batch
+	}
+	return "19k.1"
 }
 
 func strictPrivateCommentsReplyComponent(component string) bool {
@@ -353,28 +361,32 @@ func strictPrivateCommentsReadStored(ctx context.Context, t *harness.T, object *
 }
 
 func strictPrivateCommentsCalendarComponents(ctx context.Context, t *harness.T, calendar string) (map[string]bool, bool, error) {
+	return strictPrivateCommentsCalendarComponentsBatch(ctx, t, calendar, "19k.1")
+}
+
+func strictPrivateCommentsCalendarComponentsBatch(ctx context.Context, t *harness.T, calendar, batch string) (map[string]bool, bool, error) {
 	absolute := "/" + strings.TrimPrefix(calendar, "/")
 	response, err := t.Fixtures.RequestNoRedirect(ctx, "PROPFIND", calendar, dav.PropfindBody(false, `<C:supported-calendar-component-set xmlns:C="urn:ietf:params:xml:ns:caldav"/>`), map[string]string{"Depth": "0"})
 	if err != nil {
 		return nil, false, err
 	}
-	strictNoteStatus(t, "19k.1 "+absolute+" component discovery", response)
+	strictNoteStatus(t, batch+" "+absolute+" component discovery", response)
 	switch response.Status {
 	case http.StatusForbidden, http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented:
 		return nil, false, &strictPrivateEventsPublicUnavailable{label: "component discovery " + absolute, status: response.Status}
 	}
 	if response.Status != http.StatusMultiStatus {
-		t.Errorf("19k.1 component discovery %s returned HTTP %d", absolute, response.Status)
+		t.Errorf("%s component discovery %s returned HTTP %d", batch, absolute, response.Status)
 		return nil, false, fmt.Errorf("component discovery status differs")
 	}
 	root, err := strictParseXML(response.Body)
 	if err != nil {
-		t.Errorf("19k.1 component discovery %s returned malformed XML: %v", absolute, err)
+		t.Errorf("%s component discovery %s returned malformed XML: %v", batch, absolute, err)
 		return nil, false, err
 	}
 	responseNode := strictXMLResponse(root, absolute)
 	if responseNode == nil {
-		t.Errorf("19k.1 component discovery %s omitted the collection response", absolute)
+		t.Errorf("%s component discovery %s omitted the collection response", batch, absolute)
 		return nil, false, fmt.Errorf("component response missing")
 	}
 	property := strictXMLProperty(responseNode, caldavNamespace, "supported-calendar-component-set", 200)
@@ -382,7 +394,7 @@ func strictPrivateCommentsCalendarComponents(ctx context.Context, t *harness.T, 
 		if strictXMLProperty(responseNode, caldavNamespace, "supported-calendar-component-set", 404) != nil {
 			return map[string]bool{}, false, nil
 		}
-		t.Errorf("19k.1 component discovery %s omitted supported-calendar-component-set", absolute)
+		t.Errorf("%s component discovery %s omitted supported-calendar-component-set", batch, absolute)
 		return nil, false, fmt.Errorf("component property missing")
 	}
 	components := map[string]bool{}
@@ -393,24 +405,31 @@ func strictPrivateCommentsCalendarComponents(ctx context.Context, t *harness.T, 
 		}
 	}
 	if len(components) == 0 {
-		t.Errorf("19k.1 component discovery %s returned an empty component set", absolute)
+		t.Errorf("%s component discovery %s returned an empty component set", batch, absolute)
 		return nil, false, fmt.Errorf("component set empty")
 	}
 	return components, true, nil
 }
 
 func strictPrivateCommentsBaseline(ctx context.Context, t *harness.T, fixture *strictPrivateCommentsFixture, calendar, component string) (*strictPrivateCommentsObject, error) {
+	return strictPrivateCommentsBaselineWithUID(ctx, t, fixture, calendar, component, "")
+}
+
+func strictPrivateCommentsBaselineWithUID(ctx context.Context, t *harness.T, fixture *strictPrivateCommentsFixture, calendar, component, uid string) (*strictPrivateCommentsObject, error) {
+	batch := strictPrivateCommentsBatch(fixture)
 	absolute := fixtures.JoinPath(calendar, "baseline.ics")
 	if err := strictNotificationAbsent(ctx, t.Client, absolute); err != nil {
 		return nil, err
 	}
-	uid := t.Fixtures.Path("strict-private-comments-"+strings.ToLower(component)) + "@caldavtest.local"
+	if uid == "" {
+		uid = t.Fixtures.Path("strict-private-comments-"+strings.ToLower(component)) + "@caldavtest.local"
+	}
 	fixture.uids[uid] = true
 	object := &strictPrivateCommentsObject{component: component, path: strings.TrimPrefix(absolute, "/"), absolute: absolute, uid: uid}
 	object.body = strictPrivateCommentsBody(component, uid, fixture.organizer, fixture.attendee, fixture.namespace)
 	t.Fixtures.Track(object.path)
 	fixture.objects = append(fixture.objects, object.absolute)
-	before, err := strictPrivateCommentsOperationalSnapshot(ctx, t, fixture, "19k.1 "+component+" baseline before")
+	before, err := strictPrivateCommentsOperationalSnapshot(ctx, t, fixture, batch+" "+component+" baseline before")
 	if err != nil {
 		return nil, err
 	}
@@ -418,36 +437,36 @@ func strictPrivateCommentsBaseline(ctx context.Context, t *harness.T, fixture *s
 	if err != nil {
 		return nil, err
 	}
-	strictNoteStatus(t, "19k.1 "+component+" baseline PUT", response)
+	strictNoteStatus(t, batch+" "+component+" baseline PUT", response)
 	switch response.Status {
 	case http.StatusBadRequest, http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusConflict, http.StatusPreconditionFailed, 413, http.StatusUnsupportedMediaType, http.StatusNotImplemented:
-		return nil, fmt.Errorf("19k.1 %s baseline PUT returned HTTP %d: %w", component, response.Status, fixtures.ErrUnsupported)
+		return nil, fmt.Errorf("%s %s baseline PUT returned HTTP %d: %w", batch, component, response.Status, fixtures.ErrUnsupported)
 	}
 	if response.Status != http.StatusCreated {
-		t.Errorf("19k.1 %s baseline PUT returned HTTP %d, want 201", component, response.Status)
+		t.Errorf("%s %s baseline PUT returned HTTP %d, want 201", batch, component, response.Status)
 		return nil, fmt.Errorf("%s baseline PUT status differs", component)
 	}
-	stored, err := strictPrivateCommentsReadStored(ctx, t, object, object.body, fixture.organizer, fixture.attendee, nil, "19k.1 "+component+" baseline")
+	stored, err := strictPrivateCommentsReadStored(ctx, t, object, object.body, fixture.organizer, fixture.attendee, nil, batch+" "+component+" baseline")
 	if err != nil {
 		return nil, err
 	}
 	object.body = stored
-	after, err := strictPrivateCommentsOperationalSnapshot(ctx, t, fixture, "19k.1 "+component+" baseline after")
+	after, err := strictPrivateCommentsOperationalSnapshot(ctx, t, fixture, batch+" "+component+" baseline after")
 	if err != nil {
 		return nil, err
 	}
-	changes := strictPrivateCommentsDiff(t, fixture, before, after, "19k.1 "+component+" baseline")
+	changes := strictPrivateCommentsDiff(t, fixture, before, after, batch+" "+component+" baseline")
 	if len(changes.added) > 1 {
-		t.Errorf("19k.1 %s baseline produced %d normal messages, want zero or one", component, len(changes.added))
+		t.Errorf("%s %s baseline produced %d normal messages, want zero or one", batch, component, len(changes.added))
 		return nil, fmt.Errorf("%s baseline message count differs", component)
 	}
 	for _, href := range changes.added {
-		if !strictPrivateCommentsVerifyReply(t, "19k.1 "+component+" initial normal reply "+href, after[href], object, fixture.organizer, fixture.attendee, nil) {
+		if !strictPrivateCommentsVerifyReply(t, batch+" "+component+" initial normal reply "+href, after[href], object, fixture.organizer, fixture.attendee, nil) {
 			return nil, fmt.Errorf("%s initial normal reply validation failed", component)
 		}
 	}
 	if len(changes.added) == 0 {
-		t.Notef("19k.1 %s baseline produced no initial normal reply; comment-driven replies remain independently measured", component)
+		t.Notef("%s %s baseline produced no initial normal reply; comment-driven replies remain independently measured", batch, component)
 	}
 	return object, nil
 }
@@ -668,6 +687,12 @@ func registerPrivateComments(r *harness.Runner) {
 				Requires: []string{"calendar-access", "calendarserver-private-comments"}, RequiresFunc: strictPrivateCommentsRequired,
 				SkipDetail: "calendar access, calendar home, second user, primary calendar user address, or calendarserver-private-comments not advertised",
 				Run:        strictPrivateCommentsRun,
+			},
+			{
+				ID: "19k.2-organizer-attendee-comment", Group: "private-comments", Kind: harness.Positive,
+				Requires: []string{"calendar-access", "calendarserver-private-comments"}, RequiresFunc: strictPrivateCommentsRequired,
+				SkipDetail: "calendar access, calendar home, second user, primary calendar user address, or calendarserver-private-comments not advertised",
+				Run:        strictPrivateCommentOrganizerRun,
 			},
 		},
 	})

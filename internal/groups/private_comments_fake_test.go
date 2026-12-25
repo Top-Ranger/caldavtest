@@ -22,18 +22,22 @@ type strictPrivateCommentsCounters struct {
 }
 
 type strictPrivateCommentsFake struct {
-	fault             string
-	token             bool
-	secondUser        bool
-	primaryAddress    bool
-	calendarHome      bool
-	client2           bool
-	organizerAddress  bool
-	organizerInbox    bool
-	componentsPresent bool
-	initialReply      bool
-	counters          strictPrivateCommentsCounters
-	messages          int
+	fault               string
+	token               bool
+	secondUser          bool
+	primaryAddress      bool
+	calendarHome        bool
+	client2             bool
+	organizerAddress    bool
+	organizerInbox      bool
+	componentsPresent   bool
+	initialReply        bool
+	organizerMode       bool
+	organizerHome       bool
+	organizerPaths      map[string]string
+	organizerOperations map[string]int
+	counters            strictPrivateCommentsCounters
+	messages            int
 }
 
 func strictPrivateCommentsFakeBaselineMessage() []byte {
@@ -167,6 +171,12 @@ func (f *strictPrivateCommentsFake) servePrincipal(w http.ResponseWriter, path s
 		property = `<C:schedule-inbox-URL xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:D="DAV:"><D:href>/inbox-bob/</D:href></C:schedule-inbox-URL>`
 		if !f.organizerInbox {
 			property = `<C:schedule-inbox-URL xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:D="DAV:"/>`
+		}
+	}
+	if strings.Contains(text, "calendar-home-set") {
+		property = `<C:calendar-home-set xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:D="DAV:"><D:href>/calendars-bob/</D:href></C:calendar-home-set>`
+		if !f.organizerHome {
+			property = `<C:calendar-home-set xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:D="DAV:"/>`
 		}
 	}
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
@@ -356,6 +366,10 @@ func (f *strictPrivateCommentsFake) serveDelete(w http.ResponseWriter, fake *str
 
 func (f *strictPrivateCommentsFake) serveHTTP(fake *strictSchedulingFake, w http.ResponseWriter, r *http.Request, path string) {
 	f.counters.total++
+	if f.organizerMode {
+		f.serveOrganizerHTTP(fake, w, r, path)
+		return
+	}
 	user, _, _ := r.BasicAuth()
 	switch r.Method {
 	case "OPTIONS":
@@ -411,5 +425,8 @@ func (f *strictPrivateCommentsFake) snapshot(fake *strictSchedulingFake) (strict
 		}
 	}
 	baseline := fake.calendars["/calendars/original"] && string(fake.objects["/calendars/original/keep.ics"]) == "baseline" && string(fake.objects["/inbox-bob/unrelated.ics"]) == string(strictPrivateCommentsFakeBaselineMessage())
+	if f.organizerMode {
+		baseline = baseline && fake.calendars["/calendars-bob/original"] && string(fake.objects["/calendars-bob/original/keep.ics"]) == "baseline"
+	}
 	return f.counters, calendars, objects, messages, baseline
 }

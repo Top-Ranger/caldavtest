@@ -726,6 +726,12 @@ func registerPrivateComments(r *harness.Runner) {
 				SkipDetail: "calendar access, calendar home, second user, primary calendar user address, or calendarserver-private-comments not advertised",
 				Run:        strictPrivateCommentOutputRun,
 			},
+			{
+				ID: "19k.6-recurring-multi-component-mapping", Group: "private-comments", Kind: harness.Positive,
+				Requires: []string{"calendar-access", "calendarserver-private-comments"}, RequiresFunc: strictPrivateCommentMappingRequired,
+				SkipDetail: "calendar access, calendar home, second or third user, primary calendar user address, or calendarserver-private-comments not advertised",
+				Run:        strictPrivateCommentMappingRun,
+			},
 		},
 	})
 }

@@ -245,7 +245,7 @@ violation per fixture.
 | Optional extensions (RFC 4331/5842/3648/4437/7953) | Section 12 | Partial; most groups have only a happy-path probe and accept non-compliant negative results — 19g |
 | Apple sharing and notifications | Section 18a | Partial; sharing, notification, malformed-request, and owner-unsharing matrices are implemented, while remaining per-user state and shared-data rules stay in 19h |
 | Apple proxy and principal property search | Sections 7, 13a | Partial; indirect groups and base RFC 3744 REPORT behavior are missing; the Apple-specific PPS document is not pinned — 19i |
-| Apple private events and private comments | Sections 19j and 19k.1–19k.5 | Private events, private-comment discovery, attendee REPLYs, organizer comment creation/update, clearing, attendee removal, CANCEL sanitization, No/No processing, client-forgery/duplicate rejection, and server-output validation are implemented; recurrence mapping stays in 19k.6 |
+| Apple private events and private comments | Sections 19j and 19k.1–19k.6 | Private events and the complete private-comments roadmap are implemented, including discovery, attendee REPLYs, organizer comment creation/update, clearing, attendee removal, CANCEL sanitization, No/No processing, client-forgery/duplicate rejection, server-output validation, and recurring/multi-component/two-attendee mapping |
 | WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Section 18b | Partial; single-sharee media type and 204 behavior are implemented, while the accept/Location flow, privileges, multi-sharee mutations, and remaining property semantics stay in 19l |
 | WebDAV-Push (`draft-bitfire-webdav-push`) | None | Remains excluded: it is an active, non-Apple draft and no exact revision is pinned. Pin a revision before adding tests; do not treat the unversioned README link as a stable compliance target |
 
@@ -461,11 +461,13 @@ Organizer-bound REPLY comments are validated without imposing the
 attendee-bound prohibition; attendee-bound REQUESTs must contain no
 ATTENDEE-COMMENT. Output faults preserve successful client PUT statuses rather
 than inventing client-input rejections. Recurrence and cross-attendee mapping
-stay in 19k.6.
-
-| # | Type | Test | Expected |
-|---|------|------|----------|
-| 19k.6 | P | Private comments §3.2: recurring and multi-component mapping | Each message component updates only its corresponding stored component, creating an override when required, without crossing comments between master, overrides, attendees, or component types |
+are implemented in 19k.6. Separate VEVENT and VTODO objects respect RFC 4791's
+prohibition on mixed component types. Multi-component REPLYs map by UID and
+UTC RECURRENCE-ID across the master, an existing override, and a missing
+override that must be created. A distinct third attendee proves that comments
+and references do not cross attendees, while final read-back proves that later
+component-type processing leaves earlier comment state unchanged. The private
+comments roadmap is complete.
 
 ### 19l. WebDAV resource sharing draft (draft-pot-webdav-resource-sharing-04)
 

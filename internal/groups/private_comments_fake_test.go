@@ -37,11 +37,17 @@ type strictPrivateCommentsFake struct {
 	noNoMode            bool
 	forgeryMode         bool
 	outputMode          bool
+	mappingMode         bool
+	thirdUser           bool
+	client3             bool
+	thirdAddress        bool
+	thirdHome           bool
 	attendeeInbox       bool
 	organizerHome       bool
 	organizerPaths      map[string]string
 	organizerOperations map[string]int
 	outputGets          map[string]int
+	mappingPaths        map[string]string
 	attendeeMessages    int
 	counters            strictPrivateCommentsCounters
 	messages            int
@@ -373,6 +379,10 @@ func (f *strictPrivateCommentsFake) serveDelete(w http.ResponseWriter, fake *str
 
 func (f *strictPrivateCommentsFake) serveHTTP(fake *strictSchedulingFake, w http.ResponseWriter, r *http.Request, path string) {
 	f.counters.total++
+	if f.mappingMode {
+		f.serveMappingHTTP(fake, w, r, path)
+		return
+	}
 	if f.organizerMode {
 		f.serveOrganizerHTTP(fake, w, r, path)
 		return
@@ -437,6 +447,9 @@ func (f *strictPrivateCommentsFake) snapshot(fake *strictSchedulingFake) (strict
 	baseline := fake.calendars["/calendars/original"] && string(fake.objects["/calendars/original/keep.ics"]) == "baseline" && string(fake.objects["/inbox-bob/unrelated.ics"]) == string(strictPrivateCommentsFakeBaselineMessage())
 	if f.organizerMode {
 		baseline = baseline && fake.calendars["/calendars-bob/original"] && string(fake.objects["/calendars-bob/original/keep.ics"]) == "baseline"
+	}
+	if f.mappingMode {
+		baseline = baseline && fake.calendars["/calendars-charlie/original"] && string(fake.objects["/calendars-charlie/original/keep.ics"]) == "baseline"
 	}
 	if f.clearingMode {
 		baseline = baseline && string(fake.objects["/inbox/unrelated.ics"]) == string(strictPrivateCommentsFakeBaselineMessage())

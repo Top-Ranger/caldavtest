@@ -34,6 +34,13 @@ func runStrictPrivateCommentsCaseID(t *testing.T, fake *strictSchedulingFake, id
 			t.Fatal(err)
 		}
 	}
+	var cl3 *client.Client
+	if private.thirdUser && private.client3 {
+		cl3, err = client.New(config.ClientConfig{Server: server.URL, User: "charlie", Password: "secret3", Auth: "basic"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	tokens := map[string]bool{"calendar-access": true}
 	if private.token {
 		tokens["calendarserver-private-comments"] = true
@@ -54,10 +61,10 @@ func runStrictPrivateCommentsCaseID(t *testing.T, fake *strictSchedulingFake, id
 	}
 	features := &discovery.Features{
 		DAVTokens: tokens, HasCalendar: true, CalendarHome: home, CalendarHomeSet: homeSet,
-		HasSecondUser: private.secondUser, CalendarUserAddresses: addresses,
+		HasSecondUser: private.secondUser, HasThirdUser: private.thirdUser, CalendarUserAddresses: addresses,
 		ScheduleInboxURL: scheduleInbox, ScheduleOutboxURL: "/outbox/",
 	}
-	runner := harness.New(harness.Options{Client: cl, Client2: cl2, Features: features, Seed: 34, FixturePrefixes: []string{"/calendars/", "/inbox/", "/outbox/"}})
+	runner := harness.New(harness.Options{Client: cl, Client2: cl2, Client3: cl3, Features: features, Seed: 34, FixturePrefixes: []string{"/calendars/", "/inbox/", "/outbox/"}})
 	registerPrivateComments(runner)
 	results := runner.RunSelected(context.Background(), []string{id}).Snapshot()
 	if len(results) != 1 {

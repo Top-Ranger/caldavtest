@@ -246,7 +246,7 @@ violation per fixture.
 | Apple sharing and notifications | Section 18a | Partial; sharing, notification, malformed-request, and owner-unsharing matrices are implemented, while remaining per-user state and shared-data rules stay in 19h |
 | Apple proxy and principal property search | Sections 7, 13a | Partial; indirect groups and base RFC 3744 REPORT behavior are missing; the Apple-specific PPS document is not pinned — 19i |
 | Apple private events and private comments | Sections 19j and 19k.1–19k.6 | Private events and the complete private-comments roadmap are implemented, including discovery, attendee REPLYs, organizer comment creation/update, clearing, attendee removal, CANCEL sanitization, No/No processing, client-forgery/duplicate rejection, server-output validation, and recurring/multi-component/two-attendee mapping |
-| WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Section 18b | Partial; single-sharee media type and 204 behavior are implemented, while the accept/Location flow, privileges, multi-sharee mutations, and remaining property semantics stay in 19l |
+| WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Sections 18b and 19l.1 | Partial; single-sharee media type/204 behavior and token/share-privilege/initial-state discovery are implemented, while enforcement, the accept/Location flow, multi-sharee mutations, and remaining property semantics stay in 19l.2–19l.10a |
 | WebDAV-Push (`draft-bitfire-webdav-push`) | None | Remains excluded: it is an active, non-Apple draft and no exact revision is pinned. Pin a revision before adding tests; do not treat the unversioned README link as a stable compliance target |
 
 ### 19b. HTTP and core WebDAV compliance
@@ -476,9 +476,19 @@ definitions and examples. Follow the normative prose, record each contradiction,
 and do not enforce a DTD blindly; in particular, §4.3's prose requiring 204
 overrides its contradictory 200 example.
 
+Token, share-privilege, and initial sharing-state discovery are implemented in
+19l.1. OPTIONS is the per-resource support gate; a token-advertising resource
+must expose DAV:share in its nested supported-privilege tree and a valid
+current-user-privilege-set. Owner and explicit read-only non-owner profiles
+record capability presence or absence without inferring access from an
+inaccessible response. Abstract/protected privileges are accepted, and the
+draft-specific abstract-current-set requirement is recorded alongside RFC
+3744's non-abstract current-set rule. Fresh resources may omit share-access,
+implying not-shared, or return exactly that value on the accessed instance.
+No sharing POST is performed. Remaining enforcement work starts in 19l.2.
+
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19l.1 | P | Resource sharing §4.1/§4.2/§4.4.1: token, share-privilege, and initial sharing-state discovery | Supporting resources advertise `resource-sharing`; DAV:share appears in supported-privilege-set and in current-user-privilege-set exactly when the user may share, and MAY be abstract or protected. An unshared resource may omit share-access, which implies `not-shared`; when present it describes the accessed instance rather than the logged-in principal |
 | 19l.2 | N | Resource sharing §4.2/§4.3 and RFC 3744 §7.1.1: sharing without DAV:share privilege | The server enforces DAV:share and creates no invite, mount, notification, or ACL change. Use the applicable `need-privileges` response, normally 403 unless the server hides existence with 404; the draft itself does not assign a universal status |
 | 19l.3 | P | Resource sharing §4.3/§4.5: multiple-sharee mutation matrix | Single-sharee media type, 204 empty response, invite state, and instant/invitation profiles are implemented in 18.12–18.14. Still verify multiple sharee additions, modifications, and removals in one request with per-sharee identity/status/access and no invented atomicity rule |
 | 19l.3a | P | Resource sharing §4.5.2: feature-gated instant sharing | When instant sharing is selected, access is immediate and sharees behave as immediately accepted (and may show accepted status); no invitation notifications are required |

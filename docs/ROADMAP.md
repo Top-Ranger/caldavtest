@@ -245,7 +245,7 @@ violation per fixture.
 | Optional extensions (RFC 4331/5842/3648/4437/7953) | Section 12 | Partial; most groups have only a happy-path probe and accept non-compliant negative results — 19g |
 | Apple sharing and notifications | Section 18a | Partial; sharing, notification, malformed-request, and owner-unsharing matrices are implemented, while remaining per-user state and shared-data rules stay in 19h |
 | Apple proxy and principal property search | Sections 7, 13a | Partial; indirect groups and base RFC 3744 REPORT behavior are missing; the Apple-specific PPS document is not pinned — 19i |
-| Apple private events and private comments | None | Entirely absent; now tracked as feature-gated draft compliance — 19j and 19k |
+| Apple private events and private comments | Sections 19j and 19k.1 | Private events are implemented; private-comment discovery and attendee-originated REPLY behavior are implemented in 19k.1, while organizer-side processing, clearing, forgery preconditions, output validation, and recurrence mapping stay in 19k.2–19k.6 |
 | WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Section 18b | Partial; single-sharee media type and 204 behavior are implemented, while the accept/Location flow, privileges, multi-sharee mutations, and remaining property semantics stay in 19l |
 | WebDAV-Push (`draft-bitfire-webdav-push`) | None | Remains excluded: it is an active, non-Apple draft and no exact revision is pinned. Pin a revision before adding tests; do not treat the unversioned README link as a stable compliance target |
 
@@ -417,9 +417,18 @@ particular, VJOURNAL reply behavior must be checked against the method tables
 in the selected iTIP revision; any conflict is a specification blocker, not
 permission to accept both behaviors as compliant.
 
+Token discovery and attendee-originated comment addition/update REPLYs are
+implemented in 19k.1 and recorded in [FEATURES.md](FEATURES.md). The frozen
+RFC 2446 REPLY matrix and the private-comment property matrix intersect only
+for VEVENT and VTODO: VJOURNAL REPLY is not allowed, and VFREEBUSY does not
+allow the property. RFC 2446 also permits 1+ ATTENDEE properties in a VTODO
+REPLY despite §3.2's one-attendee prose, so additional attendees are accepted
+with exactly one matching respondent. The VTODO REPLY table's anomalous UID
+wording is recorded while the original fixture UID is preserved. Organizer-side
+ATTENDEE-COMMENT processing and all later rows remain unclaimed.
+
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19k.1 | P | Private comments §3.1/§4.2.1: discovery and attendee-originated comment | Supporting calendars advertise the token; adding or changing X-CALENDARSERVER-PRIVATE-COMMENT sends an iTIP REPLY containing that property to the organizer for each component/method combination allowed by the recorded draft/iTIP profile |
 | 19k.2 | P | Private comments §3.2/§4.1.5–§4.1.7: new and updated organizer-side comments | Exactly one ATTENDEE-COMMENT per attendee reference is created/updated with the comment value, current UTC DTSTAMP, and matching ATTENDEE-REF; retain those required parameters plus only optional parameters the server supports copying, with no duplicates |
 | 19k.3 | P | Private comments §3.2 Notes 1–3: comment clearing and attendee removal | A reply without the private comment empties the stored comment, updates its exact processing-time UTC timestamp, and removes parameters other than DTSTAMP/ATTENDEE-REF; removing the attendee removes the comment; attendee comments are never included in messages sent to attendees |
 | 19k.3a | P | Private comments §3.2 State No/No: no private comment in message or stored object | No ATTENDEE-COMMENT is created and no comment-driven extra reply occurs; a normal scheduling reply required by the selected profile may still occur |

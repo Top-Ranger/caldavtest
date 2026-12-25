@@ -116,6 +116,7 @@ type strictSchedulingFake struct {
 	freeBusyConsistencyNormalize bool
 	freeBusyConsistencyPosts     int
 	freeBusyConsistencyAlternate bool
+	privateComments              *strictPrivateCommentsFake
 }
 
 const strictFreeBusyConsistencyAlternateAddress = "https://example.test/principals/alice/"
@@ -218,6 +219,10 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	path := strings.TrimSuffix(r.URL.Path, "/")
+	if f.privateComments != nil {
+		f.privateComments.serveHTTP(f, w, r, path)
+		return
+	}
 	switch r.Method {
 	case "MKCALENDAR":
 		payload, _ := io.ReadAll(r.Body)

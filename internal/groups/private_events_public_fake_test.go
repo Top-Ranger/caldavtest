@@ -201,13 +201,19 @@ func (f *strictPrivateEventsPublicFake) servePrivileges(w http.ResponseWriter, p
 		f.writeMultistatus(w, strictPrivateEventsPublicResponse(path, strictPrivateEventsPublicPropstat(property, 200)))
 		return
 	}
-	if f.fault == "public-privileges-hidden" || f.fault == "public-privileges-hidden-after-create" && f.publicStored {
+	if f.fault == "public-privileges-hidden" || f.fault == "confidential-privileges-hidden" || f.fault == "public-privileges-hidden-after-create" && f.publicStored {
 		property := `<D:current-user-privilege-set/>`
 		f.writeMultistatus(w, strictPrivateEventsPublicResponse(path, strictPrivateEventsPublicPropstat(property, 404)))
 		return
 	}
 	read := true
 	write := f.granted
+	if f.fault == "confidential-write-granted" {
+		write = true
+	}
+	if f.fault == "confidential-privileges-lost" && f.confidentialCollection() {
+		read = false
+	}
 	if f.fault == "public-acl-ineffective" || f.fault == "public-create-changes-privileges" && f.publicStored || f.fault == "public-object-write-missing" && strings.HasSuffix(path, "public-read.ics") || f.fault == "nonpublic-privilege-change" && f.nonPublicAttempted {
 		write = false
 	}
@@ -225,7 +231,7 @@ func (f *strictPrivateEventsPublicFake) serveMembership(w http.ResponseWriter, p
 		}
 	}
 	sort.Strings(paths)
-	if f.fault != "public-membership-omitted" && f.fault != "nonpublic-membership-omitted" && f.fault != "private-membership-omitted" {
+	if f.fault != "public-membership-omitted" && f.fault != "nonpublic-membership-omitted" && f.fault != "private-membership-omitted" && f.fault != "confidential-membership-omitted" {
 		for _, candidate := range paths {
 			responses = append(responses, strictPrivateEventsResponse(candidate, false))
 		}
@@ -241,6 +247,10 @@ func (f *strictPrivateEventsPublicFake) servePropfind(w http.ResponseWriter, r *
 	}
 	if path == "/" {
 		f.servePrincipal(w, path)
+		return
+	}
+	if f.confidentialMode() && strings.Contains(string(body), "supported-calendar-component-set") {
+		f.serveConfidentialComponents(w, path)
 		return
 	}
 	if r.Header.Get("Depth") == "1" && path == f.calendar {
@@ -260,7 +270,7 @@ func (f *strictPrivateEventsPublicFake) serveACL(w http.ResponseWriter, path str
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	if f.fault == "public-acl-refused" {
+	if f.fault == "public-acl-refused" || f.fault == "confidential-acl-refused" {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
@@ -287,6 +297,9 @@ func (f *strictPrivateEventsPublicFake) serveACL(w http.ResponseWriter, path str
 	}
 	f.aclNodes = append(preserved, submitted...)
 	f.granted = true
+	if f.confidentialMode() {
+		f.granted = strictPrivateEventsConfidentialFakeWriteGranted(root)
+	}
 	if f.fault == "public-alternate-status" {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -346,12 +359,16 @@ func (f *strictPrivateEventsPublicFake) servePut(w http.ResponseWriter, r *http.
 	}
 	if user == "alice" {
 		access := strictPrivateEventsPublicAccessValue(body)
+		if f.fault == "confidential-control-refused" && strings.HasSuffix(path, "public-control.ics") || f.fault == "confidential-all-refused" && access == "CONFIDENTIAL" || f.fault == "confidential-vtodo-refused" && strings.HasSuffix(path, "/vtodo.ics") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		if f.fault == "public-owner-create-refused" || f.fault == "nonpublic-baseline-refused" || f.fault == "private-control-refused" && strings.HasSuffix(path, "public-control.ics") || f.fault == "private-baseline-refused" && access == "PRIVATE" || f.fault == "private-owner-update-refused" && strings.Contains(string(body), "X-OWNER-FULL-ACCESS") {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
 		stored := body
-		if f.fault == "nonpublic-baseline-filtered" || f.fault == "private-baseline-filtered" && access == "PRIVATE" {
+		if f.fault == "nonpublic-baseline-filtered" || f.fault == "private-baseline-filtered" && access == "PRIVATE" || f.fault == "confidential-owner-baseline-filtered" && access == "CONFIDENTIAL" {
 			stored = strictPrivateEventsFiltered(body)
 		}
 		f.objects[path] = stored
@@ -367,7 +384,7 @@ func (f *strictPrivateEventsPublicFake) servePut(w http.ResponseWriter, r *http.
 			f.ownerUpdated = true
 		}
 		f.publicStored = true
-		if f.fault == "public-create-changes-acl" {
+		if f.fault == "public-create-changes-acl" || f.fault == "confidential-acl-change" && access == "CONFIDENTIAL" {
 			f.aclModified = true
 		}
 		if f.fault == "public-alternate-status" {
@@ -551,6 +568,10 @@ func (f *strictPrivateEventsPublicFake) serveReport(w http.ResponseWriter, path 
 	if strings.Contains(string(body), "free-busy-query") {
 		method = "FREEBUSY"
 	}
+	if f.confidentialMode() && f.confidentialCollection() || f.confidentialMode() && user == "bob" && method == "QUERY" && f.objects[f.calendar+"/public-control.ics"] != nil {
+		f.serveConfidentialReport(w, path, body, user, method)
+		return
+	}
 	if user == "bob" && f.privateCollection {
 		f.servePrivateOperation(w, method, path, body)
 		return
@@ -576,6 +597,9 @@ func (f *strictPrivateEventsPublicFake) serveGet(w http.ResponseWriter, path, us
 		if user == "bob" && f.privateFault() && f.access[path] == "PRIVATE" {
 			f.servePrivateOperation(w, "GET", path, nil)
 			return
+		}
+		if f.confidentialMode() && f.access[path] == "CONFIDENTIAL" || f.confidentialMode() && user == "bob" && strings.HasSuffix(path, "public-control.ics") {
+			body = f.confidentialData(path, "GET", user)
 		}
 		if user == "bob" && f.fault == "private-control-get-filtered" && strings.HasSuffix(path, "public-control.ics") {
 			body = strictPrivateEventsFiltered(body)
@@ -632,7 +656,7 @@ func (f *strictPrivateEventsPublicFake) serveDelete(w http.ResponseWriter, path,
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		hideResidual := f.fault == "public-cleanup-hidden-residual" && strings.HasSuffix(path, "public-read.ics") || (f.fault == "nonpublic-cleanup-hidden-residual" || f.fault == "private-cleanup-hidden-residual") && strings.HasSuffix(path, "access-baseline.ics")
+		hideResidual := f.fault == "public-cleanup-hidden-residual" && strings.HasSuffix(path, "public-read.ics") || (f.fault == "nonpublic-cleanup-hidden-residual" || f.fault == "private-cleanup-hidden-residual") && strings.HasSuffix(path, "access-baseline.ics") || f.fault == "confidential-cleanup-hidden-residual" && strings.HasSuffix(path, "/vevent.ics")
 		if !hideResidual {
 			delete(f.objects, path)
 		}
@@ -640,7 +664,7 @@ func (f *strictPrivateEventsPublicFake) serveDelete(w http.ResponseWriter, path,
 		return
 	}
 	if path == f.calendar && f.calendars[path] {
-		if f.fault == "public-cleanup-refused" || f.fault == "nonpublic-cleanup-refused" || f.fault == "private-cleanup-refused" {
+		if f.fault == "public-cleanup-refused" || f.fault == "nonpublic-cleanup-refused" || f.fault == "private-cleanup-refused" || f.fault == "confidential-cleanup-refused" {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -661,7 +685,7 @@ func (f *strictPrivateEventsPublicFake) ServeHTTP(w http.ResponseWriter, r *http
 	switch r.Method {
 	case "MKCALENDAR":
 		f.counters.mkcalendars++
-		if f.fault == "nonpublic-calendar-refused" || f.fault == "private-calendar-refused" {
+		if f.fault == "nonpublic-calendar-refused" || f.fault == "private-calendar-refused" || f.fault == "confidential-calendar-refused" {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -684,7 +708,7 @@ func (f *strictPrivateEventsPublicFake) ServeHTTP(w http.ResponseWriter, r *http
 		w.WriteHeader(http.StatusOK)
 	case "REPORT":
 		f.counters.reports++
-		if f.privateFault() {
+		if f.privateFault() || f.confidentialMode() {
 			f.serveReport(w, path, body, user)
 			return
 		}

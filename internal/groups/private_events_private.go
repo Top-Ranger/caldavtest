@@ -28,7 +28,7 @@ type strictPrivateEventsPrivateOperation struct {
 	allow207     bool
 }
 
-func strictPrivateEventsPrivateAppendGrant(acl *strictXMLNode, grant string) ([]byte, []string, error) {
+func strictPrivateEventsAppendGrant(acl *strictXMLNode, grant string) ([]byte, []string, error) {
 	expected, err := strictPrivateEventsPublicACECanonicals(acl)
 	if err != nil {
 		return nil, nil, err
@@ -74,7 +74,7 @@ func strictPrivateEventsPrivateSetup(ctx context.Context, t *harness.T) (strictP
 		return fixture, strictPrivateEventsPublicSetupError(err)
 	}
 	grant := `<D:ace><D:principal><D:href>` + xmlEsc(fixture.secondPrincipal) + `</D:href></D:principal><D:grant><D:privilege><C:read-free-busy/></D:privilege></D:grant></D:ace>`
-	body, expected, err := strictPrivateEventsPrivateAppendGrant(acl, grant)
+	body, expected, err := strictPrivateEventsAppendGrant(acl, grant)
 	if err != nil {
 		t.Errorf("19j.4 could not construct free-busy grant: %v", err)
 		return fixture, err

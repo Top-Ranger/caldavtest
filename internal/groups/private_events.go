@@ -333,6 +333,7 @@ func registerPrivateEvents(r *harness.Runner) {
 				Run:        strictPrivateEventsRun,
 			},
 			strictPrivateEventsPublicCase(),
+			strictPrivateEventsInvalidCase(),
 		},
 	})
 }

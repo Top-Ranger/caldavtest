@@ -34,6 +34,7 @@ type strictPrivateCommentsFake struct {
 	initialReply        bool
 	organizerMode       bool
 	clearingMode        bool
+	noNoMode            bool
 	attendeeInbox       bool
 	organizerHome       bool
 	organizerPaths      map[string]string

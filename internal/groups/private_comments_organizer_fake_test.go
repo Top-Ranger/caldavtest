@@ -254,6 +254,10 @@ func (f *strictPrivateCommentsFake) serveOrganizerPut(w http.ResponseWriter, fak
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
+	if f.noNoMode && exists && len(comments) == 0 {
+		f.serveNoNoAttendee(w, fake, path, body, component)
+		return
+	}
 	if f.clearingMode && exists && len(comments) == 0 {
 		f.serveClearingAttendeeClear(w, fake, path, body, component)
 		return
@@ -261,7 +265,11 @@ func (f *strictPrivateCommentsFake) serveOrganizerPut(w http.ResponseWriter, fak
 	fake.objects[path] = append([]byte(nil), body...)
 	if len(comments) == 0 {
 		if f.initialReply {
-			f.deliver(fake, body, component)
+			if f.noNoMode {
+				f.deliverNoNo(fake, body, component)
+			} else {
+				f.deliver(fake, body, component)
+			}
 		}
 		w.WriteHeader(http.StatusCreated)
 		return

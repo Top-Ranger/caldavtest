@@ -708,6 +708,12 @@ func registerPrivateComments(r *harness.Runner) {
 				SkipDetail: "calendar access, calendar home, second user, primary calendar user address, or calendarserver-private-comments not advertised",
 				Run:        strictPrivateCommentClearingRun,
 			},
+			{
+				ID: "19k.3a-no-no-state", Group: "private-comments", Kind: harness.Positive,
+				Requires: []string{"calendar-access", "calendarserver-private-comments"}, RequiresFunc: strictPrivateCommentsRequired,
+				SkipDetail: "calendar access, calendar home, second user, primary calendar user address, or calendarserver-private-comments not advertised",
+				Run:        strictPrivateCommentNoNoRun,
+			},
 		},
 	})
 }

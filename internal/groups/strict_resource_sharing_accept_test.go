@@ -17,7 +17,7 @@ import (
 
 const strictResourceSharingAcceptCaseID = "19l.6-accept-reply-owner-state"
 
-func runStrictResourceSharingAcceptCase(t *testing.T, fake *strictResourceSharingEnforcementFake) harness.Result {
+func runStrictResourceSharingCase(t *testing.T, fake *strictResourceSharingEnforcementFake, caseID string) harness.Result {
 	t.Helper()
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
@@ -62,11 +62,16 @@ func runStrictResourceSharingAcceptCase(t *testing.T, fake *strictResourceSharin
 		Features: features, Seed: 111, FixturePrefixes: []string{"/calendars/alice/"},
 	})
 	registerSharing(runner)
-	results := runner.RunSelected(context.Background(), []string{strictResourceSharingAcceptCaseID}).Snapshot()
+	results := runner.RunSelected(context.Background(), []string{caseID}).Snapshot()
 	if len(results) != 1 {
 		t.Fatalf("got %d results, want one", len(results))
 	}
 	return results[0]
+}
+
+func runStrictResourceSharingAcceptCase(t *testing.T, fake *strictResourceSharingEnforcementFake) harness.Result {
+	t.Helper()
+	return runStrictResourceSharingCase(t, fake, strictResourceSharingAcceptCaseID)
 }
 
 func strictResourceSharingAcceptWant(total, options, mkcalendars, puts, gets, propfinds, acls, posts, deletes int) strictResourceSharingEnforcementCounters {

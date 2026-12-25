@@ -94,6 +94,7 @@ type strictResourceSharingEnforcementFake struct {
 	acceptOwnerReplyHrefs map[string]string
 	acceptShareURIReads   map[string]int
 	acceptRequests        []strictResourceSharingAcceptRequest
+	acceptInvalidRequests []strictResourceSharingAcceptInvalidRequest
 	counters              strictResourceSharingEnforcementCounters
 }
 

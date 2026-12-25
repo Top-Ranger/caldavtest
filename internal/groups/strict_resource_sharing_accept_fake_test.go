@@ -32,6 +32,9 @@ func strictResourceSharingAcceptProfileName(path string) string {
 	const marker = "strict-resource-sharing-accept-"
 	if index := strings.Index(name, marker); index >= 0 {
 		rest := name[index+len(marker):]
+		if strings.HasPrefix(rest, "invalid-") {
+			return rest
+		}
 		if strings.HasPrefix(rest, "full") {
 			return "full"
 		}
@@ -163,6 +166,7 @@ func (f *strictResourceSharingEnforcementFake) serveAcceptShare(w http.ResponseW
 		f.notificationsByUser[collection][href] = notification
 		f.acceptInviteHrefs[path] = href
 	}
+	f.acceptInvalidPrepare(path)
 	f.acceptStage = 1
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -264,6 +268,10 @@ func (f *strictResourceSharingEnforcementFake) acceptOwnerReply(path string) (st
 }
 
 func (f *strictResourceSharingEnforcementFake) serveAcceptReply(w http.ResponseWriter, r *http.Request, path string, body []byte) {
+	if strings.HasPrefix(f.acceptProfile, "invalid-") {
+		f.serveAcceptInvalidReply(w, r, path, body)
+		return
+	}
 	owner := f.acceptCurrentCalendar
 	root, err := strictParseXML(body)
 	if err != nil || root.Name.Space != davNamespace || root.Name.Local != "invite-reply" || strictXMLFirst(root, davNamespace, "invite-accepted") == nil {
@@ -357,6 +365,9 @@ func (f *strictResourceSharingEnforcementFake) serveAcceptReply(w http.ResponseW
 }
 
 func (f *strictResourceSharingEnforcementFake) serveAcceptDelete(w http.ResponseWriter, r *http.Request, path string) bool {
+	if strings.HasPrefix(f.acceptProfile, "invalid-") && f.serveAcceptInvalidDelete(w, path) {
+		return true
+	}
 	if path == f.acceptCurrentCalendar && f.calendars[path] != "" && (f.fault == "accept-owner-unrelated-notification" || f.fault == "accept-second-unrelated-notification") {
 		for href, value := range f.originalNotifications {
 			collection := href[:strings.LastIndex(href, "/")]

@@ -401,12 +401,12 @@ write-privilege denial, normal-ACL PROPFIND/DELETE/free-busy behavior, and leak
 checks, is implemented in 19j.5a. Full RESTRICTED filtering across GET,
 multiget, calendar-query, and free-busy-query, including component-specific
 SUMMARY/LOCATION allowances and forbidden property/parameter matching, is
-implemented in 19j.6 and recorded in [FEATURES.md](FEATURES.md). The next
-remaining private-events row is 19j.7.
-
-| # | Type | Test | Expected |
-|---|------|------|----------|
-| 19j.7 | N | Private events §4.2.3/§4.2.5/§4.2.7/§5: access changes, COPY/MOVE, owner property, and scheduling POST | Every store, including COPY/MOVE destination storage, re-applies the new ACL; unauthorized users cannot modify DAV:owner; profile-appropriate OUTBOX POST containing X-CALENDARSERVER-ACCESS fails with a DAV error containing `CS:no-access-restrictions`, records the unassigned status, and sends no scheduling message |
+implemented in 19j.6. Access reapplication across owner PUT transitions and
+same-UID COPY/MOVE destination overwrites, unauthorized DAV:owner change
+protection, and scheduling OUTBOX POST rejection are implemented in 19j.7 and
+recorded in [FEATURES.md](FEATURES.md). That case also records §4.2.7's
+contradictory final reference to a PUT response despite the POST context. The
+private-events roadmap is complete; private comments remain in 19k.
 
 ### 19k. Apple private comments draft (`calendarserver-private-comments`)
 

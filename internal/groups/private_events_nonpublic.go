@@ -12,38 +12,39 @@ import (
 )
 
 type strictPrivateEventsNonPublicFixture struct {
-	calendar    string
-	collection  string
-	expectedACL []string
-	privileges  strictPrivateEventsPublicPrivileges
+	calendar        string
+	collection      string
+	secondPrincipal string
+	expectedACL     []string
+	privileges      strictPrivateEventsPublicPrivileges
 }
 
-func strictPrivateEventsNonPublicSetup(ctx context.Context, t *harness.T) (strictPrivateEventsNonPublicFixture, error) {
+func strictPrivateEventsNonPublicSetupLabel(ctx context.Context, t *harness.T, label, calendarName string) (strictPrivateEventsNonPublicFixture, error) {
 	fixture := strictPrivateEventsNonPublicFixture{}
 	if t.Client2 == nil {
-		return fixture, fmt.Errorf("19j.3 second user is unavailable: %w", fixtures.ErrUnsupported)
+		return fixture, fmt.Errorf(label+" second user is unavailable: %w", fixtures.ErrUnsupported)
 	}
-	fixture.calendar = mkCal(ctx, t, "strict-private-events-non-public", "VEVENT")
+	fixture.calendar = mkCal(ctx, t, calendarName, "VEVENT")
 	fixture.collection = "/" + fixture.calendar
-	secondPrincipal, err := strictPrivateEventsPublicSecondPrincipal(ctx, t, "19j.3")
+	secondPrincipal, err := strictPrivateEventsPublicSecondPrincipal(ctx, t, label)
 	if err != nil {
 		return fixture, strictPrivateEventsPublicSetupError(err)
 	}
-	initial, err := strictPrivateEventsPublicOwnerPropfind(ctx, t, fixture.collection, "19j.3 owner and ACL baseline", "<D:owner/>", "<D:acl/>")
+	initial, err := strictPrivateEventsPublicOwnerPropfind(ctx, t, fixture.collection, label+" owner and ACL baseline", "<D:owner/>", "<D:acl/>")
 	if err != nil {
 		return fixture, strictPrivateEventsPublicSetupError(err)
 	}
-	owner, err := strictPrivateEventsPublicProperty(t, initial, davNamespace, "owner", "19j.3 DAV:owner")
+	owner, err := strictPrivateEventsPublicProperty(t, initial, davNamespace, "owner", label+" DAV:owner")
 	if err != nil {
 		return fixture, strictPrivateEventsPublicSetupError(err)
 	}
-	acl, err := strictPrivateEventsPublicProperty(t, initial, davNamespace, "acl", "19j.3 DAV:acl baseline")
+	acl, err := strictPrivateEventsPublicProperty(t, initial, davNamespace, "acl", label+" DAV:acl baseline")
 	if err != nil {
 		return fixture, strictPrivateEventsPublicSetupError(err)
 	}
 	ownerHrefs := strictXMLHrefs(owner)
 	if len(ownerHrefs) != 1 {
-		return fixture, strictPrivateEventsFailure(t, "19j.3 DAV:owner href count = %d, want 1", len(ownerHrefs))
+		return fixture, strictPrivateEventsFailure(t, label+" DAV:owner href count = %d, want 1", len(ownerHrefs))
 	}
 	ownerPrincipal, err := strictSharingResolvePath(t.Client, fixture.collection, ownerHrefs[0])
 	if err != nil {
@@ -54,41 +55,46 @@ func strictPrivateEventsNonPublicSetup(ctx context.Context, t *harness.T) (stric
 		return fixture, err
 	}
 	if ownerPrincipal != currentPrincipal {
-		return fixture, strictPrivateEventsFailure(t, "19j.3 fixture owner = %s, current principal = %s", ownerPrincipal, currentPrincipal)
+		return fixture, strictPrivateEventsFailure(t, label+" fixture owner = %s, current principal = %s", ownerPrincipal, currentPrincipal)
 	}
 	if secondPrincipal == ownerPrincipal {
-		return fixture, strictPrivateEventsFailure(t, "19j.3 second user is the fixture owner")
+		return fixture, strictPrivateEventsFailure(t, label+" second user is the fixture owner")
 	}
 	aclBody, expectedACL, err := strictPrivateEventsPublicACLRequest(acl, secondPrincipal)
 	if err != nil {
-		t.Errorf("19j.3 could not construct the ACL grant: %v", err)
+		t.Errorf(label+" could not construct the ACL grant: %v", err)
 		return fixture, err
 	}
 	aclResponse, err := t.Fixtures.RequestNoRedirect(ctx, "ACL", strings.TrimPrefix(fixture.collection, "/"), aclBody, map[string]string{"Content-Type": "application/xml; charset=utf-8"})
 	if err != nil {
 		return fixture, err
 	}
-	t.Notef("19j.3 ACL grant returned HTTP %d", aclResponse.Status)
+	t.Notef(label+" ACL grant returned HTTP %d", aclResponse.Status)
 	if aclResponse.Status == http.StatusForbidden || aclResponse.Status == http.StatusMethodNotAllowed || aclResponse.Status == http.StatusConflict || aclResponse.Status == http.StatusNotImplemented {
-		return fixture, fmt.Errorf("19j.3 ACL fixture returned HTTP %d: %w", aclResponse.Status, fixtures.ErrUnsupported)
+		return fixture, fmt.Errorf(label+" ACL fixture returned HTTP %d: %w", aclResponse.Status, fixtures.ErrUnsupported)
 	}
 	if aclResponse.Status != http.StatusOK && aclResponse.Status != http.StatusNoContent {
-		return fixture, strictPrivateEventsFailure(t, "19j.3 ACL grant returned HTTP %d", aclResponse.Status)
+		return fixture, strictPrivateEventsFailure(t, label+" ACL grant returned HTTP %d", aclResponse.Status)
 	}
-	if err := strictPrivateEventsPublicExpectACL(ctx, t, fixture.collection, "19j.3 ACL grant read-back", expectedACL); err != nil {
+	if err := strictPrivateEventsPublicExpectACL(ctx, t, fixture.collection, label+" ACL grant read-back", expectedACL); err != nil {
 		return fixture, strictPrivateEventsPublicSetupError(err)
 	}
-	privileges, err := strictPrivateEventsPublicPrivilegesRead(ctx, t, fixture.collection, "19j.3 second-user baseline privileges")
+	privileges, err := strictPrivateEventsPublicPrivilegesRead(ctx, t, fixture.collection, label+" second-user baseline privileges")
 	if err != nil {
 		return fixture, strictPrivateEventsPublicSetupError(err)
 	}
 	read, write := strictPrivateEventsPublicEffective(privileges)
 	if !read || !write {
-		return fixture, strictPrivateEventsFailure(t, "19j.3 ACL grant did not provide effective read and write privileges")
+		return fixture, strictPrivateEventsFailure(t, label+" ACL grant did not provide effective read and write privileges")
 	}
+	fixture.secondPrincipal = secondPrincipal
 	fixture.expectedACL = expectedACL
 	fixture.privileges = privileges
 	return fixture, nil
+}
+
+func strictPrivateEventsNonPublicSetup(ctx context.Context, t *harness.T) (strictPrivateEventsNonPublicFixture, error) {
+	return strictPrivateEventsNonPublicSetupLabel(ctx, t, "19j.3", "strict-private-events-non-public")
 }
 
 func strictPrivateEventsAccessValueDocument(baseline []byte, uid, value string) ([]byte, error) {

@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"caldavtest/internal/ical"
 )
 
 type strictPrivateEventsPublicCounters struct {
@@ -17,6 +19,9 @@ type strictPrivateEventsPublicCounters struct {
 	gets        int
 	propfinds   int
 	deletes     int
+	options     int
+	reports     int
+	proppatches int
 }
 
 type strictPrivateEventsPublicFake struct {
@@ -32,6 +37,12 @@ type strictPrivateEventsPublicFake struct {
 	nonPublicAttempted bool
 	aclModified        bool
 	refusedMutations   int
+	access             map[string]string
+	marker             string
+	privateCollection  bool
+	privatePath        string
+	controlUID         string
+	ownerUpdated       bool
 	counters           strictPrivateEventsPublicCounters
 }
 
@@ -47,6 +58,7 @@ func newStrictPrivateEventsPublicFake(fault string) *strictPrivateEventsPublicFa
 		fault:       fault,
 		calendars:   map[string]bool{"/calendars/alice/unrelated/": true},
 		objects:     map[string][]byte{"/calendars/alice/unrelated/keep.ics": []byte("baseline")},
+		access:      map[string]string{},
 		baselineACL: baseline,
 		aclNodes:    append([]*strictXMLNode(nil), baseline...),
 	}
@@ -58,6 +70,36 @@ func strictPrivateEventsPublicPropstat(property string, status int) string {
 
 func strictPrivateEventsPublicResponse(path string, propstats ...string) string {
 	return `<D:response><D:href>` + xmlEsc(path) + `</D:href>` + strings.Join(propstats, "") + `</D:response>`
+}
+
+func strictPrivateEventsPublicAccessValue(body []byte) string {
+	occurrences, err := strictPrivateEventsAccessOccurrences(body)
+	if err != nil || len(occurrences) != 1 {
+		return ""
+	}
+	return occurrences[0].value
+}
+
+func strictPrivateEventsPublicUID(body []byte) string {
+	for _, line := range ical.Unfold(string(body)) {
+		name, _, value, ok := strictPrivateEventsProperty(line)
+		if ok && name == "UID" {
+			return value
+		}
+	}
+	return ""
+}
+
+func strictPrivateEventsPublicNeed(target, space, local string) string {
+	prefix := "D"
+	if space == caldavNamespace {
+		prefix = "C"
+	}
+	return `<D:need-privileges xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:resource><D:href>` + xmlEsc(target) + `</D:href><D:privilege><` + prefix + `:` + local + `/></D:privilege></D:resource></D:need-privileges>`
+}
+
+func strictPrivateEventsPublicMarkerXML(value string) string {
+	return `<X:private-marker xmlns:X="urn:caldavtest:test">` + xmlEsc(value) + `</X:private-marker>`
 }
 
 func strictPrivateEventsPublicPrivilegesProperty(read, write bool) string {
@@ -112,6 +154,12 @@ func (f *strictPrivateEventsPublicFake) servePrincipal(w http.ResponseWriter, pa
 func (f *strictPrivateEventsPublicFake) serveOwnerProperties(w http.ResponseWriter, path string, body []byte) {
 	if strings.Contains(string(body), "current-user-privilege-set") {
 		f.servePrivileges(w, path)
+		return
+	}
+	if strings.Contains(string(body), "private-marker") {
+		f.writeMultistatus(w, strictPrivateEventsPublicResponse(path,
+			strictPrivateEventsPublicPropstat(`<D:resourcetype/>`, 200),
+			strictPrivateEventsPublicPropstat(strictPrivateEventsPublicMarkerXML(f.marker), 200)))
 		return
 	}
 	if strings.Contains(string(body), "owner") {
@@ -177,7 +225,7 @@ func (f *strictPrivateEventsPublicFake) serveMembership(w http.ResponseWriter, p
 		}
 	}
 	sort.Strings(paths)
-	if f.fault != "public-membership-omitted" && f.fault != "nonpublic-membership-omitted" {
+	if f.fault != "public-membership-omitted" && f.fault != "nonpublic-membership-omitted" && f.fault != "private-membership-omitted" {
 		for _, candidate := range paths {
 			responses = append(responses, strictPrivateEventsResponse(candidate, false))
 		}
@@ -185,8 +233,12 @@ func (f *strictPrivateEventsPublicFake) serveMembership(w http.ResponseWriter, p
 	f.writeMultistatus(w, responses...)
 }
 
-func (f *strictPrivateEventsPublicFake) servePropfind(w http.ResponseWriter, r *http.Request, path string, body []byte) {
+func (f *strictPrivateEventsPublicFake) servePropfind(w http.ResponseWriter, r *http.Request, path string, body []byte, user string) {
 	f.counters.propfinds++
+	if user == "bob" && f.privateFault() && f.access[path] == "PRIVATE" {
+		f.servePrivateOperation(w, "PROPFIND", path, body)
+		return
+	}
 	if path == "/" {
 		f.servePrincipal(w, path)
 		return
@@ -200,6 +252,10 @@ func (f *strictPrivateEventsPublicFake) servePropfind(w http.ResponseWriter, r *
 
 func (f *strictPrivateEventsPublicFake) serveACL(w http.ResponseWriter, path string, body []byte) {
 	f.counters.acl++
+	if f.fault == "private-freebusy-acl-refused" && f.counters.acl > 1 {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
 	if path != f.calendar {
 		w.WriteHeader(http.StatusNotFound)
 		return
@@ -289,15 +345,27 @@ func (f *strictPrivateEventsPublicFake) servePut(w http.ResponseWriter, r *http.
 		return
 	}
 	if user == "alice" {
-		if f.fault == "public-owner-create-refused" || f.fault == "nonpublic-baseline-refused" {
+		access := strictPrivateEventsPublicAccessValue(body)
+		if f.fault == "public-owner-create-refused" || f.fault == "nonpublic-baseline-refused" || f.fault == "private-control-refused" && strings.HasSuffix(path, "public-control.ics") || f.fault == "private-baseline-refused" && access == "PRIVATE" || f.fault == "private-owner-update-refused" && strings.Contains(string(body), "X-OWNER-FULL-ACCESS") {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
 		stored := body
-		if f.fault == "nonpublic-baseline-filtered" {
+		if f.fault == "nonpublic-baseline-filtered" || f.fault == "private-baseline-filtered" && access == "PRIVATE" {
 			stored = strictPrivateEventsFiltered(body)
 		}
 		f.objects[path] = stored
+		f.access[path] = access
+		if access == "PRIVATE" {
+			f.privateCollection = true
+			f.privatePath = path
+		}
+		if strings.HasSuffix(path, "public-control.ics") {
+			f.controlUID = strictPrivateEventsPublicUID(body)
+		}
+		if strings.Contains(string(body), "X-OWNER-FULL-ACCESS") {
+			f.ownerUpdated = true
+		}
 		f.publicStored = true
 		if f.fault == "public-create-changes-acl" {
 			f.aclModified = true
@@ -310,6 +378,10 @@ func (f *strictPrivateEventsPublicFake) servePut(w http.ResponseWriter, r *http.
 		return
 	}
 	_, exists := f.objects[path]
+	if f.privateFault() && f.access[path] == "PRIVATE" {
+		f.servePrivateOperation(w, "PUT", path, body)
+		return
+	}
 	occurrences, _ := strictPrivateEventsAccessOccurrences(body)
 	if len(occurrences) == 1 {
 		switch occurrences[0].value {
@@ -336,6 +408,7 @@ func (f *strictPrivateEventsPublicFake) servePut(w http.ResponseWriter, r *http.
 			stored = strictPrivateEventsFiltered(body)
 		}
 		f.objects[path] = stored
+		f.access[path] = strictPrivateEventsPublicAccessValue(body)
 		if f.fault == "public-alternate-status" {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -356,6 +429,7 @@ func (f *strictPrivateEventsPublicFake) servePut(w http.ResponseWriter, r *http.
 		return
 	}
 	f.objects[path] = body
+	f.access[path] = strictPrivateEventsPublicAccessValue(body)
 	if f.fault == "public-second-overwrite-mutation" {
 		f.refusedMutations++
 		w.WriteHeader(http.StatusForbidden)
@@ -368,10 +442,144 @@ func (f *strictPrivateEventsPublicFake) servePut(w http.ResponseWriter, r *http.
 	w.WriteHeader(http.StatusOK)
 }
 
+func (f *strictPrivateEventsPublicFake) privateBody(path string) []byte {
+	if f.privatePath != "" {
+		return f.objects[f.privatePath]
+	}
+	return f.objects[path]
+}
+
+func (f *strictPrivateEventsPublicFake) writePrivateMarker(w http.ResponseWriter, path, value string, status int, need string) {
+	if need == "" {
+		f.writeMultistatus(w, strictPrivateEventsPublicResponse(path, strictPrivateEventsPublicPropstat(strictPrivateEventsPublicMarkerXML(value), status)))
+		return
+	}
+	propstat := `<D:propstat><D:prop>` + strictPrivateEventsPublicMarkerXML(value) + `</D:prop><D:status>HTTP/1.1 403 Forbidden</D:status>` + need + `</D:propstat>`
+	f.writeMultistatus(w, `<D:response><D:href>`+xmlEsc(path)+`</D:href>`+propstat+`</D:response>`)
+}
+
+func (f *strictPrivateEventsPublicFake) privateFault() bool {
+	return f.fault == "" || strings.HasPrefix(f.fault, "private-")
+}
+
+func (f *strictPrivateEventsPublicFake) servePrivateOperation(w http.ResponseWriter, method, path string, body []byte) {
+	faultMethod := method
+	if method == "MULTIGET" || method == "QUERY" || method == "FREEBUSY" {
+		faultMethod = strings.ToLower(method)
+	}
+	accepted := f.fault == "private-accept-"+faultMethod || method == "GET" && f.fault == "private-accept-repeat-GET" && f.ownerUpdated
+	if accepted {
+		switch method {
+		case "GET":
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(f.privateBody(path))
+		case "OPTIONS":
+			w.Header().Set("DAV", "1, 2, calendar-access")
+			w.WriteHeader(http.StatusOK)
+		case "PROPFIND":
+			data := xmlEsc(string(f.privateBody(path)))
+			property := `<D:resourcetype/><C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav">` + data + `</C:calendar-data>`
+			f.writeMultistatus(w, strictPrivateEventsPublicResponse(path, strictPrivateEventsPublicPropstat(property, 200)))
+		case "MULTIGET", "QUERY", "FREEBUSY":
+			data := xmlEsc(string(f.privateBody(path)))
+			property := `<C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav">` + data + `</C:calendar-data>`
+			f.writeMultistatus(w, strictPrivateEventsPublicResponse(path, strictPrivateEventsPublicPropstat(property, 200)))
+		case "PUT":
+			f.objects[path] = body
+			f.access[path] = strictPrivateEventsPublicAccessValue(body)
+			w.WriteHeader(http.StatusOK)
+		case "PROPPATCH":
+			f.marker = "attacker"
+			f.writePrivateMarker(w, path, f.marker, 200, "")
+		case "DELETE":
+			delete(f.objects, path)
+			delete(f.access, path)
+			w.WriteHeader(http.StatusNoContent)
+		}
+		return
+	}
+	if f.fault == "private-leak-404" {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write(f.privateBody(path))
+		return
+	}
+	if f.fault == "private-alternate" {
+		if method == "PROPPATCH" {
+			f.writePrivateMarker(w, path, f.marker, 403, strictPrivateEventsPublicNeed(path, davNamespace, "write"))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if f.fault == "private-partial-proppatch" && method == "PROPPATCH" {
+		f.marker = "attacker"
+		f.writePrivateMarker(w, path, f.marker, 200, "")
+		return
+	}
+	if f.fault == "private-unrequested-proppatch" && method == "PROPPATCH" {
+		propstat := `<D:propstat><D:prop>` + strictPrivateEventsPublicMarkerXML(f.marker) + `<D:resourcetype/></D:prop><D:status>HTTP/1.1 403 Forbidden</D:status>` + strictPrivateEventsPublicNeed(path, davNamespace, "write") + `</D:propstat>`
+		f.writeMultistatus(w, `<D:response><D:href>`+xmlEsc(path)+`</D:href>`+propstat+`</D:response>`)
+		return
+	}
+	if f.fault == "private-malformed-error" {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`<D:error`))
+		return
+	}
+	target := path
+	space := davNamespace
+	local := "read"
+	switch method {
+	case "FREEBUSY":
+		space = caldavNamespace
+		local = "read-free-busy"
+	case "PUT", "PROPPATCH", "DELETE":
+		local = "write"
+	}
+	if f.fault == "private-wrong-need" {
+		target = "/wrong"
+	}
+	w.WriteHeader(http.StatusForbidden)
+	_, _ = w.Write([]byte(`<D:error xmlns:D="DAV:">` + strictPrivateEventsPublicNeed(target, space, local) + `</D:error>`))
+}
+
+func (f *strictPrivateEventsPublicFake) serveReport(w http.ResponseWriter, path string, body []byte, user string) {
+	method := "MULTIGET"
+	if strings.Contains(string(body), "calendar-query") {
+		method = "QUERY"
+	}
+	if strings.Contains(string(body), "free-busy-query") {
+		method = "FREEBUSY"
+	}
+	if user == "bob" && f.privateCollection {
+		f.servePrivateOperation(w, method, path, body)
+		return
+	}
+	if user == "bob" && method == "FREEBUSY" {
+		if f.fault == "private-control-freebusy-denied" {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`<D:error xmlns:D="DAV:">` + strictPrivateEventsPublicNeed(path, caldavNamespace, "read-free-busy") + `</D:error>`))
+			return
+		}
+		data := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VFREEBUSY\r\nUID:" + f.controlUID + "\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260102T090000\r\nDTEND:20260102T100000\r\nEND:VFREEBUSY\r\nEND:VCALENDAR\r\n"
+		property := `<C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav">` + xmlEsc(data) + `</C:calendar-data>`
+		f.writeMultistatus(w, strictPrivateEventsPublicResponse(path, strictPrivateEventsPublicPropstat(property, 200)))
+		return
+	}
+	w.WriteHeader(http.StatusMethodNotAllowed)
+}
+
 func (f *strictPrivateEventsPublicFake) serveGet(w http.ResponseWriter, path, user string) {
 	f.counters.gets++
 	body, ok := f.objects[path]
 	if ok {
+		if user == "bob" && f.privateFault() && f.access[path] == "PRIVATE" {
+			f.servePrivateOperation(w, "GET", path, nil)
+			return
+		}
+		if user == "bob" && f.fault == "private-control-get-filtered" && strings.HasSuffix(path, "public-control.ics") {
+			body = strictPrivateEventsFiltered(body)
+		}
 		if user == "bob" {
 			switch f.fault {
 			case "public-filtered-get":
@@ -395,6 +603,10 @@ func (f *strictPrivateEventsPublicFake) serveGet(w http.ResponseWriter, path, us
 
 func (f *strictPrivateEventsPublicFake) serveDelete(w http.ResponseWriter, path, user string) {
 	f.counters.deletes++
+	if user == "bob" && f.privateFault() && f.access[path] == "PRIVATE" {
+		f.servePrivateOperation(w, "DELETE", path, nil)
+		return
+	}
 	if strings.HasSuffix(path, ".ics") {
 		_, exists := f.objects[path]
 		if user == "bob" {
@@ -420,7 +632,7 @@ func (f *strictPrivateEventsPublicFake) serveDelete(w http.ResponseWriter, path,
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		hideResidual := f.fault == "public-cleanup-hidden-residual" && strings.HasSuffix(path, "public-read.ics") || f.fault == "nonpublic-cleanup-hidden-residual" && strings.HasSuffix(path, "access-baseline.ics")
+		hideResidual := f.fault == "public-cleanup-hidden-residual" && strings.HasSuffix(path, "public-read.ics") || (f.fault == "nonpublic-cleanup-hidden-residual" || f.fault == "private-cleanup-hidden-residual") && strings.HasSuffix(path, "access-baseline.ics")
 		if !hideResidual {
 			delete(f.objects, path)
 		}
@@ -428,7 +640,7 @@ func (f *strictPrivateEventsPublicFake) serveDelete(w http.ResponseWriter, path,
 		return
 	}
 	if path == f.calendar && f.calendars[path] {
-		if f.fault == "public-cleanup-refused" || f.fault == "nonpublic-cleanup-refused" {
+		if f.fault == "public-cleanup-refused" || f.fault == "nonpublic-cleanup-refused" || f.fault == "private-cleanup-refused" {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -449,7 +661,7 @@ func (f *strictPrivateEventsPublicFake) ServeHTTP(w http.ResponseWriter, r *http
 	switch r.Method {
 	case "MKCALENDAR":
 		f.counters.mkcalendars++
-		if f.fault == "nonpublic-calendar-refused" {
+		if f.fault == "nonpublic-calendar-refused" || f.fault == "private-calendar-refused" {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -462,8 +674,35 @@ func (f *strictPrivateEventsPublicFake) ServeHTTP(w http.ResponseWriter, r *http
 		f.servePut(w, r, path, body, user)
 	case http.MethodGet:
 		f.serveGet(w, path, user)
+	case http.MethodOptions:
+		f.counters.options++
+		if f.privateFault() && f.access[path] == "PRIVATE" {
+			f.servePrivateOperation(w, "OPTIONS", path, nil)
+			return
+		}
+		w.Header().Set("DAV", "1, 2, calendar-access")
+		w.WriteHeader(http.StatusOK)
+	case "REPORT":
+		f.counters.reports++
+		if f.privateFault() {
+			f.serveReport(w, path, body, user)
+			return
+		}
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	case "PROPPATCH":
+		f.counters.proppatches++
+		if f.privateFault() {
+			if user == "alice" {
+				f.marker = "baseline"
+				f.writePrivateMarker(w, path, f.marker, 200, "")
+				return
+			}
+			f.servePrivateOperation(w, "PROPPATCH", path, body)
+			return
+		}
+		w.WriteHeader(http.StatusMethodNotAllowed)
 	case "PROPFIND":
-		f.servePropfind(w, r, path, body)
+		f.servePropfind(w, r, path, body, user)
 	case http.MethodDelete:
 		f.serveDelete(w, path, user)
 	default:

@@ -392,12 +392,13 @@ Token discovery and owner full-data access for all four named values are
 implemented in 19j.1. Non-owner PUBLIC reads, writes, and deletes with
 unchanged normal ACLs are implemented in 19j.1a. Duplicate or misplaced access
 properties and unrecognized values are implemented in 19j.2. Non-owner stores
-of non-PUBLIC values are implemented in 19j.3 and recorded in
-[FEATURES.md](FEATURES.md). The next remaining private-events row is 19j.4.
+of non-PUBLIC values are implemented in 19j.3. Non-owner PRIVATE method denial,
+privilege errors, data-leak checks, and owner-state preservation are implemented
+in 19j.4 and recorded in [FEATURES.md](FEATURES.md). The next remaining
+private-events row is 19j.5.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19j.4 | N | Private events §4.2.2.3/§4.2.3/§4.2.4: PRIVATE access by a non-owner | GET, PROPFIND, REPORT, PUT, and other operations are denied by ACL and leak no calendar data; the owner retains full access |
 | 19j.5 | P | Private events §4.2.2.4/§4.2.4: CONFIDENTIAL filtering across every data-returning method | Non-owner GET, calendar-query, multiget, and every other method returning calendar data return only the exact component-specific allowlist, never VALARM or non-allowlisted properties; query matching uses only allowlisted components, properties, and parameters |
 | 19j.5a | N | Private events §4.2.3/§4.2.4: CONFIDENTIAL and RESTRICTED non-owner method matrix | PUT and PROPPATCH are forbidden by the applied DAV:write denial; PROPFIND, DELETE, and free-busy-query follow normal ACLs rather than a blanket write ban, and no filtered data leaks through any method |
 | 19j.6 | P | Private events §4.2.2.5/§4.2.4: RESTRICTED filtering and query matching | Start from the CONFIDENTIAL allowlist: VEVENT and VTODO additionally return SUMMARY and LOCATION, VJOURNAL adds SUMMARY only, and VFREEBUSY adds neither; VALARM remains forbidden and forbidden fields cannot influence matching or leak through errors |

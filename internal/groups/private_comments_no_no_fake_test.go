@@ -41,10 +41,11 @@ func (f *strictPrivateCommentsFake) deliverNoNo(fake *strictSchedulingFake, payl
 func (f *strictPrivateCommentsFake) serveNoNoAttendee(w http.ResponseWriter, fake *strictSchedulingFake, path string, body []byte, component string) {
 	fake.objects[path] = append([]byte(nil), body...)
 	f.organizerOperations[component]++
+	partstat := strictAgentFakeAttendeePartstat(body)
 	count := 1
 	if f.fault == "no-normal-reply" {
 		count = 0
-	} else if f.fault == "no-no-extra-reply" {
+	} else if f.fault == "no-no-extra-reply" && partstat == "DECLINED" {
 		count = 2
 	}
 	for i := 0; i < count; i++ {
@@ -52,7 +53,7 @@ func (f *strictPrivateCommentsFake) serveNoNoAttendee(w http.ResponseWriter, fak
 	}
 	organizerPath := f.organizerPaths[component]
 	organizerBody := fake.objects[organizerPath]
-	organizerBody, _ = strictForceSendSetParameter(organizerBody, "ATTENDEE", "mailto:alice@example.test", "PARTSTAT", "ACCEPTED")
+	organizerBody, _ = strictForceSendSetParameter(organizerBody, "ATTENDEE", "mailto:alice@example.test", "PARTSTAT", partstat)
 	if f.fault == "no-no-creates-comment" {
 		line := strictPrivateAttendeeCommentProperty + ";" + strictPrivateAttendeeCommentDTSTAMP + "=" + time.Now().UTC().Format("20060102T150405Z") + ";" + strictPrivateAttendeeCommentRef + `="mailto:alice@example.test":unexpected`
 		organizerBody, _ = strictAgentInsertPropertyLine(organizerBody, strictAllowedChangeTarget{component: component}, line)

@@ -18,14 +18,13 @@ func TestStrictPrivateCommentNoNoCompliant(t *testing.T) {
 		note   string
 		want   strictPrivateCommentsCounters
 	}{
-		{name: "default", fault: "default", detail: "2 component profiles", note: "observed one profile-normal REPLY", want: strictPrivateCommentsWant(114, 0, 4, 6, 58, 32, 14, 2)},
-		{name: "no normal reply", fault: "no-normal-reply", detail: "2 component profiles", note: "observed no normal REPLY", want: strictPrivateCommentsWant(102, 0, 4, 6, 48, 32, 12, 0)},
-		{name: "reordered and folded", fault: "reordered-folded", detail: "2 component profiles", want: strictPrivateCommentsWant(114, 0, 4, 6, 58, 32, 14, 2)},
-		{name: "initial normal replies", fault: "initial-normal-replies", detail: "2 component profiles", want: strictPrivateCommentsWant(130, 0, 4, 6, 72, 32, 16, 4)},
-		{name: "alternate update status", fault: "alternate-status", detail: "2 component profiles", want: strictPrivateCommentsWant(114, 0, 4, 6, 58, 32, 14, 2)},
-		{name: "component advertisement hidden", fault: "components-hidden", setup: func(private *strictPrivateCommentsFake) { private.componentsPresent = false }, detail: "2 component profiles", want: strictPrivateCommentsWant(114, 0, 4, 6, 58, 32, 14, 2)},
-		{name: "VEVENT not advertised", fault: "vevent-not-advertised", detail: "1 component profiles", note: "VEVENT variants skipped: component is not advertised on both calendars", want: strictPrivateCommentsWant(78, 0, 4, 3, 35, 26, 10, 1)},
-		{name: "VTODO calendar refused", fault: "vtodo-refused", detail: "1 component profiles", note: "VTODO organizer calendar unavailable", want: strictPrivateCommentsWant(70, 0, 3, 3, 32, 24, 8, 1)},
+		{name: "default", fault: "default", detail: "2 component profiles", note: "independent control and probe both measured 1 normal REPLY", want: strictPrivateCommentsWant(158, 0, 4, 8, 90, 40, 16, 4)},
+		{name: "reordered and folded", fault: "reordered-folded", detail: "2 component profiles", want: strictPrivateCommentsWant(158, 0, 4, 8, 90, 40, 16, 4)},
+		{name: "initial normal replies", fault: "initial-normal-replies", detail: "2 component profiles", want: strictPrivateCommentsWant(180, 0, 4, 8, 110, 40, 18, 6)},
+		{name: "alternate update status", fault: "alternate-status", detail: "2 component profiles", want: strictPrivateCommentsWant(158, 0, 4, 8, 90, 40, 16, 4)},
+		{name: "component advertisement hidden", fault: "components-hidden", setup: func(private *strictPrivateCommentsFake) { private.componentsPresent = false }, detail: "2 component profiles", want: strictPrivateCommentsWant(158, 0, 4, 8, 90, 40, 16, 4)},
+		{name: "VEVENT not advertised", fault: "vevent-not-advertised", detail: "1 component profiles", note: "VEVENT variants skipped: component is not advertised on both calendars", want: strictPrivateCommentsWant(96, 0, 4, 4, 47, 30, 11, 2)},
+		{name: "VTODO calendar refused", fault: "vtodo-refused", detail: "1 component profiles", note: "VTODO organizer calendar unavailable", want: strictPrivateCommentsWant(88, 0, 3, 4, 44, 28, 9, 2)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fake := newStrictSchedulingFake()
@@ -89,8 +88,9 @@ func TestStrictPrivateCommentNoNoFailures(t *testing.T) {
 		{name: "malformed organizer Inbox", fault: "inbox-malformed", detail: "organizer Inbox PROPFIND", want: strictPrivateCommentsWant(7, 0, 0, 0, 0, 7, 0, 0)},
 		{name: "malformed home baseline", fault: "home-malformed", detail: "calendar home PROPFIND", want: strictPrivateCommentsWant(11, 0, 0, 0, 2, 9, 0, 0)},
 		{name: "malformed attendee Inbox", fault: "attendee-inbox-malformed", detail: "attendee Inbox PROPFIND", want: strictPrivateCommentsWant(9, 0, 0, 0, 1, 8, 0, 0)},
+		{name: "missing required normal reply", fault: "no-normal-reply", detail: "control measured 0 normal REPLYs, want exactly one", want: strictPrivateCommentsWant(62, 0, 2, 3, 27, 24, 6, 0), wantSingleAssertion: true},
 		{name: "creates attendee comment", fault: "no-no-creates-comment", detail: "No/No processing created 1 matching attendee comments", want: strictPrivateCommentsWant(66, 0, 2, 3, 30, 24, 7, 1), wantSingleAssertion: true},
-		{name: "extra reply", fault: "no-no-extra-reply", detail: "produced 2 new organizer messages", want: strictPrivateCommentsWant(70, 0, 2, 3, 33, 24, 8, 2), wantSingleAssertion: true},
+		{name: "extra reply", fault: "no-no-extra-reply", detail: "DECLINED normal REPLY count differs from control", want: strictPrivateCommentsWant(88, 0, 2, 4, 45, 28, 9, 3), wantSingleAssertion: true},
 		{name: "wrong normal reply method", fault: "no-no-wrong-method", detail: "want one REPLY", want: strictPrivateCommentsWant(66, 0, 2, 3, 30, 24, 7, 1), wantSingleAssertion: true},
 		{name: "private comment in normal reply", fault: "no-no-comment-in-reply", detail: "normal REPLY private comment count = 1, want none", want: strictPrivateCommentsWant(66, 0, 2, 3, 30, 24, 7, 1), wantSingleAssertion: true},
 	} {
@@ -116,8 +116,8 @@ func TestStrictPrivateCommentNoNoCleanup(t *testing.T) {
 		wantObjects   int
 		wantMessages  int
 	}{
-		{name: "calendar cleanup refused", fault: "cleanup-refused", detail: "DELETE returned HTTP 403", want: strictPrivateCommentsWant(130, 0, 4, 6, 60, 38, 22, 2), wantCalendars: 4},
-		{name: "DELETE hides residual object", fault: "cleanup-hidden-residual", detail: "remains after DELETE: GET 200 PROPFIND 207", want: strictPrivateCommentsWant(144, 0, 4, 6, 70, 42, 22, 2)},
+		{name: "calendar cleanup refused", fault: "cleanup-refused", detail: "DELETE returned HTTP 403", want: strictPrivateCommentsWant(174, 0, 4, 8, 92, 46, 24, 4), wantCalendars: 4},
+		{name: "DELETE hides residual object", fault: "cleanup-hidden-residual", detail: "remains after DELETE: GET 200 PROPFIND 207", want: strictPrivateCommentsWant(188, 0, 4, 8, 102, 50, 24, 4)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fake := newStrictSchedulingFake()
@@ -168,6 +168,14 @@ func TestStrictPrivateCommentNoNoDocumentMutations(t *testing.T) {
 	attendees := strictPrivateCommentsComponentProperties(updated, "VTODO", "ATTENDEE")
 	if len(attendees) != 1 || !strings.EqualFold(attendees[0].Parameters["PARTSTAT"], "ACCEPTED") {
 		t.Errorf("No/No attendees = %+v", attendees)
+	}
+	updated, err = strictPrivateCommentNoNoAttendeeBody(body, "VTODO", "mailto:alice@example.test", "DECLINED")
+	if err != nil {
+		t.Fatal(err)
+	}
+	attendees = strictPrivateCommentsComponentProperties(updated, "VTODO", "ATTENDEE")
+	if len(attendees) != 1 || !strings.EqualFold(attendees[0].Parameters["PARTSTAT"], "DECLINED") {
+		t.Errorf("No/No probe attendees = %+v", attendees)
 	}
 	body, err = strictAgentInsertPropertyLine(body, strictAllowedChangeTarget{component: "VTODO"}, strictPrivateCommentProperty+":unexpected")
 	if err != nil {

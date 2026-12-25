@@ -437,10 +437,14 @@ nonmatching sets, requires the post-removal matching set to be empty, and
 compares the nonmatching set before and after removal. The client request
 leaves comment properties unchanged. No/No processing is implemented in 19k.3a:
 with no private comment in the message and no matching stored comment, no
-ATTENDEE-COMMENT is created and no comment-driven extra reply occurs. Zero or
-one profile-normal REPLY is allowed and independently validated. Forgery
-preconditions, remaining output validation, and recurrence mapping stay in
-19k.4–19k.6.
+ATTENDEE-COMMENT is created and no comment-driven extra reply occurs. An
+independent NEEDS-ACTION to ACCEPTED control measures the actual normal-REPLY
+count and requires exactly one. A subsequent ACCEPTED to DECLINED probe on the
+same No/No object must match that measured count and contain a valid DECLINED
+REPLY. A probe-only extra-REPLY fault passes the control and fails this direct
+comparison, so neither an optional zero/one allowance nor an exact-count check
+alone can hide comment-driven traffic. Forgery preconditions, remaining output
+validation, and recurrence mapping stay in 19k.4–19k.6.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|

@@ -22,17 +22,21 @@ func strictPrivateCommentNoNoSetupError(t *harness.T, err error) error {
 	return err
 }
 
-func strictPrivateCommentNoNoAttendeeBody(body []byte, component, attendee string) ([]byte, error) {
+func strictPrivateCommentNoNoAttendeeBody(body []byte, component, attendee string, partstat ...string) ([]byte, error) {
 	if properties := strictPrivateCommentOrganizerProperties(body, component, strictPrivateCommentProperty); len(properties) != 0 {
 		return nil, fmt.Errorf("No/No attendee fixture contains %d private comments", len(properties))
 	}
-	return strictForceSendSetParameter(body, "ATTENDEE", attendee, "PARTSTAT", "ACCEPTED")
+	value := "ACCEPTED"
+	if len(partstat) != 0 {
+		value = partstat[0]
+	}
+	return strictForceSendSetParameter(body, "ATTENDEE", attendee, "PARTSTAT", value)
 }
 
-func strictPrivateCommentNoNoOperate(ctx context.Context, t *harness.T, fixture *strictPrivateCommentClearingFixture, attendeeObject, organizerObject *strictPrivateCommentsObject, organizer string) error {
+func strictPrivateCommentNoNoOperate(ctx context.Context, t *harness.T, fixture *strictPrivateCommentClearingFixture, attendeeObject, organizerObject *strictPrivateCommentsObject, organizer, partstat string, wantReplies int, measured *int) error {
 	component := attendeeObject.component
 	attendee := fixture.organizer.comments.attendee
-	label := "19k.3a " + component + " No/No"
+	label := "19k.3a " + component + " No/No " + partstat
 	beforeOrganizer, err := strictPrivateCommentOrganizerGet(ctx, t, t.Client2, organizerObject.absolute, label+" organizer before")
 	if err != nil {
 		return err
@@ -42,7 +46,7 @@ func strictPrivateCommentNoNoOperate(ctx context.Context, t *harness.T, fixture 
 		t.Errorf("%s organizer before contains %d matching attendee comments, want No state", label, len(beforeMatching))
 		return fmt.Errorf("%s organizer initial state differs", label)
 	}
-	updated, err := strictPrivateCommentNoNoAttendeeBody(attendeeObject.body, component, attendee)
+	updated, err := strictPrivateCommentNoNoAttendeeBody(attendeeObject.body, component, attendee, partstat)
 	if err != nil {
 		return err
 	}
@@ -54,6 +58,7 @@ func strictPrivateCommentNoNoOperate(ctx context.Context, t *harness.T, fixture 
 	if err != nil {
 		return err
 	}
+	t.Notef("%s independent %s transition normal REPLY measurement", label, partstat)
 	response, err := t.Fixtures.RequestNoRedirect(ctx, http.MethodPut, attendeeObject.path, updated, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 	if err != nil {
 		return err
@@ -63,7 +68,7 @@ func strictPrivateCommentNoNoOperate(ctx context.Context, t *harness.T, fixture 
 		t.Errorf("%s attendee PUT returned HTTP %d, want 200 or 204", label, response.Status)
 		return fmt.Errorf("%s attendee PUT status differs", label)
 	}
-	stored, err := strictPrivateCommentsReadStored(ctx, t, attendeeObject, updated, organizer, attendee, nil, label+" attendee stored", "ACCEPTED")
+	stored, err := strictPrivateCommentsReadStored(ctx, t, attendeeObject, updated, organizer, attendee, nil, label+" attendee stored", partstat)
 	if err != nil {
 		return err
 	}
@@ -83,9 +88,14 @@ func strictPrivateCommentNoNoOperate(ctx context.Context, t *harness.T, fixture 
 	if len(organizerChanges.changed) != 0 || len(organizerChanges.removed) != 0 {
 		return fmt.Errorf("%s preexisting organizer messages changed", label)
 	}
-	if len(organizerChanges.added) > 1 {
-		t.Errorf("%s produced %d new organizer messages, want at most one normal REPLY and no comment-driven extra reply", label, len(organizerChanges.added))
-		return fmt.Errorf("%s extra reply detected", label)
+	*measured = len(organizerChanges.added)
+	if wantReplies >= 0 && len(organizerChanges.added) != wantReplies {
+		t.Errorf("%s produced %d new organizer messages, want %d measured profile-normal REPLYs and no comment-driven extra reply", label, len(organizerChanges.added), wantReplies)
+		return fmt.Errorf("%s normal REPLY count differs from control", label)
+	}
+	if wantReplies < 0 && len(organizerChanges.added) > 1 {
+		t.Errorf("%s control produced %d new organizer messages, want one independently measured normal REPLY", label, len(organizerChanges.added))
+		return fmt.Errorf("%s control normal REPLY count differs", label)
 	}
 	attendeeChanges := strictPrivateCommentClearingDiff(t, fixture, beforeAttendeeInbox, afterAttendeeInbox, label)
 	if len(attendeeChanges.added) != 0 || len(attendeeChanges.changed) != 0 || len(attendeeChanges.removed) != 0 {
@@ -94,13 +104,11 @@ func strictPrivateCommentNoNoOperate(ctx context.Context, t *harness.T, fixture 
 	}
 	if len(organizerChanges.added) == 1 {
 		href := organizerChanges.added[0]
-		if !strictPrivateCommentsVerifyReply(t, label+" normal REPLY", afterOrganizerInbox[href], attendeeObject, organizer, attendee, nil, "ACCEPTED") {
+		if !strictPrivateCommentsVerifyReply(t, label+" normal REPLY", afterOrganizerInbox[href], attendeeObject, organizer, attendee, nil, partstat) {
 			return fmt.Errorf("%s normal REPLY validation failed", label)
 		}
-		t.Notef("%s observed one profile-normal REPLY and no comment-driven extra reply", label)
-	} else {
-		t.Notef("%s observed no normal REPLY and no comment-driven extra reply", label)
 	}
+	t.Notef("%s measured %d profile-normal REPLYs with no comment-driven extra reply", label, len(organizerChanges.added))
 	afterMatching, afterOther := strictPrivateCommentClearingCommentState(afterOrganizer, component, attendee)
 	valid := strictSchedulingMatrixComponentShape(t, label+" organizer stored", afterOrganizer, component, false)
 	valid = strictPrivateCommentsVerifyAddressProperties(t, label+" organizer stored", afterOrganizer, organizerObject, organizer, attendee, "") && valid
@@ -231,9 +239,23 @@ func strictPrivateCommentNoNoRun(ctx context.Context, t *harness.T) error {
 			}
 			return err
 		}
-		if err := strictPrivateCommentNoNoOperate(ctx, t, fixture, attendeeObject, organizerObject, organizer); err != nil {
+		controlReplies := 0
+		if err := strictPrivateCommentNoNoOperate(ctx, t, fixture, attendeeObject, organizerObject, organizer, "ACCEPTED", -1, &controlReplies); err != nil {
 			return err
 		}
+		if controlReplies != 1 {
+			t.Errorf("19k.3a %s No/No control measured %d normal REPLYs, want exactly one", component, controlReplies)
+			return fmt.Errorf("19k.3a %s control normal REPLY count differs", component)
+		}
+		probeReplies := 0
+		if err := strictPrivateCommentNoNoOperate(ctx, t, fixture, attendeeObject, organizerObject, organizer, "DECLINED", controlReplies, &probeReplies); err != nil {
+			return err
+		}
+		if probeReplies != controlReplies {
+			t.Errorf("19k.3a %s No/No probe measured %d REPLYs after control measured %d", component, probeReplies, controlReplies)
+			return fmt.Errorf("19k.3a %s probe normal REPLY count differs from control", component)
+		}
+		t.Notef("19k.3a %s independent control and probe both measured %d normal REPLY with no comment-driven extra reply", component, controlReplies)
 		ran++
 	}
 	if ran == 0 {

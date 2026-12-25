@@ -43,6 +43,9 @@ type strictPrivateEventsPublicFake struct {
 	privatePath        string
 	controlUID         string
 	ownerUpdated       bool
+	methodAttempted    bool
+	methodACLModified  bool
+	methodACLProperty  string
 	counters           strictPrivateEventsPublicCounters
 }
 
@@ -201,7 +204,7 @@ func (f *strictPrivateEventsPublicFake) servePrivileges(w http.ResponseWriter, p
 		f.writeMultistatus(w, strictPrivateEventsPublicResponse(path, strictPrivateEventsPublicPropstat(property, 200)))
 		return
 	}
-	if f.fault == "public-privileges-hidden" || f.fault == "confidential-privileges-hidden" || f.fault == "public-privileges-hidden-after-create" && f.publicStored {
+	if f.fault == "public-privileges-hidden" || f.fault == "confidential-privileges-hidden" || f.fault == "method-collection-privileges-hidden" || f.fault == "public-privileges-hidden-after-create" && f.publicStored {
 		property := `<D:current-user-privilege-set/>`
 		f.writeMultistatus(w, strictPrivateEventsPublicResponse(path, strictPrivateEventsPublicPropstat(property, 404)))
 		return
@@ -231,7 +234,7 @@ func (f *strictPrivateEventsPublicFake) serveMembership(w http.ResponseWriter, p
 		}
 	}
 	sort.Strings(paths)
-	if f.fault != "public-membership-omitted" && f.fault != "nonpublic-membership-omitted" && f.fault != "private-membership-omitted" && f.fault != "confidential-membership-omitted" {
+	if f.fault != "public-membership-omitted" && f.fault != "nonpublic-membership-omitted" && f.fault != "private-membership-omitted" && f.fault != "confidential-membership-omitted" && f.fault != "method-membership-omitted" {
 		for _, candidate := range paths {
 			responses = append(responses, strictPrivateEventsResponse(candidate, false))
 		}
@@ -247,6 +250,10 @@ func (f *strictPrivateEventsPublicFake) servePropfind(w http.ResponseWriter, r *
 	}
 	if path == "/" {
 		f.servePrincipal(w, path)
+		return
+	}
+	if f.methodMode() && f.methodObject(path) {
+		f.serveMethodPropfind(w, path, body, user)
 		return
 	}
 	if f.confidentialMode() && strings.Contains(string(body), "supported-calendar-component-set") {
@@ -270,7 +277,7 @@ func (f *strictPrivateEventsPublicFake) serveACL(w http.ResponseWriter, path str
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	if f.fault == "public-acl-refused" || f.fault == "confidential-acl-refused" {
+	if f.fault == "public-acl-refused" || f.fault == "confidential-acl-refused" || f.fault == "method-acl-refused" {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
@@ -355,6 +362,9 @@ func (f *strictPrivateEventsPublicFake) servePut(w http.ResponseWriter, r *http.
 	f.counters.puts++
 	if !f.dynamic(path) || !strings.HasSuffix(path, ".ics") {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if f.serveMethodPut(w, path, body, user) {
 		return
 	}
 	if user == "alice" {
@@ -568,6 +578,10 @@ func (f *strictPrivateEventsPublicFake) serveReport(w http.ResponseWriter, path 
 	if strings.Contains(string(body), "free-busy-query") {
 		method = "FREEBUSY"
 	}
+	if f.methodMode() && method == "FREEBUSY" && f.methodCollection() {
+		f.serveMethodFreeBusy(w)
+		return
+	}
 	if f.confidentialMode() && f.confidentialCollection() || f.confidentialMode() && user == "bob" && method == "QUERY" && f.objects[f.calendar+"/public-control.ics"] != nil {
 		f.serveConfidentialReport(w, path, body, user, method)
 		return
@@ -594,6 +608,10 @@ func (f *strictPrivateEventsPublicFake) serveGet(w http.ResponseWriter, path, us
 	f.counters.gets++
 	body, ok := f.objects[path]
 	if ok {
+		if f.methodMode() && f.methodObject(path) {
+			f.serveMethodGet(w, path, user)
+			return
+		}
 		if user == "bob" && f.privateFault() && f.access[path] == "PRIVATE" {
 			f.servePrivateOperation(w, "GET", path, nil)
 			return
@@ -627,6 +645,10 @@ func (f *strictPrivateEventsPublicFake) serveGet(w http.ResponseWriter, path, us
 
 func (f *strictPrivateEventsPublicFake) serveDelete(w http.ResponseWriter, path, user string) {
 	f.counters.deletes++
+	if f.methodMode() && user == "bob" && f.methodObject(path) && strings.HasSuffix(path, "-disposable.ics") {
+		f.serveMethodDelete(w, path)
+		return
+	}
 	if user == "bob" && f.privateFault() && f.access[path] == "PRIVATE" {
 		f.servePrivateOperation(w, "DELETE", path, nil)
 		return
@@ -656,7 +678,10 @@ func (f *strictPrivateEventsPublicFake) serveDelete(w http.ResponseWriter, path,
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		hideResidual := f.fault == "public-cleanup-hidden-residual" && strings.HasSuffix(path, "public-read.ics") || (f.fault == "nonpublic-cleanup-hidden-residual" || f.fault == "private-cleanup-hidden-residual") && strings.HasSuffix(path, "access-baseline.ics") || f.fault == "confidential-cleanup-hidden-residual" && strings.HasSuffix(path, "/vevent.ics")
+		hideResidual := f.fault == "public-cleanup-hidden-residual" && strings.HasSuffix(path, "public-read.ics") ||
+			(f.fault == "nonpublic-cleanup-hidden-residual" || f.fault == "private-cleanup-hidden-residual") && strings.HasSuffix(path, "access-baseline.ics") ||
+			f.fault == "confidential-cleanup-hidden-residual" && strings.HasSuffix(path, "/vevent.ics") ||
+			f.fault == "method-cleanup-hidden-residual" && strings.HasSuffix(path, "confidential-main.ics")
 		if !hideResidual {
 			delete(f.objects, path)
 		}
@@ -664,7 +689,7 @@ func (f *strictPrivateEventsPublicFake) serveDelete(w http.ResponseWriter, path,
 		return
 	}
 	if path == f.calendar && f.calendars[path] {
-		if f.fault == "public-cleanup-refused" || f.fault == "nonpublic-cleanup-refused" || f.fault == "private-cleanup-refused" || f.fault == "confidential-cleanup-refused" {
+		if f.fault == "public-cleanup-refused" || f.fault == "nonpublic-cleanup-refused" || f.fault == "private-cleanup-refused" || f.fault == "confidential-cleanup-refused" || f.fault == "method-cleanup-refused" {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -685,7 +710,7 @@ func (f *strictPrivateEventsPublicFake) ServeHTTP(w http.ResponseWriter, r *http
 	switch r.Method {
 	case "MKCALENDAR":
 		f.counters.mkcalendars++
-		if f.fault == "nonpublic-calendar-refused" || f.fault == "private-calendar-refused" || f.fault == "confidential-calendar-refused" {
+		if f.fault == "nonpublic-calendar-refused" || f.fault == "private-calendar-refused" || f.fault == "confidential-calendar-refused" || f.fault == "method-calendar-refused" {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -708,13 +733,17 @@ func (f *strictPrivateEventsPublicFake) ServeHTTP(w http.ResponseWriter, r *http
 		w.WriteHeader(http.StatusOK)
 	case "REPORT":
 		f.counters.reports++
-		if f.privateFault() || f.confidentialMode() {
+		if f.privateFault() || f.confidentialMode() || f.methodMode() {
 			f.serveReport(w, path, body, user)
 			return
 		}
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	case "PROPPATCH":
 		f.counters.proppatches++
+		if f.methodMode() && f.methodObject(path) {
+			f.serveMethodProppatch(w, path, body, user)
+			return
+		}
 		if f.privateFault() {
 			if user == "alice" {
 				f.marker = "baseline"

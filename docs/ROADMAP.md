@@ -395,13 +395,14 @@ properties and unrecognized values are implemented in 19j.2. Non-owner stores
 of non-PUBLIC values are implemented in 19j.3. Non-owner PRIVATE method denial,
 privilege errors, data-leak checks, and owner-state preservation are implemented
 in 19j.4. CONFIDENTIAL filtering across GET, multiget, calendar-query, and
-free-busy-query, including allowlisted query matching, is implemented in 19j.5
-and recorded in [FEATURES.md](FEATURES.md). The next remaining private-events
-row is 19j.5a.
+free-busy-query, including allowlisted query matching, is implemented in 19j.5.
+The CONFIDENTIAL and RESTRICTED non-owner method matrix, including applied
+write-privilege denial, normal-ACL PROPFIND/DELETE/free-busy behavior, and leak
+checks, is implemented in 19j.5a and recorded in [FEATURES.md](FEATURES.md).
+The next remaining private-events row is 19j.6.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19j.5a | N | Private events §4.2.3/§4.2.4: CONFIDENTIAL and RESTRICTED non-owner method matrix | PUT and PROPPATCH are forbidden by the applied DAV:write denial; PROPFIND, DELETE, and free-busy-query follow normal ACLs rather than a blanket write ban, and no filtered data leaks through any method |
 | 19j.6 | P | Private events §4.2.2.5/§4.2.4: RESTRICTED filtering and query matching | Start from the CONFIDENTIAL allowlist: VEVENT and VTODO additionally return SUMMARY and LOCATION, VJOURNAL adds SUMMARY only, and VFREEBUSY adds neither; VALARM remains forbidden and forbidden fields cannot influence matching or leak through errors |
 | 19j.7 | N | Private events §4.2.3/§4.2.5/§4.2.7/§5: access changes, COPY/MOVE, owner property, and scheduling POST | Every store, including COPY/MOVE destination storage, re-applies the new ACL; unauthorized users cannot modify DAV:owner; profile-appropriate OUTBOX POST containing X-CALENDARSERVER-ACCESS fails with a DAV error containing `CS:no-access-restrictions`, records the unassigned status, and sends no scheduling message |
 

@@ -478,12 +478,15 @@ func strictPrivateEventsConfidentialMultigetBody(objects []*strictPrivateEventsC
 }
 
 func strictPrivateEventsConfidentialFreeBusy(ctx context.Context, t *harness.T, fixture *strictPrivateEventsConfidentialFixture) error {
+	return strictPrivateEventsConfidentialFreeBusyLabel(ctx, t, fixture, "19j.5 non-owner CONFIDENTIAL free-busy-query")
+}
+
+func strictPrivateEventsConfidentialFreeBusyLabel(ctx context.Context, t *harness.T, fixture *strictPrivateEventsConfidentialFixture, label string) error {
 	body := dav.FreeBusyQueryBody("20260101T000000Z", "20270101T000000Z")
 	response, err := strictPrivateEventsPublicSecondRequest(ctx, t, "REPORT", fixture.collection, body, map[string]string{"Depth": "1", "Content-Type": "application/xml; charset=utf-8"})
 	if err != nil {
 		return err
 	}
-	label := "19j.5 non-owner CONFIDENTIAL free-busy-query"
 	strictNoteStatus(t, label, response)
 	if response.Status != http.StatusOK {
 		return strictPrivateEventsFailure(t, "%s returned HTTP %d, want 200", label, response.Status)

@@ -36,10 +36,12 @@ type strictPrivateCommentsFake struct {
 	clearingMode        bool
 	noNoMode            bool
 	forgeryMode         bool
+	outputMode          bool
 	attendeeInbox       bool
 	organizerHome       bool
 	organizerPaths      map[string]string
 	organizerOperations map[string]int
+	outputGets          map[string]int
 	attendeeMessages    int
 	counters            strictPrivateCommentsCounters
 	messages            int
@@ -428,7 +430,7 @@ func (f *strictPrivateCommentsFake) snapshot(fake *strictSchedulingFake) (strict
 		if strings.Contains(path, "strict-private-comments-") {
 			objects++
 		}
-		if strings.HasPrefix(path, "/inbox-bob/private-comment-") || f.clearingMode && strings.HasPrefix(path, "/inbox/attendee-cancel-") {
+		if strings.HasPrefix(path, "/inbox-bob/private-comment-") || f.clearingMode && strings.HasPrefix(path, "/inbox/attendee-cancel-") || f.outputMode && strings.HasPrefix(path, "/inbox/attendee-request-") {
 			messages++
 		}
 	}

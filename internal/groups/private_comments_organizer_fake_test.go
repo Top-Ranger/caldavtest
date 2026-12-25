@@ -113,6 +113,12 @@ func (f *strictPrivateCommentsFake) serveOrganizerGet(w http.ResponseWriter, fak
 		if f.fault == "organizer-object-wrong-uid" {
 			body, _ = strictAllowedChangeEditProperty(body, strictAllowedChangeTarget{component: component}, "UID", "modify", "wrong@caldavtest.invalid")
 		}
+		if f.outputMode && operation >= 3 {
+			f.outputGets[component]++
+			if f.fault == "output-final-non-utc" && f.outputGets[component] >= 2 {
+				body = strictPrivateCommentOutputFakeStoredMutation(body, component, "output-stored-non-utc")
+			}
+		}
 	}
 	if f.fault == "reordered-folded" {
 		body = strictPrivateCommentsFakeFold(body)
@@ -229,6 +235,10 @@ func (f *strictPrivateCommentsFake) serveOrganizerPut(w http.ResponseWriter, fak
 	comments := strictICalProperties(body, strictPrivateCommentProperty)
 	_, exists := fake.objects[path]
 	if user == "bob" {
+		if f.outputMode && exists {
+			f.serveOutputOrganizerUpdate(w, fake, path, body, component)
+			return
+		}
 		if f.forgeryMode && (exists || len(strictICalProperties(body, strictPrivateAttendeeCommentProperty)) != 0) {
 			f.serveForgeryPut(w, fake, path, body, user, component)
 			return
@@ -252,6 +262,10 @@ func (f *strictPrivateCommentsFake) serveOrganizerPut(w http.ResponseWriter, fak
 	}
 	if user != "alice" {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if f.outputMode && exists && len(comments) == 1 {
+		f.serveOutputAttendeeComment(w, fake, path, body, component)
 		return
 	}
 	if f.forgeryMode && len(comments) > 1 {

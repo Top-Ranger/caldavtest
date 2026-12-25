@@ -432,8 +432,10 @@ Optional copying is recorded rather than required. Comment clearing, matching
 attendee removal, and attendee-bound CANCEL sanitization are implemented in
 19k.3. Clearing requires an empty value, a newer processing-time UTC timestamp,
 and only the required DTSTAMP/ATTENDEE-REF parameters. Removal matches every
-reference parameter while preserving unrelated references, and the client
-request leaves comment properties unchanged. No/no state, forgery preconditions,
+reference parameter. Validation partitions stored comments into matching and
+nonmatching sets, requires the post-removal matching set to be empty, and
+compares the nonmatching set before and after removal. The client request
+leaves comment properties unchanged. No/no state, forgery preconditions,
 remaining output validation, and recurrence mapping stay in 19k.3a–19k.6.
 
 | # | Type | Test | Expected |

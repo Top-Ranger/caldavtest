@@ -9,7 +9,7 @@ servers, written in Go. The suite needs only a running server and valid credenti
 it never touches server internals, and it creates and cleans up all of its own test
 data, so runs are repeatable and non-destructive.
 
-**Status:** 572 test cases in `internal/groups/` are listed with their case IDs in
+**Status:** 573 test cases in `internal/groups/` are listed with their case IDs in
 [docs/FEATURES.md](docs/FEATURES.md). A strict feature audit found missing and
 overly permissive coverage across the listed specifications; [roadmap section 19](docs/ROADMAP.md#19-strict-compliance-audit-backlog)
 now tracks the new tests and the existing cases that must be tightened. A green
@@ -75,7 +75,7 @@ a pinned revision are excluded.
 | WebDAV resource sharing (2016, `DAV:` namespace) | [draft-pot-webdav-resource-sharing-04](https://datatracker.ietf.org/doc/html/draft-pot-webdav-resource-sharing-04) | Partial — section 18b; gaps in 19l | Frozen IETF draft; normative prose, non-normative DTD contradictions, invitation flow, privileges, and property semantics need stricter coverage |
 | Apple CalDAV Proxy (Nov 2012, `CS:` namespace) | [caldav-proxy.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-proxy.txt) | Partial — section 7; gaps in 19i | Frozen Apple spec implemented by Apple CalendarServer and sabre/dav; indirect groups and exact privileges remain |
 | Apple principal property search (`calendarserver-principal-property-search`, `CS:email-address-set`) | [RFC 3744](https://datatracker.ietf.org/doc/html/rfc3744) defines only the base REPORT; no frozen Apple specification is cited | Base RFC profiles implemented in 19i.5; section 13a token cases `SKIP (specification not pinned)` | RFC 3744 base behavior is tested with discovered properties and restored fixtures. Apple-specific semantics remain unasserted until a normative document and revision are supplied |
-| Apple private events (`calendarserver-private-events`, `X-CALENDARSERVER-ACCESS`) | [caldav-privateevents.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privateevents.txt) | 19j.1/19j.1a/19j.2 implemented; 19j.3 next | Owner round-trips, non-owner PUBLIC normal-ACL behavior, and invalid access-property rejection with exact preconditions and state preservation are feature-gated; non-PUBLIC access and filtering matrices remain tracked |
+| Apple private events (`calendarserver-private-events`, `X-CALENDARSERVER-ACCESS`) | [caldav-privateevents.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privateevents.txt) | 19j.1/19j.1a/19j.2/19j.3 implemented; 19j.4 next | Owner round-trips, PUBLIC normal-ACL behavior, invalid-property rejection, and non-owner non-PUBLIC store denial with exact preconditions and preserved state are feature-gated; PRIVATE access and filtering matrices remain tracked |
 | Apple private comments (`calendarserver-private-comments`, `X-CALENDARSERVER-PRIVATE-COMMENT`, `X-CALENDARSERVER-ATTENDEE-REF`) | [caldav-privatecomments.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privatecomments.txt) | Roadmap — 19k | Previously excluded as single-vendor; scheduling round-trip and forgery/precondition cases are now tracked |
 | WebDAV-Push (`webdav-push` DAV token) | [draft-bitfire-webdav-push](https://datatracker.ietf.org/doc/draft-bitfire-webdav-push) | Excluded | Active draft with no pinned revision. Pin a revision before adding SUBSCRIBE/UNSUBSCRIBE, VAPID registration, and `push-register`/`push` tests |
 

@@ -230,36 +230,36 @@ func strictPrivateEventsPublicSecondRequest(ctx context.Context, t *harness.T, m
 	return t.Client2.Do(ctx, client.Request{Method: method, Path: resolved, Body: body, Headers: headers, NoRedirect: true})
 }
 
-func strictPrivateEventsPublicSecondPrincipal(ctx context.Context, t *harness.T) (string, error) {
+func strictPrivateEventsPublicSecondPrincipal(ctx context.Context, t *harness.T, label string) (string, error) {
 	response, err := strictPrivateEventsPublicSecondRequest(ctx, t, "PROPFIND", "/", dav.PropfindBody(false, "<D:current-user-principal/>"), map[string]string{"Depth": "0"})
 	if err != nil {
 		return "", err
 	}
-	strictNoteStatus(t, "19j.1a second-principal discovery", response)
+	strictNoteStatus(t, label+" second-principal discovery", response)
 	if response.Status == http.StatusForbidden || response.Status == http.StatusNotFound {
 		return "", &strictPrivateEventsPublicUnavailable{label: "second-principal discovery", status: response.Status}
 	}
 	if response.Status != http.StatusMultiStatus {
-		t.Errorf("19j.1a second-principal discovery returned HTTP %d", response.Status)
+		t.Errorf("%s second-principal discovery returned HTTP %d", label, response.Status)
 		return "", fmt.Errorf("second-principal discovery returned HTTP %d", response.Status)
 	}
 	root, err := strictParseXML(response.Body)
 	if err != nil {
-		t.Errorf("19j.1a second-principal discovery returned malformed XML: %v", err)
+		t.Errorf("%s second-principal discovery returned malformed XML: %v", label, err)
 		return "", err
 	}
 	responseNode := strictXMLResponse(root, "/")
 	if responseNode == nil {
-		t.Errorf("19j.1a second-principal discovery omitted the root response")
+		t.Errorf("%s second-principal discovery omitted the root response", label)
 		return "", fmt.Errorf("second-principal discovery omitted the root response")
 	}
-	property, err := strictPrivateEventsPublicProperty(t, responseNode, davNamespace, "current-user-principal", "19j.1a second-user principal")
+	property, err := strictPrivateEventsPublicProperty(t, responseNode, davNamespace, "current-user-principal", label+" second-user principal")
 	if err != nil {
 		return "", err
 	}
 	hrefs := strictXMLHrefs(property)
 	if len(hrefs) != 1 || strings.TrimSpace(hrefs[0]) == "" {
-		t.Errorf("19j.1a second-user principal href count = %d, want 1 nonempty href", len(hrefs))
+		t.Errorf("%s second-user principal href count = %d, want 1 nonempty href", label, len(hrefs))
 		return "", fmt.Errorf("second-user principal href is invalid")
 	}
 	return strictSharingResolvePath(t.Client2, "/", hrefs[0])
@@ -414,7 +414,7 @@ func strictPrivateEventsPublicRun(ctx context.Context, t *harness.T) error {
 	}
 	calendar := mkCal(ctx, t, "strict-private-events-public", "VEVENT")
 	collection := "/" + calendar
-	secondPrincipal, err := strictPrivateEventsPublicSecondPrincipal(ctx, t)
+	secondPrincipal, err := strictPrivateEventsPublicSecondPrincipal(ctx, t, "19j.1a")
 	if err != nil {
 		return strictPrivateEventsPublicSetupError(err)
 	}

@@ -20,18 +20,19 @@ type strictPrivateEventsPublicCounters struct {
 }
 
 type strictPrivateEventsPublicFake struct {
-	mu               sync.Mutex
-	fault            string
-	calendar         string
-	calendars        map[string]bool
-	objects          map[string][]byte
-	baselineACL      []*strictXMLNode
-	aclNodes         []*strictXMLNode
-	granted          bool
-	publicStored     bool
-	aclModified      bool
-	refusedMutations int
-	counters         strictPrivateEventsPublicCounters
+	mu                 sync.Mutex
+	fault              string
+	calendar           string
+	calendars          map[string]bool
+	objects            map[string][]byte
+	baselineACL        []*strictXMLNode
+	aclNodes           []*strictXMLNode
+	granted            bool
+	publicStored       bool
+	nonPublicAttempted bool
+	aclModified        bool
+	refusedMutations   int
+	counters           strictPrivateEventsPublicCounters
 }
 
 const strictPrivateEventsPublicBaselineACL = `<D:acl xmlns:D="DAV:"><D:ace><D:principal><D:property><D:owner/></D:property></D:principal><D:grant><D:privilege><D:read/></D:privilege><D:privilege><D:write/></D:privilege></D:grant><D:protected/></D:ace><D:ace><D:principal><D:href>/principals/carol/</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace><D:ace><D:principal><D:href>/principals/group/</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant><D:inherited><D:href>/calendars/alice/</D:href></D:inherited></D:ace></D:acl>`
@@ -159,7 +160,7 @@ func (f *strictPrivateEventsPublicFake) servePrivileges(w http.ResponseWriter, p
 	}
 	read := true
 	write := f.granted
-	if f.fault == "public-acl-ineffective" || f.fault == "public-create-changes-privileges" && f.publicStored || f.fault == "public-object-write-missing" && strings.HasSuffix(path, "public-read.ics") {
+	if f.fault == "public-acl-ineffective" || f.fault == "public-create-changes-privileges" && f.publicStored || f.fault == "public-object-write-missing" && strings.HasSuffix(path, "public-read.ics") || f.fault == "nonpublic-privilege-change" && f.nonPublicAttempted {
 		write = false
 	}
 	property := strictPrivateEventsPublicPrivilegesProperty(read, write)
@@ -176,7 +177,7 @@ func (f *strictPrivateEventsPublicFake) serveMembership(w http.ResponseWriter, p
 		}
 	}
 	sort.Strings(paths)
-	if f.fault != "public-membership-omitted" {
+	if f.fault != "public-membership-omitted" && f.fault != "nonpublic-membership-omitted" {
 		for _, candidate := range paths {
 			responses = append(responses, strictPrivateEventsResponse(candidate, false))
 		}
@@ -237,6 +238,50 @@ func (f *strictPrivateEventsPublicFake) serveACL(w http.ResponseWriter, path str
 	w.WriteHeader(http.StatusOK)
 }
 
+func (f *strictPrivateEventsPublicFake) serveNonPublicPut(w http.ResponseWriter, path string, body []byte, mode string) {
+	if mode == "create" || f.fault != "nonpublic-privilege-change" {
+		f.nonPublicAttempted = true
+	}
+	if f.fault == "nonpublic-accept-"+mode {
+		f.objects[path] = body
+		if mode == "create" {
+			w.WriteHeader(http.StatusCreated)
+		} else {
+			w.WriteHeader(http.StatusOK)
+		}
+		return
+	}
+	if f.fault == "nonpublic-mutate-"+mode {
+		f.objects[path] = body
+		f.refusedMutations++
+	}
+	if f.fault == "nonpublic-acl-change" {
+		f.aclModified = true
+	}
+	status := http.StatusForbidden
+	alternate := f.fault == "nonpublic-alternate"
+	if alternate {
+		status = http.StatusBadRequest
+	}
+	w.WriteHeader(status)
+	switch f.fault {
+	case "nonpublic-malformed-error":
+		_, _ = w.Write([]byte(`<D:error`))
+	case "nonpublic-wrong-root":
+		_, _ = w.Write([]byte(`<D:not-error xmlns:D="DAV:" xmlns:CS="http://calendarserver.org/ns/"><CS:valid-access-restriction-change/></D:not-error>`))
+	case "nonpublic-nested-precondition":
+		_, _ = w.Write([]byte(`<D:error xmlns:D="DAV:" xmlns:CS="http://calendarserver.org/ns/"><D:wrapper><CS:valid-access-restriction-change/></D:wrapper></D:error>`))
+	default:
+		space := calendarserverNS
+		local := "valid-access-restriction-change"
+		if f.fault == "nonpublic-wrong-precondition" {
+			space = caldavNamespace
+			local = "valid-calendar-data"
+		}
+		_, _ = w.Write(strictPrivateEventsInvalidError(space, local, alternate))
+	}
+}
+
 func (f *strictPrivateEventsPublicFake) servePut(w http.ResponseWriter, r *http.Request, path string, body []byte, user string) {
 	f.counters.puts++
 	if !f.dynamic(path) || !strings.HasSuffix(path, ".ics") {
@@ -244,11 +289,15 @@ func (f *strictPrivateEventsPublicFake) servePut(w http.ResponseWriter, r *http.
 		return
 	}
 	if user == "alice" {
-		if f.fault == "public-owner-create-refused" {
+		if f.fault == "public-owner-create-refused" || f.fault == "nonpublic-baseline-refused" {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		f.objects[path] = body
+		stored := body
+		if f.fault == "nonpublic-baseline-filtered" {
+			stored = strictPrivateEventsFiltered(body)
+		}
+		f.objects[path] = stored
 		f.publicStored = true
 		if f.fault == "public-create-changes-acl" {
 			f.aclModified = true
@@ -261,6 +310,22 @@ func (f *strictPrivateEventsPublicFake) servePut(w http.ResponseWriter, r *http.
 		return
 	}
 	_, exists := f.objects[path]
+	occurrences, _ := strictPrivateEventsAccessOccurrences(body)
+	if len(occurrences) == 1 {
+		switch occurrences[0].value {
+		case "PRIVATE", "CONFIDENTIAL", "RESTRICTED":
+			mode := "create"
+			if exists {
+				mode = "overwrite"
+			}
+			f.serveNonPublicPut(w, path, body, mode)
+			return
+		}
+	}
+	if strings.HasSuffix(path, "public-control.ics") && (f.fault == "nonpublic-public-create-refused" && !exists || f.fault == "nonpublic-public-overwrite-refused" && exists) {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
 	if !exists {
 		if f.fault == "public-second-create-refused" {
 			w.WriteHeader(http.StatusForbidden)
@@ -355,14 +420,15 @@ func (f *strictPrivateEventsPublicFake) serveDelete(w http.ResponseWriter, path,
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		if f.fault != "public-cleanup-hidden-residual" || !strings.HasSuffix(path, "public-read.ics") {
+		hideResidual := f.fault == "public-cleanup-hidden-residual" && strings.HasSuffix(path, "public-read.ics") || f.fault == "nonpublic-cleanup-hidden-residual" && strings.HasSuffix(path, "access-baseline.ics")
+		if !hideResidual {
 			delete(f.objects, path)
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if path == f.calendar && f.calendars[path] {
-		if f.fault == "public-cleanup-refused" {
+		if f.fault == "public-cleanup-refused" || f.fault == "nonpublic-cleanup-refused" {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -383,6 +449,10 @@ func (f *strictPrivateEventsPublicFake) ServeHTTP(w http.ResponseWriter, r *http
 	switch r.Method {
 	case "MKCALENDAR":
 		f.counters.mkcalendars++
+		if f.fault == "nonpublic-calendar-refused" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		f.calendar = path
 		f.calendars[path] = true
 		w.WriteHeader(http.StatusCreated)

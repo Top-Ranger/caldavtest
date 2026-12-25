@@ -24,7 +24,7 @@ func strictPrivateEventsPublicDefaultConfig() strictPrivateEventsPublicRunConfig
 	return strictPrivateEventsPublicRunConfig{token: true, acl: true, secondUser: true, client2: true}
 }
 
-func runStrictPrivateEventsPublicCase(t *testing.T, fake *strictPrivateEventsPublicFake, cfg strictPrivateEventsPublicRunConfig) harness.Result {
+func runStrictPrivateEventsCaseID(t *testing.T, fake *strictPrivateEventsPublicFake, cfg strictPrivateEventsPublicRunConfig, id string) harness.Result {
 	t.Helper()
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
@@ -52,11 +52,16 @@ func runStrictPrivateEventsPublicCase(t *testing.T, fake *strictPrivateEventsPub
 	}
 	runner := harness.New(harness.Options{Client: cl, Client2: cl2, Features: features, Seed: 102, FixturePrefixes: []string{"/calendars/alice/"}})
 	registerPrivateEvents(runner)
-	results := runner.RunSelected(context.Background(), []string{"19j.1a-public-normal-acls"}).Snapshot()
+	results := runner.RunSelected(context.Background(), []string{id}).Snapshot()
 	if len(results) != 1 {
 		t.Fatalf("got %d results, want 1", len(results))
 	}
 	return results[0]
+}
+
+func runStrictPrivateEventsPublicCase(t *testing.T, fake *strictPrivateEventsPublicFake, cfg strictPrivateEventsPublicRunConfig) harness.Result {
+	t.Helper()
+	return runStrictPrivateEventsCaseID(t, fake, cfg, "19j.1a-public-normal-acls")
 }
 
 func strictPrivateEventsPublicCheckResult(t *testing.T, result harness.Result, fake *strictPrivateEventsPublicFake, status harness.Status, detail string, want strictPrivateEventsPublicCounters) {

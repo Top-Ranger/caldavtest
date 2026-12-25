@@ -332,6 +332,7 @@ func registerPrivateEvents(r *harness.Runner) {
 				SkipDetail: "calendar access or calendarserver-private-events not advertised",
 				Run:        strictPrivateEventsRun,
 			},
+			strictPrivateEventsPublicCase(),
 		},
 	})
 }

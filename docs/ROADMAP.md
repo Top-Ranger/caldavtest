@@ -389,12 +389,12 @@ profile and resolve any conflict in favor of the frozen draft rather than
 assuming the later RFC where their requirements differ.
 
 Token discovery and owner full-data access for all four named values are
-implemented in 19j.1 and recorded in [FEATURES.md](FEATURES.md). The next
-remaining private-events row is 19j.1a.
+implemented in 19j.1. Non-owner PUBLIC reads, writes, and deletes with
+unchanged normal ACLs are implemented in 19j.1a and recorded in
+[FEATURES.md](FEATURES.md). The next remaining private-events row is 19j.2.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19j.1a | P | Private events §4.2.2.2/§4.2.3/§4.2.4: PUBLIC uses normal ACLs without data filtering | A non-owner whom normal ACLs permit to read a PUBLIC object receives the complete unfiltered component data, including VALARM and properties that CONFIDENTIAL/RESTRICTED would hide; normal write and delete privileges still apply unchanged |
 | 19j.2 | N | Private events §4.1/§4.2.6/§5: duplicate or misplaced access property and unrecognized value | Unrecognized values fail with a DAV error containing `CS:valid-access-restriction`; duplicate or misplaced properties fail the applicable iCalendar/CalDAV validation precondition; record the actual non-2xx status and preserve the prior object and access state |
 | 19j.3 | N | Private events §4.2.2.1/§4.2.6: non-owner stores a non-PUBLIC value | Require a DAV error with `CS:valid-access-restriction-change` and record the actual non-2xx status; the draft does not mandate 403; PUBLIC remains subject only to normal ACLs and no restriction is applied |
 | 19j.4 | N | Private events §4.2.2.3/§4.2.3/§4.2.4: PRIVATE access by a non-owner | GET, PROPFIND, REPORT, PUT, and other operations are denied by ACL and leak no calendar data; the owner retains full access |

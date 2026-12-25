@@ -23,8 +23,9 @@ type strictResourceSharingEnforcementCounters struct {
 }
 
 type strictResourceSharingEnforcementNotification struct {
-	body     string
-	property string
+	body        string
+	property    string
+	contentType string
 }
 
 type strictResourceSharingEnforcementSnapshot struct {
@@ -77,6 +78,11 @@ type strictResourceSharingEnforcementFake struct {
 	invalidSeen           map[string]bool
 	invalidContentTypes   map[string]string
 	invalidPresent        map[string]bool
+	inviteStage           int
+	inviteReads           map[string]int
+	inviteStatuses        map[string]string
+	inviteAccess          map[string]string
+	inviteNotifications   map[string][]string
 	counters              strictResourceSharingEnforcementCounters
 }
 
@@ -109,6 +115,7 @@ func newStrictResourceSharingEnforcementFake(fault string) *strictResourceSharin
 		notificationsByUser: map[string]map[string]strictResourceSharingEnforcementNotification{}, granted: map[string]bool{},
 		originalACLs: map[string]string{}, originalNotifications: map[string]string{},
 		invalidSeen: map[string]bool{}, invalidContentTypes: map[string]string{}, invalidPresent: map[string]bool{},
+		inviteReads: map[string]int{}, inviteStatuses: map[string]string{}, inviteAccess: map[string]string{}, inviteNotifications: map[string][]string{},
 	}
 	for path, owner := range fake.calendars {
 		fake.acls[path] = strictResourceSharingEnforcementACL(owner)
@@ -180,7 +187,8 @@ func (f *strictResourceSharingEnforcementFake) servePrincipal(w http.ResponseWri
 		strictResourceSharingEnforcementPropstat(w, http.StatusOK, property)
 	}
 	if strings.Contains(text, "notification-URL") {
-		if f.notifications {
+		advertised := f.notifications && !(user == "alice" && f.fault == "invite-owner-notifications-missing")
+		if advertised {
 			property := `<CS:notification-URL xmlns:CS="` + csNS + `" xmlns:D="DAV:"><D:href>` + strictResourceSharingEnforcementNotifications(user) + `</D:href></CS:notification-URL>`
 			strictResourceSharingEnforcementPropstat(w, http.StatusOK, property)
 		} else {
@@ -191,7 +199,7 @@ func (f *strictResourceSharingEnforcementFake) servePrincipal(w http.ResponseWri
 }
 
 func (f *strictResourceSharingEnforcementFake) supportedProperty(path string) string {
-	if f.fault == "supported-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path) || strictResourceSharingInstantPath(path) || strictResourceSharingInvalidPath(path)) {
+	if f.fault == "supported-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path) || strictResourceSharingInstantPath(path) || strictResourceSharingInvalidPath(path) || strictResourceSharingInvitePath(path)) {
 		return `<D:supported-privilege-set xmlns:D="DAV:"><D:supported-privilege><D:privilege><D:all/></D:privilege></D:supported-privilege></D:supported-privilege-set>`
 	}
 	markers := ""
@@ -206,7 +214,7 @@ func (f *strictResourceSharingEnforcementFake) currentProperty(user, path string
 	owner := f.calendars[path]
 	if owner == user {
 		privileges = `<D:privilege><D:all/></D:privilege><D:privilege><D:share/></D:privilege>`
-		if f.fault == "owner-share-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path) || strictResourceSharingInstantPath(path) || strictResourceSharingInvalidPath(path)) {
+		if f.fault == "owner-share-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path) || strictResourceSharingInstantPath(path) || strictResourceSharingInvalidPath(path) || strictResourceSharingInvitePath(path)) {
 			privileges = `<D:privilege><D:all/></D:privilege>`
 		}
 	} else if user == "bob" && f.granted[path] {
@@ -222,6 +230,9 @@ func (f *strictResourceSharingEnforcementFake) currentProperty(user, path string
 }
 
 func (f *strictResourceSharingEnforcementFake) inviteProperty(path string) (string, int) {
+	if strictResourceSharingInvitePath(path) {
+		return f.inviteNotificationInviteProperty(path)
+	}
 	if strictResourceSharingInvalidPath(path) {
 		return f.invalidInviteProperty(path)
 	}
@@ -244,6 +255,9 @@ func (f *strictResourceSharingEnforcementFake) inviteProperty(path string) (stri
 }
 
 func (f *strictResourceSharingEnforcementFake) accessProperty(path string) (string, int) {
+	if strictResourceSharingInvitePath(path) {
+		return f.inviteNotificationAccessProperty(path)
+	}
 	if strictResourceSharingInvalidPath(path) {
 		return f.invalidAccessProperty(path)
 	}
@@ -614,7 +628,15 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		if strings.HasPrefix(path, "/notifications/") && strings.HasSuffix(path, ".xml") {
 			collection := path[:strings.LastIndex(path, "/")]
 			if notification, ok := f.notification(collection, path); ok {
-				w.Header().Set("Content-Type", "application/davnotification+xml")
+				contentType := notification.contentType
+				if contentType == "" {
+					contentType = "application/davnotification+xml"
+				}
+				if contentType == "-" {
+					w.Header()["Content-Type"] = nil
+				} else {
+					w.Header().Set("Content-Type", contentType)
+				}
 				w.WriteHeader(http.StatusOK)
 				_, _ = w.Write([]byte(notification.body))
 				return
@@ -632,6 +654,7 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 				content = bytes.Replace(content, []byte("Resource sharing mutation"), []byte("Changed baseline"), 1)
 				content = bytes.Replace(content, []byte("Resource sharing instant"), []byte("Changed baseline"), 1)
 				content = bytes.Replace(content, []byte("Resource sharing invalid "), []byte("Changed baseline "), 1)
+				content = bytes.Replace(content, []byte("Resource sharing invite notifications"), []byte("Changed baseline"), 1)
 			}
 			if f.fault == "control-mismatch" && strings.HasSuffix(path, "/write-control.ics") {
 				content = bytes.Replace(content, []byte("Resource sharing write control"), []byte("Changed control"), 1)
@@ -665,7 +688,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusOK)
 	case "POST":
 		f.counters.posts++
-		if strictResourceSharingInvalidPath(path) {
+		if strictResourceSharingInvitePath(path) {
+			f.serveInviteNotificationPost(w, path, body)
+		} else if strictResourceSharingInvalidPath(path) {
 			f.serveInvalidPost(w, r, path, body)
 		} else if strictResourceSharingInstantPath(path) {
 			f.serveInstantPost(w, path, body)
@@ -676,6 +701,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		}
 	case "DELETE":
 		f.counters.deletes++
+		if f.serveInviteNotificationDelete(w, path) {
+			return
+		}
 		if f.fault == "cleanup-refused" && strings.Contains(path, "caldavtest-") && f.calendars[path] != "" {
 			w.WriteHeader(http.StatusForbidden)
 			return
@@ -707,6 +735,10 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 			delete(f.mutationAccess, path)
 			delete(f.mutationOrder, path)
 			delete(f.invalidSeen, path)
+			delete(f.inviteReads, path)
+			delete(f.inviteStatuses, path)
+			delete(f.inviteAccess, path)
+			delete(f.inviteNotifications, path)
 			prefix := path + "/"
 			for candidate := range f.objects {
 				if strings.HasPrefix(candidate, prefix) {

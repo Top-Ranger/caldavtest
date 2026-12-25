@@ -246,7 +246,7 @@ violation per fixture.
 | Apple sharing and notifications | Section 18a | Partial; sharing, notification, malformed-request, and owner-unsharing matrices are implemented, while remaining per-user state and shared-data rules stay in 19h |
 | Apple proxy and principal property search | Sections 7, 13a | Partial; indirect groups and base RFC 3744 REPORT behavior are missing; the Apple-specific PPS document is not pinned — 19i |
 | Apple private events and private comments | Sections 19j and 19k.1–19k.6 | Private events and the complete private-comments roadmap are implemented, including discovery, attendee REPLYs, organizer comment creation/update, clearing, attendee removal, CANCEL sanitization, No/No processing, client-forgery/duplicate rejection, server-output validation, and recurring/multi-component/two-attendee mapping |
-| WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Sections 18b and 19l.1–19l.4 | Partial; single-sharee media type/204 behavior, token/share-privilege/initial-state discovery, DAV:share enforcement, multiple-sharee mutations, feature-gated instant access, and missing/wrong-media plus malformed-sharee handling are implemented, while notification/accept flows and remaining property semantics stay in 19l.5–19l.10a |
+| WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Sections 18b and 19l.1–19l.5 | Partial; single-sharee media type/204 behavior, token/share-privilege/initial-state discovery, DAV:share enforcement, multiple-sharee mutations, feature-gated instant access, missing/wrong-media plus malformed-sharee handling, and invitation/addition/update/revocation notification documents are implemented, while accept/reply flows and remaining property semantics stay in 19l.6–19l.10a |
 | WebDAV-Push (`draft-bitfire-webdav-push`) | None | Remains excluded: it is an active, non-Apple draft and no exact revision is pinned. Pin a revision before adding tests; do not treat the unversioned README link as a stable compliance target |
 
 ### 19b. HTTP and core WebDAV compliance
@@ -544,12 +544,39 @@ The valid portion of a mixed request may be applied or left unchanged, so no
 atomic rollback is asserted. Owner data, applicable ACLs, preexisting home
 members, and unrelated notifications are preserved. Each profile explicitly
 cleans its calendar, objects, mounts, and fixture notifications before the next
-profile. Notification documents, accept/reply, and the broader access-method
-matrix remain separate. Remaining work starts in 19l.5.
+profile. Notification documents are implemented in 19l.5; accept/reply and the
+broader access-method matrix remain separate. Remaining work starts in 19l.6.
+
+Roadmap 19l.5 performs an invitation-mode read addition, read-write
+modification, and no-access revocation, requiring an empty 204, exact owner
+invite status/access, revocation removal, and unchanged semantic calendar data.
+Instant invite-accepted initially reports SKIP. No accept/reply is sent:
+accepted-update coverage runs only when accepted status is independently
+observed before modification; otherwise the reduced coverage is recorded. The
+sharee notification collection is discovered only through the non-normative
+CS:notification-URL hint, and an undiscoverable collection reports SKIP rather
+than inventing a DAV property. Every mutation requires one added or changed
+fixture invite notification after a bounded observation window. New, replaced,
+and in-place updated resources are accepted because coalescing is SHOULD, while
+unrelated notification changes fail. Documents are checked against the prose
+for sharer principal, retained invite-accepted/invite-noresponse status,
+read/read-write/no-access access, and a stable resource identifier. Either
+share-resource-uri or sharer-resource-uri is accepted, as are consistent both,
+original-resource URLs, and opaque absolute URNs/unique URIs; both are not
+required. A new noresponse invitation requires reply-url, a later noresponse
+update may retain it, and accepted or no-access notifications must omit it.
+Optional prop/comment and the non-normative DTD are not promoted to universal
+requirements; missing resourcetype is a SHOULD note, and the actual GET
+Content-Type is recorded instead of requiring the example media type. Tracked
+notifications are deleted even when optional comments omit the fixture marker;
+generated mounts, objects, and calendars are cleaned before original home,
+ACL, invite, object, and notification baselines are verified. Sixty-two
+loopback configurations comprise eighteen PASS, thirteen SKIP, twenty-seven
+targeted FAIL, and four cleanup ERROR profiles, plus document and registration
+references. Accept/reply remains in 19l.6.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19l.5 | P | Resource sharing §4.5.1/§4.6.1: invitation and update notifications | In invitation mode, each mutation generates the specified invite notification; validate emitted documents against the prose: updates retain current status, revocation removes the sharee from DAV:invite, and reply-url is absent for no-access/non-noresponse states; `application/davnotification+xml` appears in examples but is not clearly registered/required, so record the actual media type; record the `share-resource-uri` versus stale `sharer-resource-uri` contradiction without requiring both, and treat coalescing as **SHOULD** |
 | 19l.6 | P | Resource sharing §4.6.2/§4.7.1: accept reply and owner state | Accept with create-in returns 201 **SHOULD** and a mandatory full Location URL identifying the mount; owner invite status changes to accepted. share-resource-uri presence is **SHOULD**; when emitted, its value MUST stably identify the original resource; share-reply notification and initial-invite removal are **SHOULD**, while slug and comment are optional |
 | 19l.6a | N | Resource sharing §4.7.1: missing/invalid create-in and wrong reply media type | Accept requires create-in and usual resource-creation preconditions at that collection; wrong media type is rejected **SHOULD**; record the actual status and create no mount or owner-status change for the invalid reply |
 | 19l.7 | P | Resource sharing §4.7.1/§4.7.2: decline and silent invitation deletion | Decline returns 200/204 **SHOULD**, creates no mount, and changes owner status to declined; DELETE of an invite notification MUST remove it and MUST NOT notify the owner or change its noresponse status—the draft’s “noreply” wording is a typo to record, not a new status |
@@ -557,7 +584,7 @@ matrix remain separate. Remaining work starts in 19l.5.
 | 19l.8a | P | Resource sharing §4.8.2: sharing role depends on the instance, not the logged-in principal | An owner accessing a sharee instance sees read or read-write, never shared-owner; a sharee accessing the owner instance sees shared-owner, with enforcement following that instance role |
 | 19l.9 | P | Resource sharing §4.4: COPY/MOVE behavior for sharing properties | MOVE preserves share-access and invite, COPY does not, and share-resource-uri is preserved by both; its presence is **SHOULD**, but when present its value MUST uniquely identify the original shared resource and remain stable during the share lifetime |
 | 19l.9a | N | Resource sharing §4.4 and RFC 4918 §9.2: protected sharing-property PROPPATCH | share-access, invite, and share-resource-uri return 207 with failing propstat(s) or a high-level 4xx before body processing, normally 403 with `cannot-modify-protected-property` at the RFC 4918 SHOULD level; allprop omission is **SHOULD** and all values remain unchanged |
-| 19l.10 | P | Resource sharing §4.5.1/§4.6.1/§4.7.4: revocation notification and sharee mount-deletion matrix | no-access invite removal and post-revocation denial are implemented in 18.14. Still verify revocation notification has no reply-url, and sharee DELETE removes only the mount, preserves owner data, and updates owner invite state with the literal status recorded |
+| 19l.10 | P | Resource sharing §4.5.1/§4.6.1/§4.7.4: revocation notification and sharee mount-deletion matrix | no-access invite removal and post-revocation denial are implemented in 18.14; retained-status revocation notification without reply-url is implemented in 19l.5. Still verify that sharee DELETE removes only the mount, preserves owner data, and updates owner invite state with the literal status recorded |
 | 19l.10a | N | Resource sharing §4.3/§4.5.1/§4.7.4: access after revocation or mount removal | Without a separate direct ACL grant, a revoked or removed sharee cannot read or write the owner's resource through the former mount or another share-created alias, and no owner data or sharing state is changed by those denied requests; use the applicable ACL response and record the actual status |
 
 ---

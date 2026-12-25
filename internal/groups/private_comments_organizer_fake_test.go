@@ -229,6 +229,10 @@ func (f *strictPrivateCommentsFake) serveOrganizerPut(w http.ResponseWriter, fak
 	comments := strictICalProperties(body, strictPrivateCommentProperty)
 	_, exists := fake.objects[path]
 	if user == "bob" {
+		if f.forgeryMode && (exists || len(strictICalProperties(body, strictPrivateAttendeeCommentProperty)) != 0) {
+			f.serveForgeryPut(w, fake, path, body, user, component)
+			return
+		}
 		if !strings.Contains(path, "strict-private-comments-organizer-") || !strings.HasSuffix(path, "/organizer.ics") {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
@@ -250,6 +254,10 @@ func (f *strictPrivateCommentsFake) serveOrganizerPut(w http.ResponseWriter, fak
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
+	if f.forgeryMode && len(comments) > 1 {
+		f.serveForgeryPut(w, fake, path, body, user, component)
+		return
+	}
 	if f.fault == "baseline-refused" && len(comments) == 0 {
 		w.WriteHeader(http.StatusForbidden)
 		return
@@ -264,7 +272,7 @@ func (f *strictPrivateCommentsFake) serveOrganizerPut(w http.ResponseWriter, fak
 	}
 	fake.objects[path] = append([]byte(nil), body...)
 	if len(comments) == 0 {
-		if f.initialReply {
+		if f.initialReply && component != "VJOURNAL" {
 			if f.noNoMode {
 				f.deliverNoNo(fake, body, component)
 			} else {
@@ -344,6 +352,9 @@ func (f *strictPrivateCommentsFake) serveOrganizerHTTP(fake *strictSchedulingFak
 		if f.fault == "vevent-not-advertised" {
 			delete(components, "VEVENT")
 			components["VTODO"] = true
+		}
+		if f.fault == "vjournal-only" {
+			components = map[string]bool{"VJOURNAL": true}
 		}
 		fake.calendars[path] = true
 		if fake.matrixComponents == nil {

@@ -188,7 +188,7 @@ func strictPrivateCommentsBody(component, uid, organizer, attendee, namespace st
 	}
 	if component == "VEVENT" {
 		lines = append(lines, "DTEND:20260202T100000Z")
-	} else {
+	} else if component == "VTODO" {
 		lines = append(lines, "DUE:20260202T100000Z", "PRIORITY:5")
 	}
 	lines = append(lines,
@@ -713,6 +713,12 @@ func registerPrivateComments(r *harness.Runner) {
 				Requires: []string{"calendar-access", "calendarserver-private-comments"}, RequiresFunc: strictPrivateCommentsRequired,
 				SkipDetail: "calendar access, calendar home, second user, primary calendar user address, or calendarserver-private-comments not advertised",
 				Run:        strictPrivateCommentNoNoRun,
+			},
+			{
+				ID: "19k.4-forged-duplicate-comments", Group: "private-comments", Kind: harness.Negative,
+				Requires: []string{"calendar-access", "calendarserver-private-comments"}, RequiresFunc: strictPrivateCommentsRequired,
+				SkipDetail: "calendar access, calendar home, second user, primary calendar user address, or calendarserver-private-comments not advertised",
+				Run:        strictPrivateCommentForgeryRun,
 			},
 		},
 	})

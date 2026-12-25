@@ -35,6 +35,7 @@ type strictPrivateCommentsFake struct {
 	organizerMode       bool
 	clearingMode        bool
 	noNoMode            bool
+	forgeryMode         bool
 	attendeeInbox       bool
 	organizerHome       bool
 	organizerPaths      map[string]string
@@ -63,7 +64,7 @@ func strictPrivateCommentsEnableFake(fake *strictSchedulingFake, fault string) *
 
 func strictPrivateCommentsFakeComponent(body []byte) string {
 	for _, component := range strictSchedulingMatrixComponents(body) {
-		if component == "VEVENT" || component == "VTODO" {
+		if component == "VEVENT" || component == "VTODO" || component == "VJOURNAL" {
 			return component
 		}
 	}
@@ -389,6 +390,9 @@ func (f *strictPrivateCommentsFake) serveHTTP(fake *strictSchedulingFake, w http
 		if f.fault == "vevent-not-advertised" {
 			delete(components, "VEVENT")
 			components["VTODO"] = true
+		}
+		if f.fault == "vjournal-only" {
+			components = map[string]bool{"VJOURNAL": true}
 		}
 		fake.calendars[path] = true
 		if fake.matrixComponents == nil {

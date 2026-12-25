@@ -74,6 +74,9 @@ type strictResourceSharingEnforcementFake struct {
 	instantMount          string
 	instantOwnerCalendar  string
 	instantWriteSeen      bool
+	invalidSeen           map[string]bool
+	invalidContentTypes   map[string]string
+	invalidPresent        map[string]bool
 	counters              strictResourceSharingEnforcementCounters
 }
 
@@ -105,6 +108,7 @@ func newStrictResourceSharingEnforcementFake(fault string) *strictResourceSharin
 		acls: map[string]*strictXMLNode{}, invites: map[string]string{}, shareAccess: map[string]string{}, shareResourceURI: map[string]string{},
 		notificationsByUser: map[string]map[string]strictResourceSharingEnforcementNotification{}, granted: map[string]bool{},
 		originalACLs: map[string]string{}, originalNotifications: map[string]string{},
+		invalidSeen: map[string]bool{}, invalidContentTypes: map[string]string{}, invalidPresent: map[string]bool{},
 	}
 	for path, owner := range fake.calendars {
 		fake.acls[path] = strictResourceSharingEnforcementACL(owner)
@@ -187,7 +191,7 @@ func (f *strictResourceSharingEnforcementFake) servePrincipal(w http.ResponseWri
 }
 
 func (f *strictResourceSharingEnforcementFake) supportedProperty(path string) string {
-	if f.fault == "supported-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path) || strictResourceSharingInstantPath(path)) {
+	if f.fault == "supported-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path) || strictResourceSharingInstantPath(path) || strictResourceSharingInvalidPath(path)) {
 		return `<D:supported-privilege-set xmlns:D="DAV:"><D:supported-privilege><D:privilege><D:all/></D:privilege></D:supported-privilege></D:supported-privilege-set>`
 	}
 	markers := ""
@@ -202,7 +206,7 @@ func (f *strictResourceSharingEnforcementFake) currentProperty(user, path string
 	owner := f.calendars[path]
 	if owner == user {
 		privileges = `<D:privilege><D:all/></D:privilege><D:privilege><D:share/></D:privilege>`
-		if f.fault == "owner-share-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path) || strictResourceSharingInstantPath(path)) {
+		if f.fault == "owner-share-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path) || strictResourceSharingInstantPath(path) || strictResourceSharingInvalidPath(path)) {
 			privileges = `<D:privilege><D:all/></D:privilege>`
 		}
 	} else if user == "bob" && f.granted[path] {
@@ -218,6 +222,9 @@ func (f *strictResourceSharingEnforcementFake) currentProperty(user, path string
 }
 
 func (f *strictResourceSharingEnforcementFake) inviteProperty(path string) (string, int) {
+	if strictResourceSharingInvalidPath(path) {
+		return f.invalidInviteProperty(path)
+	}
 	if strictResourceSharingInstantPath(path) {
 		return f.instantInviteProperty(path)
 	}
@@ -237,6 +244,9 @@ func (f *strictResourceSharingEnforcementFake) inviteProperty(path string) (stri
 }
 
 func (f *strictResourceSharingEnforcementFake) accessProperty(path string) (string, int) {
+	if strictResourceSharingInvalidPath(path) {
+		return f.invalidAccessProperty(path)
+	}
 	if strictResourceSharingInstantPath(path) {
 		return f.instantAccessProperty(path)
 	}
@@ -595,6 +605,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusCreated)
 	case "GET":
 		f.counters.gets++
+		if f.serveInvalidGet(w, path, user) {
+			return
+		}
 		if f.serveInstantGet(w, path, user) {
 			return
 		}
@@ -618,6 +631,7 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 				content = bytes.Replace(content, []byte("Resource sharing enforcement"), []byte("Changed baseline"), 1)
 				content = bytes.Replace(content, []byte("Resource sharing mutation"), []byte("Changed baseline"), 1)
 				content = bytes.Replace(content, []byte("Resource sharing instant"), []byte("Changed baseline"), 1)
+				content = bytes.Replace(content, []byte("Resource sharing invalid "), []byte("Changed baseline "), 1)
 			}
 			if f.fault == "control-mismatch" && strings.HasSuffix(path, "/write-control.ics") {
 				content = bytes.Replace(content, []byte("Resource sharing write control"), []byte("Changed control"), 1)
@@ -651,7 +665,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusOK)
 	case "POST":
 		f.counters.posts++
-		if strictResourceSharingInstantPath(path) {
+		if strictResourceSharingInvalidPath(path) {
+			f.serveInvalidPost(w, r, path, body)
+		} else if strictResourceSharingInstantPath(path) {
 			f.serveInstantPost(w, path, body)
 		} else if strictResourceSharingMutationPath(path) {
 			f.serveMutationPost(w, path, body)
@@ -690,6 +706,7 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 			delete(f.mutationStatuses, path)
 			delete(f.mutationAccess, path)
 			delete(f.mutationOrder, path)
+			delete(f.invalidSeen, path)
 			prefix := path + "/"
 			for candidate := range f.objects {
 				if strings.HasPrefix(candidate, prefix) {

@@ -35,7 +35,8 @@ type Request struct {
 	// NoThrottleRetry returns 429 responses to the caller instead of
 	// waiting for Retry-After and retrying; used by probes that test
 	// rate limiting itself.
-	NoThrottleRetry bool
+	NoThrottleRetry     bool
+	SuppressContentType bool
 }
 
 type Response struct {
@@ -356,7 +357,7 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 			httpReq.Header.Add(strings.TrimSpace(kv[0]), strings.TrimSpace(kv[1]))
 		}
 	}
-	if req.Body != nil && httpReq.Header.Get("Content-Type") == "" {
+	if req.Body != nil && !req.SuppressContentType && httpReq.Header.Get("Content-Type") == "" {
 		httpReq.Header.Set("Content-Type", "application/xml; charset=utf-8")
 	}
 	if req.NoAuth {

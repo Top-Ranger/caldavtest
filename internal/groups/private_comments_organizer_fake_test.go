@@ -68,6 +68,10 @@ func (f *strictPrivateCommentsFake) serveOrganizerPropfind(w http.ResponseWriter
 		f.serveInbox(w, fake, path)
 		return
 	}
+	if f.clearingMode && path == "/inbox" && r.Header.Get("Depth") == "1" {
+		f.serveClearingAttendeeInbox(w, fake, path)
+		return
+	}
 	if (path == "/calendars" || path == "/calendars-bob") && r.Header.Get("Depth") == "1" {
 		f.serveOrganizerCollection(w, fake, path)
 		return
@@ -80,11 +84,11 @@ func (f *strictPrivateCommentsFake) serveOrganizerPropfind(w http.ResponseWriter
 		f.serveComponents(w, fake, path)
 		return
 	}
-	if path == "/calendars" || path == "/calendars-bob" || path == "/inbox-bob" || fake.calendars[path] || fake.objects[path] != nil {
+	if path == "/calendars" || path == "/calendars-bob" || path == "/inbox-bob" || f.clearingMode && path == "/inbox" || fake.calendars[path] || fake.objects[path] != nil {
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 		w.WriteHeader(http.StatusMultiStatus)
 		_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`)
-		collection := fake.calendars[path] || path == "/calendars" || path == "/calendars-bob" || path == "/inbox-bob"
+		collection := fake.calendars[path] || path == "/calendars" || path == "/calendars-bob" || path == "/inbox-bob" || f.clearingMode && path == "/inbox"
 		strictSchedulingWriteResource(w, path, collection, fake.calendars[path])
 		_, _ = fmt.Fprint(w, `</D:multistatus>`)
 		return
@@ -102,7 +106,7 @@ func (f *strictPrivateCommentsFake) serveOrganizerGet(w http.ResponseWriter, fak
 	component := strictPrivateCommentsFakeComponent(body)
 	operation := f.organizerOperations[component]
 	if user == "bob" && strings.Contains(path, "strict-private-comments-organizer-") && operation > 0 {
-		if f.fault == "organizer-object-missing" {
+		if f.fault == "organizer-object-missing" || f.clearingMode && operation >= 3 && f.fault == "removal-object-missing" {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -183,7 +187,7 @@ func (f *strictPrivateCommentsFake) processOrganizerComment(fake *strictScheduli
 	if f.fault == "organizer-comment-duplicate-ref" {
 		parameters = append(parameters, refLine)
 	}
-	copyAll := f.fault == "copy-optional" || f.fault == "reordered-folded"
+	copyAll := f.clearingMode && f.fault != "no-optional-copy" || f.fault == "copy-optional" || f.fault == "reordered-folded"
 	for _, parameter := range source.parameters {
 		include := copyAll || f.fault == "copy-language" && parameter.name == "LANGUAGE" || f.fault == "organizer-comment-wrong-optional" && parameter.name == "LANGUAGE" || f.fault == "organizer-comment-duplicate-optional" && parameter.name == "LANGUAGE"
 		if !include {
@@ -229,6 +233,10 @@ func (f *strictPrivateCommentsFake) serveOrganizerPut(w http.ResponseWriter, fak
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
+		if f.clearingMode && exists {
+			f.serveClearingRemoval(w, fake, path, body, component)
+			return
+		}
 		if f.fault == "organizer-baseline-refused" {
 			w.WriteHeader(http.StatusForbidden)
 			return
@@ -244,6 +252,10 @@ func (f *strictPrivateCommentsFake) serveOrganizerPut(w http.ResponseWriter, fak
 	}
 	if f.fault == "baseline-refused" && len(comments) == 0 {
 		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	if f.clearingMode && exists && len(comments) == 0 {
+		f.serveClearingAttendeeClear(w, fake, path, body, component)
 		return
 	}
 	fake.objects[path] = append([]byte(nil), body...)

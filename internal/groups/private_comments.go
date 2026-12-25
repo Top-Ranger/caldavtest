@@ -87,6 +87,10 @@ func strictPrivateCommentsOptions(ctx context.Context, t *harness.T, path, label
 }
 
 func strictPrivateCommentsSnapshot(ctx context.Context, cl *client.Client, collection string) (map[string][]byte, error) {
+	return strictPrivateCommentsSnapshotLabel(ctx, cl, collection, "organizer Inbox")
+}
+
+func strictPrivateCommentsSnapshotLabel(ctx context.Context, cl *client.Client, collection, label string) (map[string][]byte, error) {
 	state := map[string][]byte{}
 	resolved, err := strictSharingResolvePath(cl, "/", collection)
 	if err != nil {
@@ -98,23 +102,23 @@ func strictPrivateCommentsSnapshot(ctx context.Context, cl *client.Client, colle
 	}
 	switch response.Status {
 	case http.StatusForbidden, http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusConflict, http.StatusNotImplemented:
-		return nil, &strictPrivateEventsPublicUnavailable{label: "organizer Inbox " + resolved, status: response.Status}
+		return nil, &strictPrivateEventsPublicUnavailable{label: label + " " + resolved, status: response.Status}
 	}
 	if response.Status != http.StatusMultiStatus {
-		return nil, fmt.Errorf("organizer Inbox PROPFIND %s returned HTTP %d", resolved, response.Status)
+		return nil, fmt.Errorf("%s PROPFIND %s returned HTTP %d", label, resolved, response.Status)
 	}
 	root, err := strictParseXML(response.Body)
 	if err != nil {
-		return nil, fmt.Errorf("organizer Inbox PROPFIND %s returned malformed XML: %w", resolved, err)
+		return nil, fmt.Errorf("%s PROPFIND %s returned malformed XML: %w", label, resolved, err)
 	}
 	if root == nil || root.Name.Space != davNamespace || root.Name.Local != "multistatus" {
-		return nil, fmt.Errorf("organizer Inbox PROPFIND %s root is not DAV:multistatus", resolved)
+		return nil, fmt.Errorf("%s PROPFIND %s root is not DAV:multistatus", label, resolved)
 	}
 	members := map[string]bool{}
 	for _, responseNode := range strictXMLChildren(root, davNamespace, "response") {
 		href := strings.TrimSpace(strictXMLText(strictXMLFirst(responseNode, davNamespace, "href")))
 		if href == "" {
-			return nil, fmt.Errorf("organizer Inbox %s returned an empty href", resolved)
+			return nil, fmt.Errorf("%s %s returned an empty href", label, resolved)
 		}
 		candidate, err := strictSharingResolvePath(cl, resolved, href)
 		if err != nil {
@@ -127,7 +131,7 @@ func strictPrivateCommentsSnapshot(ctx context.Context, cl *client.Client, colle
 			continue
 		}
 		if members[candidate] {
-			return nil, fmt.Errorf("organizer Inbox %s returned duplicate href %s", resolved, candidate)
+			return nil, fmt.Errorf("%s %s returned duplicate href %s", label, resolved, candidate)
 		}
 		members[candidate] = true
 	}
@@ -142,10 +146,10 @@ func strictPrivateCommentsSnapshot(ctx context.Context, cl *client.Client, colle
 			return nil, err
 		}
 		if message.Status == http.StatusForbidden || message.Status == http.StatusNotFound {
-			return nil, &strictPrivateEventsPublicUnavailable{label: "organizer message " + href, status: message.Status}
+			return nil, &strictPrivateEventsPublicUnavailable{label: label + " message " + href, status: message.Status}
 		}
 		if message.Status != http.StatusOK {
-			return nil, fmt.Errorf("organizer message GET %s returned HTTP %d", href, message.Status)
+			return nil, fmt.Errorf("%s message GET %s returned HTTP %d", label, href, message.Status)
 		}
 		state[href] = append([]byte(nil), message.Body...)
 	}
@@ -236,7 +240,11 @@ func strictPrivateCommentsVerifyComment(t *harness.T, label string, body []byte,
 	return valid
 }
 
-func strictPrivateCommentsVerifyAddressProperties(t *harness.T, label string, body []byte, object *strictPrivateCommentsObject, organizer, attendee string) bool {
+func strictPrivateCommentsVerifyAddressProperties(t *harness.T, label string, body []byte, object *strictPrivateCommentsObject, organizer, attendee string, expectedPartstat ...string) bool {
+	partstat := "NEEDS-ACTION"
+	if len(expectedPartstat) != 0 {
+		partstat = expectedPartstat[0]
+	}
 	valid := true
 	if values := strictPrivateCommentsComponentProperties(body, object.component, "UID"); len(values) != 1 || values[0].Value != object.uid {
 		t.Errorf("%s UID values = %+v, want %s", label, values, object.uid)
@@ -254,8 +262,8 @@ func strictPrivateCommentsVerifyAddressProperties(t *harness.T, label string, bo
 				continue
 			}
 			matches++
-			if !strings.EqualFold(candidate.Parameters["PARTSTAT"], "NEEDS-ACTION") {
-				t.Errorf("%s ATTENDEE PARTSTAT = %q, want NEEDS-ACTION", label, candidate.Parameters["PARTSTAT"])
+			if partstat != "" && !strings.EqualFold(candidate.Parameters["PARTSTAT"], partstat) {
+				t.Errorf("%s ATTENDEE PARTSTAT = %q, want %s", label, candidate.Parameters["PARTSTAT"], partstat)
 				valid = false
 			}
 		}
@@ -266,8 +274,8 @@ func strictPrivateCommentsVerifyAddressProperties(t *harness.T, label string, bo
 	} else if len(attendees) != 1 || !strings.EqualFold(attendees[0].Value, attendee) {
 		t.Errorf("%s ATTENDEE values = %+v, want only %s", label, attendees, attendee)
 		valid = false
-	} else if !strings.EqualFold(attendees[0].Parameters["PARTSTAT"], "NEEDS-ACTION") {
-		t.Errorf("%s ATTENDEE PARTSTAT = %q, want NEEDS-ACTION", label, attendees[0].Parameters["PARTSTAT"])
+	} else if partstat != "" && !strings.EqualFold(attendees[0].Parameters["PARTSTAT"], partstat) {
+		t.Errorf("%s ATTENDEE PARTSTAT = %q, want %s", label, attendees[0].Parameters["PARTSTAT"], partstat)
 		valid = false
 	}
 	if values := strictPrivateCommentsComponentProperties(body, object.component, "DTSTAMP"); len(values) != 1 {
@@ -280,7 +288,7 @@ func strictPrivateCommentsVerifyAddressProperties(t *harness.T, label string, bo
 	return valid
 }
 
-func strictPrivateCommentsVerifyStored(t *harness.T, label string, body, expected []byte, object *strictPrivateCommentsObject, organizer, attendee string, comment *strictPrivateCommentValue) bool {
+func strictPrivateCommentsVerifyStored(t *harness.T, label string, body, expected []byte, object *strictPrivateCommentsObject, organizer, attendee string, comment *strictPrivateCommentValue, expectedPartstat ...string) bool {
 	valid := strictSchedulingMatrixComponentShape(t, label, body, object.component, false)
 	if versions := strictSchedulingMatrixTopLevelProperties(body, "VERSION"); len(versions) != 1 || versions[0].Value != "2.0" {
 		t.Errorf("%s VERSION values = %+v, want one 2.0", label, versions)
@@ -290,7 +298,7 @@ func strictPrivateCommentsVerifyStored(t *harness.T, label string, body, expecte
 		t.Errorf("%s PRODID values = %+v, want one nonempty value", label, prodid)
 		valid = false
 	}
-	valid = strictPrivateCommentsVerifyAddressProperties(t, label, body, object, organizer, attendee) && valid
+	valid = strictPrivateCommentsVerifyAddressProperties(t, label, body, object, organizer, attendee, expectedPartstat...) && valid
 	valid = strictPrivateCommentsVerifyComment(t, label, body, object.component, comment) && valid
 	want, err := strictPrivateEventsCanonical(expected)
 	if err != nil {
@@ -309,7 +317,7 @@ func strictPrivateCommentsVerifyStored(t *harness.T, label string, body, expecte
 	return valid
 }
 
-func strictPrivateCommentsVerifyReply(t *harness.T, label string, body []byte, object *strictPrivateCommentsObject, organizer, attendee string, comment *strictPrivateCommentValue) bool {
+func strictPrivateCommentsVerifyReply(t *harness.T, label string, body []byte, object *strictPrivateCommentsObject, organizer, attendee string, comment *strictPrivateCommentValue, expectedPartstat ...string) bool {
 	valid := strictSchedulingMatrixComponentShape(t, label, body, object.component, true)
 	methods := strictSchedulingMatrixTopLevelProperties(body, "METHOD")
 	if len(methods) != 1 || !strings.EqualFold(methods[0].Value, "REPLY") {
@@ -324,7 +332,7 @@ func strictPrivateCommentsVerifyReply(t *harness.T, label string, body []byte, o
 		t.Errorf("%s PRODID values = %+v, want one nonempty value", label, prodid)
 		valid = false
 	}
-	valid = strictPrivateCommentsVerifyAddressProperties(t, label, body, object, organizer, attendee) && valid
+	valid = strictPrivateCommentsVerifyAddressProperties(t, label, body, object, organizer, attendee, expectedPartstat...) && valid
 	valid = strictPrivateCommentsVerifyComment(t, label, body, object.component, comment) && valid
 	if object.component == "VTODO" {
 		statuses := strictPrivateCommentsComponentProperties(body, "VTODO", "REQUEST-STATUS")
@@ -344,7 +352,7 @@ func strictPrivateCommentsVerifyReply(t *harness.T, label string, body []byte, o
 	return valid
 }
 
-func strictPrivateCommentsReadStored(ctx context.Context, t *harness.T, object *strictPrivateCommentsObject, expected []byte, organizer, attendee string, comment *strictPrivateCommentValue, label string) ([]byte, error) {
+func strictPrivateCommentsReadStored(ctx context.Context, t *harness.T, object *strictPrivateCommentsObject, expected []byte, organizer, attendee string, comment *strictPrivateCommentValue, label string, expectedPartstat ...string) ([]byte, error) {
 	response, err := t.Fixtures.GET(ctx, object.path)
 	if err != nil {
 		return nil, err
@@ -354,7 +362,7 @@ func strictPrivateCommentsReadStored(ctx context.Context, t *harness.T, object *
 		t.Errorf("%s stored GET returned HTTP %d", label, response.Status)
 		return nil, fmt.Errorf("%s stored GET status differs", label)
 	}
-	if !strictPrivateCommentsVerifyStored(t, label, response.Body, expected, object, organizer, attendee, comment) {
+	if !strictPrivateCommentsVerifyStored(t, label, response.Body, expected, object, organizer, attendee, comment, expectedPartstat...) {
 		return nil, fmt.Errorf("%s stored validation failed", label)
 	}
 	return response.Body, nil
@@ -693,6 +701,12 @@ func registerPrivateComments(r *harness.Runner) {
 				Requires: []string{"calendar-access", "calendarserver-private-comments"}, RequiresFunc: strictPrivateCommentsRequired,
 				SkipDetail: "calendar access, calendar home, second user, primary calendar user address, or calendarserver-private-comments not advertised",
 				Run:        strictPrivateCommentOrganizerRun,
+			},
+			{
+				ID: "19k.3-comment-clearing-attendee-removal", Group: "private-comments", Kind: harness.Positive,
+				Requires: []string{"calendar-access", "calendarserver-private-comments"}, RequiresFunc: strictPrivateCommentsRequired,
+				SkipDetail: "calendar access, calendar home, second user, primary calendar user address, or calendarserver-private-comments not advertised",
+				Run:        strictPrivateCommentClearingRun,
 			},
 		},
 	})

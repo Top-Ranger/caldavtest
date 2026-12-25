@@ -33,6 +33,7 @@ type strictPrivateCommentOrganizerProperty struct {
 }
 
 type strictPrivateCommentOrganizerFixture struct {
+	batch                 string
 	comments              *strictPrivateCommentsFixture
 	attendeeHome          string
 	organizerHome         string
@@ -41,6 +42,13 @@ type strictPrivateCommentOrganizerFixture struct {
 	organizerCalendars    []string
 	organizerObjects      []string
 	cleaned               bool
+}
+
+func strictPrivateCommentOrganizerBatch(fixture *strictPrivateCommentOrganizerFixture) string {
+	if fixture.batch != "" {
+		return fixture.batch
+	}
+	return "19k.2"
 }
 
 func strictPrivateCommentOrganizerProperties(body []byte, component, name string) []strictPrivateCommentOrganizerProperty {
@@ -235,6 +243,7 @@ func strictPrivateCommentOrganizerHomeSnapshot(ctx context.Context, cl *client.C
 }
 
 func strictPrivateCommentOrganizerCreateCalendar(ctx context.Context, t *harness.T, fixture *strictPrivateCommentOrganizerFixture, cl *client.Client, home, component string, primary bool) (string, error) {
+	batch := strictPrivateCommentOrganizerBatch(fixture)
 	name := "strict-private-comments-organizer-" + strings.ToLower(component)
 	calendar := fixtures.JoinPath(home, t.Fixtures.Path(name))
 	if err := strictNotificationAbsent(ctx, cl, calendar); err != nil {
@@ -255,19 +264,23 @@ func strictPrivateCommentOrganizerCreateCalendar(ctx context.Context, t *harness
 	if err != nil {
 		return "", err
 	}
-	strictNoteStatus(t, "19k.2 "+component+" calendar MKCALENDAR", response)
+	strictNoteStatus(t, batch+" "+component+" calendar MKCALENDAR", response)
 	switch response.Status {
 	case http.StatusBadRequest, http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusConflict, http.StatusPreconditionFailed, http.StatusUnsupportedMediaType, http.StatusNotImplemented:
-		return "", fmt.Errorf("19k.2 %s calendar returned HTTP %d: %w", component, response.Status, fixtures.ErrUnsupported)
+		return "", fmt.Errorf("%s %s calendar returned HTTP %d: %w", batch, component, response.Status, fixtures.ErrUnsupported)
 	}
 	if response.Status != http.StatusCreated {
-		t.Errorf("19k.2 %s calendar MKCALENDAR returned HTTP %d, want 201", component, response.Status)
-		return "", fmt.Errorf("19k.2 %s calendar status differs", component)
+		t.Errorf("%s %s calendar MKCALENDAR returned HTTP %d, want 201", batch, component, response.Status)
+		return "", fmt.Errorf("%s %s calendar status differs", batch, component)
 	}
 	return calendar, nil
 }
 
 func strictPrivateCommentOrganizerComponents(ctx context.Context, t *harness.T, cl *client.Client, calendar string) (map[string]bool, bool, error) {
+	return strictPrivateCommentOrganizerComponentsBatch(ctx, t, cl, calendar, "19k.2")
+}
+
+func strictPrivateCommentOrganizerComponentsBatch(ctx context.Context, t *harness.T, cl *client.Client, calendar, batch string) (map[string]bool, bool, error) {
 	resolved, err := strictSharingResolvePath(cl, "/", calendar)
 	if err != nil {
 		return nil, false, err
@@ -276,23 +289,23 @@ func strictPrivateCommentOrganizerComponents(ctx context.Context, t *harness.T, 
 	if err != nil {
 		return nil, false, err
 	}
-	strictNoteStatus(t, "19k.2 "+resolved+" component discovery", response)
+	strictNoteStatus(t, batch+" "+resolved+" component discovery", response)
 	switch response.Status {
 	case http.StatusForbidden, http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented:
 		return nil, false, &strictPrivateEventsPublicUnavailable{label: "component discovery " + resolved, status: response.Status}
 	}
 	if response.Status != http.StatusMultiStatus {
-		t.Errorf("19k.2 component discovery %s returned HTTP %d", resolved, response.Status)
+		t.Errorf("%s component discovery %s returned HTTP %d", batch, resolved, response.Status)
 		return nil, false, fmt.Errorf("component discovery status differs")
 	}
 	root, err := strictParseXML(response.Body)
 	if err != nil {
-		t.Errorf("19k.2 component discovery %s returned malformed XML: %v", resolved, err)
+		t.Errorf("%s component discovery %s returned malformed XML: %v", batch, resolved, err)
 		return nil, false, err
 	}
 	responseNode := strictXMLResponse(root, resolved)
 	if responseNode == nil {
-		t.Errorf("19k.2 component discovery %s omitted the collection response", resolved)
+		t.Errorf("%s component discovery %s omitted the collection response", batch, resolved)
 		return nil, false, fmt.Errorf("component response missing")
 	}
 	property := strictXMLProperty(responseNode, caldavNamespace, "supported-calendar-component-set", 200)
@@ -300,7 +313,7 @@ func strictPrivateCommentOrganizerComponents(ctx context.Context, t *harness.T, 
 		if strictXMLProperty(responseNode, caldavNamespace, "supported-calendar-component-set", 404) != nil {
 			return map[string]bool{}, false, nil
 		}
-		t.Errorf("19k.2 component discovery %s omitted supported-calendar-component-set", resolved)
+		t.Errorf("%s component discovery %s omitted supported-calendar-component-set", batch, resolved)
 		return nil, false, fmt.Errorf("component property missing")
 	}
 	components := map[string]bool{}
@@ -311,7 +324,7 @@ func strictPrivateCommentOrganizerComponents(ctx context.Context, t *harness.T, 
 		}
 	}
 	if len(components) == 0 {
-		t.Errorf("19k.2 component discovery %s returned an empty component set", resolved)
+		t.Errorf("%s component discovery %s returned an empty component set", batch, resolved)
 		return nil, false, fmt.Errorf("component set empty")
 	}
 	return components, true, nil
@@ -335,6 +348,7 @@ func strictPrivateCommentOrganizerGet(ctx context.Context, t *harness.T, cl *cli
 }
 
 func strictPrivateCommentOrganizerBaseline(ctx context.Context, t *harness.T, fixture *strictPrivateCommentOrganizerFixture, calendar, component, uid, organizer, attendee string) (*strictPrivateCommentsObject, error) {
+	batch := strictPrivateCommentOrganizerBatch(fixture)
 	absolute := fixtures.JoinPath(calendar, "organizer.ics")
 	if err := strictNotificationAbsent(ctx, t.Client2, absolute); err != nil {
 		return nil, err
@@ -347,20 +361,20 @@ func strictPrivateCommentOrganizerBaseline(ctx context.Context, t *harness.T, fi
 	if err != nil {
 		return nil, err
 	}
-	strictNoteStatus(t, "19k.2 "+component+" organizer baseline PUT", response)
+	strictNoteStatus(t, batch+" "+component+" organizer baseline PUT", response)
 	switch response.Status {
 	case http.StatusBadRequest, http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusConflict, http.StatusPreconditionFailed, 413, http.StatusUnsupportedMediaType, http.StatusNotImplemented:
-		return nil, fmt.Errorf("19k.2 %s organizer baseline PUT returned HTTP %d: %w", component, response.Status, fixtures.ErrUnsupported)
+		return nil, fmt.Errorf("%s %s organizer baseline PUT returned HTTP %d: %w", batch, component, response.Status, fixtures.ErrUnsupported)
 	}
 	if response.Status != http.StatusCreated {
-		t.Errorf("19k.2 %s organizer baseline PUT returned HTTP %d, want 201", component, response.Status)
+		t.Errorf("%s %s organizer baseline PUT returned HTTP %d, want 201", batch, component, response.Status)
 		return nil, fmt.Errorf("%s organizer baseline status differs", component)
 	}
-	stored, err := strictPrivateCommentOrganizerGet(ctx, t, t.Client2, absolute, "19k.2 "+component+" organizer baseline")
+	stored, err := strictPrivateCommentOrganizerGet(ctx, t, t.Client2, absolute, batch+" "+component+" organizer baseline")
 	if err != nil {
 		return nil, err
 	}
-	if !strictPrivateCommentsVerifyStored(t, "19k.2 "+component+" organizer baseline", stored, object.body, object, organizer, attendee, nil) {
+	if !strictPrivateCommentsVerifyStored(t, batch+" "+component+" organizer baseline", stored, object.body, object, organizer, attendee, nil) {
 		return nil, fmt.Errorf("%s organizer baseline validation failed", component)
 	}
 	object.body = stored
@@ -396,7 +410,7 @@ func strictPrivateCommentOrganizerMutate(ctx context.Context, t *harness.T, fixt
 	if update {
 		operation = "update"
 	}
-	label := "19k.2 " + attendeeObject.component + " comment " + operation
+	label := strictPrivateCommentOrganizerBatch(fixture) + " " + attendeeObject.component + " comment " + operation
 	updated, err := strictPrivateCommentOrganizerUpdatedBody(attendeeObject, comment, update)
 	if err != nil {
 		return fmt.Errorf("%s build update: %w", label, err)

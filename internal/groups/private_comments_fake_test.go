@@ -33,9 +33,12 @@ type strictPrivateCommentsFake struct {
 	componentsPresent   bool
 	initialReply        bool
 	organizerMode       bool
+	clearingMode        bool
+	attendeeInbox       bool
 	organizerHome       bool
 	organizerPaths      map[string]string
 	organizerOperations map[string]int
+	attendeeMessages    int
 	counters            strictPrivateCommentsCounters
 	messages            int
 }
@@ -420,13 +423,16 @@ func (f *strictPrivateCommentsFake) snapshot(fake *strictSchedulingFake) (strict
 		if strings.Contains(path, "strict-private-comments-") {
 			objects++
 		}
-		if strings.HasPrefix(path, "/inbox-bob/private-comment-") {
+		if strings.HasPrefix(path, "/inbox-bob/private-comment-") || f.clearingMode && strings.HasPrefix(path, "/inbox/attendee-cancel-") {
 			messages++
 		}
 	}
 	baseline := fake.calendars["/calendars/original"] && string(fake.objects["/calendars/original/keep.ics"]) == "baseline" && string(fake.objects["/inbox-bob/unrelated.ics"]) == string(strictPrivateCommentsFakeBaselineMessage())
 	if f.organizerMode {
 		baseline = baseline && fake.calendars["/calendars-bob/original"] && string(fake.objects["/calendars-bob/original/keep.ics"]) == "baseline"
+	}
+	if f.clearingMode {
+		baseline = baseline && string(fake.objects["/inbox/unrelated.ics"]) == string(strictPrivateCommentsFakeBaselineMessage())
 	}
 	return f.counters, calendars, objects, messages, baseline
 }

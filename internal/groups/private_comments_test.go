@@ -48,10 +48,14 @@ func runStrictPrivateCommentsCaseID(t *testing.T, fake *strictSchedulingFake, id
 	if private.primaryAddress {
 		addresses = []string{"mailto:alice@example.test"}
 	}
+	scheduleInbox := "/inbox/"
+	if private.clearingMode && !private.attendeeInbox {
+		scheduleInbox = ""
+	}
 	features := &discovery.Features{
 		DAVTokens: tokens, HasCalendar: true, CalendarHome: home, CalendarHomeSet: homeSet,
 		HasSecondUser: private.secondUser, CalendarUserAddresses: addresses,
-		ScheduleInboxURL: "/inbox/", ScheduleOutboxURL: "/outbox/",
+		ScheduleInboxURL: scheduleInbox, ScheduleOutboxURL: "/outbox/",
 	}
 	runner := harness.New(harness.Options{Client: cl, Client2: cl2, Features: features, Seed: 34, FixturePrefixes: []string{"/calendars/", "/inbox/", "/outbox/"}})
 	registerPrivateComments(runner)

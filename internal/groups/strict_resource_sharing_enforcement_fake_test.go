@@ -66,6 +66,10 @@ type strictResourceSharingEnforcementFake struct {
 	fixtureToken          string
 	postSeen              bool
 	actorMutated          bool
+	mutationStage         int
+	mutationStatuses      map[string]map[string]string
+	mutationAccess        map[string]map[string]string
+	mutationOrder         map[string][]string
 	counters              strictResourceSharingEnforcementCounters
 }
 
@@ -179,7 +183,7 @@ func (f *strictResourceSharingEnforcementFake) servePrincipal(w http.ResponseWri
 }
 
 func (f *strictResourceSharingEnforcementFake) supportedProperty(path string) string {
-	if f.fault == "supported-missing" && strings.Contains(path, "strict-resource-sharing-enforcement") {
+	if f.fault == "supported-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path)) {
 		return `<D:supported-privilege-set xmlns:D="DAV:"><D:supported-privilege><D:privilege><D:all/></D:privilege></D:supported-privilege></D:supported-privilege-set>`
 	}
 	markers := ""
@@ -194,7 +198,7 @@ func (f *strictResourceSharingEnforcementFake) currentProperty(user, path string
 	owner := f.calendars[path]
 	if owner == user {
 		privileges = `<D:privilege><D:all/></D:privilege><D:privilege><D:share/></D:privilege>`
-		if f.fault == "owner-share-missing" && strings.Contains(path, "strict-resource-sharing-enforcement") {
+		if f.fault == "owner-share-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path)) {
 			privileges = `<D:privilege><D:all/></D:privilege>`
 		}
 	} else if user == "bob" && f.granted[path] {
@@ -210,6 +214,9 @@ func (f *strictResourceSharingEnforcementFake) currentProperty(user, path string
 }
 
 func (f *strictResourceSharingEnforcementFake) inviteProperty(path string) (string, int) {
+	if strictResourceSharingMutationPath(path) {
+		return f.mutationInviteProperty(path)
+	}
 	if invite := f.invites[path]; invite != "" {
 		return invite, http.StatusOK
 	}
@@ -223,6 +230,9 @@ func (f *strictResourceSharingEnforcementFake) inviteProperty(path string) (stri
 }
 
 func (f *strictResourceSharingEnforcementFake) accessProperty(path string) (string, int) {
+	if strictResourceSharingMutationPath(path) {
+		return f.mutationAccessProperty(path)
+	}
 	if access := f.shareAccess[path]; access != "" {
 		return access, http.StatusOK
 	}
@@ -576,6 +586,7 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 			}
 			if f.fault == "baseline-mismatch" && strings.HasSuffix(path, "/baseline.ics") {
 				content = bytes.Replace(content, []byte("Resource sharing enforcement"), []byte("Changed baseline"), 1)
+				content = bytes.Replace(content, []byte("Resource sharing mutation"), []byte("Changed baseline"), 1)
 			}
 			if f.fault == "control-mismatch" && strings.HasSuffix(path, "/write-control.ics") {
 				content = bytes.Replace(content, []byte("Resource sharing write control"), []byte("Changed control"), 1)
@@ -609,7 +620,11 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusOK)
 	case "POST":
 		f.counters.posts++
-		f.servePost(w, r, path, body)
+		if strictResourceSharingMutationPath(path) {
+			f.serveMutationPost(w, path, body)
+		} else {
+			f.servePost(w, r, path, body)
+		}
 	case "DELETE":
 		f.counters.deletes++
 		if f.fault == "cleanup-refused" && strings.Contains(path, "caldavtest-") && f.calendars[path] != "" {
@@ -639,6 +654,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 			delete(f.invites, path)
 			delete(f.shareAccess, path)
 			delete(f.shareResourceURI, path)
+			delete(f.mutationStatuses, path)
+			delete(f.mutationAccess, path)
+			delete(f.mutationOrder, path)
 			prefix := path + "/"
 			for candidate := range f.objects {
 				if strings.HasPrefix(candidate, prefix) {

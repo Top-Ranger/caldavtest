@@ -2437,6 +2437,10 @@ func registerWebDAV(r *harness.Runner) {
 				ID: strictLivePropertyCopyMoveCaseID, Group: "webdav-core", Kind: harness.Positive,
 				Run: runStrictLivePropertyCopyMove,
 			},
+			{
+				ID: strictHeaderCopyMoveCaseID, Group: "webdav-core", Kind: harness.Negative,
+				Run: runStrictHeaderCopyMove,
+			},
 		},
 	})
 }

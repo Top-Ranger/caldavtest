@@ -20,6 +20,7 @@ type strictResourceSharingEnforcementCounters struct {
 	acls        int
 	posts       int
 	deletes     int
+	proppatches int
 }
 
 type strictResourceSharingEnforcementNotification struct {
@@ -97,6 +98,7 @@ type strictResourceSharingEnforcementFake struct {
 	acceptInvalidRequests []strictResourceSharingAcceptInvalidRequest
 	declineRequests       []strictResourceSharingDeclineRequest
 	declineDeleteSeen     map[string]bool
+	access                *strictResourceSharingAccessFakeState
 	counters              strictResourceSharingEnforcementCounters
 }
 
@@ -203,7 +205,7 @@ func (f *strictResourceSharingEnforcementFake) servePrincipal(w http.ResponseWri
 		strictResourceSharingEnforcementPropstat(w, http.StatusOK, property)
 	}
 	if strings.Contains(text, "notification-URL") {
-		advertised := f.notifications && !(user == "alice" && (f.fault == "invite-owner-notifications-missing" || f.fault == "accept-owner-notifications-missing"))
+		advertised := f.notifications && !(user == "alice" && (f.fault == "invite-owner-notifications-missing" || f.fault == "accept-owner-notifications-missing" || f.fault == "access-owner-notifications-missing"))
 		if advertised {
 			property := `<CS:notification-URL xmlns:CS="` + csNS + `" xmlns:D="DAV:"><D:href>` + strictResourceSharingEnforcementNotifications(user) + `</D:href></CS:notification-URL>`
 			strictResourceSharingEnforcementPropstat(w, http.StatusOK, property)
@@ -215,7 +217,7 @@ func (f *strictResourceSharingEnforcementFake) servePrincipal(w http.ResponseWri
 }
 
 func (f *strictResourceSharingEnforcementFake) supportedProperty(path string) string {
-	if f.fault == "supported-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path) || strictResourceSharingInstantPath(path) || strictResourceSharingInvalidPath(path) || strictResourceSharingInvitePath(path) || strictResourceSharingAcceptPath(path)) {
+	if f.fault == "supported-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path) || strictResourceSharingInstantPath(path) || strictResourceSharingInvalidPath(path) || strictResourceSharingInvitePath(path) || strictResourceSharingAcceptPath(path) || strictResourceSharingAccessPath(path)) {
 		return `<D:supported-privilege-set xmlns:D="DAV:"><D:supported-privilege><D:privilege><D:all/></D:privilege></D:supported-privilege></D:supported-privilege-set>`
 	}
 	markers := ""
@@ -230,7 +232,7 @@ func (f *strictResourceSharingEnforcementFake) currentProperty(user, path string
 	owner := f.calendars[path]
 	if owner == user {
 		privileges = `<D:privilege><D:all/></D:privilege><D:privilege><D:share/></D:privilege>`
-		if f.fault == "owner-share-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path) || strictResourceSharingInstantPath(path) || strictResourceSharingInvalidPath(path) || strictResourceSharingInvitePath(path) || strictResourceSharingAcceptPath(path)) {
+		if f.fault == "owner-share-missing" && (strings.Contains(path, "strict-resource-sharing-enforcement") || strictResourceSharingMutationPath(path) || strictResourceSharingInstantPath(path) || strictResourceSharingInvalidPath(path) || strictResourceSharingInvitePath(path) || strictResourceSharingAcceptPath(path) || strictResourceSharingAccessPath(path)) {
 			privileges = `<D:privilege><D:all/></D:privilege>`
 		}
 	} else if user == "bob" && f.granted[path] {
@@ -304,6 +306,11 @@ func (f *strictResourceSharingEnforcementFake) accessProperty(path string) (stri
 }
 
 func (f *strictResourceSharingEnforcementFake) resourceProperty(user, path, local string) (string, int) {
+	if f.access != nil {
+		if property, code, ok := f.access.resourceProperty(f, path, local); ok {
+			return property, code
+		}
+	}
 	_, calendar := f.calendars[path]
 	_, object := f.objects[path]
 	switch local {
@@ -371,7 +378,7 @@ func (f *strictResourceSharingEnforcementFake) resourceProperty(user, path, loca
 func (f *strictResourceSharingEnforcementFake) serveResourcePropfind(w http.ResponseWriter, path, user string, body []byte) {
 	strictResourceSharingEnforcementStart(w)
 	strictResourceSharingEnforcementResponseStart(w, path)
-	for _, local := range []string{"resourcetype", "displayname", "owner", "acl", "share-access", "invite", "share-resource-uri", "supported-privilege-set", "current-user-privilege-set"} {
+	for _, local := range []string{"resourcetype", "displayname", "per-instance", "owner", "acl", "share-access", "invite", "share-resource-uri", "supported-privilege-set", "current-user-privilege-set"} {
 		if !strings.Contains(string(body), local) {
 			continue
 		}
@@ -384,7 +391,7 @@ func (f *strictResourceSharingEnforcementFake) serveResourcePropfind(w http.Resp
 func (f *strictResourceSharingEnforcementFake) serveHome(w http.ResponseWriter, path, user string, body []byte) {
 	strictResourceSharingEnforcementStart(w)
 	strictResourceSharingEnforcementResponseStart(w, path)
-	for _, local := range []string{"resourcetype", "displayname", "owner", "acl", "share-access", "invite", "share-resource-uri"} {
+	for _, local := range []string{"resourcetype", "displayname", "per-instance", "owner", "acl", "share-access", "invite", "share-resource-uri"} {
 		if !strings.Contains(string(body), local) {
 			continue
 		}
@@ -413,7 +420,7 @@ func (f *strictResourceSharingEnforcementFake) serveHome(w http.ResponseWriter, 
 	sort.Strings(members)
 	for _, candidate := range members {
 		strictResourceSharingEnforcementResponseStart(w, candidate)
-		for _, local := range []string{"resourcetype", "displayname", "owner", "acl", "share-access", "invite", "share-resource-uri"} {
+		for _, local := range []string{"resourcetype", "displayname", "per-instance", "owner", "acl", "share-access", "invite", "share-resource-uri"} {
 			if !strings.Contains(string(body), local) {
 				continue
 			}
@@ -605,6 +612,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
+		if f.access != nil && f.access.serveHiddenPropfind(w, path) {
+			return
+		}
 		if f.calendars[path] == "" && f.objects[path] == nil {
 			w.WriteHeader(http.StatusNotFound)
 			return
@@ -625,6 +635,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusCreated)
 	case "PUT":
 		f.counters.puts++
+		if f.access != nil && f.access.servePut(w, r, f, path, body) {
+			return
+		}
 		if f.serveInstantPut(w, path, user) {
 			return
 		}
@@ -647,6 +660,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusCreated)
 	case "GET":
 		f.counters.gets++
+		if f.access != nil && f.access.serveGet(w, f, path) {
+			return
+		}
 		if f.serveInvalidGet(w, path, user) {
 			return
 		}
@@ -697,6 +713,12 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
+	case "PROPPATCH":
+		f.counters.proppatches++
+		if f.access != nil && f.access.serveProppatch(w, r, f, path, body) {
+			return
+		}
+		w.WriteHeader(http.StatusMethodNotAllowed)
 	case "ACL":
 		f.counters.acls++
 		if f.fault == "acl-refused" {
@@ -717,6 +739,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusOK)
 	case "POST":
 		f.counters.posts++
+		if f.access != nil && f.access.servePost(w, r, f, path, body) {
+			return
+		}
 		if f.acceptStage == 1 && strings.HasPrefix(path, "/notifications/bob/") {
 			f.serveAcceptReply(w, r, path, body)
 		} else if strictResourceSharingAcceptPath(path) {
@@ -734,6 +759,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		}
 	case "DELETE":
 		f.counters.deletes++
+		if f.access != nil && f.access.serveDelete(w, f, path) {
+			return
+		}
 		if f.serveAcceptDelete(w, r, path) {
 			return
 		}
@@ -853,6 +881,10 @@ func (f *strictResourceSharingEnforcementFake) snapshot() strictResourceSharingE
 		if invite != "" && strictResourceSharingEnforcementResidual(path) {
 			snapshot.invites++
 		}
+	}
+	if f.access != nil {
+		snapshot.objects += len(f.access.hiddenObjects)
+		snapshot.calendars += len(f.access.hiddenCalendars)
 	}
 	return snapshot
 }

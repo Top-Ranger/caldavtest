@@ -128,6 +128,10 @@ func registerStrictConditionals(r *harness.Runner) {
 		Name: "strict-conditionals",
 		Cases: []harness.Case{
 			{
+				ID: strictAlreadySucceededCaseID, Group: "strict-conditionals", Kind: harness.Negative,
+				Run: runStrictAlreadySucceeded,
+			},
+			{
 				ID: "19b.8-true-wildcard-preconditions", Group: "strict-conditionals", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-19b-8")

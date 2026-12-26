@@ -2461,6 +2461,10 @@ func registerWebDAV(r *harness.Runner) {
 				ID: strictExtendedMKCOLCaseID, Group: "webdav-core", Kind: harness.Positive,
 				Run: runStrictExtendedMKCOL,
 			},
+			{
+				ID: strictExtendedMKCOLInvalidCaseID, Group: "webdav-core", Kind: harness.Negative,
+				Run: runStrictExtendedMKCOLInvalid,
+			},
 		},
 	})
 }

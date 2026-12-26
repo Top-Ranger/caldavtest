@@ -289,6 +289,7 @@ func strictResourceSharingAcceptInvalidCanonicalInviteStatus(value string) strin
 		`"invite-noresponse"`, `"invite-status"`,
 		`"invite-accepted"`, `"invite-status"`,
 		`"invite-declined"`, `"invite-status"`,
+		`"invite-noreply"`, `"invite-status"`,
 	).Replace(value)
 }
 

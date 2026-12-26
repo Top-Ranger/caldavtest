@@ -32,7 +32,7 @@ func strictResourceSharingAcceptProfileName(path string) string {
 	const marker = "strict-resource-sharing-accept-"
 	if index := strings.Index(name, marker); index >= 0 {
 		rest := name[index+len(marker):]
-		if strings.HasPrefix(rest, "invalid-") {
+		if strings.HasPrefix(rest, "invalid-") || strings.HasPrefix(rest, "decline-") || strings.HasPrefix(rest, "delete-") {
 			return rest
 		}
 		if strings.HasPrefix(rest, "full") {
@@ -268,6 +268,10 @@ func (f *strictResourceSharingEnforcementFake) acceptOwnerReply(path string) (st
 }
 
 func (f *strictResourceSharingEnforcementFake) serveAcceptReply(w http.ResponseWriter, r *http.Request, path string, body []byte) {
+	if strings.HasPrefix(f.acceptProfile, "decline-") {
+		f.serveDeclineReply(w, r, path, body)
+		return
+	}
 	if strings.HasPrefix(f.acceptProfile, "invalid-") {
 		f.serveAcceptInvalidReply(w, r, path, body)
 		return
@@ -365,6 +369,9 @@ func (f *strictResourceSharingEnforcementFake) serveAcceptReply(w http.ResponseW
 }
 
 func (f *strictResourceSharingEnforcementFake) serveAcceptDelete(w http.ResponseWriter, r *http.Request, path string) bool {
+	if (strings.HasPrefix(f.acceptProfile, "decline-") || strings.HasPrefix(f.acceptProfile, "delete-")) && f.serveDeclineDelete(w, path) {
+		return true
+	}
 	if strings.HasPrefix(f.acceptProfile, "invalid-") && f.serveAcceptInvalidDelete(w, path) {
 		return true
 	}

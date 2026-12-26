@@ -246,7 +246,7 @@ violation per fixture.
 | Apple sharing and notifications | Section 18a | Partial; sharing, notification, malformed-request, and owner-unsharing matrices are implemented, while remaining per-user state and shared-data rules stay in 19h |
 | Apple proxy and principal property search | Sections 7, 13a | Partial; indirect groups and base RFC 3744 REPORT behavior are missing; the Apple-specific PPS document is not pinned — 19i |
 | Apple private events and private comments | Sections 19j and 19k.1–19k.6 | Private events and the complete private-comments roadmap are implemented, including discovery, attendee REPLYs, organizer comment creation/update, clearing, attendee removal, CANCEL sanitization, No/No processing, client-forgery/duplicate rejection, server-output validation, and recurring/multi-component/two-attendee mapping |
-| WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Sections 18b and 19l.1–19l.6a | Partial; single-sharee media type/204 behavior, token/share-privilege/initial-state discovery, DAV:share enforcement, multiple-sharee mutations, feature-gated instant access, missing/wrong-media plus malformed-sharee handling, invitation/addition/update/revocation notification documents, accept/reply mount and owner-state behavior, and invalid create-in/target/media replies are implemented, while decline handling and remaining property semantics stay in 19l.7–19l.10a |
+| WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Sections 18b and 19l.1–19l.7 | Partial; single-sharee media type/204 behavior, token/share-privilege/initial-state discovery, DAV:share enforcement, multiple-sharee mutations, feature-gated instant access, missing/wrong-media plus malformed-sharee handling, invitation/addition/update/revocation notification documents, accept/reply mount and owner-state behavior, invalid create-in/target/media replies, decline replies, and silent invitation deletion are implemented, while access enforcement and remaining per-instance property semantics stay in 19l.8–19l.10a |
 | WebDAV-Push (`draft-bitfire-webdav-push`) | None | Remains excluded: it is an active, non-Apple draft and no exact revision is pinned. Pin a revision before adding tests; do not treat the unversioned README link as a stable compliance target |
 
 ### 19b. HTTP and core WebDAV compliance
@@ -544,9 +544,9 @@ The valid portion of a mixed request may be applied or left unchanged, so no
 atomic rollback is asserted. Owner data, applicable ACLs, preexisting home
 members, and unrelated notifications are preserved. Each profile explicitly
 cleans its calendar, objects, mounts, and fixture notifications before the next
-profile. Notification documents are implemented in 19l.5 and accept/reply in
-19l.6; decline handling and the broader access-method matrix remain separate.
-Remaining work starts in 19l.7.
+profile. Notification documents are implemented in 19l.5, accept/reply in
+19l.6, and decline handling in 19l.7; the broader access-method matrix remains
+separate. Remaining work starts in 19l.8.
 
 Roadmap 19l.5 performs an invitation-mode read addition, read-write
 modification, and no-access revocation, requiring an empty 204, exact owner
@@ -574,8 +574,9 @@ generated mounts, objects, and calendars are cleaned before original home,
 ACL, invite, object, and notification baselines are verified. Sixty-two
 loopback configurations comprise eighteen PASS, thirteen SKIP, twenty-seven
 targeted FAIL, and four cleanup ERROR profiles, plus document and registration
-references. Accept/reply is implemented separately in 19l.6 and invalid
-create-in/media probes in 19l.6a; decline handling remains in 19l.7.
+references. Accept/reply is implemented separately in 19l.6, invalid
+create-in/media probes in 19l.6a, and decline/silent deletion in 19l.7;
+access enforcement remains in 19l.8.
 
 Roadmap 19l.6 runs independent full and minimal accept flows. The full request
 uses an absolute create-in URL, slug, and comment; the minimal request uses a
@@ -598,7 +599,7 @@ and calendars before verifying all original baselines. Seventy-five loopback
 configurations comprise twenty PASS, fifteen SKIP, thirty-four targeted FAIL,
 and six cleanup ERROR profiles, plus wire, document, and registration
 references. Invalid create-in/media behavior is implemented separately in
-19l.6a; decline handling remains in 19l.7.
+19l.6a and decline/silent deletion in 19l.7; access enforcement remains in 19l.8.
 
 Roadmap 19l.6a runs a valid accept control, nine mandatory-rejection profiles,
 and two media profiles. Missing create-in, empty create-in, empty href,
@@ -616,11 +617,32 @@ actually absent. Explicit cleanup tracks unexpected as well as control mounts,
 notifications, invitations, objects, and calendars before verifying all original
 baselines. Fifty-seven loopback configurations comprise fifteen PASS, fifteen
 SKIP, twenty-one targeted FAIL, and six cleanup ERROR profiles, plus wire,
-document, profile, and registration references. Decline behavior is not started.
+document, profile, and registration references. Decline and silent deletion are
+implemented separately in 19l.7; access enforcement remains in 19l.8.
+
+Roadmap 19l.7 runs full and minimal decline flows plus an independent silent
+invitation deletion. Decline requests use invite-reply with invite-declined and
+no create-in or slug; full includes an exact optional comment and minimal omits
+it. A 200 or 204 is SHOULD, with alternate successful statuses recorded as
+notes. Decline creates no mount, does not follow any Location value, and changes
+the owner invite to declined while retaining read access. Owner reply emission
+and initial-invite removal are SHOULD: absence or retention receives notes,
+while an emitted reply is checked for the declined sharee, original-resource
+identifier, optional exact comment, and actual media type. Silent DELETE uses
+both collection comparison and direct GET/PROPFIND evidence to prove removal.
+It MUST NOT emit or change an owner notification, create a mount, change the
+semantic object, or alter the owner's invite-noresponse/read state; an
+undiscoverable owner collection reports SKIP because non-notification cannot be
+verified. The draft's invite-noreply wording is recorded as a typo absent from
+its status DTD, not accepted as a new status. Explicit cleanup tracks unexpected
+mounts, replies, notifications, invitations, objects, and calendars before
+verifying every original baseline. Fifty-nine loopback configurations comprise
+sixteen PASS, sixteen SKIP, twenty-one targeted FAIL, and six cleanup ERROR
+profiles, plus wire, document, profile, and registration references. Access
+enforcement and per-instance properties are not started.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19l.7 | P | Resource sharing §4.7.1/§4.7.2: decline and silent invitation deletion | Decline returns 200/204 **SHOULD**, creates no mount, and changes owner status to declined; DELETE of an invite notification MUST remove it and MUST NOT notify the owner or change its noresponse status—the draft’s “noreply” wording is a typo to record, not a new status |
 | 19l.8 | P | Resource sharing §4.7.3/§4.8: access enforcement and per-instance properties | Ordinary read-only shared-content writes fail while read-write child changes appear in the owner's instance. Arbitrary dead properties are only MAY per-instance and live properties MUST NOT be per-instance, so record the implementation profile and test only designated per-instance properties rather than requiring arbitrary dead/displayname writes despite the conflicting example; keep the per-instance exception separate from the ordinary read-only denial |
 | 19l.8a | P | Resource sharing §4.8.2: sharing role depends on the instance, not the logged-in principal | An owner accessing a sharee instance sees read or read-write, never shared-owner; a sharee accessing the owner instance sees shared-owner, with enforcement following that instance role |
 | 19l.9 | P | Resource sharing §4.4: COPY/MOVE behavior for sharing properties | MOVE preserves share-access and invite, COPY does not, and share-resource-uri is preserved by both; its presence is **SHOULD**, but when present its value MUST uniquely identify the original shared resource and remain stable during the share lifetime |

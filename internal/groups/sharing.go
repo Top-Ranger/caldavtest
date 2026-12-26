@@ -1479,6 +1479,12 @@ func registerSharing(r *harness.Runner) {
 				Run:        strictResourceSharingAcceptInvalidRun,
 			},
 			{
+				ID: "19l.7-decline-silent-invitation-delete", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingAcceptRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, current principal, or a discoverable sharee notification collection not advertised",
+				Run:        strictResourceSharingDeclineRun,
+			},
+			{
 				ID: "18.12-share-resource-read-mount-uri", Group: "sharing-dav", Kind: harness.Positive,
 				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersDAV(f) && calRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {

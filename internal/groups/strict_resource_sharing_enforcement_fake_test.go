@@ -95,6 +95,8 @@ type strictResourceSharingEnforcementFake struct {
 	acceptShareURIReads   map[string]int
 	acceptRequests        []strictResourceSharingAcceptRequest
 	acceptInvalidRequests []strictResourceSharingAcceptInvalidRequest
+	declineRequests       []strictResourceSharingDeclineRequest
+	declineDeleteSeen     map[string]bool
 	counters              strictResourceSharingEnforcementCounters
 }
 

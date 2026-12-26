@@ -31,18 +31,26 @@ const (
 	StatusError Status = "ERROR"
 )
 
+var ErrNotApplicable = errors.New("not applicable")
+
+func NotApplicablef(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrNotApplicable, fmt.Sprintf(format, args...))
+}
+
 type Case struct {
 	ID           string
 	Group        string
 	Kind         Kind
 	Requires     []string
 	RequiresFunc func(f *discovery.Features) bool
+	SkipDetail   string
 	Run          func(ctx context.Context, t *T) error
 }
 
 type T struct {
 	Client   *client.Client
 	Client2  *client.Client
+	Client3  *client.Client
 	Feats    *discovery.Features
 	Fixtures *fixtures.Run
 	failures []string
@@ -239,6 +247,7 @@ func (r *Results) HasFailures() bool {
 type Options struct {
 	Client          *client.Client
 	Client2         *client.Client
+	Client3         *client.Client
 	Features        *discovery.Features
 	Parallel        int
 	Timeout         time.Duration
@@ -321,7 +330,11 @@ func (r *Runner) Run(ctx context.Context) *Results {
 		for _, c := range g.Cases {
 			if !r.opts.Features.Requires(c.Requires...) ||
 				(c.RequiresFunc != nil && !c.RequiresFunc(r.opts.Features)) {
-				results.add(Result{Case: c, Status: StatusSkip, Detail: "not advertised"})
+				detail := c.SkipDetail
+				if detail == "" {
+					detail = "not advertised"
+				}
+				results.add(Result{Case: c, Status: StatusSkip, Detail: detail})
 				continue
 			}
 			wg.Add(1)
@@ -353,7 +366,7 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 		}
 		res.Duration = time.Since(start)
 	}()
-	t := &T{Client: r.opts.Client, Client2: r.opts.Client2, Feats: r.opts.Features}
+	t := &T{Client: r.opts.Client, Client2: r.opts.Client2, Client3: r.opts.Client3, Feats: r.opts.Features}
 	defer func() {
 		if len(t.notes) == 0 {
 			return
@@ -389,6 +402,11 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 		return res
 	}
 	if runErr != nil {
+		if errors.Is(runErr, ErrNotApplicable) {
+			res.Status = StatusSkip
+			res.Detail = runErr.Error()
+			return res
+		}
 		if errors.Is(runErr, fixtures.ErrUnsupported) {
 			res.Status = StatusSkip
 			res.Detail = "server refuses fixture: " + runErr.Error()

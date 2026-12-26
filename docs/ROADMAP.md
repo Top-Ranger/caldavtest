@@ -137,9 +137,11 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 
 The base `principal-property-search` REPORT is RFC 3744; the
 `calendarserver-principal-property-search` DAV token and the
-`CS:email-address-set` property are Apple's extension. Advertised by Apple
-CalendarServer and by sabre/dav ≥ 1.7.2 (2012; visible in real Nextcloud
-`DAV` headers), so stable and widespread enough to assert at draft level.
+`CS:email-address-set` property are Apple's extension. RFC 3744 base behavior
+is implemented in 19i.5. Apple-token discovery and semantics remain unasserted
+until a normative document and revision are pinned; the registered section 13a
+cases report `SKIP (specification not pinned)` without executing their old
+Apple-specific assertions.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
@@ -186,7 +188,8 @@ Apple "CalDAV Sharing and Publishing" notes (September 2012,
 (2016, `DAV:` namespace). Cases here assert only that draft-defined surface;
 server-specific extras (public links, per-object permissions, admin access
 levels) are out of scope. Sharee-side cases need a second account
-(`-user2`/`-pass2`); without one they report `SKIP`.
+(`-user2`/`-pass2`); without one they report `SKIP`. Cases requiring multiple
+sharees also need a distinct third account (`-user3`/`-pass3`).
 
 ### 18a. CalendarServer sharing (`calendarserver-sharing`) — CS: namespace
 | # | Type | Test | Expected |
@@ -200,8 +203,8 @@ levels) are out of scope. Sharee-side cases need a second account
 
 The feature audit compared every normative reference in `README.md` with the
 case IDs **and request/assertion bodies** in `internal/groups/`, not just with
-`docs/FEATURES.md`. The 410 existing cases remain documented in
-`docs/FEATURES.md`; this section is the unimplemented backlog. Thirty-one
+`docs/FEATURES.md`. The original 410 cases and newly implemented strict cases are
+documented in `docs/FEATURES.md`; this section contains the remaining backlog. Thirty-one
 `(tighten …)` rows and two reclassification/replacement rows were implemented
 in those existing cases and removed here. The other 29 direct-audit rows were
 broader than their existing fixtures, so only their remaining matrices stay
@@ -240,21 +243,16 @@ violation per fixture.
 | CardDAV, payloads, iTIP, jCal/xCard (RFC 6352/5545/5546/2426/6350/7265/6351) | Sections 8, 10, 14, 15 | Partial; conversion, filtering, cardinality, full semantic round-trips, and method/component matrices are missing — 19e |
 | Principal discovery, DASL, well-known URIs, linking, Digest (RFC 5397/5323/5785/6764/8288/7616) | Sections 0, 11, 13, 16, 17 | Partial; unauthenticated principal behavior, service redirects, query scope/schema, link semantics, and modern Digest behavior are missing — 19f |
 | Optional extensions (RFC 4331/5842/3648/4437/7953) | Section 12 | Partial; most groups have only a happy-path probe and accept non-compliant negative results — 19g |
-| Apple sharing and notifications | Section 18a | Partial; basic accept responses and mounts are implemented, while full notification XML, unshare, remaining per-user state, and change notifications stay in 19h |
+| Apple sharing and notifications | Section 18a | Partial; sharing, notification, malformed-request, and owner-unsharing matrices are implemented, while remaining per-user state and shared-data rules stay in 19h |
 | Apple proxy and principal property search | Sections 7, 13a | Partial; indirect groups and base RFC 3744 REPORT behavior are missing; the Apple-specific PPS document is not pinned — 19i |
-| Apple private events and private comments | None | Entirely absent; now tracked as feature-gated draft compliance — 19j and 19k |
-| WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Section 18b | Partial; single-sharee media type and 204 behavior are implemented, while the accept/Location flow, privileges, multi-sharee mutations, and remaining property semantics stay in 19l |
+| Apple private events and private comments | Sections 19j and 19k.1–19k.6 | Private events and the complete private-comments roadmap are implemented, including discovery, attendee REPLYs, organizer comment creation/update, clearing, attendee removal, CANCEL sanitization, No/No processing, client-forgery/duplicate rejection, server-output validation, and recurring/multi-component/two-attendee mapping |
+| WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Sections 18b and 19l.1–19l.10a | Resource-sharing roadmap complete; single-sharee media type/204 behavior, token/share-privilege/initial-state discovery, DAV:share enforcement, multiple-sharee mutations, feature-gated instant access, missing/wrong-media plus malformed-sharee handling, invitation/addition/update/revocation notification documents, accept/reply mount and owner-state behavior, invalid create-in/target/media replies, decline replies, silent invitation deletion, read-only/read-write content enforcement, owner reflection, designated per-instance versus live-property profiles, instance-dependent sharing roles with explicit cross-ACL enforcement, COPY/MOVE sharing-property transfers with original-resource URI stability and protected sharing-property PROPPATCH/allprop behavior, sharee mount deletion, and post-revocation/former-alias read/write denial with owner-state preservation are implemented |
 | WebDAV-Push (`draft-bitfire-webdav-push`) | None | Remains excluded: it is an active, non-Apple draft and no exact revision is pinned. Pin a revision before adding tests; do not treat the unversioned README link as a stable compliance target |
 
 ### 19b. HTTP and core WebDAV compliance
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19b.3 | P | RFC 4918 §9.8/§9.9 and property-specific rules: remaining live-property COPY/MOVE matrix | Basic content, dead-property, and default-depth checks are implemented in 1.17–1.21/1.24/1.49. Still verify every live property's specific COPY/MOVE rule on resources and collections; COPY of dead properties is SHOULD and MOVE preservation is MUST |
-| 19b.4 | N | RFC 4918 §10.2/§10.6/§9.8/§9.9: invalid `Overwrite` and `Depth` values | Missing, malformed, and duplicate Destination probes are implemented in 1.51/1.52/1.58 with actual statuses and SHOULD-level 400 notes. Valid absolute-path Destination references are covered in 1.59/1.60, including the query profile. For invalid Overwrite and Depth, record the actual status rather than asserting a universal 400; verify source/destination byte, property, and namespace consistency after rejection. COPY collections support Depth 0/infinity, MOVE collections require infinity, and Depth is ignored for resources without internal members |
-| 19b.7 | N | RFC 7232 §2.3.2/§3.1/§3.4: verified already-succeeded exception and validator emission | Basic strong/weak comparison and rollback are implemented in 1.32/1.33. A 2xx is valid only when the server verifies that the requested final state already exists, and it MUST NOT send a validator unless the request is verified as a duplicate of an immediately prior change by the same user agent |
-| 19b.8 | P | RFC 7232 §3.1/§3.2: true wildcard preconditions | `If-Match: *` on an existing resource permits the method; `If-None-Match: *` on a missing resource permits GET/HEAD and returns 201 for PUT |
-| 19b.8a | N | RFC 7232 §3.1/§3.2: false wildcard preconditions | `If-Match: *` on a missing resource returns 412 without creation (the already-succeeded exception cannot apply); `If-None-Match: *` on an existing resource returns 304 for GET/HEAD and 412 for every other method, including PUT, without overwrite |
 | 19b.9 | N | RFC 7232 §3.3/§3.4/§5/§6: complete conditional-header precedence and date matrix | Evaluate If-Match, If-Unmodified-Since, If-None-Match, If-Modified-Since, and If-Range in §6 order across methods. Cover false date conditions, ignored invalid dates, ignored If-Modified-Since on non-GET/HEAD, precedence when multiple headers are present, and the already-succeeded exception without accepting a generic 2xx |
 | 19b.10 | P | RFC 7240 §2/§3/§4: unknown and duplicate preferences, `Preference-Applied`, and cache variation | Servers MAY ignore preference tokens; unknown tokens MUST be ignored, the first duplicate is considered and later duplicates **SHOULD** be ignored; `Preference-Applied` is optional but MUST be truthful when emitted; a cache-varying response for a supported preference carries `Vary: Prefer` or `Vary: *` |
 | 19b.11 | P | RFC 7240 §4.2: `return=minimal` and `return=representation` on every supported write method | PUT behavior is implemented in 1.34. Extend honored-preference verification to every other supported write method: minimal success has no representation, representation success contains the current representation and correct metadata, and conflicting or unsupported directives are never reported as applied |
@@ -299,95 +297,45 @@ full DeltaV compliance or invent expectations for unadvertised packages.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19d.1 | P | RFC 4791 §7/§7.1: `supported-report-set` and `expand-property` on calendar collections and object resources | Required reports are advertised on both resource kinds; `expand-property` returns the requested expanded properties |
-| 19d.5 | P | RFC 4791 §5.2.9/§5.3.2.1: `max-attendees-per-instance` boundary | Exactly the advertised limit succeeds; the property is protected and has a positive integer value |
-| 19d.6 | N | RFC 4791 §5.2.9/§5.3.2.1: attendees above `max-attendees-per-instance` | 403/409 with `max-attendees-per-instance` under RFC 4791 §1.3; no object or scheduling message is created |
-| 19d.7 | N | RFC 4791 §5.2.2/§5.3.1 and RFC 4918 §9.2: invalid `calendar-timezone` in PROPPATCH | Property processing returns 207 with failing propstat(s) and `valid-calendar-data` where the error body is used; any previous timezone remains unchanged, and top-level 403 is reserved for high-level rejection before body processing rather than being the default property-error shape |
-| 19d.7a | N | RFC 4791 §5.2.2/§5.3.1: invalid `calendar-timezone` in advertised MKCALENDAR | The request fails with `valid-calendar-data`, includes the required `Cache-Control: no-cache`, and restores the prior state so no calendar or partial properties remain. A failed `DAV:set` instruction uses the method-specific 207 multistatus shape with failing propstats (including 403/409 and dependent 424 as applicable); a high-level method-precondition rejection uses 403/409 under §1.3. Do not invent a single universal error shape |
-| 19d.7b | P | RFC 4791 §5.3.1 and RFC 5689 §4.1/§3.2: MKCALENDAR creation and extended-MKCOL alternative | When advertised, MKCALENDAR creates a collection whose resourcetype contains both DAV:collection and CALDAV:calendar, applies properties in document order, includes `Cache-Control: no-cache`, and uses `mkcalendar-response` if a success body is returned; §5.3.1's example uses 201 but assigns no universal status, so record the actual 2xx. When extended MKCOL is also advertised, the equivalent MKCOL with collection+calendar resourcetype MUST achieve the same result with standard MKCOL 201 and uses `mkcol-response` if a success body is returned |
-| 19d.8 | P | RFC 4791 §7.3/§9.8: floating DATE-TIME filtering with request timezone and calendar-timezone fallback | UTC results are identical to explicitly zoned equivalents and follow the required timezone precedence |
-| 19d.9 | P | RFC 4791 §9.6.7/§9.7.3/§9.7.4: `limit-freebusy-set`, `param-filter`, and `is-not-defined` | Exact matching hrefs and truncated FREEBUSY periods are returned; absent parameters/properties match only when requested |
-| 19d.10 | N | RFC 4791 §7.7/§7.8: optional non-standard component, property, and parameter filter matrix | Basic cases 5.20/5.21 now skip when the server supports the optional filter and otherwise require `supported-filter`. Complete the matrix using the discovered support profile: rejection returns 403/409 with `supported-filter` under RFC 4791 §1.3 and no unfiltered result; identification of the unsupported filter is SHOULD |
 | 19d.12 | N | RFC 6638 §3/§5/§5.2: invalid scheduling messages at the actual entry points, with delivery and state verification | Free-busy POST cases 6.4/6.5/6.7/6.9/6.13/6.18 now assert their applicable `supported-calendar-data`, `valid-scheduling-message`, or `valid-organizer` precondition. General REQUEST/REPLY/CANCEL outbox POST probes are implementation-specific: §5.2 does not assign its free-busy preconditions to them. Complete the separate implicit PUT/DELETE and free-busy POST method/component matrices and prove that every rejected message causes no delivery or stored-object change |
-| 19d.13 | N | RFC 6638 §3.2.4.2: different ORGANIZER values in components of one scheduling object | 403 with `same-organizer-in-all-components`; stored data and delivery state are unchanged |
-| 19d.13a | P | RFC 6638 §3.2.2.1: every enumerated allowed attendee change | Subject to ACLs and other preconditions, the server MUST allow own PARTSTAT changes; TRANSP, PERCENT-COMPLETE, COMPLETED, VALARM, CALSCALE, PRODID, allowed EXDATE/overrides, CREATED/DTSTAMP/LAST-MODIFIED, CLIENT schedule-status, and conforming recurrence-override changes |
-| 19d.13b | N | RFC 6638 §3.2.1/§3.2.4.1/§3.2.4.3/§3.2.4.4: policy-gated duplicate UIDs and organizer/attendee restrictions | Cross-calendar duplicate-UID rejection and additional organizer/attendee restrictions are MAY/policy choices, not universal rejection tests; if the server rejects, require 403 with `unique-scheduling-object-resource`, `allowed-organizer-scheduling-object-change`, or `allowed-attendee-scheduling-object-change` as applicable and no partial change; otherwise record the accepted policy |
-| 19d.14 | P | RFC 6638 §3.2.1–§3.2.2/§7.1: SCHEDULE-AGENT `SERVER`, `CLIENT`, `NONE`, and unknown tokens | Create, modify, and remove operations follow every applicable delivery-table row and unknown tokens behave as `NONE`. The value MUST match on every ORGANIZER and on each ATTENDEE whose calendar-user values match; different attendees may use different values. The parameter MAY remain in stored objects but MUST NOT be emitted in generated scheduling messages |
-| 19d.14a | N | RFC 6638 §7.1 and RFC 4791 §5.3.2.1: inconsistent SCHEDULE-AGENT values | Different values on repeated ORGANIZER properties or on ATTENDEE properties with the same calendar-user value violate the parameter rule; reject through the applicable calendar-data/scheduling precondition and its assigned status (403/409 for a CalDAV precondition, or the explicit RFC 6638 status), and preserve the prior object and delivery state. Different values on different attendees remain valid under 19d.14 |
-| 19d.15 | P | RFC 6638 §3.2.7/§7.2/§7.3: SCHEDULE-FORCE-SEND and SCHEDULE-STATUS | Against a controlled no-change fixture, a valid force-send causes exactly one delivery; an unknown method token sets status 2.3; SCHEDULE-FORCE-SEND MUST NOT be preserved in stored objects, and force-send/status parameters MUST NOT be emitted in generated messages |
-| 19d.16 | P | RFC 6638 §3.2.2.4/§3.2.3.4/§8.1: Schedule-Reply on attendee removal | For attendee DELETE and the applicable MOVE-source removal, default/`T` sends the required DECLINED reply and `F` sends none; COPY does not perform source removal and therefore sends no Schedule-Reply-driven message |
-| 19d.16b | P | RFC 6638 §3.2.10/§8.2/§9.3: scheduling merge and automatic-update matrix | Direct GET/PUT/COPY/MOVE Schedule-Tag header and change checks are implemented in 6.21/6.22/6.25. Still prove matching-tag PUT preserves other attendees' inconsequential server changes and verify every organizer/attendee automatic-update tag rule |
-| 19d.17 | N | RFC 6638 §4.3/§4.3.1/§9.2: invalid default-calendar URL and deletion of the default calendar | PROPPATCH returns 207 with a failing propstat, normally 403 `valid-schedule-default-calendar-URL`, or `cannot-modify-protected-property` when the property is protected; DELETE returns 403 `default-calendar-needed`; the calendar and property remain valid |
-| 19d.17a | P | RFC 6638 §4.3/§9.2: removing a mutable default-calendar href | When the property is not protected, removing its only href leaves a valid empty property/no default and subsequent delivery uses the server-chosen calendar; if protected, report SKIP for this mutable-profile case |
-| 19d.18 | P | RFC 6578 §3.2/§3.3: sync report advertisement, URI tokens, and `sync-level: infinite` | `supported-report-set` advertises sync on every supporting collection; tokens are valid opaque URIs; `infinite` is accepted and nested changes are exact across supporting child collections |
-| 19d.18a | N | RFC 6578 §3.3: unsupported child collection during `sync-level: infinite` | The child appears once with 403, `supported-report` or `sync-traversal-supported` as appropriate, and no propstat; other supporting results remain valid |
-| 19d.20a | N | RFC 6578 §3.7/§3.12: client limit the server cannot apply | The basic failure alternative is implemented in 9.4. Still cover the behavior across initial and subsequent tokens and limit values: the request MUST fail with `number-of-matches-within-limits` and no result is presented as complete; 507 is the RFC example, so record the actual non-2xx rather than treating the example as the only permitted status |
-| 19d.21 | P | RFC 6578 §5: current collection sync-token in a tagged WebDAV `If` header | The current token satisfies PUT and MKCOL preconditions on the tagged collection and permits the requested change |
-| 19d.21a | N | RFC 6578 §5: stale collection sync-token in a tagged WebDAV `If` header | The stale token returns 412 and PUT/MKCOL creates or changes nothing |
-| 19d.23 | P | RFC 6578 §3.4: initial full synchronization | An empty token returns every member URL of every member type within the requested sync-level and truncation scope, returns a new token, and returns no removed-member responses |
-| 19d.24 | P | RFC 6578 §3.5.1/§3.5.2: subsequent add/modify/remove/remap coalescing | Added-then-removed members are reported removed; removed-then-remapped members are reported changed and not removed; modified members are changed; each href appears once, and every URL mapped to the same changed resource is returned |
-| 19d.25 | P | RFC 6578 §3.5.2: deletion of a collection during infinite sync | Only the removed collection URL is reported; descendant removals are omitted so the client can infer that the entire subtree was removed |
 | 19d.26 | P | RFC 4791 §9.9: complete time-range matrix for VEVENT, VTODO, VJOURNAL, VFREEBUSY, and VALARM | Table-drive every normative component/property row, DTSTART/DTEND/DUE/DURATION/COMPLETED/CREATED/FREEBUSY/TRIGGER variants, floating and zoned values, recurrence expansion and overrides, nested alarms, and exact inclusive/exclusive start/end boundaries; return precisely the matching hrefs and expanded instances |
-| 19d.27 | N | RFC 4791 §7.8/§9.5/§9.6.5/§9.6.6/§9.9: malformed time-range and recurrence-limit XML | Missing attributes required by a specific element, non-UTC values where UTC is required, and `end <= start` when both are present violate `valid-filter`; require 403/409 with that precondition under RFC 4791 §1.3 rather than assuming 400, and never return an unfiltered result. Do not confuse optional one-sided `time-range` attributes with the required attributes on `expand`, `limit-recurrence-set`, and `limit-freebusy-set` |
-| 19d.27a | P | RFC 4791 §9.9: valid open-ended `time-range` controls | Because both `time-range` attributes are #IMPLIED, exercise start-only, end-only, and two-sided valid ranges against fixtures on both sides of each boundary; return exactly the matches defined by the component/property tables. Keep these distinct from elements whose own definitions require both attributes |
-| 19d.28 | P | RFC 4791 §5.2.5–§5.2.9/§5.3.2.1: advertised collection-limit boundaries | Exactly max-resource-size, max-instances, and max-attendees-per-instance succeeds; min-date-time is inclusive; unoverridden recurring instances beyond min/max date limits MUST be accepted and may be omitted from reports; evaluate the max-date-time exact boundary under the specification-conflict note below |
-| 19d.28a | N | RFC 4791 §5.2.5–§5.2.9/§5.3.2.1: explicit values beyond each advertised collection limit, including COPY/MOVE targets | Require 403/409 with `max-resource-size`, `min-date-time`, `max-date-time`, `max-instances`, or `max-attendees-per-instance` as applicable under RFC 4791 §1.3; source and destination objects and scheduling state remain unchanged. Date-limit rejection fixtures use explicit out-of-range values or overridden instances; unoverridden recurring instances beyond min/max MUST be accepted under 19d.28 and may be omitted from reports |
-| 19d.29 | N | RFC 4791 §4.1/§5.2.3/§5.2.4/§5.3.2.1: mixed component types, VTIMEZONE references, and unsupported data/components | Mixed VEVENT/VTODO-like types, a missing or conflicting VTIMEZONE for a referenced TZID, and unadvertised media/component types fail with 403/409 and the applicable `valid-calendar-object-resource`, `valid-calendar-data`, `supported-calendar-component`, or `supported-calendar-data` under RFC 4791 §1.3; store nothing |
-| 19d.30 | P | RFC 4791 §5.3.4 and RFC 6352 §6.3.2.3: strong entity tags on calendar and address objects | `DAV:getetag` and GET `ETag` are strong, match the returned representation, work in If-Match, and change after a representation-changing write. A PUT response strong ETag is SHOULD only when storage is octet-equivalent to the submitted payload; when storage is not octet-equivalent, a strong ETag MUST NOT be returned in that PUT response, so retrieve the stored representation and its current tag instead |
-| 19d.31 | P | RFC 4791 §5.3.3/§7.7 and RFC 6352 §6.3.2.2/§8.5: non-standard components, properties, and parameters | Servers MUST accept and preserve X- extension data within each format's rules and support non-standard component/property/parameter selection in `calendar-data` and non-standard vCard property/parameter selection in `address-data`. Filter support is separate and optional: unsupported non-standard filter names fail with `supported-filter` under 19d.10/19e.7; only documented private-extension restrictions may reject stored extension data |
-| 19d.32 | P | RFC 4791 §7.5/§9.7.5, RFC 6352 §8.3, RFC 4790, and RFC 5051: mandatory collations, defaults, and Unicode vectors | CalDAV advertises and supports `i;ascii-casemap` and `i;octet` with `i;ascii-casemap` as default; CardDAV advertises and supports `i;ascii-casemap` and `i;unicode-casemap` with `i;unicode-casemap` as default; exact-match, case-fold, titlecase, recursive-decomposition, and RFC 5051 U+01C4 fixtures produce the specified match sets |
+| 19d.31c | P | RFC 4791 §7.7/§9.6 and RFC 6352 §8.5/§10.4: direct non-standard parameter-only selection | **Specification blocker:** both prose sections require support for non-standard parameter names in `calendar-data`/`address-data`, but their normative DTDs define only component/property `name` and `novalue` selectors and no parameter-selection element or attribute. Do not invent `C:param` XML or property/parameter compound names. Pin a normative erratum or revised DTD before implementing direct parameter-only selection; parent-property parameter preservation is implemented in 19d.31a/19d.31b |
 | 19d.33 | N | RFC 4791 §1.3 and method-specific rules: remaining legacy negative-case status and error-shape alignment | Audit every older CalDAV/payload rejection individually. Several still accept 400/415 or 207 for invalid requests, omit 409, or fail to require the named error, while others correctly use a method-specific shape. Replace broad status lists with the applicable 403/409 precondition response or the explicit MKCALENDAR/free-busy/HTTP status and 207 shape, and verify that rejected writes and reports cause no stored-state change or unfiltered result. Do not apply the CalDAV 403/409 rule blindly where a later method rule assigns another status |
-| 19d.34 | P | RFC 6578 §4: sync-token allprop and COPY/MOVE destination behavior | The property is defined on every sync-supporting resource, SHOULD NOT appear in allprop, and after COPY/MOVE describes the destination's final state rather than preserving the source token |
-| 19d.34a | N | RFC 6578 §4 and RFC 4918 §9.2: client PROPPATCH of `DAV:sync-token` | The property MUST be protected; return 207 with a failing propstat or a high-level 4xx before body processing, normally 403 with `cannot-modify-protected-property` at the RFC 4918 SHOULD level, and leave the token unchanged |
-| 19d.34b | P | RFC 6638 §3.2.6: recurrence instances that explicitly include an attendee | When an attendee is included only in an overridden instance, its scheduling message contains that instance and no master or other instances in which it is not explicitly listed |
-| 19d.34c | N | RFC 6638 §3.2.6: recurrence-instance privacy for excluded attendees | An attendee excluded from an override receives no details for that override or other instances that do not explicitly include it; the master uses the specified EXDATE representation rather than leaking the excluded instance |
 | 19d.34d | P | RFC 6638 §6/§6.3/Appendix A: scheduling privilege discovery, aggregation, and allowed method matrix | Every defined inbox/outbox privilege is non-abstract and appears in the applicable supported-privilege-set; DAV:all, schedule-deliver, and schedule-send aggregate exactly the specified children. For each Appendix A METHOD/component cell, the aggregate or named leaf privilege permits the operation and unrelated privileges do not implicitly permit it |
 | 19d.34e | N | RFC 6638 §4/§6/Appendix A and RFC 3744 §7.1.1: denied send, delivery, reply, and free-busy privileges | For each Appendix A cell, use a controlled ACL that removes every aggregate and leaf path granting that operation while retaining an unrelated-privilege control; the operation then fails with no scheduling message, inbox object, automatic calendar update, or free-busy disclosure. Use `need-privileges` and the entry point's specified top-level or per-recipient error channel; do not convert recipient-level failures into an invented universal top-level status |
 
 
 **CalDAV limit-boundary contradiction:** RFC 4791 §5.2.7 calls max-date-time
 the inclusive latest accepted value, while §5.3.2.1 says each recurring
-instance must be less than that value. Record this as a specification blocker
-for the exact-boundary fixture; do not silently turn either wording into a
-universal pass/fail requirement. Values beyond the limit are unambiguously
-covered by 19d.28a.
+instance must be less than that value. Implemented case 19d.28 in FEATURES.md
+records either outcome without turning either wording into a universal
+pass/fail requirement. Values beyond the limit are unambiguously covered by
+implemented case 19d.28a in FEATURES.md.
 
 ### 19e. CardDAV, payload, iTIP, and alternate-format compliance
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19e.1 | P | RFC 6352 §7.1.2/§8/§8.1: `principal-address`, `supported-report-set`, and `expand-property` | Principal address is a valid URI; required reports are advertised on address books and objects; expanded properties are returned |
-| 19e.3 | P | RFC 6352 §5.1.1/§8.7: advertised address-data formats and possible conversions through GET and REPORT | Every advertised input format MUST be accepted for storage; when the server can perform a requested output conversion, 200/207 returns that media type/version with semantically identical vCard data; conversion is required only “if possible”, with impossible cases handled by 19e.4 |
-| 19e.4 | N | RFC 6352 §5.1.1/§8.7: impossible conversion and unadvertised address-data format | Impossible conversion carries `supported-address-data-conversion` in the appropriate top-level or per-href error; an unadvertised storage format uses `supported-address-data`; no data is returned for the failed target and the actual status is recorded |
-| 19e.4a | N | RFC 6352 §8.7: addressbook-multiget href outside the target collection or inaccessible | The corresponding DAV:response carries the appropriate per-href error status and no address data; other accessible hrefs may still be returned as the report specification permits |
-| 19e.5 | P | RFC 6352 §8.4/§8.5/§10.4: partial `address-data` in query and multiget | Empty selection/`allprop` returns the complete vCard; explicit `prop` returns exactly the selected properties and MAY omit otherwise required properties, including VERSION; `novalue=yes` returns name, parameters, and trailing colon without a value; group-prefix and non-standard property/parameter selection follow the exact matching rules |
-| 19e.6 | P | RFC 6352 §10.5: all text-match types, negation, anyof/allof, param-filter, and is-not-defined | Each fixture set produces the exact expected href set, including defaults and multi-value parameters |
-| 19e.7 | N | RFC 6352 §8.3/§8.5/§8.6/§10.5/§10.6: invalid filter attributes and nresults; unsupported property, parameter, or collation | Malformed values receive an appropriate non-2xx with the actual status recorded; unsupported filters, including unsupported non-standard prop/param filter names, return `supported-filter` and unsupported collations `supported-collation`; no unfiltered results leak. Non-standard names in `address-data` remain required under 19d.31 |
-| 19e.9 | N | RFC 5545 §3.4/§3.6/§3.7: VCALENDAR and component required-property/cardinality tables | Use one violation per fixture, including missing/duplicate PRODID or VERSION, missing or duplicate UID/DTSTAMP only for components whose own tables require them, missing VEVENT DTSTART when METHOD is absent, and invalid VTIMEZONE/STANDARD/DAYLIGHT required properties. Do not impose UID/DTSTAMP on VALARM or VTIMEZONE; require 403/409 with `valid-calendar-data` under RFC 4791 §1.3, and store nothing |
-| 19e.10 | N | RFC 5545 §3.8.2/§3.8.4.4/§3.8.5 and RFC 4791 §9.9: date, duration, recurrence-rule, and recurrence-id constraints | Cover DTEND/DURATION and DUE/DURATION exclusion, DTEND equal to/before DTSTART, DUE before DTSTART, DATE versus DATE-TIME and local-time form mismatches, nonpositive/malformed DURATION, malformed RRULE, and RECURRENCE-ID type/range violations; require 403/409 with `valid-calendar-data` under RFC 4791 §1.3, and preserve prior data. DUE equal to DTSTART is a specification conflict recorded below, not a universal rejection fixture |
-| 19e.11 | N | RFC 5545 §3.6.6/§3.8.6.1: VALARM placement and action-specific requirements | Cover VALARM outside VEVENT/VTODO or nested, missing/duplicate ACTION or TRIGGER, DISPLAY without DESCRIPTION, EMAIL without DESCRIPTION/SUMMARY/ATTENDEE, more than one AUDIO ATTACH, REPEAT without DURATION or vice versa, and START/END trigger without the required parent properties; require 403/409 with `valid-calendar-data` under RFC 4791 §1.3, and store nothing. A non-sound or unavailable AUDIO ATTACH permits user-agent fallback and is not a universal server-rejection fixture |
-| 19e.11a | P | RFC 5545 §3.6.6/§3.8.6.1 and Appendix A: valid AUDIO ATTACH and unknown alarm actions | A single sound ATTACH is accepted; applications MUST ignore alarms with unrecognized x-name/iana-token actions rather than executing them or rejecting the whole object solely for that action. Record how the server preserves the unknown alarm during round-trip. PROCEDURE is deprecated by Appendix A although `actionvalue` permits iana-token, so record that specification tension instead of inventing a universal PROCEDURE rejection |
-| 19e.12 | P | RFC 5545 §3.1/§3.3, RFC 2426 §2.3–§2.6, and RFC 6350 §3.2–§3.4: folding, escaping, Unicode, and binary values | Compare unfolded semantic values and decoded binary, not lexical storage. Check server-generated folds as well as parser input: iCalendar folding is SHOULD and parsers MUST unfold before parsing, including restoration of improperly split UTF-8 sequences; vCard 4 generators MUST keep multi-octet characters contiguous and implementations SHOULD restore improperly split input; vCard 3 folds after encoding and unfolds before decoding |
-| 19e.13 | N | RFC 5545 §3.1/§3.3.11 and RFC 2426/RFC 6350 content-line rules: malformed folding, bare LF, invalid UTF-8, TEXT escaping, and base64 | Cover orphan continuation lines and malformed folds rather than rejecting every continuation, bare LF instead of CRLF, invalid UTF-8, invalid escapes, and invalid base64; require 403/409 with CalDAV `valid-calendar-data` under RFC 4791 §1.3, or an appropriate non-2xx with CardDAV `valid-address-data` and its actual status recorded, and never silently repair data into a different value. Do not require universal rejection of vCard 4 input whose fold splits a multi-octet character; that input belongs to the SHOULD-level restoration check in 19e.12, while server output must obey 19e.12 |
-| 19e.14 | P | RFC 2426 and RFC 6350 cardinality/value rules: valid vCard 3.0 and 4.0 boundary fixtures | Compare semantic cardinality, values, parameters, dates, structured fields, and language tags rather than lexical form; required properties and valid extension tokens round-trip without forcing property order or name case to remain lexical |
-| 19e.15 | N | RFC 2426 and RFC 6350: missing required properties and violations of MUST-level cardinality/value rules | One violation per fixture, including duplicate properties only where cardinality forbids them and invalid structured values, parameters, dates, or KIND/GENDER values; unknown X-/IANA extension tokens are not automatically invalid and SHOULD-NOT duplication is reported separately; require non-2xx with `valid-address-data`, record status, and store no invalid card |
-| 19e.16 | P | RFC 6638 §3/§5 and RFC 5546 §3.1–§3.5: positive scheduling METHOD/component matrix at the actual CalDAV entry points | Gate on RFC 6638 inbox/outbox support and advertised components; exercise REQUEST/REPLY/CANCEL/ADD for VEVENT/VTODO through their implicit scheduling-object PUT/DELETE entry points and VFREEBUSY REQUEST through free-busy POST, with the specified scheduling effect. General REQUEST/REPLY/CANCEL outbox POST probes are optional implementation-specific interoperability checks, not evidence of RFC 6638 support; PUBLISH/REFRESH/COUNTER/DECLINECOUNTER and VJOURNAL are not general RFC 6638 acceptance requirements |
-| 19e.17 | N | RFC 6638 §3/§5.2 and RFC 5546 §3.1–§3.5: complete invalid method/component tables at the actual entry points | Existing general outbox POST negative fixtures are interoperability probes only and do not justify a blanket 400 `valid-scheduling-message`. Table-drive implicit PUT/DELETE and free-busy POST separately: free-busy POST uses 400 `valid-scheduling-message`, while implicit operations use their applicable CalDAV/RFC 6638 precondition. Prove no delivery or stored-object change for every rejected fixture |
-| 19e.17a | N | RFC 6638 §3.2.3/§3.2.4 and RFC 4791 §5.3.2.1: implicit scheduling-object PUT/DELETE failures | Use the applicable CalDAV or RFC 6638 precondition and its assigned status, not blanket 400 `valid-scheduling-message`; stored objects, calendar data, and delivery state remain unchanged |
-| 19e.18 | N | RFC 5546 §2.1/§3.1–§3.7 and RFC 6638 §3/§5.2: SEQUENCE, DTSTAMP, RECURRENCE-ID, ORGANIZER, and ATTENDEE consistency | Reject only actual method-table or scheduling-message violations with the applicable precondition at each entry point; 400 `valid-scheduling-message` applies to free-busy POST, not as a blanket status for general outbox POST or implicit PUT/DELETE. Unknown recipients and per-recipient failures use recipient request-status rather than an invented top-level 400, and no invalid delivery or object change occurs |
-| 19e.18a | P | RFC 5546 §2.1.4–§2.1.5/§5.3 and RFC 6638 §3.2.5: revision processing | Lower SEQUENCE never updates the stored component, higher valid SEQUENCE does, and equal UID/RECURRENCE-ID/SEQUENCE uses the latest DTSTAMP as tie-breaker; server-generated messages have current UTC DTSTAMP and the iTIP-required SEQUENCE |
-| 19e.19 | P | RFC 7265 and RFC 4791: full jCal semantic conversion matrix | Format negotiation is implemented in 15.1/15.2. When jCal is advertised/requested, verify 200 `application/calendar+json` and conversion of every component, property, parameter, and value type back to equivalent iCalendar without requiring lexical ordering or name case |
-| 19e.19a | P | RFC 7265 §3.4–§3.7: jCal structured values, parameters, and extensions | Round-trip GEO coordinate pairs, multi-component REQUEST-STATUS values, multi-value parameters, and unknown extension properties/components without dropping or changing their decoded values |
-| 19e.20 | N | RFC 7265 §3.3/§4 and RFC 4791 §5.3.2.1: malformed jCal structure and invalid typed values on servers advertising jCal input | Require 403/409 with the hosting `valid-calendar-data` or `supported-calendar-data` precondition under RFC 4791 §1.3; RFC 7265 assigns no generic 400/415 and does not override CalDAV's status rule; no object is created and a valid jCal control is accepted and retrieves as equivalent iCalendar/jCal |
-| 19e.21 | P | RFC 6351 and RFC 6352: full xCard namespace and semantic conversion matrix | Format negotiation is implemented in 15.3. When xCard is advertised/requested, verify 200 `application/vcard+xml`, the xCard namespace, and conversion of all properties, parameters, and values back to the same vCard semantics |
-| 19e.22 | N | RFC 6351 and RFC 6352 §6.3.2.1: malformed xCard input on servers advertising xCard input | Require non-2xx with the hosting `valid-address-data` or `supported-address-data` precondition and record the actual status; RFC 6351 assigns no generic 400/415; no object is created and a valid xCard control round-trips successfully |
+| 19e.3b | P | RFC 6352 §5.1.1/§6.2.2: advertised address-data formats other than vCard 3.0/4.0 | Implemented 19e.3a covers vCard 3.0/4.0. For each additional advertised format, use its format-specific valid fixture (structured conversion is implemented in 19e.21a, value conversion in 19e.21b, standard properties in 19e.21c, parameter/cardinality conversion in 19e.21d, and malformed input in 19e.22 in FEATURES.md; only schema-mismatched temporal forms remain in 19e.21) to prove mandatory storage acceptance and same-format GET/REPORT retrieval; validate any successful conversion semantically; implemented 19e.4 in FEATURES.md covers impossible conversions. Unknown vendor formats need a valid fixture and semantic comparator, not an invented payload or automatic pass |
+| 19e.17 | N | RFC 6638 §3/§5.2 and RFC 5546 §3.1–§3.5: complete invalid method/component tables at the actual entry points | Existing general outbox POST negative fixtures are interoperability probes only and do not justify a blanket 400 `valid-scheduling-message`. Table-drive implicit PUT/DELETE and free-busy POST separately: free-busy POST uses 400 `valid-scheduling-message`, while implicit operations use their applicable CalDAV/RFC 6638 precondition. Prove no delivery or stored-object change for every rejected fixture. Implemented 19e.17a covers the isolated CalDAV implicit PUT failures and 19e.17b in FEATURES.md covers 28 invalid VFREEBUSY REQUEST free-busy POST table variants plus the valid control; this row retains the other complete method/component tables and remaining entry-point variants |
+| 19e.18 | N | RFC 5546 §2.1/§3.1–§3.7 and RFC 6638 §3/§5.2: SEQUENCE, DTSTAMP, RECURRENCE-ID, ORGANIZER, and ATTENDEE consistency | Reject only actual method-table or scheduling-message violations with the applicable precondition at each entry point; 400 `valid-scheduling-message` applies to free-busy POST, not as a blanket status for general outbox POST or implicit PUT/DELETE. Unknown recipients and per-recipient failures use recipient request-status rather than an invented top-level 400, and no invalid delivery or object change occurs. Implemented 19e.18a in FEATURES.md covers positive revision ordering, current generated DTSTAMP, and REQUEST/CANCEL SEQUENCE processing; 19e.18b covers exact-3.7 unknown recipients, mixed-recipient response semantics, and unknown-only state isolation; 19e.18c covers ten invalid free-busy POST value variants, every additional discovered outbox-owner address, current reply DTSTAMP, chronological windows, and forbidden request/reply RECURRENCE-ID; this row retains other method/entry-point property consistency and the VFREEBUSY ATTENDEE-parameter conflict below |
+| 19e.19 | P | RFC 7265 and RFC 4791: full jCal semantic conversion matrix | Format negotiation is implemented in 15.1/15.2. When jCal is advertised/requested, verify 200 `application/calendar+json` and conversion of every component, property, parameter, and value type back to equivalent iCalendar without requiring lexical ordering or name case. Implemented 19e.19a covers structured values, parameters, and extensions; 19e.19b covers eighteen binary, boolean, calendar-address, temporal, duration, numeric, period, recurrence, text, time, URI, and UTC-offset value forms with semantic source round-trips; 19e.19c covers fifteen standard-property and multi-value fixtures across VEVENT and advertised VTODO support, including structured GEO/REQUEST-STATUS values, lists, nested VALARM triggers, recurrence dates, and VTODO temporal/status properties; 19e.19d covers nine standard-parameter and alarm fixtures including ATTENDEE/ORGANIZER parameters, ALTREP, RELTYPE, RANGE, AUDIO/repeat, EMAIL, and END-related triggers; 19e.19e covers five VJOURNAL, VFREEBUSY, and extended VTIMEZONE/VEVENT fixtures with independent component discovery; 19e.19f covers nine CALSCALE/RECUR fixtures across six additional frequencies and the remaining rule-part variants; together with DAILY in 19e.19e this covers all seven frequencies. Standard components are covered across 19e.19a–19e.19e; 19e.19g covers four aggregate jCal-input objects with semantic GET and calendar-query/multiget round-trips across VEVENT, VTODO, VJOURNAL, and VFREEBUSY profiles. This row retains any remaining property/parameter/value variants; prohibited EXRULE, THISANDPRIOR, and stored METHOD are not positive fixtures |
+| 19e.21 | P | RFC 6351 and RFC 6352: full xCard namespace and semantic conversion matrix | Format negotiation is implemented in 15.3. When xCard is advertised/requested, verify 200 `application/vcard+xml`, the xCard namespace, and conversion of all properties, parameters, and values back to the same vCard semantics. Implemented 19e.21a covers structured properties, parameters, extensions, groups, XML namespaces, GET and REPORT conversion, and source preservation; 19e.21b covers seventeen temporal, text/URI-alternative, and scalar value forms; 19e.21c covers the remaining standard properties plus ALTID/LANGUAGE and ADR GEO/TZ parameters, including the KIND:group companion required by MEMBER; 19e.21d covers repeated FN instances, ALTID alternatives, structured lists, PREF boundaries, multi-source PID maps, grouped properties, and default VALUE normalization. This row retains only temporal forms whose RFC 6350 and RFC 6351 schemas do not align, including year-only dates, rather than inventing a conversion. Malformed input is implemented in 19e.22 in FEATURES.md |
+
+**VFREEBUSY ATTENDEE-parameter contradiction:** RFC 5545 §3.8.4.1 says the
+listed ATTENDEE parameters MUST NOT appear in VFREEBUSY, while the RFC 5546
+§4.3.2 example uses `ROLE=CHAIR` and RFC 6638 Appendix B.5 uses `CN` on
+VFREEBUSY ATTENDEE properties. Implemented case 19e.18c therefore leaves these
+parameter probes in roadmap 19e.18 rather than treating either non-normative
+example as universal acceptance or silently ignoring the prose prohibition.
 
 **iCalendar DUE-boundary contradiction:** RFC 5545 §3.8.2.3 requires DUE to
 be later than DTSTART, while RFC 4791 §9.9 says DUE must be equal to or after
-DTSTART. DUE-before is invalid under both and is tested by 19e.10. Record
-DUE-equality as a specification blocker with the implemented profile; do not
-silently require either universal rejection or universal acceptance. DTEND
-equal to or before DTSTART remains invalid under RFC 5545 §3.8.2.2.
+DTSTART. DUE-before is invalid under both and is tested by implemented case
+19e.10a in FEATURES.md. That case records either DUE-equality outcome as a
+specification conflict; do not silently require either universal rejection or
+universal acceptance. DTEND equal to or before DTSTART remains invalid under
+RFC 5545 §3.8.2.2.
 
 ### 19f. Discovery, SEARCH, linking, and authentication compliance
 
@@ -405,90 +353,30 @@ kept separate from client parser and selection vectors.
 | 19f.8 | P | RFC 5323 §2.3.1/§5.17.1: ordered search truncation and highest-result selection | Limit and response-shape checks are implemented in 13.7. Servers MAY disregard `nresults`; for ordered queries, partial results MUST remain ordered, truncation uses 207 with search-arbiter 507 and SHOULD include partial results, and returning the highest ordered results is SHOULD |
 | 19f.8a | P | RFC 5323 §5.5–§5.16 and Appendix A: basicsearch comparisons, Boolean/three-valued logic, and optional operators | Cover eq/lt/lte/gt/gte, and/or/not with TRUE/FALSE/UNKNOWN, NULL and empty-string ordering, mixed-content UNKNOWN, supported typed literals, include-versions, and advertised like/contains/language operators with exact result sets |
 | 19f.8b | N | RFC 5323 §5.4/§5.5.2/§5.11/§5.17/§5.18: invalid nresults, typed literals, operators, caseless matching, and include-versions | Unknown typed literals and unsupported operators return 422; uncastable typed values are rejected **SHOULD**; unsupported caseless returns 422 **SHOULD**; unsupported include-versions fails `search-scope-valid`; invalid nresults has no fixed status, so require appropriate non-2xx and record it |
-| 19f.9 | P | RFC 8288 §3: parse every Link emitted during discovery using valid multi-value, quoted-comma, relative-target, anchor, and relation-type vectors | Targets resolve against the correct context IRI, `anchor` overrides it, repeated headers combine correctly, and relation types are compared as specified |
-| 19f.10 | N | RFC 8288 §3: malformed Link parser vectors and server-emitted headers (replace meaningless request-header probe 16.3) | Invalid brackets, quoting, parameters, and URI references are rejected by the client parser; any Link emitted by the server is valid rather than merely ignored |
-| 19f.11 | P | RFC 7616 §3.3/§3.7/§3.9: Digest algorithm negotiation and published test vectors | Every advertised algorithm and `-sess` variant matches controlled client vectors and live challenges; SHA-256 is mandatory-to-implement, SHA-512-256 is the backup algorithm, MD5 is for backward compatibility, and challenges are ordered by server preference without silent downgrade |
-| 19f.12 | P | RFC 7616 §3.3/§3.4/§3.6/§3.8: nonce count, `nextnonce`, opaque, and `stale=true` retry | nc increments per nonce, returning opaque unchanged is a client **SHOULD**, using `nextnonce` on the next request is a client **SHOULD**, and a valid stale retry succeeds without prompting or weakening authentication |
-| 19f.12a | P | RFC 7616 §3.5: `Authentication-Info` response digest and parameter agreement | When the server emits Authentication-Info for qop=auth or auth-int, rspauth, cnonce, and nc MUST be present; cnonce/nc match the request, nc has exactly eight hexadecimal digits, rspauth matches the controlled digest vector, and response qop SHOULD equal the request qop. The header itself is optional |
-| 19f.13 | N | RFC 7616 §3.4/§3.4.6/§5.5: altered digest fields on live write requests | Improper or missing parameters and invalid responses receive an appropriate 4xx and cause no state change, especially for PUT/POST; do not require universal 401 for every altered nonce, opaque, or qop field. A uri/request-target mismatch identifies different resources and SHOULD return 400. Keep live challenges separate from controlled client parser fixtures |
-| 19f.13a | N | RFC 7616 §3.4/§3.6/§3.8: repeated nonce count or old authorization replay | Record the server policy rather than requiring universal replay rejection; if rejected, require an appropriate 4xx, commonly 401, and no state change. Section 3.6 permits accepting old authorization, so acceptance alone is not a failure; invalidly tampered requests remain covered by 19f.13 and must cause no state change |
-| 19f.14 | P | RFC 7616 §3.4.4/§3.9.2/§4: UTF-8 charset, `username*`, and userhash vectors | NFC/UTF-8 credentials and hashed username forms match the RFC examples and authenticate when offered. With `userhash=true`, a supporting client MUST hash the username; the server MAY reject an unhashed username or missing userhash=true, so record that policy rather than requiring both forms to authenticate |
-| 19f.14a | N | RFC 7616 §3.4: simultaneous `username` and `username*` | Sending both parameters in one Authorization header MUST be treated as an error; require an appropriate 4xx, record the actual status, return no protected data, and cause no write state change |
-| 19f.15 | N | RFC 7616 §3.2/§3.7: malformed challenges, unsupported algorithm/charset, and wrong credentials | Controlled client fixtures fail gracefully without silently selecting a weaker scheme; a live server returns 401 with a valid `WWW-Authenticate` challenge and no protected data for wrong credentials |
-| 19f.16 | P | RFC 6764 §3/§4/§6, RFC 6352 §11, and RFC 2782: SRV/TXT service discovery using controlled fixtures and live records when present | `_caldav(s)` and `_carddav(s)` select the correct TLS mode; SRV priority is evaluated first and weight selection within a priority follows RFC 2782 using injected random values, not “highest weight wins”; a TXT `path` key supplies the exact context path |
-| 19f.17 | P | RFC 6764 §6: context-path and user-identifier bootstrapping | Without TXT path the appropriate well-known URI is used; mailto mailbox/local-part and HTTP userinfo identifiers follow the specified order; SRV-based TLS certificate verification succeeds |
-| 19f.18 | N | RFC 6764 §6: malformed SRV/TXT data and a TXT path that returns HTTP errors | Invalid endpoints are never contacted; TLS is attempted first when no SRV record exists; a failing TXT path triggers well-known fallback **SHOULD** without leaking credentials |
-| 19f.18a | P | RFC 6764 §6: root fallback and account-cache refresh in controlled bootstrap fixtures | A 404 on the initial context path MAY trigger a retry at `/` or a prompt for a suitable path; it is not a mandatory server fallback. Successful account details SHOULD be cached and reused, and persistent connection or authentication failure SHOULD refresh them through SRV lookup and account discovery without leaking credentials |
 
 ### 19g. Optional WebDAV and availability extensions
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19g.1 | P | RFC 4331 §4/§7: quota accounting across PUT, overwrite, and DELETE | Discovery, values, `propname`, and allprop observations are implemented in 12.1. Record actual used/available deltas after each operation without requiring equality with getcontentlength sums, and verify repeatable accounting for the server's chosen quota set |
 | 19g.2 | N | RFC 4331 §6 and governing method rules: method-specific quota rollback and partial-success matrix | Protected-property and basic exhaustion checks are implemented in 1.43/12.2. For each governing method, verify only its required rollback or permitted partial success and ensure every completed portion remains within quota; do not invent a global no-partial-resource rule |
-| 19g.3 | P | RFC 5842 §2.7/§3.1/§4–§6/§8: capability, resource identity, REBIND, and UNBIND | Supporting resources advertise `bind`; aliases have identical `DAV:resource-id` and content, updates and REBIND preserve that URI, new resources receive fresh values, and a deleted value is not reassigned to a later fixture. REBIND moves only the named segment; UNBIND makes that alias 404 while other bindings and the underlying resource remain intact |
-| 19g.3a | P | RFC 5842 §2.8/§3/§3.2: optional `parent-set` discovery | When the server maintains `parent-set`, it contains every binding to the resource that the client is authorized to see, with the correct collection href/segment pairs and only one entry per collection for a given binding despite multiple collection aliases. `allprop` SHOULD omit `resource-id` and `parent-set`; absence of optional `parent-set` is not itself a failure |
 | 19g.4 | N | RFC 5842 §4–§8: complete BIND/UNBIND/REBIND precondition and loop matrix | Exercise malformed bodies, non-collection targets, missing sources/segments, binding disallowed, cross-server targets, invalid names, Overwrite not T, cycles, and every locked-update/overwrite/source/destination protection precondition. Return the applicable named precondition with the method-assigned status, recording the actual status where RFC 5842 assigns none; cross-server BIND has no mandated 502. BIND, UNBIND, and REBIND failures MUST restore the prior state. Infinity traversal terminates with 508, or 208 inside 207 only for bind-aware clients, and 208 **SHOULD NOT** be used without `DAV: bind` |
-| 19g.5 | P | RFC 3648 §7/§8: every ORDERPATCH position and repeated-instruction rule | Custom ordering, `first`, exact PROPFIND order, and unspecified-member behavior are implemented in 12.6. Still cover `last`, `before`, `after`, document-order repeated instructions, and unchanged positions when ordering semantics do not change |
-| 19g.5a | P | RFC 3648 §6: Position header on PUT/COPY/MKCOL/MOVE and default placement | `first`, `last`, `before segment`, and `after segment` place new or replacement members exactly; without Position, new members append and replacements preserve position; same-parent MOVE may preserve or remove/add as the RFC explicitly leaves implementation-defined, so record that choice |
-| 19g.5b | P | RFC 3648 §4.1/§5/§7/§10: Ordering-Type, MKCOL, capability discovery, and repeated instructions | MKCOL without Ordering-Type is unordered; `DAV:unordered` and `DAV:custom` have their defined meanings, and another absolute URI is reflected exactly if that profile is tested without dereferencing it or assuming individual custom types are advertised. When OPTIONS advertises `ordered-collections`, limit it to a collection or null resource and keep Allow plus supported-method/live-property sets consistent; absence of that optional OPTIONS token is recorded under the group's feature gate, not treated as a standalone failure. Repeated order-member instructions for one member are processed in document order, and repositioning to the same place is a valid no-op, not an error |
-| 19g.6 | N | RFC 3648 §4.1/§5/§6/§7: invalid positions, unsupported ordering, and protected ordering-type | Unknown-member 207/precondition and atomicity checks are implemented in 12.7. Still cover invalid positions, unsupported namespace ordering, `collection-must-be-ordered`, MKCOL `ordered-collections-supported`, and protected `ordering-type` PROPPATCH with failing propstats and complete rollback |
-| 19g.7 | P | RFC 4437 §5/§6/§8–§13: permanent, collection, and update redirect-reference matrix | Temporary MKREDIRECTREF creation, relative target resolution, properties, and 302 headers are implemented in 12.8. Still cover optional permanent 301, collections and remaining path segments, `Apply-To-Redirect-Ref`, non-cacheable UPDATEREDIRECTREF, and every 3xx `Redirect-Ref` plus Location requirement |
-| 19g.7a | N | RFC 4437 §5: direct GET or PUT on the reference with `Apply-To-Redirect-Ref: T` | Both methods fail 403 because redirect references have no body; neither reference properties nor target content changes |
-| 19g.8 | N | RFC 4437 §6/§7: UPDATEREDIRECTREF on a non-reference, unsupported lifetime/target, or failed update | Use the applicable `must-be-redirectref`, `redirect-lifetime-supported`, `redirect-lifetime-update-supported`, or `legal-reftarget` failure with the actual status recorded. Permanent-lifetime support and lifetime updates are optional/profile-gated; target-only updates remain governed by the advertised UPDATEREDIRECTREF method. Failed MKREDIRECTREF and UPDATEREDIRECTREF requests MUST restore the prior state |
-| 19g.9 | P | RFC 7953 §7/§7.2.1/§7.2.4/§8: availability discovery, property validation, and complexity limits | The `calendar-availability` token implies all RFC 7953 requirements; calendars allowing VAVAILABILITY advertise it in supported-calendar-component-set, free-busy-query aggregation is required, and iTIP aggregation is required when auto-schedule is available. On a scheduling Inbox when auto-schedule is supported, calendar-availability property support is REQUIRED, MAY be protected, and SHOULD NOT appear in allprop. Its value contains exactly one VAVAILABILITY plus optional VTIMEZONE components and no others; complexity MUST be limited |
-| 19g.9a | P | RFC 7953 §4/§5: PRIORITY and BUSYTYPE combination | Combine overlapping VAVAILABILITY components in exact priority order 0, 9, 8, …, 1, with absent/zero PRIORITY lowest and higher-priority components overriding lower ones. At equal priority verify BUSY > BUSY-UNAVAILABLE > BUSY-TENTATIVE and the default BUSY-UNAVAILABLE, including complete-override elision |
-| 19g.9b | P | RFC 7953 §3/§5/§7.2.2: VAVAILABILITY time-range and recurrence matrix | Table-drive every DTSTART/DTEND/DURATION presence row, including unbounded start/end, exact boundary intersections, UTC and TZID values with required VTIMEZONE coverage. Expand recurring AVAILABLE instances and overrides, clipping them to both the request range and enclosing VAVAILABILITY period |
-| 19g.9c | P | RFC 7953 §5/§7.2.3/§7.2.5: event overlay and all free-busy entry points | After availability is calculated, overlay ordinary VEVENT and VFREEBUSY busy time with normal free-busy processing. Verify identical semantics for calendar free-busy-query REPORT and iTIP free-busy requests, including VAVAILABILITY stored on calendar collections and the Inbox calendar-availability property where applicable |
-| 19g.10 | N | RFC 7953 §3/§7.2.4/§8/§9 and RFC 4918 §9.2: invalid availability components, ranges, complexity, and unauthorized changes | Invalid property updates return 207 with failing propstat(s) and the applicable error, or a high-level 4xx before body processing; excessive complexity is rejected or bounded, prior availability remains effective, and no private data appears in free-busy results |
-| 19g.10a | N | RFC 7953 §9: nonessential-property removal and generated free-busy privacy | A system allowing VAVAILABILITY to be sent or shared MUST provide a way to remove nonessential properties such as SUMMARY, LOCATION, and DESCRIPTION. Generated VFREEBUSY data MUST contain only busy/free periods and MUST NOT copy those or other user-specified values; verify both shared/stored output and every free-busy response for leaks |
 
 ### 19h. Apple sharing and notification drafts
 
-| # | Type | Test | Expected |
-|---|------|------|----------|
-| 19h.2 | P | Apple sharing §4/§4.2.1/§6.15 and notifications §4.2.1: notification document and `notificationtype` agreement | Every generated notification has a CS:notification root, CS:dtstamp, exactly one type child, and a protected empty `notificationtype` child matching that type and its attributes; invite-notification status is noresponse, deleted, accepted, or declined—`invite-invalid` is not in that notification DTD, although the separate invite property defines it |
-| 19h.3 | N | Apple notifications §4/§4.2.1 and RFC 4918 §9.2: client-created notifications and property modification | PUT/MKCOL in the notification collection is forbidden and creates nothing; PROPPATCH of `notificationtype` returns 207 with a failing propstat or a high-level 4xx before body processing, normally 403; allprop omits it **SHOULD** |
-| 19h.4 | P | Apple sharing §5.2/§5.3: sharing resourcetypes, shared-url, owner, and allowed-mode matrix | Sharee identity/access/status parsing is implemented in 18.2. Still verify owner/sharee `shared-owner`/`shared` resourcetypes, protected `shared-url`, DAV:owner, allowed-sharing-modes, and sharee `organizer` discovery (SHOULD), subject to the documented privacy policy |
-| 19h.4a | N | Apple sharing §4.1.1/§4.2.1/§5.2.2–§5.2.4 and RFC 4918 §9.2: protected sharing and notification properties | PROPPATCH of invite, allowed-sharing-modes, shared-url, and notificationtype returns 207 with failing propstat(s) or a high-level 4xx before body processing, normally 403; notification-URL protection is **SHOULD** and is reported separately. allprop omission is **SHOULD** for these properties and every value remains unchanged |
-| 19h.4b | P | Apple sharing §4.1.1/§4.2.1/§5.2.2–§5.2.4: COPY/MOVE property behavior | invite, allowed-sharing-modes, shared-url, and notificationtype MUST be preserved by COPY and MOVE; notification-URL preservation is **SHOULD**. Verify the destination property and that the operation did not turn a protected live property into an ordinary dead copy |
-| 19h.5a | P | Apple sharing §5.3.2: notifications for changed and unchanged sharees | Every added, modified, or removed sharee whose status changes receives the corresponding invite-notification, including every affected sharee in a multi-instruction request. Notifications to sharees whose status is unchanged are **SHOULD NOT**, so report duplicates or unchanged-state notices separately from MUST-level missing notifications |
-| 19h.6 | N | Apple sharing §5.3.2/§5.4.1: malformed share/remove/reply requests and unknown invite identifiers | Record the actual status because the draft assigns no universal 400/403; invalid requests create no unauthorized invite, mount, access, or notification, but multi-sharee atomicity is unspecified, so do not assert rollback of unrelated valid instructions; record the prose/DTD contradiction over an empty set/remove list |
-| 19h.7 | P | Apple sharing §5.3.1/§5.3.2: owner unsharing and notification matrix | Sharee mount deletion, owner-data preservation, and literal status recording are implemented in 18.11. Still verify that removing every sharee with CS:remove sends invite-deleted, revokes access, and removes `shared-owner` |
-| 19h.8 | P | Apple sharing §5.5.3/§7: per-user WebDAV properties on read-only and read-write shares | The draft explicitly MUST treat displayname, calendar-description, schedule-calendar-transp, and calendar-color as per-user and writable even by a read-only sharee, with each value accessible only to its creator. The same section also MUST NOT treat live properties as per-user, conflicting with those named live properties; record that specification blocker and implemented profile rather than claiming both rules can be enforced simultaneously. Other live properties MUST NOT be made per-user |
-| 19h.8a | N | Apple sharing §5.5.3–§5.5.4/§7: cross-user per-user data isolation | Another user cannot read or overwrite the creator's per-user WebDAV properties, TRANSP, VALARM, or recurrence overrides through GET, PROPFIND, REPORT, PUT, or PROPPATCH; shared non-per-user data remains governed by the share access level |
-| 19h.9 | P | Apple sharing §5.5.4/§7: per-user TRANSP and VALARM data | Each user's transparency and alarms round-trip independently while shared event identity remains intact and other users cannot read them; redundant recurrence-override elimination and not propagating owner alarms by default are **SHOULD**, not mandatory byte-level output rules |
-| 19h.9a | N | Apple sharing §5.5.5: wrong ORGANIZER, sharee MOVE, and shared default calendar | A sharee component with an ORGANIZER other than the owner, a sharee MOVE to another collection, and use of a shared calendar as the corresponding user's scheduling default are rejected with the actual draft-unassigned status recorded and no object, namespace, or default-calendar change |
-| 19h.9b | P | Apple sharing §5.5.5: allowed sharee attendee changes | With write access, a listed sharee can change their own ATTENDEE participation status and an unlisted sharee can add themselves, without changing the owner ORGANIZER or leaking another user's per-user data |
-| 19h.9c | P | Apple sharing §5.5.1/§5.5.5/§6.13: read-write shared-data changes | On a non-scheduling fixture, a read-write sharee can change permitted shared calendar data and the owner's instance reflects the same semantic change; scheduling-specific restrictions and per-user data remain separate |
-| 19h.9d | N | Apple sharing §5.5.1/§5.5.3–§5.5.4/§6.12: read-only shared-data writes | A read-only sharee cannot PUT, DELETE, MOVE, or otherwise change ordinary shared calendar data; require an appropriate non-2xx with actual status recorded and no shared-state change. The explicit exceptions are per-user WebDAV properties, TRANSP, and VALARM under 19h.8/19h.9 |
-| 19h.10 | N | Apple sharing §5.5.2: sharing attempted when `can-be-shared` is absent | Sharing MUST NOT become enabled and creates no invite, mount, access, or notification; record the actual status because the draft assigns none; `can-be-shared` and `can-be-published` accurately advertise allowed modes, but this frozen draft defines no publication request flow, so do not invent a publishing test or 403 |
-| 19h.11 | P | Apple notifications §5.3/§5.3.4: per-user `notify-changes` | Each accessible user can set the unprotected property independently, including on read-only accessible calendars; absent means enabled. Another user's create/update/delete generates the enabled notification, and disabling it suppresses that user's resource-change notifications |
-| 19h.11a | N | Apple notifications §5.3/§5.3.4: self-change and disabled-notification suppression | The acting user's own change MUST NOT generate a resource-change notification to that same user, and a user who disabled notify-changes receives none for that collection or its children; other users' enabled notifications and the underlying shared change remain unaffected |
-| 19h.12 | P | Apple notifications §5.3/§5.3.1–§5.3.3: resource-change document semantics | Validate created/updated/deleted hrefs and any emitted changed-by, timestamps, positive nonzero collection counts, recurrence changes, and deleted-details against the actual fixture; those details are not universally required, coalescing is **SHOULD**, and DTD/prose/example contradictions such as deleted-details must be recorded rather than enforced blindly |
-| 19h.12a | P | Apple notifications §5.1/§5.2/§4: systemstatus, quotastatus, and unknown-type handling | When emitted or supplied through controlled fixtures, validate systemstatus type and required href/description choice, quota warning/exceeded values and nonnegative integers, and record the quotastatus/quota-status naming contradiction; clients ignore unknown notification types without failing or discarding unrelated valid notifications |
-| 19h.12b | P | Apple notifications §5.3.2/§5.3.2.1: recurrence-change notification matrix | When calendar-changes details are emitted, table-drive unchanged/changed override addition, override change/removal/cancellation, and override operations without a master. Verify the recurrence identifier in UTC for non-floating values and the added/removed/changes/master semantics, including changes only when a removed override differs from its derived master. Record the prose `recurrence-id` versus DTD `recurrenceid` naming and the cancellation master/recurrence-choice tension instead of forcing incompatible XML into one element; omitted optional details remain allowed by §5.3.1 |
+All rows in this section are implemented and recorded in [FEATURES.md](FEATURES.md).
 
 ### 19i. Apple proxy and principal property search
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19i.1 | P | Apple proxy §5.3: direct and indirect group membership | `calendar-proxy-read-for` and `calendar-proxy-write-for` include owners reached through direct and indirect nested groups. Exercise cyclic group data for termination, but record duplicate and cycle-handling policy separately as robustness because the draft does not assign those behaviors a conformance requirement |
-| 19i.3 | P | Apple proxy §5.4: complete exact privilege matrix | Basic read/write/scheduling operations and selected privilege properties are implemented in 7.6–7.10. Across calendar, inbox, and outbox resources, verify read and read-write proxies receive DAV:read, only read-write receives DAV:write and CALDAV:schedule, and read-only/non-proxies receive no additional privilege |
-| 19i.3a | N | Apple proxy §5.4 and RFC 3744 §7.1.1: read-only and non-proxy privilege denial | Read-only proxies cannot write calendar data or send scheduling messages, and non-proxies receive no granted access; denied operations return the applicable `need-privileges` response, normally 403 unless existence is hidden, and cause no content, property, namespace, or scheduling change |
-| 19i.4 | P | Apple proxy §5.2/§5.3: membership removal | Removing a direct or indirect member revokes that member's proxy-for entries and access immediately, without changing unrelated members |
-| 19i.4a | N | Apple proxy §5.2/§5.3 and RFC 4918 §9.2: invalid group hrefs | Invalid non-principal or unauthorized membership updates return 207 with a failing propstat and the applicable error, or a high-level 4xx before body processing; record the actual status and cause no partial membership or proxy-for change |
-| 19i.5 | P | RFC 3744 §9.4 as used by Apple PPS: AND criteria, apply-to collection set, mixed content, and return props | Use discovered searchable properties and unique full-value fixtures because matching method and case sensitivity are server-defined; criteria are ANDed, unsupported properties do not match, and requested properties are returned across selected collections with any inaccessible property reported by propstat |
 
 **Apple PPS specification blocker:** the README cites RFC 3744 for the base
 REPORT but no frozen Apple document defining the
 `calendarserver-principal-property-search` token or `CS:email-address-set`.
-The Apple directory containing the other cited drafts has no such specification.
-Do not turn implementation-observed behavior into a compliance requirement.
-Before adding Apple-specific positive/negative cases, pin the normative document
-and revision; until then, only the RFC 3744 base cases above may be asserted,
-and token-specific discovery or semantic cases must report
-`SKIP (specification not pinned)` rather than pass.
+RFC 3744 base behavior is implemented in 19i.5. Apple-specific token discovery
+and semantic cases remain `SKIP (specification not pinned)` until a normative
+document and revision are supplied; implementation-observed behavior is not
+promoted to a compliance requirement.
 
 ### 19j. Apple private events draft (`calendarserver-private-events`)
 
@@ -497,17 +385,25 @@ Scheduling profile note: this 2010 draft normatively references
 profile and resolve any conflict in favor of the frozen draft rather than
 assuming the later RFC where their requirements differ.
 
-| # | Type | Test | Expected |
-|---|------|------|----------|
-| 19j.1 | P | Private events §4.2.1/§4.2.2: token discovery and owner access for every access value | Every supporting calendar resource advertises the token; the owner can store and retrieve full data for PUBLIC, PRIVATE, CONFIDENTIAL, and RESTRICTED fixtures |
-| 19j.1a | P | Private events §4.2.2.2/§4.2.3/§4.2.4: PUBLIC uses normal ACLs without data filtering | A non-owner whom normal ACLs permit to read a PUBLIC object receives the complete unfiltered component data, including VALARM and properties that CONFIDENTIAL/RESTRICTED would hide; normal write and delete privileges still apply unchanged |
-| 19j.2 | N | Private events §4.1/§4.2.6/§5: duplicate or misplaced access property and unrecognized value | Unrecognized values fail with a DAV error containing `CS:valid-access-restriction`; duplicate or misplaced properties fail the applicable iCalendar/CalDAV validation precondition; record the actual non-2xx status and preserve the prior object and access state |
-| 19j.3 | N | Private events §4.2.2.1/§4.2.6: non-owner stores a non-PUBLIC value | Require a DAV error with `CS:valid-access-restriction-change` and record the actual non-2xx status; the draft does not mandate 403; PUBLIC remains subject only to normal ACLs and no restriction is applied |
-| 19j.4 | N | Private events §4.2.2.3/§4.2.3/§4.2.4: PRIVATE access by a non-owner | GET, PROPFIND, REPORT, PUT, and other operations are denied by ACL and leak no calendar data; the owner retains full access |
-| 19j.5 | P | Private events §4.2.2.4/§4.2.4: CONFIDENTIAL filtering across every data-returning method | Non-owner GET, calendar-query, multiget, and every other method returning calendar data return only the exact component-specific allowlist, never VALARM or non-allowlisted properties; query matching uses only allowlisted components, properties, and parameters |
-| 19j.5a | N | Private events §4.2.3/§4.2.4: CONFIDENTIAL and RESTRICTED non-owner method matrix | PUT and PROPPATCH are forbidden by the applied DAV:write denial; PROPFIND, DELETE, and free-busy-query follow normal ACLs rather than a blanket write ban, and no filtered data leaks through any method |
-| 19j.6 | P | Private events §4.2.2.5/§4.2.4: RESTRICTED filtering and query matching | Start from the CONFIDENTIAL allowlist: VEVENT and VTODO additionally return SUMMARY and LOCATION, VJOURNAL adds SUMMARY only, and VFREEBUSY adds neither; VALARM remains forbidden and forbidden fields cannot influence matching or leak through errors |
-| 19j.7 | N | Private events §4.2.3/§4.2.5/§4.2.7/§5: access changes, COPY/MOVE, owner property, and scheduling POST | Every store, including COPY/MOVE destination storage, re-applies the new ACL; unauthorized users cannot modify DAV:owner; profile-appropriate OUTBOX POST containing X-CALENDARSERVER-ACCESS fails with a DAV error containing `CS:no-access-restrictions`, records the unassigned status, and sends no scheduling message |
+Token discovery and owner full-data access for all four named values are
+implemented in 19j.1. Non-owner PUBLIC reads, writes, and deletes with
+unchanged normal ACLs are implemented in 19j.1a. Duplicate or misplaced access
+properties and unrecognized values are implemented in 19j.2. Non-owner stores
+of non-PUBLIC values are implemented in 19j.3. Non-owner PRIVATE method denial,
+privilege errors, data-leak checks, and owner-state preservation are implemented
+in 19j.4. CONFIDENTIAL filtering across GET, multiget, calendar-query, and
+free-busy-query, including allowlisted query matching, is implemented in 19j.5.
+The CONFIDENTIAL and RESTRICTED non-owner method matrix, including applied
+write-privilege denial, normal-ACL PROPFIND/DELETE/free-busy behavior, and leak
+checks, is implemented in 19j.5a. Full RESTRICTED filtering across GET,
+multiget, calendar-query, and free-busy-query, including component-specific
+SUMMARY/LOCATION allowances and forbidden property/parameter matching, is
+implemented in 19j.6. Access reapplication across owner PUT transitions and
+same-UID COPY/MOVE destination overwrites, unauthorized DAV:owner change
+protection, and scheduling OUTBOX POST rejection are implemented in 19j.7 and
+recorded in [FEATURES.md](FEATURES.md). That case also records §4.2.7's
+contradictory final reference to a PUT response despite the POST context. The
+private-events roadmap is complete; private comments remain in 19k.
 
 ### 19k. Apple private comments draft (`calendarserver-private-comments`)
 
@@ -518,15 +414,57 @@ particular, VJOURNAL reply behavior must be checked against the method tables
 in the selected iTIP revision; any conflict is a specification blocker, not
 permission to accept both behaviors as compliant.
 
-| # | Type | Test | Expected |
-|---|------|------|----------|
-| 19k.1 | P | Private comments §3.1/§4.2.1: discovery and attendee-originated comment | Supporting calendars advertise the token; adding or changing X-CALENDARSERVER-PRIVATE-COMMENT sends an iTIP REPLY containing that property to the organizer for each component/method combination allowed by the recorded draft/iTIP profile |
-| 19k.2 | P | Private comments §3.2/§4.1.5–§4.1.7: new and updated organizer-side comments | Exactly one ATTENDEE-COMMENT per attendee reference is created/updated with the comment value, current UTC DTSTAMP, and matching ATTENDEE-REF; retain those required parameters plus only optional parameters the server supports copying, with no duplicates |
-| 19k.3 | P | Private comments §3.2 Notes 1–3: comment clearing and attendee removal | A reply without the private comment empties the stored comment, updates its exact processing-time UTC timestamp, and removes parameters other than DTSTAMP/ATTENDEE-REF; removing the attendee removes the comment; attendee comments are never included in messages sent to attendees |
-| 19k.3a | P | Private comments §3.2 State No/No: no private comment in message or stored object | No ATTENDEE-COMMENT is created and no comment-driven extra reply occurs; a normal scheduling reply required by the selected profile may still occur |
-| 19k.4 | N | Private comments §4.1.1–§4.1.5/§4.2.3: client-forged or duplicate comment data | Changing ATTENDEE-COMMENT returns a DAV error with `CS:valid-attendee-comment-change` and the actual unassigned status recorded; duplicate PRIVATE-COMMENT or duplicate ATTENDEE-COMMENT for one ref is rejected without state change or comment-driven reply |
-| 19k.5 | P | Private comments §3.2/§4.1.5–§4.1.7: validate server-emitted timestamp and attendee references | Retrieved organizer data and generated messages never contain non-UTC DTSTAMP, missing ATTENDEE-REF, a reference not matching the component's ATTENDEE, or duplicate comments for one ref; do not turn this server-output validation into an invented client-input status requirement |
-| 19k.6 | P | Private comments §3.2: recurring and multi-component mapping | Each message component updates only its corresponding stored component, creating an override when required, without crossing comments between master, overrides, attendees, or component types |
+Token discovery and attendee-originated comment addition/update REPLYs are
+implemented in 19k.1 and recorded in [FEATURES.md](FEATURES.md). The frozen
+RFC 2446 REPLY matrix and the private-comment property matrix intersect only
+for VEVENT and VTODO: VJOURNAL REPLY is not allowed, and VFREEBUSY does not
+allow the property. RFC 2446 also permits 1+ ATTENDEE properties in a VTODO
+REPLY despite §3.2's one-attendee prose, so additional attendees are accepted
+with exactly one matching respondent. The VTODO REPLY table's anomalous UID
+wording is recorded while the original fixture UID is preserved. Organizer-side
+ATTENDEE-COMMENT creation and update are implemented in 19k.2, including exact
+per-reference cardinality, processing-time UTC timestamps, quoted attendee
+references, and optional-parameter copy validation against the emitted REPLY.
+Optional copying is recorded rather than required. Comment clearing, matching
+attendee removal, and attendee-bound CANCEL sanitization are implemented in
+19k.3. Clearing requires an empty value, a newer processing-time UTC timestamp,
+and only the required DTSTAMP/ATTENDEE-REF parameters. Removal matches every
+reference parameter. Validation partitions stored comments into matching and
+nonmatching sets, requires the post-removal matching set to be empty, and
+compares the nonmatching set before and after removal. The client request
+leaves comment properties unchanged. No/No processing is implemented in 19k.3a:
+with no private comment in the message and no matching stored comment, no
+ATTENDEE-COMMENT is created and no comment-driven extra reply occurs. An
+independent NEEDS-ACTION to ACCEPTED control measures the actual normal-REPLY
+count and requires exactly one. A subsequent ACCEPTED to DECLINED probe on the
+same No/No object must match that measured count and contain a valid DECLINED
+REPLY. A probe-only extra-REPLY fault passes the control and fails this direct
+comparison, so neither an optional zero/one allowance nor an exact-count check
+alone can hide comment-driven traffic. Client-forgery and duplicate rejection
+are implemented in 19k.4. Duplicate PRIVATE-COMMENT and same-reference
+ATTENDEE-COMMENT create/overwrite probes cover VEVENT, VTODO, and VJOURNAL.
+For VEVENT and VTODO, a legitimate server-owned comment is established before
+duplicate and client value/DTSTAMP/ATTENDEE-REF change probes. Changes require
+direct `CS:valid-attendee-comment-change`; actual unassigned statuses and
+direct duplicate-error elements are recorded without inventing a
+duplicate-specific precondition. Every rejection compares both objects and
+both Inboxes and verifies attempted-create absence. Server-output validation
+is implemented in 19k.5. Creation, update, and final retrieved organizer data
+plus every tracked generated message are checked for UTC component and
+parameter DTSTAMP values, one unquoted UTC X-CALENDARSERVER-DTSTAMP, one
+DQUOTE-enclosed ATTENDEE-REF matching the same component's ATTENDEE, and at
+most one comment per component/reference. Distinct references remain valid.
+Organizer-bound REPLY comments are validated without imposing the
+attendee-bound prohibition; attendee-bound REQUESTs must contain no
+ATTENDEE-COMMENT. Output faults preserve successful client PUT statuses rather
+than inventing client-input rejections. Recurrence and cross-attendee mapping
+are implemented in 19k.6. Separate VEVENT and VTODO objects respect RFC 4791's
+prohibition on mixed component types. Multi-component REPLYs map by UID and
+UTC RECURRENCE-ID across the master, an existing override, and a missing
+override that must be created. A distinct third attendee proves that comments
+and references do not cross attendees, while final read-back proves that later
+component-type processing leaves earlier comment state unchanged. The private
+comments roadmap is complete.
 
 ### 19l. WebDAV resource sharing draft (draft-pot-webdav-resource-sharing-04)
 
@@ -535,23 +473,297 @@ definitions and examples. Follow the normative prose, record each contradiction,
 and do not enforce a DTD blindly; in particular, §4.3's prose requiring 204
 overrides its contradictory 200 example.
 
-| # | Type | Test | Expected |
-|---|------|------|----------|
-| 19l.1 | P | Resource sharing §4.1/§4.2/§4.4.1: token, share-privilege, and initial sharing-state discovery | Supporting resources advertise `resource-sharing`; DAV:share appears in supported-privilege-set and in current-user-privilege-set exactly when the user may share, and MAY be abstract or protected. An unshared resource may omit share-access, which implies `not-shared`; when present it describes the accessed instance rather than the logged-in principal |
-| 19l.2 | N | Resource sharing §4.2/§4.3 and RFC 3744 §7.1.1: sharing without DAV:share privilege | The server enforces DAV:share and creates no invite, mount, notification, or ACL change. Use the applicable `need-privileges` response, normally 403 unless the server hides existence with 404; the draft itself does not assign a universal status |
-| 19l.3 | P | Resource sharing §4.3/§4.5: multiple-sharee mutation matrix | Single-sharee media type, 204 empty response, invite state, and instant/invitation profiles are implemented in 18.12–18.14. Still verify multiple sharee additions, modifications, and removals in one request with per-sharee identity/status/access and no invented atomicity rule |
-| 19l.3a | P | Resource sharing §4.5.2: feature-gated instant sharing | When instant sharing is selected, access is immediate and sharees behave as immediately accepted (and may show accepted status); no invitation notifications are required |
-| 19l.4 | N | Resource sharing §4.3/§5.1: missing/wrong media type and malformed sharee entries | Wrong media type is rejected **SHOULD**; malformed sharee status is unassigned, so record it; invalid sharees receive no access, and multi-sharee atomicity is unspecified, so verify only specification-defined effects rather than unrelated rollback |
-| 19l.5 | P | Resource sharing §4.5.1/§4.6.1: invitation and update notifications | In invitation mode, each mutation generates the specified invite notification; validate emitted documents against the prose: updates retain current status, revocation removes the sharee from DAV:invite, and reply-url is absent for no-access/non-noresponse states; `application/davnotification+xml` appears in examples but is not clearly registered/required, so record the actual media type; record the `share-resource-uri` versus stale `sharer-resource-uri` contradiction without requiring both, and treat coalescing as **SHOULD** |
-| 19l.6 | P | Resource sharing §4.6.2/§4.7.1: accept reply and owner state | Accept with create-in returns 201 **SHOULD** and a mandatory full Location URL identifying the mount; owner invite status changes to accepted. share-resource-uri presence is **SHOULD**; when emitted, its value MUST stably identify the original resource; share-reply notification and initial-invite removal are **SHOULD**, while slug and comment are optional |
-| 19l.6a | N | Resource sharing §4.7.1: missing/invalid create-in and wrong reply media type | Accept requires create-in and usual resource-creation preconditions at that collection; wrong media type is rejected **SHOULD**; record the actual status and create no mount or owner-status change for the invalid reply |
-| 19l.7 | P | Resource sharing §4.7.1/§4.7.2: decline and silent invitation deletion | Decline returns 200/204 **SHOULD**, creates no mount, and changes owner status to declined; DELETE of an invite notification MUST remove it and MUST NOT notify the owner or change its noresponse status—the draft’s “noreply” wording is a typo to record, not a new status |
-| 19l.8 | P | Resource sharing §4.7.3/§4.8: access enforcement and per-instance properties | Ordinary read-only shared-content writes fail while read-write child changes appear in the owner's instance. Arbitrary dead properties are only MAY per-instance and live properties MUST NOT be per-instance, so record the implementation profile and test only designated per-instance properties rather than requiring arbitrary dead/displayname writes despite the conflicting example; keep the per-instance exception separate from the ordinary read-only denial |
-| 19l.8a | P | Resource sharing §4.8.2: sharing role depends on the instance, not the logged-in principal | An owner accessing a sharee instance sees read or read-write, never shared-owner; a sharee accessing the owner instance sees shared-owner, with enforcement following that instance role |
-| 19l.9 | P | Resource sharing §4.4: COPY/MOVE behavior for sharing properties | MOVE preserves share-access and invite, COPY does not, and share-resource-uri is preserved by both; its presence is **SHOULD**, but when present its value MUST uniquely identify the original shared resource and remain stable during the share lifetime |
-| 19l.9a | N | Resource sharing §4.4 and RFC 4918 §9.2: protected sharing-property PROPPATCH | share-access, invite, and share-resource-uri return 207 with failing propstat(s) or a high-level 4xx before body processing, normally 403 with `cannot-modify-protected-property` at the RFC 4918 SHOULD level; allprop omission is **SHOULD** and all values remain unchanged |
-| 19l.10 | P | Resource sharing §4.5.1/§4.6.1/§4.7.4: revocation notification and sharee mount-deletion matrix | no-access invite removal and post-revocation denial are implemented in 18.14. Still verify revocation notification has no reply-url, and sharee DELETE removes only the mount, preserves owner data, and updates owner invite state with the literal status recorded |
-| 19l.10a | N | Resource sharing §4.3/§4.5.1/§4.7.4: access after revocation or mount removal | Without a separate direct ACL grant, a revoked or removed sharee cannot read or write the owner's resource through the former mount or another share-created alias, and no owner data or sharing state is changed by those denied requests; use the applicable ACL response and record the actual status |
+Token, share-privilege, and initial sharing-state discovery are implemented in
+19l.1. OPTIONS is the per-resource support gate; a token-advertising resource
+must expose DAV:share in its nested supported-privilege tree and a valid
+current-user-privilege-set. Owner and explicit read-only non-owner profiles
+record capability presence or absence without inferring access from an
+inaccessible response. Abstract/protected privileges are accepted, and the
+draft-specific abstract-current-set requirement is recorded alongside RFC
+3744's non-abstract current-set rule. Fresh resources may omit share-access,
+implying not-shared, or return exactly that value on the accessed instance.
+No sharing POST is performed in 19l.1.
+
+DAV:share enforcement is implemented in 19l.2 with distinct owner, second-user,
+and third-sharee principals and homes. An explicit ACL grant and successful
+read/write controls establish that the second user can access the fixture but
+its current-user-privilege-set omits DAV:share. One valid single-sharee POST
+must return 403 with a direct need-privileges element identifying the target
+and DAV:share, or an existence-hiding 404; the draft assigns no universal
+status. Owner collection/object state, ordered ACLs, semantic calendar data,
+second-user privileges when readable, all three homes, and discovered
+notification collections are compared before and after the denial. The frozen
+draft defines no normative notification-collection discovery property, so
+CS:notification-URL is used only as an additional observation hint when
+advertised; otherwise notification coverage is explicitly reduced. Fixture
+objects, calendars, and namespace-linked mounts/notifications are explicitly
+cleaned, with original home and notification baselines restored. The
+multiple-sharee mutation matrix is implemented separately in 19l.3.
+
+Five valid requests in 19l.3 each carry two sharee entries: add both, modify
+both, remove both, re-add both, and finally modify one while removing the
+other. Every successful response must be an empty 204. Invite read-back checks
+exact per-sharee identity without duplicates, read/read-write access, initial
+invite-noresponse or instant invite-accepted status, status retention during
+access modification, and absence after revocation. Re-addition is checked as a
+new initial invitation. Semantic calendar data remains unchanged, and
+invitation/instant profiles are recorded independently per sharee without
+asserting immediate access, mount, or notification semantics. No invalid mixed
+request or atomicity rule is invented. Namespace-linked mounts and
+notifications are explicitly cleaned, with original home, unrelated invite,
+ACL, and notification baselines restored. The feature-gated instant read/write
+profile is implemented separately in 19l.3a.
+
+Roadmap 19l.3a issues one read-write share and requires an empty 204 plus an
+exact single-sharee invite. Accepted status requires one unambiguous new
+CALDAV calendar mount and immediate semantic read/write access. A
+noresponse status without a mount, or with access that cannot be confirmed,
+reports SKIP for the invitation profile; immediate access with noresponse
+passes because accepted status is optional. Mount discovery uses the sharee
+home baseline delta and does not require share-resource-uri. Owner baseline
+data is read after the share and after every write attempt. Notifications are
+observed as optional in both directions without asserting emission or document
+semantics. No accept/reply, read-only denial, owner-reflection, per-instance
+property, malformed-request, or atomicity assertion is made. Explicit cleanup
+removes the mount, objects, calendar, and fixture notifications, then restores
+original home, invite, ACL, and notification baselines. Missing/wrong-media
+and malformed-sharee handling is implemented separately in 19l.4.
+
+Roadmap 19l.4 runs twelve independent negative profiles covering missing and
+wrong Content-Type values, malformed XML, a wrong root, an empty share list,
+missing/empty hrefs, missing/empty/multiple/unknown share-access values, and a
+mixed valid/invalid request. Every actual HTTP status is recorded. Accepting a
+missing/wrong media type produces a SHOULD-level note rather than a failure;
+malformed requests may also return 2xx without effect because no status is
+assigned. Invalid sharees receive no valid invite, mount, or new direct read
+access, while invite-invalid records are allowed without operational access.
+The valid portion of a mixed request may be applied or left unchanged, so no
+atomic rollback is asserted. Owner data, applicable ACLs, preexisting home
+members, and unrelated notifications are preserved. Each profile explicitly
+cleans its calendar, objects, mounts, and fixture notifications before the next
+profile. Notification documents are implemented in 19l.5, accept/reply in
+19l.6, and decline handling in 19l.7; the broader access-method matrix remains
+separate. Access enforcement and per-instance profiles are implemented in
+19l.8 and instance-dependent roles in 19l.8a; COPY/MOVE transfers are implemented in 19l.9, protected sharing-property PROPPATCH in 19l.9a, and sharee mount deletion in 19l.10, and post-revocation/former-alias access denial in 19l.10a; the resource-sharing roadmap is complete.
+
+Roadmap 19l.5 performs an invitation-mode read addition, read-write
+modification, and no-access revocation, requiring an empty 204, exact owner
+invite status/access, revocation removal, and unchanged semantic calendar data.
+Instant invite-accepted initially reports SKIP. No accept/reply is sent:
+accepted-update coverage runs only when accepted status is independently
+observed before modification; otherwise the reduced coverage is recorded. The
+sharee notification collection is discovered only through the non-normative
+CS:notification-URL hint, and an undiscoverable collection reports SKIP rather
+than inventing a DAV property. Every mutation requires one added or changed
+fixture invite notification after a bounded observation window. New, replaced,
+and in-place updated resources are accepted because coalescing is SHOULD, while
+unrelated notification changes fail. Documents are checked against the prose
+for sharer principal, retained invite-accepted/invite-noresponse status,
+read/read-write/no-access access, and a stable resource identifier. Either
+share-resource-uri or sharer-resource-uri is accepted, as are consistent both,
+original-resource URLs, and opaque absolute URNs/unique URIs; both are not
+required. A new noresponse invitation requires reply-url, a later noresponse
+update may retain it, and accepted or no-access notifications must omit it.
+Optional prop/comment and the non-normative DTD are not promoted to universal
+requirements; missing resourcetype is a SHOULD note, and the actual GET
+Content-Type is recorded instead of requiring the example media type. Tracked
+notifications are deleted even when optional comments omit the fixture marker;
+generated mounts, objects, and calendars are cleaned before original home,
+ACL, invite, object, and notification baselines are verified. Sixty-two
+loopback configurations comprise eighteen PASS, thirteen SKIP, twenty-seven
+targeted FAIL, and four cleanup ERROR profiles, plus document and registration
+references. Accept/reply is implemented separately in 19l.6, invalid
+create-in/media probes in 19l.6a, and decline/silent deletion in 19l.7;
+access enforcement and per-instance profiles are implemented in 19l.8.
+
+Roadmap 19l.6 runs independent full and minimal accept flows. The full request
+uses an absolute create-in URL, slug, and comment; the minimal request uses a
+relative create-in and omits both optional values. Query-relative,
+absolute-path, and same-origin absolute reply URLs are resolved, while unsafe
+cross-origin targets report SKIP. The accept POST uses invite-reply,
+invite-accepted, create-in, and application/davsharing+xml. A 201 is SHOULD, so
+alternate successful statuses receive notes. Success must return exactly one
+full absolute same-origin Location URL inside the sharee home, identifying one
+new CALDAV calendar mount with semantically identical baseline data. The owner
+invite must become accepted while retaining read access and leaving the owner
+object unchanged. Mount share-resource-uri presence is SHOULD; every emitted
+value must contain one href identifying the original resource and remain stable
+as a raw value. Owner share-reply notification and initial-invite removal are
+SHOULD, with absence or retention recorded as notes. Reply documents require
+the accepted sharee and original-resource href, allow an exact optional comment,
+and record the actual media type. Unrelated notifications and state must remain
+unchanged. Explicit cleanup removes mounts, notifications, invites, objects,
+and calendars before verifying all original baselines. Seventy-five loopback
+configurations comprise twenty PASS, fifteen SKIP, thirty-four targeted FAIL,
+and six cleanup ERROR profiles, plus wire, document, and registration
+references. Invalid create-in/media behavior is implemented separately in
+19l.6a and decline/silent deletion in 19l.7; access enforcement and per-instance profiles are implemented in 19l.8.
+
+Roadmap 19l.6a runs a valid accept control, nine mandatory-rejection profiles,
+and two media profiles. Missing create-in, empty create-in, empty href,
+multiple hrefs, malformed href, nonexistent targets, non-collection targets,
+read-only targets, and cross-origin targets require non-2xx without assigning a
+universal status. Target PROPFINDs establish the usual creation preconditions;
+a writable target or omitted resourcetype records reduced coverage instead of
+claiming a negative precondition. Every rejected reply must leave both home
+memberships, owner invite status/access, semantic calendar data, and owner and
+sharee notifications unchanged. Missing and wrong media have SHOULD-level
+rejection: acceptance receives a note and must then satisfy the valid control's
+full Location, new CALDAV mount, semantic data, and accepted owner-state checks.
+A request suppression flag and wire references prove that missing media is
+actually absent. Explicit cleanup tracks unexpected as well as control mounts,
+notifications, invitations, objects, and calendars before verifying all original
+baselines. Fifty-seven loopback configurations comprise fifteen PASS, fifteen
+SKIP, twenty-one targeted FAIL, and six cleanup ERROR profiles, plus wire,
+document, profile, and registration references. Decline and silent deletion are
+implemented separately in 19l.7; access enforcement and per-instance profiles are implemented in 19l.8.
+
+Roadmap 19l.7 runs full and minimal decline flows plus an independent silent
+invitation deletion. Decline requests use invite-reply with invite-declined and
+no create-in or slug; full includes an exact optional comment and minimal omits
+it. A 200 or 204 is SHOULD, with alternate successful statuses recorded as
+notes. Decline creates no mount, does not follow any Location value, and changes
+the owner invite to declined while retaining read access. Owner reply emission
+and initial-invite removal are SHOULD: absence or retention receives notes,
+while an emitted reply is checked for the declined sharee, original-resource
+identifier, optional exact comment, and actual media type. Silent DELETE uses
+both collection comparison and direct GET/PROPFIND evidence to prove removal.
+It MUST NOT emit or change an owner notification, create a mount, change the
+semantic object, or alter the owner's invite-noresponse/read state; an
+undiscoverable owner collection reports SKIP because non-notification cannot be
+verified. The draft's invite-noreply wording is recorded as a typo absent from
+its status DTD, not accepted as a new status. Explicit cleanup tracks unexpected
+mounts, replies, notifications, invitations, objects, and calendars before
+verifying every original baseline. Fifty-nine loopback configurations comprise
+sixteen PASS, sixteen SKIP, twenty-one targeted FAIL, and six cleanup ERROR
+profiles, plus wire, document, profile, and registration references. Access
+enforcement and per-instance properties are implemented separately in 19l.8;
+instance-dependent roles are implemented separately in 19l.8a.
+
+Roadmap 19l.8 runs independent read-write and read-only accepted mounts through
+invitation or instant sharing. A read-write child PUT may use any recorded
+successful status and must produce semantically identical mount and owner data,
+including folded-iCalendar equivalence, while preserving baseline objects,
+homes, and notifications. An ordinary read-only child PUT requires a recorded
+4xx refusal without assigning a universal status or XML error; direct
+GET/PROPFIND checks prove that neither mount nor owner gained a visible or
+hidden object, and semantic baselines, homes, and notifications remain
+unchanged. Section 4.8.1 names no concrete mandatory per-instance property and
+makes arbitrary dead properties only MAY per-instance. A custom dead-property
+candidate on the shared collection therefore records an implementation profile:
+accepted exact read-back with an unchanged owner confirms a designated
+per-instance property and proves the read-only exception separately from
+ordinary content denial, while refusal or propagation reports the mandatory
+profile as unconfirmed with SKIP rather than failing an arbitrary property.
+False success, refused-but-mutating writes, and unexpected owner mutation fail.
+DAV:displayname is only a live-property probe on the read-write mount: refusal
+without mutation is recorded and allowed despite the draft's conflicting
+personal-property example, while an accepted write must read back and propagate
+to the owner because live properties MUST NOT be per-instance. Per-instance
+properties on children are only MAY and are not required. Explicit cleanup
+removes generated objects, mounts, invitations, notifications, and calendars
+before verifying every original baseline. Sixty-one loopback configurations
+comprise twenty PASS, seventeen SKIP, twenty-two targeted FAIL, and two cleanup
+ERROR profiles, plus profile, document, wire, and registration references;
+every targeted failure is isolated to one assertion. Instance-dependent sharing
+roles are implemented separately in 19l.8a.
+
+Roadmap 19l.8a requires ACL and establishes explicit direct grants in both
+directions, with positive semantic GET controls; refused grants or unavailable
+cross-access reads report SKIP because the instance-role preconditions cannot
+be established. Independent read-only and read-write profiles support
+invitation and instant mounts. Both principals read each instance: the mount
+must always report its exact DAV:read or DAV:read-write role, never
+DAV:shared-owner, while the original owner instance must report
+DAV:shared-owner for either actor. Actual current-user-privilege-set values are
+recorded without asserting the implementation-defined ACL mapping in §4.8.3.
+An owner-principal PUT through the mount is refused without residual objects on
+a read instance and succeeds with semantic owner reflection on a read-write
+instance. A sharee PUT through the original owner instance succeeds through its
+independent direct read-write ACL even when the mount is read-only, and is
+reflected in the mount; DAV:shared-owner itself grants no content or DAV:share
+privilege, so the 19l.2 enforcement rule is unchanged. Baseline objects, homes,
+and notifications are compared, and explicit cleanup restores every original
+baseline. Forty-six loopback configurations comprise thirteen PASS, eighteen
+SKIP, thirteen targeted FAIL, and two cleanup ERROR profiles, plus profile,
+document, wire, and registration references; every targeted failure is isolated
+to one assertion. COPY/MOVE behavior is implemented separately in 19l.9, protected sharing-property PROPPATCH in 19l.9a, and sharee mount deletion in 19l.10, and post-removal access denial in 19l.10a.
+
+Roadmap 19l.9 runs three independent owner, read-mount, and read-write-mount
+profiles through invitation or instant sharing. Each profile performs COPY then
+MOVE on the selected collection with an absolute same-origin Destination,
+Overwrite:F, and Depth:infinity. COPY must produce not-shared access and an
+empty or absent invite while preserving semantic content and any emitted
+share-resource-uri. MOVE must preserve share-access, canonical invite, raw and
+canonical original-resource URI, and semantic content, with direct
+GET/PROPFIND source absence. Source and other-instance properties and content
+remain unchanged. URI presence is SHOULD: absence is noted, while every emitted
+value requires exactly one href identifying the original resource by a
+corresponding same-server URL or opaque URN and remaining raw-value stable.
+No old moved-from URL is dereferenced. Explicit and deferred cleanup removes
+generated destinations in both homes, mounts, invitations, notifications,
+objects, and calendars before verifying every original baseline. Forty-seven
+loopback configurations comprise fifteen PASS, fourteen SKIP, sixteen targeted
+FAIL, and two cleanup ERROR profiles, plus profile, document, wire, and
+registration references; every targeted failure is isolated to one assertion.
+Protected sharing-property PROPPATCH is implemented separately in 19l.9a;
+sharee mount deletion is implemented in 19l.10, and post-removal access denial in 19l.10a.
+
+Roadmap 19l.9a establishes one read-write accepted mount through invitation or
+instant sharing so a sharee refusal cannot be confused with read-only ACL
+enforcement. It snapshots share-access, invite, share-resource-uri, and
+DAV:displayname on both owner and mount, checks allprop on both instances, and
+then sends set and remove PROPPATCH requests for each of the three protected
+properties on each instance. Every attempt requires a 207 response with the
+target property in a failing 4xx propstat and no successful propstat, or a
+high-level 4xx response. Actual statuses are recorded; non-403 propstats receive
+notes, and cannot-modify-protected-property is checked only at its RFC 4918
+SHOULD level. Allprop inclusion is likewise a SHOULD NOT note. After allprop and
+every attempt, exact property comparisons on both instances and semantic
+owner/mount calendar-data reads must prove unchanged state. share-resource-uri
+absence is recorded without removing the protected set/remove probes. Explicit
+and deferred cleanup restores mounts, invitations, notifications, objects,
+calendars, and original baselines. Forty-two loopback configurations comprise
+fifteen PASS, fourteen SKIP, eleven targeted FAIL, and two cleanup ERROR
+profiles, plus profile, document, wire, and registration references; every
+targeted failure is isolated to one assertion. COPY/MOVE transfers are
+implemented separately in 19l.9, sharee mount deletion in 19l.10, and post-removal access denial in 19l.10a.
+
+Roadmap 19l.10 establishes independent read and read-write sharee mounts through
+invitation or instant sharing, then sends DELETE with Depth:infinity to each mount.
+Every deletion requires a recorded successful 2xx and direct mount GET/PROPFIND
+404 responses. The owner invite sharee entry and access must remain, while its
+status must change to another recognized literal value; the implementation records
+that value rather than assigning invite-declined. Owner non-invite properties,
+collection members, home state, ACLs, and semantic calendar data must remain
+unchanged, and the sharee home must differ only by removal of the deleted mount.
+Section 4.7.4 assigns no notification-emission requirement, so correlated optional
+notifications are tracked and cleaned while unrelated notification mutations fail.
+Direct 404 checks prove deletion only; former-alias and post-revocation access
+denial is implemented separately in 19l.10a. Explicit and deferred cleanup restores calendars,
+objects, mounts, invitations, notifications, and every original baseline. Forty-five
+loopback configurations comprise fifteen PASS, fourteen SKIP, fourteen targeted
+FAIL, and two cleanup ERROR profiles, plus profile, document, wire, and
+registration references; every targeted failure is isolated to one assertion.
+
+Roadmap 19l.10a independently proves that the second user has no direct owner
+read/write grant before sharing, then establishes accepted read-write access and
+positive semantic controls through every newly discovered share-created alias.
+Additional aliases are optional, but every alias linked to the fresh owner is
+controlled and probed. One scenario applies owner no-access revocation and requires
+the sharee to disappear from DAV:invite; the other uses sharee mount DELETE with
+Depth:infinity and records the changed literal invite status. After either
+transition, GET and same-UID overwrite PUT through every former alias and the
+owner URI require either existence-hiding 404 or 403 DAV:error with direct
+DAV:need-privileges identifying the target and applicable read/write privilege.
+Owner-URI access is not required while sharing is active. Denial responses must
+not leak calendar data, and owner collection/object state, semantic calendar data,
+both homes, ACLs, notifications, and sharing state must remain unchanged. Explicit
+and deferred cleanup restores every original baseline. Fifty-six loopback
+configurations comprise seventeen PASS, sixteen SKIP, twenty-one targeted FAIL,
+and two cleanup ERROR profiles, plus profile, denial, document, wire,
+additional-alias-wire, and registration references; every targeted failure is
+isolated to one assertion. The resource-sharing roadmap is complete.
 
 ---
 

@@ -112,10 +112,30 @@ func run() int {
 		}
 	}
 
+	var cl3 *client.Client
+	if cfg.Client.HasThirdUser() {
+		c3cfg := cfg.Client
+		c3cfg.User = cfg.Client.User3
+		c3cfg.Password = cfg.Client.Password3
+		c3, err := client.New(c3cfg)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "client3:", err)
+			return 2
+		}
+		probe, perr := c3.Do(ctx, client.Request{Method: "OPTIONS", Path: "/"})
+		if perr == nil && probe.Status < 400 {
+			cl3 = c3
+			feats.HasThirdUser = true
+		} else {
+			fmt.Fprintln(os.Stderr, "warning: -user3 credentials rejected; multi-sharee tests will be skipped")
+		}
+	}
+
 	bar := report.NewBar(os.Stderr, isTerminal(os.Stderr), results.Total)
 	runner := harness.New(harness.Options{
 		Client:          cl,
 		Client2:         cl2,
+		Client3:         cl3,
 		Features:        feats,
 		Parallel:        cfg.Parallel,
 		Timeout:         cfg.Timeout,

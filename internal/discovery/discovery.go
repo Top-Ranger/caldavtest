@@ -19,8 +19,8 @@ type CollectionInfo struct {
 }
 
 type Features struct {
-	DAVTokens              map[string]bool
-	Allow                  map[string]bool
+	DAVTokens map[string]bool
+	Allow     map[string]bool
 	// DavBase is the server path that serves the DAV root: the
 	// well-known redirect target when one exists (RFC 5785), else "/".
 	DavBase                string
@@ -54,6 +54,13 @@ type Features struct {
 	SupportsXCard          bool
 	HasWebUI               bool
 	HasSecondUser          bool
+	HasThirdUser           bool
+	ServiceDomain          string
+	HasRealDNS             bool
+	HasTLS                 bool
+	AllowInsecure          bool
+	CalDAVService          *ServiceEndpoint
+	CardDAVService         *ServiceEndpoint
 }
 
 func (f *Features) Requires(tokens ...string) bool {
@@ -227,6 +234,7 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 			}
 		}
 	}
+	discoverDeploymentServices(ctx, cl, f, nil)
 	return f, nil
 }
 

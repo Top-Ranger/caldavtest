@@ -3,11 +3,8 @@ package client
 import (
 	"bytes"
 	"context"
-	"crypto/md5"
-	"crypto/rand"
 	"crypto/tls"
 	"encoding/base64"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
@@ -38,13 +35,32 @@ type Request struct {
 	// NoThrottleRetry returns 429 responses to the caller instead of
 	// waiting for Retry-After and retrying; used by probes that test
 	// rate limiting itself.
-	NoThrottleRetry bool
+	NoThrottleRetry     bool
+	SuppressContentType bool
 }
 
 type Response struct {
-	Status  int
-	Headers http.Header
-	Body    []byte
+	Status        int
+	Headers       http.Header
+	Body          []byte
+	URL           *url.URL `json:"-" xml:"-"`
+	digestError   string
+	digestWarning string
+	trailer       http.Header
+}
+
+func (r *Response) DigestError() string {
+	if r == nil {
+		return ""
+	}
+	return r.digestError
+}
+
+func (r *Response) DigestWarning() string {
+	if r == nil {
+		return ""
+	}
+	return r.digestWarning
 }
 
 type LoggedExchange struct {
@@ -57,20 +73,27 @@ type ctxKey string
 const noRedirectKey ctxKey = "no-redirect"
 
 type Client struct {
-	base     string
-	baseURL  *url.URL
-	root     string
-	insecure bool
-	http     *http.Client
-	user     string
-	pass     string
-	scheme   string
-	mu       sync.Mutex
-	log      []LoggedExchange
-	retries  int
+	base         string
+	baseURL      *url.URL
+	root         string
+	insecure     bool
+	http         *http.Client
+	user         string
+	pass         string
+	scheme       string
+	mu           sync.Mutex
+	log          []LoggedExchange
+	retries      int
+	digestMu     sync.Mutex
+	digest       *digestSession
+	digestCnonce func() (string, error)
 }
 
 func New(cfg config.ClientConfig) (*Client, error) {
+	return NewWithTransport(cfg, nil)
+}
+
+func NewWithTransport(cfg config.ClientConfig, tr *http.Transport) (*Client, error) {
 	if cfg.Server == "" {
 		return nil, fmt.Errorf("server URL is empty")
 	}
@@ -82,8 +105,10 @@ func New(cfg config.ClientConfig) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	tr := &http.Transport{
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: cfg.Insecure},
+	if tr == nil {
+		tr = &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: cfg.Insecure},
+		}
 	}
 	baseURL, err := url.Parse(strings.TrimRight(cfg.Server, "/"))
 	if err != nil {
@@ -129,6 +154,17 @@ func normalizePath(p string) string {
 		return "/" + p
 	}
 	return p
+}
+
+func (c *Client) DoOnce(ctx context.Context, req Request) (*Response, error) {
+	req.Path = normalizePath(req.Path)
+	resp, err := c.doOnce(ctx, req)
+	if err == nil {
+		c.mu.Lock()
+		c.log = append(c.log, LoggedExchange{Request: req, Response: *resp})
+		c.mu.Unlock()
+	}
+	return resp, err
 }
 
 func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
@@ -233,23 +269,52 @@ func (c *Client) requestURI(path string) string {
 	return uri
 }
 
+func (c *Client) requestOrigin(path string) string {
+	if u, err := url.Parse(path); err == nil && u.IsAbs() {
+		return u.Scheme + "://" + u.Host
+	}
+	return c.baseURL.Scheme + "://" + c.baseURL.Host
+}
+
 func (c *Client) doOnce(ctx context.Context, req Request) (*Response, error) {
-	resp, err := c.send(ctx, req, "")
+	authorization := c.preemptiveDigestAuthorization(req)
+	resp, err := c.send(ctx, req, authorization.header)
 	if err != nil {
 		return nil, err
 	}
-	if resp.Status == 401 && (c.scheme == "digest" || c.scheme == "auto") {
-		challenge := resp.Headers.Get("WWW-Authenticate")
-		if strings.HasPrefix(strings.ToLower(challenge), "digest") {
-			if hdr := digestAuthorization(req.Method, c.requestURI(req.Path), c.user, c.pass, challenge); hdr != "" {
-				resp2, err2 := c.send(ctx, req, hdr)
-				if err2 == nil {
-					return resp2, nil
-				}
+	staleRetries := 0
+	for {
+		if resp.Status != 401 || !c.digestRequestEnabled(req) {
+			if resp.Status != 401 {
+				c.validateDigestAuthenticationInfo(resp, authorization)
+				c.recordDigestNextNonce(resp, authorization)
 			}
+			return resp, nil
 		}
+		challenge, ok := selectDigestChallenge(resp.Headers.Values("WWW-Authenticate"))
+		if !ok {
+			c.invalidateDigestAuthorization(authorization)
+			return resp, nil
+		}
+		if authorization.header != "" {
+			if staleRetries >= 1 {
+				c.invalidateDigestAuthorization(authorization)
+				return resp, nil
+			}
+			staleRetries++
+		}
+		retry, ok := c.retryDigestAuthorization(req, challenge, authorization)
+		if !ok {
+			c.invalidateDigestAuthorization(authorization)
+			return resp, nil
+		}
+		resp2, err2 := c.send(ctx, req, retry.header)
+		if err2 != nil {
+			return resp, nil
+		}
+		authorization = retry
+		resp = resp2
 	}
-	return resp, nil
 }
 
 func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Response, error) {
@@ -292,7 +357,7 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 			httpReq.Header.Add(strings.TrimSpace(kv[0]), strings.TrimSpace(kv[1]))
 		}
 	}
-	if req.Body != nil && httpReq.Header.Get("Content-Type") == "" {
+	if req.Body != nil && !req.SuppressContentType && httpReq.Header.Get("Content-Type") == "" {
 		httpReq.Header.Set("Content-Type", "application/xml; charset=utf-8")
 	}
 	if req.NoAuth {
@@ -314,7 +379,9 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 	if err != nil {
 		return nil, err
 	}
-	return &Response{Status: httpResp.StatusCode, Headers: httpResp.Header, Body: body}, nil
+	responseURL := *httpResp.Request.URL
+	responseURL.User = nil
+	return &Response{Status: httpResp.StatusCode, Headers: httpResp.Header, Body: body, URL: &responseURL, trailer: httpResp.Trailer}, nil
 }
 
 func (c *Client) Credentials() (user, pass string) {
@@ -336,60 +403,9 @@ func (c *Client) Insecure() bool {
 }
 
 func (c *Client) Log() []LoggedExchange {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	out := make([]LoggedExchange, len(c.log))
 	copy(out, c.log)
 	return out
-}
-
-func md5hex(s string) string {
-	sum := md5.Sum([]byte(s))
-	return hex.EncodeToString(sum[:])
-}
-
-func parseChallenge(challenge string) map[string]string {
-	params := map[string]string{}
-	challenge = strings.TrimPrefix(strings.ToLower(challenge[:6])+challenge[6:], "digest ")
-	for _, part := range strings.Split(challenge, ",") {
-		kv := strings.SplitN(strings.TrimSpace(part), "=", 2)
-		if len(kv) == 2 {
-			params[strings.ToLower(strings.TrimSpace(kv[0]))] = strings.Trim(strings.TrimSpace(kv[1]), `"`)
-		}
-	}
-	return params
-}
-
-func digestAuthorization(method, uri, user, pass, challenge string) string {
-	p := parseChallenge(challenge)
-	realm, nonce := p["realm"], p["nonce"]
-	if realm == "" || nonce == "" {
-		return ""
-	}
-	ha1 := md5hex(user + ":" + realm + ":" + pass)
-	ha2 := md5hex(method + ":" + uri)
-	qop := ""
-	for _, q := range strings.Split(p["qop"], ",") {
-		if strings.TrimSpace(q) == "auth" {
-			qop = "auth"
-		}
-	}
-	cnonceBytes := make([]byte, 8)
-	rand.Read(cnonceBytes)
-	cnonce := hex.EncodeToString(cnonceBytes)
-	nc := "00000001"
-	var response string
-	if qop == "auth" {
-		response = md5hex(ha1 + ":" + nonce + ":" + nc + ":" + cnonce + ":" + qop + ":" + ha2)
-	} else {
-		response = md5hex(ha1 + ":" + nonce + ":" + ha2)
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, `Digest username="%s", realm="%s", nonce="%s", uri="%s", response="%s"`, user, realm, nonce, uri, response)
-	if qop == "auth" {
-		fmt.Fprintf(&b, `, qop=%s, nc=%s, cnonce="%s"`, qop, nc, cnonce)
-	}
-	if p["opaque"] != "" {
-		fmt.Fprintf(&b, `, opaque="%s"`, p["opaque"])
-	}
-	b.WriteString(", algorithm=MD5")
-	return b.String()
 }

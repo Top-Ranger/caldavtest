@@ -46,6 +46,9 @@ func newStrictResourceSharingAccessFake(fault string) *strictResourceSharingEnfo
 }
 
 func strictResourceSharingAccessMarker(path string) string {
+	if strings.Contains(path, "strict-resource-sharing-protection-") {
+		return "strict-resource-sharing-protection-"
+	}
 	if strings.Contains(path, "strict-resource-sharing-transfer-") {
 		return "strict-resource-sharing-transfer-"
 	}
@@ -72,7 +75,7 @@ func strictResourceSharingAccessNamespace(path string) string {
 }
 
 func strictResourceSharingAccessProfileName(path string) string {
-	if strings.Contains(path, "strict-resource-sharing-access-read-write") || strings.Contains(path, "strict-resource-sharing-role-read-write") || strings.Contains(path, "strict-resource-sharing-transfer-read-write") || strings.Contains(path, "strict-resource-sharing-transfer-owner") || strings.Contains(path, "strict-resource-sharing-transfer-mount-write") {
+	if strings.Contains(path, "strict-resource-sharing-access-read-write") || strings.Contains(path, "strict-resource-sharing-role-read-write") || strings.Contains(path, "strict-resource-sharing-transfer-read-write") || strings.Contains(path, "strict-resource-sharing-transfer-owner") || strings.Contains(path, "strict-resource-sharing-transfer-mount-write") || strings.Contains(path, "strict-resource-sharing-protection-read-write") {
 		return "read-write"
 	}
 	return "read-only"

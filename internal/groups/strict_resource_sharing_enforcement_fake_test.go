@@ -103,6 +103,7 @@ type strictResourceSharingEnforcementFake struct {
 	access                *strictResourceSharingAccessFakeState
 	role                  *strictResourceSharingRoleFakeState
 	transfer              *strictResourceSharingTransferFakeState
+	protection            *strictResourceSharingProtectionFakeState
 	counters              strictResourceSharingEnforcementCounters
 }
 
@@ -310,6 +311,11 @@ func (f *strictResourceSharingEnforcementFake) accessProperty(path string) (stri
 }
 
 func (f *strictResourceSharingEnforcementFake) resourceProperty(user, path, local string) (string, int) {
+	if f.protection != nil {
+		if property, code, ok := f.protection.resourceProperty(f, path, local); ok {
+			return property, code
+		}
+	}
 	if f.transfer != nil {
 		if property, code, ok := f.transfer.resourceProperty(f, path, local); ok {
 			return property, code
@@ -390,6 +396,9 @@ func (f *strictResourceSharingEnforcementFake) resourceProperty(user, path, loca
 }
 
 func (f *strictResourceSharingEnforcementFake) serveResourcePropfind(w http.ResponseWriter, path, user string, body []byte) {
+	if f.protection != nil && f.protection.serveAllprop(w, f, path, body) {
+		return
+	}
 	strictResourceSharingEnforcementStart(w)
 	strictResourceSharingEnforcementResponseStart(w, path)
 	for _, local := range []string{"resourcetype", "displayname", "per-instance", "owner", "acl", "share-access", "invite", "share-resource-uri", "supported-privilege-set", "current-user-privilege-set"} {
@@ -735,6 +744,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusNotFound)
 	case "PROPPATCH":
 		f.counters.proppatches++
+		if f.protection != nil && f.protection.serveProppatch(w, r, f, path, body) {
+			return
+		}
 		if f.access != nil && f.access.serveProppatch(w, r, f, path, body) {
 			return
 		}

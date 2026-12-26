@@ -253,7 +253,6 @@ violation per fixture.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19b.19 | P | RFC 4918 §7.4: complete collection lock depth and hierarchy-change matrix | Default depth, activelock depth, and new-member checks are implemented in 2.13/2.14. Still cover depth 0 versus infinity for member content and every MOVE into or out of locked collections, including the exact required token scope |
 | 19b.20 | P | RFC 4918 §10.4: tagged and untagged WebDAV `If` lists with entity-tags, lock tokens, `Not`, and multiple lists | Each list applies to the correct resource, every condition in a list is ANDed, lists are ORed, tagged and untagged forms are not mixed, true lists permit the method, and submitted lock tokens authorize the appropriate locked source and destination |
 | 19b.21 | P | RFC 4918 §17 and Appendix A: XML extension processing and DTD handling | Unexpected elements, attributes, and their children are ignored for command processing; unexpected property-value elements are ignored **SHOULD** unless the schema says otherwise; dead properties preserve all XML; recipients MUST NOT validate against a hard-coded or dynamically declared DTD |
 | 19b.22 | N | RFC 4918 §9.8.4/§9.9.2: COPY/MOVE failure on a locked descendant collection | A 207 reports the failure using error minimization; no member of the failed subtree is copied or moved and namespace consistency is preserved. Other independent subtrees MAY complete as the specification permits, so global rollback is not required |

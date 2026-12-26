@@ -2477,6 +2477,10 @@ func registerWebDAV(r *harness.Runner) {
 				ID: strictUnmappedLockCaseID, Group: "webdav-core", Kind: harness.Positive,
 				Run: runStrictUnmappedLock,
 			},
+			{
+				ID: strictCollectionLockCaseID, Group: "webdav-core", Kind: harness.Positive,
+				Run: runStrictCollectionLock,
+			},
 		},
 	})
 }

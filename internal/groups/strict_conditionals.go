@@ -128,6 +128,10 @@ func registerStrictConditionals(r *harness.Runner) {
 		Name: "strict-conditionals",
 		Cases: []harness.Case{
 			{
+				ID: strictPrecedenceCaseID, Group: "strict-conditionals", Kind: harness.Negative,
+				Run: runStrictConditionalPrecedence,
+			},
+			{
 				ID: strictAlreadySucceededCaseID, Group: "strict-conditionals", Kind: harness.Negative,
 				Run: runStrictAlreadySucceeded,
 			},

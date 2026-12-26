@@ -1491,6 +1491,12 @@ func registerSharing(r *harness.Runner) {
 				Run:        strictResourceSharingAccessRun,
 			},
 			{
+				ID: "19l.8a-instance-sharing-roles", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access", "acl"}, RequiresFunc: strictResourceSharingRoleRequired,
+				SkipDetail: "resource-sharing, calendar access/home, ACL, second user, or current principal not advertised; direct cross-access prerequisites unavailable",
+				Run:        strictResourceSharingRoleRun,
+			},
+			{
 				ID: "18.12-share-resource-read-mount-uri", Group: "sharing-dav", Kind: harness.Positive,
 				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersDAV(f) && calRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {

@@ -246,7 +246,7 @@ violation per fixture.
 | Apple sharing and notifications | Section 18a | Partial; sharing, notification, malformed-request, and owner-unsharing matrices are implemented, while remaining per-user state and shared-data rules stay in 19h |
 | Apple proxy and principal property search | Sections 7, 13a | Partial; indirect groups and base RFC 3744 REPORT behavior are missing; the Apple-specific PPS document is not pinned — 19i |
 | Apple private events and private comments | Sections 19j and 19k.1–19k.6 | Private events and the complete private-comments roadmap are implemented, including discovery, attendee REPLYs, organizer comment creation/update, clearing, attendee removal, CANCEL sanitization, No/No processing, client-forgery/duplicate rejection, server-output validation, and recurring/multi-component/two-attendee mapping |
-| WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Sections 18b and 19l.1–19l.8 | Partial; single-sharee media type/204 behavior, token/share-privilege/initial-state discovery, DAV:share enforcement, multiple-sharee mutations, feature-gated instant access, missing/wrong-media plus malformed-sharee handling, invitation/addition/update/revocation notification documents, accept/reply mount and owner-state behavior, invalid create-in/target/media replies, decline replies, silent invitation deletion, read-only/read-write content enforcement, owner reflection, and designated per-instance versus live-property profiles are implemented, while instance-dependent roles and later COPY/MOVE, protected-property, and revocation matrices stay in 19l.8a–19l.10a |
+| WebDAV resource sharing (draft-pot-webdav-resource-sharing-04) | Sections 18b and 19l.1–19l.8a | Partial; single-sharee media type/204 behavior, token/share-privilege/initial-state discovery, DAV:share enforcement, multiple-sharee mutations, feature-gated instant access, missing/wrong-media plus malformed-sharee handling, invitation/addition/update/revocation notification documents, accept/reply mount and owner-state behavior, invalid create-in/target/media replies, decline replies, silent invitation deletion, read-only/read-write content enforcement, owner reflection, designated per-instance versus live-property profiles, and instance-dependent sharing roles with explicit cross-ACL enforcement are implemented, while later COPY/MOVE, protected-property, and revocation matrices stay in 19l.9–19l.10a |
 | WebDAV-Push (`draft-bitfire-webdav-push`) | None | Remains excluded: it is an active, non-Apple draft and no exact revision is pinned. Pin a revision before adding tests; do not treat the unversioned README link as a stable compliance target |
 
 ### 19b. HTTP and core WebDAV compliance
@@ -547,7 +547,7 @@ cleans its calendar, objects, mounts, and fixture notifications before the next
 profile. Notification documents are implemented in 19l.5, accept/reply in
 19l.6, and decline handling in 19l.7; the broader access-method matrix remains
 separate. Access enforcement and per-instance profiles are implemented in
-19l.8; remaining work starts in 19l.8a.
+19l.8 and instance-dependent roles in 19l.8a; remaining work starts in 19l.9.
 
 Roadmap 19l.5 performs an invitation-mode read addition, read-write
 modification, and no-access revocation, requiring an empty 204, exact owner
@@ -641,7 +641,7 @@ verifying every original baseline. Fifty-nine loopback configurations comprise
 sixteen PASS, sixteen SKIP, twenty-one targeted FAIL, and six cleanup ERROR
 profiles, plus wire, document, profile, and registration references. Access
 enforcement and per-instance properties are implemented separately in 19l.8;
-instance-dependent roles remain in 19l.8a.
+instance-dependent roles are implemented separately in 19l.8a.
 
 Roadmap 19l.8 runs independent read-write and read-only accepted mounts through
 invitation or instant sharing. A read-write child PUT may use any recorded
@@ -669,11 +669,31 @@ before verifying every original baseline. Sixty-one loopback configurations
 comprise twenty PASS, seventeen SKIP, twenty-two targeted FAIL, and two cleanup
 ERROR profiles, plus profile, document, wire, and registration references;
 every targeted failure is isolated to one assertion. Instance-dependent sharing
-roles are not started and remain in 19l.8a.
+roles are implemented separately in 19l.8a.
+
+Roadmap 19l.8a requires ACL and establishes explicit direct grants in both
+directions, with positive semantic GET controls; refused grants or unavailable
+cross-access reads report SKIP because the instance-role preconditions cannot
+be established. Independent read-only and read-write profiles support
+invitation and instant mounts. Both principals read each instance: the mount
+must always report its exact DAV:read or DAV:read-write role, never
+DAV:shared-owner, while the original owner instance must report
+DAV:shared-owner for either actor. Actual current-user-privilege-set values are
+recorded without asserting the implementation-defined ACL mapping in §4.8.3.
+An owner-principal PUT through the mount is refused without residual objects on
+a read instance and succeeds with semantic owner reflection on a read-write
+instance. A sharee PUT through the original owner instance succeeds through its
+independent direct read-write ACL even when the mount is read-only, and is
+reflected in the mount; DAV:shared-owner itself grants no content or DAV:share
+privilege, so the 19l.2 enforcement rule is unchanged. Baseline objects, homes,
+and notifications are compared, and explicit cleanup restores every original
+baseline. Forty-six loopback configurations comprise thirteen PASS, eighteen
+SKIP, thirteen targeted FAIL, and two cleanup ERROR profiles, plus profile,
+document, wire, and registration references; every targeted failure is isolated
+to one assertion. COPY/MOVE behavior is not started and remains in 19l.9.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19l.8a | P | Resource sharing §4.8.2: sharing role depends on the instance, not the logged-in principal | An owner accessing a sharee instance sees read or read-write, never shared-owner; a sharee accessing the owner instance sees shared-owner, with enforcement following that instance role |
 | 19l.9 | P | Resource sharing §4.4: COPY/MOVE behavior for sharing properties | MOVE preserves share-access and invite, COPY does not, and share-resource-uri is preserved by both; its presence is **SHOULD**, but when present its value MUST uniquely identify the original shared resource and remain stable during the share lifetime |
 | 19l.9a | N | Resource sharing §4.4 and RFC 4918 §9.2: protected sharing-property PROPPATCH | share-access, invite, and share-resource-uri return 207 with failing propstat(s) or a high-level 4xx before body processing, normally 403 with `cannot-modify-protected-property` at the RFC 4918 SHOULD level; allprop omission is **SHOULD** and all values remain unchanged |
 | 19l.10 | P | Resource sharing §4.5.1/§4.6.1/§4.7.4: revocation notification and sharee mount-deletion matrix | no-access invite removal and post-revocation denial are implemented in 18.14; retained-status revocation notification without reply-url is implemented in 19l.5. Still verify that sharee DELETE removes only the mount, preserves owner data, and updates owner invite state with the literal status recorded |

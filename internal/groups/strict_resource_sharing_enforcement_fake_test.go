@@ -99,6 +99,7 @@ type strictResourceSharingEnforcementFake struct {
 	declineRequests       []strictResourceSharingDeclineRequest
 	declineDeleteSeen     map[string]bool
 	access                *strictResourceSharingAccessFakeState
+	role                  *strictResourceSharingRoleFakeState
 	counters              strictResourceSharingEnforcementCounters
 }
 
@@ -306,6 +307,11 @@ func (f *strictResourceSharingEnforcementFake) accessProperty(path string) (stri
 }
 
 func (f *strictResourceSharingEnforcementFake) resourceProperty(user, path, local string) (string, int) {
+	if f.role != nil {
+		if property, code, ok := f.role.resourceProperty(f, user, path, local); ok {
+			return property, code
+		}
+	}
 	if f.access != nil {
 		if property, code, ok := f.access.resourceProperty(f, path, local); ok {
 			return property, code
@@ -635,6 +641,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusCreated)
 	case "PUT":
 		f.counters.puts++
+		if f.role != nil && f.role.servePut(w, r, f, path, user, body) {
+			return
+		}
 		if f.access != nil && f.access.servePut(w, r, f, path, body) {
 			return
 		}
@@ -660,6 +669,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusCreated)
 	case "GET":
 		f.counters.gets++
+		if f.role != nil && f.role.serveGet(w, f, path, user) {
+			return
+		}
 		if f.access != nil && f.access.serveGet(w, f, path) {
 			return
 		}
@@ -721,6 +733,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	case "ACL":
 		f.counters.acls++
+		if f.role != nil && f.role.serveACL(w, r, f, path, body) {
+			return
+		}
 		if f.fault == "acl-refused" {
 			w.WriteHeader(http.StatusForbidden)
 			return

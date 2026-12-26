@@ -45,21 +45,31 @@ func newStrictResourceSharingAccessFake(fault string) *strictResourceSharingEnfo
 	return fake
 }
 
+func strictResourceSharingAccessMarker(path string) string {
+	if strings.Contains(path, "strict-resource-sharing-role-") {
+		return "strict-resource-sharing-role-"
+	}
+	if strings.Contains(path, "strict-resource-sharing-access-") {
+		return "strict-resource-sharing-access-"
+	}
+	return ""
+}
+
 func strictResourceSharingAccessPath(path string) bool {
-	return strings.Contains(path, "strict-resource-sharing-access")
+	return strictResourceSharingAccessMarker(path) != ""
 }
 
 func strictResourceSharingAccessNamespace(path string) string {
 	name := path[strings.LastIndex(path, "/")+1:]
-	const marker = "strict-resource-sharing-access-"
-	if index := strings.Index(name, marker); index > 0 {
+	marker := strictResourceSharingAccessMarker(path)
+	if index := strings.Index(name, marker); marker != "" && index > 0 {
 		return strings.TrimSuffix(name[:index], "-")
 	}
 	return "caldavtest-access"
 }
 
 func strictResourceSharingAccessProfileName(path string) string {
-	if strings.Contains(path, "strict-resource-sharing-access-read-write") {
+	if strings.Contains(path, "strict-resource-sharing-access-read-write") || strings.Contains(path, "strict-resource-sharing-role-read-write") {
 		return "read-write"
 	}
 	return "read-only"
@@ -154,7 +164,11 @@ func (f *strictResourceSharingAccessFakeState) resourceProperty(parent *strictRe
 }
 
 func (f *strictResourceSharingAccessFakeState) mountPath(owner string) string {
-	return "/calendars/bob/" + strictResourceSharingAccessNamespace(owner) + "-strict-resource-sharing-access-" + strictResourceSharingAccessProfileName(owner) + "-mount"
+	marker := strictResourceSharingAccessMarker(owner)
+	if marker == "" {
+		marker = "strict-resource-sharing-access-"
+	}
+	return "/calendars/bob/" + strictResourceSharingAccessNamespace(owner) + "-" + marker + strictResourceSharingAccessProfileName(owner) + "-mount"
 }
 
 func (f *strictResourceSharingAccessFakeState) createMount(parent *strictResourceSharingEnforcementFake, calendar *strictResourceSharingAccessCalendar) string {
@@ -184,7 +198,11 @@ func (f *strictResourceSharingAccessFakeState) replyTarget(parent *strictResourc
 
 func (f *strictResourceSharingAccessFakeState) createInvitation(parent *strictResourceSharingEnforcementFake, calendar *strictResourceSharingAccessCalendar) {
 	collection := strictResourceSharingEnforcementNotifications("bob")
-	href := fmt.Sprintf("%s/%s-strict-resource-sharing-access-%s-invite.xml", collection, strictResourceSharingAccessNamespace(calendar.owner), calendar.profile)
+	marker := strictResourceSharingAccessMarker(calendar.owner)
+	if marker == "" {
+		marker = "strict-resource-sharing-access-"
+	}
+	href := fmt.Sprintf("%s/%s-%s%s-invite.xml", collection, strictResourceSharingAccessNamespace(calendar.owner), marker, calendar.profile)
 	calendar.inviteHref = href
 	reply := ""
 	if parent.fault != "access-invite-missing-reply" {

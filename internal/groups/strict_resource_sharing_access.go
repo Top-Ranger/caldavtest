@@ -468,7 +468,7 @@ func strictResourceSharingAccessDeadProperty(ctx context.Context, t *harness.T, 
 	return false, fmt.Errorf("dead-property response was neither accepted nor refused")
 }
 
-func strictResourceSharingAccessDiscoverMount(ctx context.Context, t *harness.T, fixture *strictResourceSharingAccessFixture, before map[string]strictResourceSharingEnforcementHomeValue) error {
+func strictResourceSharingAccessDiscoverMount(ctx context.Context, t *harness.T, fixture *strictResourceSharingAccessFixture, before map[string]strictResourceSharingEnforcementHomeValue, label string) error {
 	second := fixture.base.principals[1]
 	current, err := strictResourceSharingEnforcementHomeSnapshot(ctx, second.cl, second.home)
 	if err != nil {
@@ -481,31 +481,31 @@ func strictResourceSharingAccessDiscoverMount(ctx context.Context, t *harness.T,
 		}
 	}
 	if len(added) != 1 {
-		t.Errorf("19l.8 %s mount discovery found %d new home members, want exactly one", fixture.profile.name, len(added))
+		t.Errorf("%s %s mount discovery found %d new home members, want exactly one", label, fixture.profile.name, len(added))
 		return fmt.Errorf("mount discovery found %d candidates", len(added))
 	}
 	fixture.mount = added[0]
-	response, err := strictResourceSharingPropfind(ctx, t, second.cl, fixture.mount, "19l.8 "+fixture.profile.name+" mount", "<D:resourcetype/>", "<D:share-access/>", "<D:share-resource-uri/>")
+	response, err := strictResourceSharingPropfind(ctx, t, second.cl, fixture.mount, label+" "+fixture.profile.name+" mount", "<D:resourcetype/>", "<D:share-access/>", "<D:share-resource-uri/>")
 	if err != nil {
 		return err
 	}
-	resourcetype, _, err := strictResourceSharingProperty(t, response, davNamespace, "resourcetype", "19l.8 mount resourcetype", true)
+	resourcetype, _, err := strictResourceSharingProperty(t, response, davNamespace, "resourcetype", label+" mount resourcetype", true)
 	if err != nil {
 		return err
 	}
 	if strictXMLFirst(resourcetype, davNamespace, "collection") == nil || strictXMLFirst(resourcetype, caldavNamespace, "calendar") == nil {
-		t.Errorf("19l.8 %s mount %s is not a CALDAV calendar collection", fixture.profile.name, fixture.mount)
+		t.Errorf("%s %s mount %s is not a CALDAV calendar collection", label, fixture.profile.name, fixture.mount)
 		return fmt.Errorf("mount resourcetype differs")
 	}
-	access, found, err := strictResourceSharingProperty(t, response, davNamespace, "share-access", "19l.8 mount share-access", true)
+	access, found, err := strictResourceSharingProperty(t, response, davNamespace, "share-access", label+" mount share-access", true)
 	if err != nil {
 		return err
 	}
 	if !found || len(access.Children) != 1 || access.Children[0].Name.Space != davNamespace || access.Children[0].Name.Local != fixture.profile.access {
-		t.Errorf("19l.8 %s mount share-access does not contain exactly DAV:%s", fixture.profile.name, fixture.profile.access)
+		t.Errorf("%s %s mount share-access does not contain exactly DAV:%s", label, fixture.profile.name, fixture.profile.access)
 		return fmt.Errorf("mount access differs")
 	}
-	t.Notef("19l.8 %s discovered mount %s with DAV:%s access", fixture.profile.name, fixture.mount, fixture.profile.access)
+	t.Notef("%s %s discovered mount %s with DAV:%s access", label, fixture.profile.name, fixture.mount, fixture.profile.access)
 	return nil
 }
 
@@ -664,7 +664,7 @@ func strictResourceSharingAccessRunProfile(ctx context.Context, t *harness.T, pr
 			t.Notef("19l.8 %s instant sharing emitted no observable invitation notification; mount and owner reflection remain mandatory", profile.name)
 		}
 		t.Notef("19l.8 %s server uses instant-accepted sharing", profile.name)
-		if err := strictResourceSharingAccessDiscoverMount(ctx, t, fixture, second.originalHome); err != nil {
+		if err := strictResourceSharingAccessDiscoverMount(ctx, t, fixture, second.originalHome, "19l.8"); err != nil {
 			return err
 		}
 	} else {
@@ -710,7 +710,7 @@ func strictResourceSharingAccessRunProfile(ctx context.Context, t *harness.T, pr
 			return fmt.Errorf("accept response status differs")
 		}
 		t.Notef("19l.8 %s accept returned HTTP %d with %d Location values; mount discovery uses the authenticated home comparison and does not follow Location", profile.name, response.Status, len(response.Headers.Values("Location")))
-		if err := strictResourceSharingAccessDiscoverMount(ctx, t, fixture, homeBefore); err != nil {
+		if err := strictResourceSharingAccessDiscoverMount(ctx, t, fixture, homeBefore, "19l.8"); err != nil {
 			return err
 		}
 	}

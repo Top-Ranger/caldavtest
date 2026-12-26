@@ -104,6 +104,7 @@ type strictResourceSharingEnforcementFake struct {
 	role                  *strictResourceSharingRoleFakeState
 	transfer              *strictResourceSharingTransferFakeState
 	protection            *strictResourceSharingProtectionFakeState
+	deletion              *strictResourceSharingDeletionFakeState
 	counters              strictResourceSharingEnforcementCounters
 }
 
@@ -311,6 +312,11 @@ func (f *strictResourceSharingEnforcementFake) accessProperty(path string) (stri
 }
 
 func (f *strictResourceSharingEnforcementFake) resourceProperty(user, path, local string) (string, int) {
+	if f.deletion != nil {
+		if property, code, ok := f.deletion.resourceProperty(f, path, local); ok {
+			return property, code
+		}
+	}
 	if f.protection != nil {
 		if property, code, ok := f.protection.resourceProperty(f, path, local); ok {
 			return property, code
@@ -794,6 +800,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		}
 	case "DELETE":
 		f.counters.deletes++
+		if f.deletion != nil && f.deletion.serveDelete(w, r, f, path) {
+			return
+		}
 		if f.access != nil && f.access.serveDelete(w, f, path) {
 			return
 		}

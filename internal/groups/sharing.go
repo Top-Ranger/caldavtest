@@ -1515,6 +1515,12 @@ func registerSharing(r *harness.Runner) {
 				Run:        strictResourceSharingDeletionRun,
 			},
 			{
+				ID: "19l.10a-revocation-access-denial", Group: "sharing-dav", Kind: harness.Negative,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingRevocationRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, current principal, an invitation reply target, or a no-direct-access precondition not advertised",
+				Run:        strictResourceSharingRevocationRun,
+			},
+			{
 				ID: "18.12-share-resource-read-mount-uri", Group: "sharing-dav", Kind: harness.Positive,
 				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersDAV(f) && calRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {

@@ -105,6 +105,7 @@ type strictResourceSharingEnforcementFake struct {
 	transfer              *strictResourceSharingTransferFakeState
 	protection            *strictResourceSharingProtectionFakeState
 	deletion              *strictResourceSharingDeletionFakeState
+	revocation            *strictResourceSharingRevocationFakeState
 	counters              strictResourceSharingEnforcementCounters
 }
 
@@ -312,6 +313,11 @@ func (f *strictResourceSharingEnforcementFake) accessProperty(path string) (stri
 }
 
 func (f *strictResourceSharingEnforcementFake) resourceProperty(user, path, local string) (string, int) {
+	if f.revocation != nil {
+		if property, code, ok := f.revocation.resourceProperty(f, path, local); ok {
+			return property, code
+		}
+	}
 	if f.deletion != nil {
 		if property, code, ok := f.deletion.resourceProperty(f, path, local); ok {
 			return property, code
@@ -664,6 +670,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusCreated)
 	case "PUT":
 		f.counters.puts++
+		if f.revocation != nil && f.revocation.servePut(w, r, f, path, user, body) {
+			return
+		}
 		if f.role != nil && f.role.servePut(w, r, f, path, user, body) {
 			return
 		}
@@ -692,6 +701,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusCreated)
 	case "GET":
 		f.counters.gets++
+		if f.revocation != nil && f.revocation.serveGet(w, r, f, path, user) {
+			return
+		}
 		if f.role != nil && f.role.serveGet(w, f, path, user) {
 			return
 		}
@@ -780,6 +792,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		w.WriteHeader(http.StatusOK)
 	case "POST":
 		f.counters.posts++
+		if f.revocation != nil && f.revocation.servePost(w, r, f, path, body) {
+			return
+		}
 		if f.access != nil && f.access.servePost(w, r, f, path, body) {
 			return
 		}
@@ -800,6 +815,9 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 		}
 	case "DELETE":
 		f.counters.deletes++
+		if f.revocation != nil && f.revocation.serveDelete(w, r, f, path) {
+			return
+		}
 		if f.deletion != nil && f.deletion.serveDelete(w, r, f, path) {
 			return
 		}

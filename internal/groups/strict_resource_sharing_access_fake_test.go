@@ -46,6 +46,9 @@ func newStrictResourceSharingAccessFake(fault string) *strictResourceSharingEnfo
 }
 
 func strictResourceSharingAccessMarker(path string) string {
+	if strings.Contains(path, "strict-resource-sharing-revocation-") {
+		return "strict-resource-sharing-revocation-"
+	}
 	if strings.Contains(path, "strict-resource-sharing-deletion-") {
 		return "strict-resource-sharing-deletion-"
 	}
@@ -78,6 +81,9 @@ func strictResourceSharingAccessNamespace(path string) string {
 }
 
 func strictResourceSharingAccessProfileName(path string) string {
+	if strings.Contains(path, "strict-resource-sharing-revocation-") {
+		return "read-write"
+	}
 	if strings.Contains(path, "strict-resource-sharing-access-read-write") || strings.Contains(path, "strict-resource-sharing-role-read-write") || strings.Contains(path, "strict-resource-sharing-transfer-read-write") || strings.Contains(path, "strict-resource-sharing-transfer-owner") || strings.Contains(path, "strict-resource-sharing-transfer-mount-write") || strings.Contains(path, "strict-resource-sharing-protection-read-write") || strings.Contains(path, "strict-resource-sharing-deletion-read-write") {
 		return "read-write"
 	}
@@ -191,6 +197,9 @@ func (f *strictResourceSharingAccessFakeState) createMount(parent *strictResourc
 		if strings.HasPrefix(path, strings.TrimSuffix(calendar.owner, "/")+"/") {
 			parent.objects[mount+strings.TrimPrefix(path, calendar.owner)] = append([]byte(nil), content...)
 		}
+	}
+	if parent.revocation != nil {
+		parent.revocation.afterMount(parent, calendar)
 	}
 	return mount
 }

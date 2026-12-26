@@ -1497,6 +1497,12 @@ func registerSharing(r *harness.Runner) {
 				Run:        strictResourceSharingRoleRun,
 			},
 			{
+				ID: "19l.9-sharing-property-transfers", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingTransferRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, current principal, or an invitation reply target not advertised",
+				Run:        strictResourceSharingTransferRun,
+			},
+			{
 				ID: "18.12-share-resource-read-mount-uri", Group: "sharing-dav", Kind: harness.Positive,
 				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersDAV(f) && calRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {

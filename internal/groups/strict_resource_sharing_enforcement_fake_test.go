@@ -21,6 +21,8 @@ type strictResourceSharingEnforcementCounters struct {
 	posts       int
 	deletes     int
 	proppatches int
+	copies      int
+	moves       int
 }
 
 type strictResourceSharingEnforcementNotification struct {
@@ -100,6 +102,7 @@ type strictResourceSharingEnforcementFake struct {
 	declineDeleteSeen     map[string]bool
 	access                *strictResourceSharingAccessFakeState
 	role                  *strictResourceSharingRoleFakeState
+	transfer              *strictResourceSharingTransferFakeState
 	counters              strictResourceSharingEnforcementCounters
 }
 
@@ -307,6 +310,11 @@ func (f *strictResourceSharingEnforcementFake) accessProperty(path string) (stri
 }
 
 func (f *strictResourceSharingEnforcementFake) resourceProperty(user, path, local string) (string, int) {
+	if f.transfer != nil {
+		if property, code, ok := f.transfer.resourceProperty(f, path, local); ok {
+			return property, code
+		}
+	}
 	if f.role != nil {
 		if property, code, ok := f.role.resourceProperty(f, user, path, local); ok {
 			return property, code
@@ -834,6 +842,16 @@ func (f *strictResourceSharingEnforcementFake) ServeHTTP(w http.ResponseWriter, 
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
+	case "COPY", "MOVE":
+		if r.Method == "COPY" {
+			f.counters.copies++
+		} else {
+			f.counters.moves++
+		}
+		if f.transfer != nil && f.transfer.serveTransfer(w, r, f, path) {
+			return
+		}
+		w.WriteHeader(http.StatusMethodNotAllowed)
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}

@@ -38,6 +38,7 @@ type strictResourceSharingAccessFixture struct {
 	replyTarget       string
 	initialInviteHref string
 	generated         map[string]bool
+	transfer          *strictResourceSharingTransferState
 	cleaned           bool
 }
 
@@ -107,8 +108,9 @@ func strictResourceSharingAccessValidateOwner(t *harness.T, fixture *strictResou
 }
 
 func strictResourceSharingAccessOwner(fixture *strictResourceSharingAccessFixture, path string) *strictResourceSharingEnforcementPrincipal {
-	if fixture.mount != "" && (path == fixture.mount || strings.HasPrefix(path, strings.TrimSuffix(fixture.mount, "/")+"/")) {
-		return fixture.base.principals[1]
+	second := fixture.base.principals[1]
+	if second.home != "" && (path == second.home || strings.HasPrefix(path, strings.TrimSuffix(second.home, "/")+"/")) {
+		return second
 	}
 	return fixture.base.principals[0]
 }

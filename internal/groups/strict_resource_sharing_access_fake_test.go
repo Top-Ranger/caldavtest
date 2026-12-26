@@ -46,6 +46,9 @@ func newStrictResourceSharingAccessFake(fault string) *strictResourceSharingEnfo
 }
 
 func strictResourceSharingAccessMarker(path string) string {
+	if strings.Contains(path, "strict-resource-sharing-transfer-") {
+		return "strict-resource-sharing-transfer-"
+	}
 	if strings.Contains(path, "strict-resource-sharing-role-") {
 		return "strict-resource-sharing-role-"
 	}
@@ -69,7 +72,7 @@ func strictResourceSharingAccessNamespace(path string) string {
 }
 
 func strictResourceSharingAccessProfileName(path string) string {
-	if strings.Contains(path, "strict-resource-sharing-access-read-write") || strings.Contains(path, "strict-resource-sharing-role-read-write") {
+	if strings.Contains(path, "strict-resource-sharing-access-read-write") || strings.Contains(path, "strict-resource-sharing-role-read-write") || strings.Contains(path, "strict-resource-sharing-transfer-read-write") || strings.Contains(path, "strict-resource-sharing-transfer-owner") || strings.Contains(path, "strict-resource-sharing-transfer-mount-write") {
 		return "read-write"
 	}
 	return "read-only"
@@ -208,7 +211,11 @@ func (f *strictResourceSharingAccessFakeState) createInvitation(parent *strictRe
 	if parent.fault != "access-invite-missing-reply" {
 		reply = `<D:reply-url><D:href>` + xmlEsc(f.replyTarget(parent, calendar)) + `</D:href></D:reply-url>`
 	}
-	body := `<D:notification xmlns:D="DAV:"><D:dtstamp>2026-09-09T00:00:00Z</D:dtstamp><D:share-invite-notification><D:principal><D:href>/principals/alice/</D:href></D:principal><D:` + calendar.status + `/><D:sharer-resource-uri><D:href>` + xmlEsc(calendar.owner) + `</D:href></D:sharer-resource-uri><D:share-access><D:` + calendar.access + `/></D:share-access><D:prop><D:resourcetype><D:collection/><C:calendar xmlns:C="urn:ietf:params:xml:ns:caldav"/></D:resourcetype><D:displayname>` + xmlEsc(calendar.display[calendar.owner]) + `</D:displayname></D:prop>` + reply + `<D:comment>` + xmlEsc(calendar.token) + `</D:comment></D:share-invite-notification></D:notification>`
+	resource := calendar.owner
+	if parent.transfer != nil {
+		resource = parent.transfer.invitationURI(parent, calendar)
+	}
+	body := `<D:notification xmlns:D="DAV:"><D:dtstamp>2026-09-09T00:00:00Z</D:dtstamp><D:share-invite-notification><D:principal><D:href>/principals/alice/</D:href></D:principal><D:` + calendar.status + `/><D:sharer-resource-uri><D:href>` + xmlEsc(resource) + `</D:href></D:sharer-resource-uri><D:share-access><D:` + calendar.access + `/></D:share-access><D:prop><D:resourcetype><D:collection/><C:calendar xmlns:C="urn:ietf:params:xml:ns:caldav"/></D:resourcetype><D:displayname>` + xmlEsc(calendar.display[calendar.owner]) + `</D:displayname></D:prop>` + reply + `<D:comment>` + xmlEsc(calendar.token) + `</D:comment></D:share-invite-notification></D:notification>`
 	parent.notificationsByUser[collection][href] = strictResourceSharingEnforcementNotification{body: body, property: `<CS:notificationtype xmlns:CS="` + csNS + `" xmlns:D="DAV:"><D:share-invite-notification/></CS:notificationtype>`}
 }
 
@@ -521,7 +528,19 @@ func (f *strictResourceSharingAccessFakeState) serveDelete(w http.ResponseWriter
 		w.WriteHeader(http.StatusForbidden)
 		return true
 	}
-	if calendar != nil && parent.fault == "access-cleanup-hidden" && path == calendar.owner+"/baseline.ics" {
+	if calendar != nil && parent.transfer != nil && parent.fault == "access-cleanup-hidden" && path == calendar.owner && parent.calendars[path] != "" {
+		f.hiddenCalendars[path] = true
+		delete(parent.calendars, path)
+		delete(parent.acls, path)
+		for candidate := range parent.objects {
+			if strings.HasPrefix(candidate, strings.TrimSuffix(path, "/")+"/") {
+				delete(parent.objects, candidate)
+			}
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return true
+	}
+	if calendar != nil && parent.transfer == nil && parent.fault == "access-cleanup-hidden" && path == calendar.owner+"/baseline.ics" {
 		f.hiddenObjects[path] = append([]byte(nil), parent.objects[path]...)
 		delete(parent.objects, path)
 		w.WriteHeader(http.StatusNoContent)

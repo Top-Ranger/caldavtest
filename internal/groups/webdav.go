@@ -2449,6 +2449,10 @@ func registerWebDAV(r *harness.Runner) {
 				ID: strictReturnPreferencesCaseID, Group: "webdav-core", Kind: harness.Positive,
 				Run: runStrictReturnPreferences,
 			},
+			{
+				ID: strictPatchFormatsCaseID, Group: "webdav-core", Kind: harness.Positive,
+				Run: runStrictPatchFormats,
+			},
 		},
 	})
 }

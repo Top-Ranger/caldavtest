@@ -2485,6 +2485,10 @@ func registerWebDAV(r *harness.Runner) {
 				ID: strictIfListCaseID, Group: "webdav-core", Kind: harness.Positive,
 				Run: runStrictIfList,
 			},
+			{
+				ID: strictXMLExtensionCaseID, Group: "webdav-core", Kind: harness.Positive,
+				Run: runStrictXMLExtension,
+			},
 		},
 	})
 }

@@ -253,7 +253,6 @@ violation per fixture.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19b.22 | N | RFC 4918 §9.8.4/§9.9.2: COPY/MOVE failure on a locked descendant collection | A 207 reports the failure using error minimization; no member of the failed subtree is copied or moved and namespace consistency is preserved. Other independent subtrees MAY complete as the specification permits, so global rollback is not required |
 
 ### 19c. ACL and DeltaV compliance
 

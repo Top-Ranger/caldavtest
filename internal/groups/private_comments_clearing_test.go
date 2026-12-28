@@ -11,6 +11,7 @@ import (
 )
 
 func TestStrictPrivateCommentClearingCompliant(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name   string
 		fault  string
@@ -81,6 +82,7 @@ func TestStrictPrivateCommentClearingSkip(t *testing.T) {
 }
 
 func TestStrictPrivateCommentClearingFailures(t *testing.T) {
+	t.Parallel()
 	clearing := strictPrivateCommentsWant(84, 0, 2, 4, 42, 28, 8, 2)
 	removal := strictPrivateCommentsWant(104, 0, 2, 5, 55, 32, 10, 3)
 	for _, test := range []struct {
@@ -129,6 +131,7 @@ func TestStrictPrivateCommentClearingFailures(t *testing.T) {
 }
 
 func TestStrictPrivateCommentClearingCleanup(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name          string
 		fault         string

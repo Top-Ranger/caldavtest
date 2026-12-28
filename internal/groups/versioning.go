@@ -389,6 +389,11 @@ func registerVersioning(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: strictVersionLifecycleCaseID, Group: "versioning", Kind: harness.Positive,
+				Requires: []string{"version-control", "checkout-in-place", "version-history"}, RequiresFunc: versioningRequired,
+				Run: strictVersionLifecycleRunCase,
+			},
 		},
 	})
 }

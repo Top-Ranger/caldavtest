@@ -12,24 +12,28 @@ import (
 )
 
 type strictVersionLifecycleFakeResource struct {
-	body         string
-	color        string
-	typeInner    string
-	collection   bool
-	history      bool
-	version      bool
-	controlled   bool
-	checkedOut   bool
-	current      string
-	historyPath  string
-	name         string
-	predecessors []string
-	successors   []string
-	checkouts    []string
-	versions     []string
-	root         string
-	checkoutFork string
-	checkinFork  string
+	body             string
+	color            string
+	typeInner        string
+	collection       bool
+	history          bool
+	version          bool
+	controlled       bool
+	checkedOut       bool
+	current          string
+	historyPath      string
+	name             string
+	predecessors     []string
+	successors       []string
+	checkouts        []string
+	versions         []string
+	root             string
+	checkoutFork     string
+	checkinFork      string
+	autoVersion      string
+	profile          string
+	locks            map[string]bool
+	bindingHistories map[string]string
 }
 
 type strictVersionLifecycleFakeExchange struct {
@@ -40,16 +44,29 @@ type strictVersionLifecycleFakeExchange struct {
 }
 
 type strictVersionLifecycleFake struct {
-	mu           sync.Mutex
-	objects      map[string]*strictVersionLifecycleFakeResource
-	requests     []string
-	exchanges    []strictVersionLifecycleFakeExchange
-	fault        string
-	relative     bool
-	responseBody bool
-	changedType  bool
-	versionCalls int
-	historyCalls int
+	mu                  sync.Mutex
+	objects             map[string]*strictVersionLifecycleFakeResource
+	requests            []string
+	exchanges           []strictVersionLifecycleFakeExchange
+	fault               string
+	relative            bool
+	responseBody        bool
+	changedType         bool
+	versionCalls        int
+	historyCalls        int
+	lockCalls           int
+	profileFaultName    string
+	profileFault        string
+	collectionToken     bool
+	class2              bool
+	deleteAccepted      bool
+	predecessorReadonly bool
+	lockRefused         bool
+	lockedPutRefused    bool
+	autoRefused         bool
+	autoCheckout        bool
+	topLevelErrors      bool
+	errorStatus         int
 }
 
 func newStrictVersionLifecycleFake(fault string) *strictVersionLifecycleFake {
@@ -58,7 +75,7 @@ func newStrictVersionLifecycleFake(fault string) *strictVersionLifecycleFake {
 			"/home/":             {collection: true},
 			"/home/original.txt": {body: "original", color: "original"},
 		},
-		fault: fault,
+		fault: fault, class2: true, errorStatus: http.StatusConflict,
 	}
 	switch fault {
 	case "relative-hrefs", "unsorted-hrefs":
@@ -199,7 +216,15 @@ func strictVersionLifecycleFakeProperty(fake *strictVersionLifecycleFake, r *htt
 			if fake.fault == "wrong-checkout-predecessor" {
 				return "", http.StatusOK
 			}
-			return single(resource.current), http.StatusOK
+			values := resource.predecessors
+			if len(values) == 0 {
+				values = []string{resource.current}
+			}
+			parts := make([]string, 0, len(values))
+			for _, value := range values {
+				parts = append(parts, href(value))
+			}
+			return strictVersionLifecycleFakeHrefs(parts), http.StatusOK
 		}
 		if !resource.version {
 			return "", http.StatusNotFound
@@ -295,6 +320,54 @@ func strictVersionLifecycleFakeProperty(fake *strictVersionLifecycleFake, r *htt
 			return "", http.StatusOK
 		}
 		return inner, http.StatusOK
+	case "auto-version":
+		if !resource.controlled {
+			return "", http.StatusNotFound
+		}
+		if resource.autoVersion == "" {
+			return "", http.StatusOK
+		}
+		return "<D:" + resource.autoVersion + "/>", http.StatusOK
+	case "lockdiscovery":
+		tokens := make([]string, 0, len(resource.locks))
+		for token := range resource.locks {
+			tokens = append(tokens, token)
+		}
+		sort.Strings(tokens)
+		var builder strings.Builder
+		for _, token := range tokens {
+			builder.WriteString(`<D:activelock><D:locktype><D:write/></D:locktype><D:lockscope><D:exclusive/></D:lockscope><D:depth>0</D:depth><D:locktoken><D:href>`)
+			builder.WriteString(strictVersionLifecycleFakeEscape(token))
+			builder.WriteString(`</D:href></D:locktoken><D:lockroot><D:href>`)
+			builder.WriteString(strictVersionLifecycleFakeEscape(href(path)))
+			builder.WriteString(`</D:href></D:lockroot><D:timeout>Second-300</D:timeout></D:activelock>`)
+		}
+		return builder.String(), http.StatusOK
+	case "supportedlock":
+		return `<D:lockentry><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockentry>`, http.StatusOK
+	case "eclipsed-set":
+		if !resource.controlled || !resource.collection {
+			return "", http.StatusNotFound
+		}
+		return "", http.StatusOK
+	case "version-controlled-binding-set":
+		if !resource.version || !resource.collection {
+			return "", http.StatusNotFound
+		}
+		names := make([]string, 0, len(resource.bindingHistories))
+		for name := range resource.bindingHistories {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		var builder strings.Builder
+		for _, name := range names {
+			builder.WriteString(`<D:version-controlled-binding><D:binding-name>`)
+			builder.WriteString(strictVersionLifecycleFakeEscape(name))
+			builder.WriteString(`</D:binding-name><D:version-history>`)
+			builder.WriteString(strictVersionLifecycleFakeHrefs([]string{href(resource.bindingHistories[name])}))
+			builder.WriteString(`</D:version-history></D:version-controlled-binding>`)
+		}
+		return builder.String(), http.StatusOK
 	}
 	return "", http.StatusNotFound
 }
@@ -427,6 +500,12 @@ func (f *strictVersionLifecycleFake) serveOptions(w http.ResponseWriter, r *http
 	if f.fault == "no-version-control-token" {
 		tokens = "1, 2, checkout-in-place, version-history"
 	}
+	if !f.class2 {
+		tokens = strings.Replace(tokens, "1, 2", "1", 1)
+	}
+	if f.collectionToken {
+		tokens += ", version-controlled-collection"
+	}
 	w.Header().Set("DAV", tokens)
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	if f.fault == "malformed-options" {
@@ -445,7 +524,7 @@ func (f *strictVersionLifecycleFake) serveOptions(w http.ResponseWriter, r *http
 	_, _ = io.WriteString(w, `<?xml version="1.0" encoding="utf-8"?><D:options-response xmlns:D="DAV:"><D:version-history-collection-set>`+set+`</D:version-history-collection-set></D:options-response>`)
 }
 
-func (f *strictVersionLifecycleFake) serveProppatch(w http.ResponseWriter, r *http.Request, path string, body []byte) {
+func (f *strictVersionLifecycleFake) serveProppatchBase(w http.ResponseWriter, r *http.Request, path string, body []byte) {
 	resource := f.objects[path]
 	if resource == nil {
 		w.WriteHeader(http.StatusNotFound)
@@ -470,6 +549,17 @@ func (f *strictVersionLifecycleFake) serveProppatch(w http.ResponseWriter, r *ht
 	strictVersionLifecycleFakeWriteMultistatus(w, []string{response})
 }
 
+func strictVersionLifecycleFakeBindings(bindings map[string]string) map[string]string {
+	if len(bindings) == 0 {
+		return nil
+	}
+	result := make(map[string]string, len(bindings))
+	for name, history := range bindings {
+		result[name] = history
+	}
+	return result
+}
+
 func (f *strictVersionLifecycleFake) newVersionLocked(targetPath string, number string) (string, string) {
 	target := f.objects[targetPath]
 	f.historyCalls++
@@ -479,9 +569,23 @@ func (f *strictVersionLifecycleFake) newVersionLocked(targetPath string, number 
 	}
 	versionPath := historyPath + "/" + number
 	history := &strictVersionLifecycleFakeResource{history: true, versions: []string{versionPath}, root: versionPath}
+	if target.collection {
+		bindings := strictVersionLifecycleFakeBindings(target.bindingHistories)
+		if bindings == nil {
+			bindings = map[string]string{}
+		}
+		parent := strings.TrimSuffix(targetPath, "/") + "/"
+		for candidate, resource := range f.objects {
+			if resource.controlled && !resource.version && resource.historyPath != "" && strictVersionLifecycleFakeDirectChild(candidate, parent) {
+				bindings[candidate[strings.LastIndex(candidate, "/")+1:]] = resource.historyPath
+			}
+		}
+		target.bindingHistories = bindings
+	}
 	version := &strictVersionLifecycleFakeResource{
 		body: target.body, color: target.color, typeInner: target.typeInner, version: true,
 		historyPath: historyPath, name: number, checkoutFork: target.checkoutFork, checkinFork: target.checkinFork,
+		collection: target.collection, profile: target.profile, bindingHistories: strictVersionLifecycleFakeBindings(target.bindingHistories),
 	}
 	if number == "1" && f.fault == "fork-markers" {
 		version.checkoutFork = "<D:discouraged/>"
@@ -502,6 +606,11 @@ func (f *strictVersionLifecycleFake) newVersionLocked(targetPath string, number 
 }
 
 func (f *strictVersionLifecycleFake) serveVersionControl(w http.ResponseWriter, r *http.Request, path string) {
+	if f.parentBlocks(path) {
+		if f.reject(w, r, path, "", "cannot-modify-checked-in-parent") {
+			return
+		}
+	}
 	if f.fault == "version-control-500" {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
@@ -537,7 +646,7 @@ func (f *strictVersionLifecycleFake) serveVersionControl(w http.ResponseWriter, 
 	}
 }
 
-func (f *strictVersionLifecycleFake) serveCheckout(w http.ResponseWriter, r *http.Request, path string) {
+func (f *strictVersionLifecycleFake) serveCheckoutBase(w http.ResponseWriter, r *http.Request, path string) {
 	target := f.objects[path]
 	if target == nil || !target.controlled {
 		w.WriteHeader(http.StatusConflict)
@@ -545,6 +654,7 @@ func (f *strictVersionLifecycleFake) serveCheckout(w http.ResponseWriter, r *htt
 	}
 	old := f.objects[target.current]
 	target.checkedOut = true
+	target.predecessors = []string{target.current}
 	target.checkoutFork = old.checkoutFork
 	target.checkinFork = old.checkinFork
 	old.checkouts = []string{path}
@@ -565,7 +675,7 @@ func (f *strictVersionLifecycleFake) serveCheckout(w http.ResponseWriter, r *htt
 	}
 }
 
-func (f *strictVersionLifecycleFake) serveCheckin(w http.ResponseWriter, r *http.Request, path string) {
+func (f *strictVersionLifecycleFake) serveCheckinBase(w http.ResponseWriter, r *http.Request, path string) {
 	target := f.objects[path]
 	if target == nil || !target.controlled || !target.checkedOut {
 		w.WriteHeader(http.StatusConflict)
@@ -574,11 +684,17 @@ func (f *strictVersionLifecycleFake) serveCheckin(w http.ResponseWriter, r *http
 	oldPath := target.current
 	old := f.objects[oldPath]
 	history := f.objects[target.historyPath]
-	newPath := target.historyPath + "/2"
+	number := fmt.Sprintf("%d", len(history.versions)+1)
+	newPath := target.historyPath + "/" + number
+	predecessors := append([]string(nil), target.predecessors...)
+	if len(predecessors) == 0 {
+		predecessors = []string{oldPath}
+	}
 	newVersion := &strictVersionLifecycleFakeResource{
 		body: target.body, color: target.color, typeInner: target.typeInner, version: true,
-		historyPath: target.historyPath, name: "2", predecessors: []string{oldPath},
+		historyPath: target.historyPath, name: number, predecessors: predecessors,
 		checkoutFork: target.checkoutFork, checkinFork: target.checkinFork,
+		collection: target.collection, profile: target.profile, bindingHistories: strictVersionLifecycleFakeBindings(target.bindingHistories),
 	}
 	if f.fault == "duplicate-version-name" {
 		newVersion.name = old.name
@@ -589,6 +705,7 @@ func (f *strictVersionLifecycleFake) serveCheckin(w http.ResponseWriter, r *http
 	old.checkouts = nil
 	target.current = newPath
 	target.checkedOut = f.fault == "checkin-left-checked-out"
+	target.predecessors = nil
 	if f.fault == "sentinel-mutation" {
 		for candidate, resource := range f.objects {
 			if strings.HasSuffix(candidate, "/sentinel.txt") {
@@ -624,7 +741,7 @@ func (f *strictVersionLifecycleFake) serveCheckin(w http.ResponseWriter, r *http
 	}
 }
 
-func (f *strictVersionLifecycleFake) serveDelete(w http.ResponseWriter, path string) {
+func (f *strictVersionLifecycleFake) serveDeleteBase(w http.ResponseWriter, path string) {
 	resource := f.objects[path]
 	if resource == nil {
 		w.WriteHeader(http.StatusNotFound)
@@ -690,24 +807,10 @@ func (f *strictVersionLifecycleFake) ServeHTTP(w http.ResponseWriter, r *http.Re
 			w.WriteHeader(http.StatusConflict)
 			return
 		}
-		f.objects[path] = &strictVersionLifecycleFakeResource{collection: true}
+		f.objects[path] = f.newResource(path, true)
 		w.WriteHeader(http.StatusCreated)
 	case "PUT":
-		if f.fault == "put-refused" {
-			w.WriteHeader(http.StatusForbidden)
-			return
-		}
-		resource := f.objects[path]
-		if resource != nil && resource.version {
-			w.WriteHeader(http.StatusForbidden)
-			return
-		}
-		if resource == nil {
-			resource = &strictVersionLifecycleFakeResource{}
-			f.objects[path] = resource
-		}
-		resource.body = string(body)
-		w.WriteHeader(http.StatusCreated)
+		f.servePut(w, r, path, body)
 	case "GET":
 		resource := f.objects[path]
 		if resource == nil {
@@ -726,8 +829,18 @@ func (f *strictVersionLifecycleFake) ServeHTTP(w http.ResponseWriter, r *http.Re
 		f.serveCheckout(w, r, path)
 	case "CHECKIN":
 		f.serveCheckin(w, r, path)
+	case "UNCHECKOUT":
+		f.serveUncheckout(w, r, path)
+	case "COPY":
+		f.serveCopy(w, r, path)
+	case "MOVE":
+		f.serveMove(w, r, path)
+	case "LOCK":
+		f.serveLock(w, r, path)
+	case "UNLOCK":
+		f.serveUnlock(w, r, path)
 	case "DELETE":
-		f.serveDelete(w, path)
+		f.serveDelete(w, r, path)
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}

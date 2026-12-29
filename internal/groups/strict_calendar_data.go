@@ -260,6 +260,9 @@ func registerStrictCalendarData(r *harness.Runner) {
 					} else {
 						t.Notef("mixed-component variant skipped: VTODO is not advertised")
 					}
+					methodUID := uid("method-property")
+					methodBody := strings.Replace(string(strictCalendarDataDocument("2.0", nil, strictCalendarComponent("VEVENT", methodUID, ""))), "BEGIN:VCALENDAR\r\n", "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\n", 1)
+					probes = append(probes, strictNewCalendarDataProbe("method-property", "valid-calendar-object-resource", "", methodUID, []byte(methodBody)))
 					validZoneUID := uid("valid-zone")
 					validZone := strictCalendarZone{id: strictCalendarDataTZID, offset: "+0200"}
 					if err := strictExpectValidCalendarDataPut(ctx, t, "valid VTIMEZONE control", fixtures.JoinPath(calendar, "valid-zone.ics"), strictCalendarDataDocument("2.0", []strictCalendarZone{validZone}, strictCalendarComponent("VEVENT", validZoneUID, strictCalendarDataTZID))); err != nil {

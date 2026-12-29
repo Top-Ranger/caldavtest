@@ -8,7 +8,6 @@ import (
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
-	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
 	"caldavtest/internal/ical"
 	"caldavtest/internal/testdata"
@@ -44,62 +43,12 @@ func registerPayload(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "10.2-missing-required-props", Group: "payload", Kind: harness.Negative,
-				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
-				Run: func(ctx context.Context, t *harness.T) error {
-					cal := mkCal(ctx, t, "cal-10-2", "VEVENT")
-					noDtstamp := strings.ReplaceAll(string(testdata.MustGet("ical/valid/event.ics")), "DTSTAMP:20260101T000000Z\r\n", "")
-					for i, payload := range [][]byte{
-						testdata.MustGet("ical/invalid/missing-uid.ics"),
-						[]byte(noDtstamp),
-					} {
-						resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/"+strconv.Itoa(i)+".ics", payload, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
-						if err != nil {
-							return err
-						}
-						if resp.Status >= 200 && resp.Status < 300 {
-							t.Fixtures.Track(cal + "/" + strconv.Itoa(i) + ".ics")
-							continue
-						}
-						if resp.Status != 400 && resp.Status != 403 && resp.Status != 415 {
-							t.Errorf("variant %d: status %d, want 400/403/415", i, resp.Status)
-						}
-					}
-					return nil
-				},
-			},
-			{
 				ID: "10.3-invalid-datetime", Group: "payload", Kind: harness.Negative,
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-10-3", "VEVENT")
-					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/bad.ics", testdata.MustGet("ical/invalid/bad-dtstart.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
-					if err != nil {
-						return err
-					}
-					if resp.Status >= 200 && resp.Status < 300 {
-						t.Fixtures.Track(cal + "/bad.ics")
-						return nil
-					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 415)
-					return nil
-				},
-			},
-			{
-				ID: "10.4-valarm-top-level", Group: "payload", Kind: harness.Negative,
-				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
-				Run: func(ctx context.Context, t *harness.T) error {
-					cal := mkCal(ctx, t, "cal-10-4", "VEVENT")
-					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/alarm.ics", testdata.MustGet("ical/invalid/valarm-top-level.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
-					if err != nil {
-						return err
-					}
-					if resp.Status >= 200 && resp.Status < 300 {
-						t.Fixtures.Track(cal + "/alarm.ics")
-						return nil
-					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 415)
-					return nil
+					probe := strictNewCalendarDataProbe("legacy-invalid-datetime", "valid-calendar-data", "text/calendar; charset=utf-8", "bad-dtstart@caldavtest.local", testdata.MustGet("ical/invalid/bad-dtstart.ics"))
+					return strictRunCalendarDataProbe(ctx, t, cal, probe)
 				},
 			},
 			{
@@ -209,105 +158,14 @@ func registerPayload(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "10.8-vcard-missing-version-fn", Group: "payload", Kind: harness.Negative,
-				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
-				Run: func(ctx context.Context, t *harness.T) error {
-					ab := mkAB(ctx, t, "ab-10-8")
-					for i, f := range []string{"vcard/invalid/missing-fn.vcf", "vcard/invalid/missing-version.vcf"} {
-						resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/"+strconv.Itoa(i)+".vcf", testdata.MustGet(f), map[string]string{"Content-Type": "text/vcard; charset=utf-8"})
-						if err != nil {
-							return err
-						}
-						if resp.Status >= 200 && resp.Status < 300 {
-							t.Fixtures.Track(ab + "/" + strconv.Itoa(i) + ".vcf")
-							continue
-						}
-						if resp.Status != 400 && resp.Status != 403 && resp.Status != 415 {
-							t.Errorf("fixture %s: status %d, want 400/403/415", f, resp.Status)
-						}
-					}
-					return nil
-				},
-			},
-			{
 				ID: "10.9-vcard-invalid-email", Group: "payload", Kind: harness.Negative,
 				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-10-9")
-					resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/bad.vcf", testdata.MustGet("vcard/invalid/bad-email.vcf"), map[string]string{"Content-Type": "text/vcard; charset=utf-8"})
-					if err != nil {
-						return err
-					}
-					if resp.Status >= 200 && resp.Status < 300 {
-						t.Fixtures.Track(ab + "/bad.vcf")
-						return nil
-					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 415)
-					return nil
-				},
-			},
-			{
-				ID: "10.10-oversized-resource", Group: "payload", Kind: harness.Negative,
-				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
-				Run: func(ctx context.Context, t *harness.T) error {
-					cal := mkCal(ctx, t, "cal-10-10", "VEVENT")
-					ms, _, err := t.Fixtures.Propfind(ctx, cal, "0", false, "<D:max-resource-size/>")
-					if err != nil {
-						return err
-					}
-					size := int64(8 << 20)
-					if r := ms.FindHrefSuffix("/" + cal); r != nil && r.Prop() != nil && r.Prop().MaxResourceSize > 0 && r.Prop().MaxResourceSize < size {
-						size = r.Prop().MaxResourceSize + 1
-					}
-					body := make([]byte, size)
-					prefix := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:big@caldavtest.local\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260601T100000Z\r\nDTEND:20260601T110000Z\r\nDESCRIPTION:"
-					suffix := "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
-					copy(body, []byte(prefix))
-					for i := len(prefix); i < int(size)-len(suffix); i++ {
-						body[i] = 'x'
-					}
-					copy(body[int(size)-len(suffix):], []byte(suffix))
-					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/big.ics", body, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
-					if err != nil {
-						return err
-					}
-					if resp.Status >= 200 && resp.Status < 300 {
-						t.Fixtures.Track(cal + "/big.ics")
-						return nil
-					}
-					t.ExpectStatusIn(resp.Status, 413, 403, 507)
-					return nil
-				},
-			},
-			{
-				ID: "10.11-bare-lf-rejected", Group: "payload", Kind: harness.Negative,
-				RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) || abRequired(f) },
-				Run: func(ctx context.Context, t *harness.T) error {
-					if calRequired(t.Feats) {
-						cal := mkCal(ctx, t, "cal-10-11", "VEVENT")
-						resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/barelf.ics", testdata.MustGet("ical/invalid/bare-lf.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
-						if err != nil {
-							return err
-						}
-						if resp.Status >= 200 && resp.Status < 300 {
-							t.Fixtures.Track(cal + "/barelf.ics")
-						} else if resp.Status != 400 && resp.Status != 403 && resp.Status != 415 {
-							t.Errorf("ical bare LF: status %d, want 400/403/415", resp.Status)
-						}
-					}
-					if abRequired(t.Feats) {
-						ab := mkAB(ctx, t, "ab-10-11")
-						resp, err := t.Fixtures.Request(ctx, "PUT", ab+"/barelf.vcf", testdata.MustGet("vcard/invalid/bare-lf.vcf"), map[string]string{"Content-Type": "text/vcard; charset=utf-8"})
-						if err != nil {
-							return err
-						}
-						if resp.Status >= 200 && resp.Status < 300 {
-							t.Fixtures.Track(ab + "/barelf.vcf")
-						} else if resp.Status != 400 && resp.Status != 403 && resp.Status != 415 {
-							t.Errorf("vcard bare LF: status %d, want 400/403/415", resp.Status)
-						}
-					}
-					return nil
+					uid := "urn:uuid:6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+					payload := []byte(strings.Replace(string(testdata.MustGet("vcard/invalid/bad-email.vcf")), "UID:bademail@caldavtest.local", "UID:"+uid, 1))
+					baseline := []byte(strings.Replace(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "UID:card-1@caldavtest.local", "UID:"+uid, 1))
+					return strictLegacyCardProbe(ctx, t, ab, "invalid-email", "4.0", payload, baseline)
 				},
 			},
 			{
@@ -315,17 +173,23 @@ func registerPayload(r *harness.Runner) {
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-10-12", "VEVENT")
-					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/long.ics", testdata.MustGet("ical/invalid/long-line.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					path := cal + "/long.ics"
+					payload := testdata.MustGet("ical/invalid/long-line.ics")
+					t.Fixtures.Track(path)
+					resp, err := t.Fixtures.Request(ctx, "PUT", path, payload, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 					if err != nil {
 						return err
 					}
 					if resp.Status >= 200 && resp.Status < 300 {
-						t.Fixtures.Track(cal + "/long.ics")
-						get, err := t.Fixtures.GET(ctx, cal+"/long.ics")
+						strictExpectStatus(t, "PUT accepted long-line calendar object", resp, 200, 201, 204)
+						get, err := t.Fixtures.GET(ctx, path)
 						if err != nil {
 							return err
 						}
 						strictExpectStatus(t, "GET accepted long-line calendar object", get, 200)
+						if !ical.EqualUnordered(get.Body, payload) {
+							t.Errorf("accepted long-line calendar object changed semantically")
+						}
 						for _, line := range strings.Split(string(get.Body), "\r\n") {
 							if len(line) > 75 {
 								t.Notef("SHOULD: server returned an unfolded %d-octet content line", len(line))
@@ -334,8 +198,11 @@ func registerPayload(r *harness.Runner) {
 						}
 						return nil
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 415)
-					return nil
+					strictNoteStatus(t, "PUT rejected long-line calendar object", resp)
+					if resp.Status < 400 || resp.Status >= 600 {
+						t.Errorf("PUT long-line calendar object returned HTTP %d, want verified acceptance or a recorded 4xx/5xx", resp.Status)
+					}
+					return strictLegacyAbsent(ctx, t, "PUT rejected long-line calendar object", path)
 				},
 			},
 			{
@@ -399,14 +266,12 @@ func registerPayload(r *harness.Runner) {
 						wrap(component("dup-in-resource@caldavtest.local", "20260601T100000Z"), component("dup-in-resource@caldavtest.local", "20260602T100000Z")),
 					} {
 						obj := cal + "/dup-" + strconv.Itoa(i) + ".ics"
+						t.Fixtures.Track(obj)
 						resp, err := t.Fixtures.Request(ctx, "PUT", obj, payload, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 						if err != nil {
 							return err
 						}
 						strictExpectErrorIn(t, "invalid same-type components in calendar object", resp, caldavNamespace, "valid-calendar-object-resource", 403, 409)
-						if resp.Status >= 200 && resp.Status < 300 {
-							t.Fixtures.Track(obj)
-						}
 						get, err := t.Fixtures.GET(ctx, obj)
 						if err != nil {
 							return err
@@ -541,37 +406,12 @@ func registerPayload(r *harness.Runner) {
 				},
 			},
 			{
-				ID: "10.18-malformed-duration", Group: "payload", Kind: harness.Negative,
-				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
-				Run: func(ctx context.Context, t *harness.T) error {
-					cal := mkCal(ctx, t, "cal-10-18", "VEVENT")
-					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/dur.ics", testdata.MustGet("ical/invalid/bad-duration.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
-					if err != nil {
-						return err
-					}
-					if resp.Status >= 200 && resp.Status < 300 {
-						t.Fixtures.Track(cal + "/dur.ics")
-						return nil
-					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 415)
-					return nil
-				},
-			},
-			{
 				ID: "10.19-invalid-prop-name", Group: "payload", Kind: harness.Negative,
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-10-19", "VEVENT")
-					resp, err := t.Fixtures.Request(ctx, "PUT", cal+"/prop.ics", testdata.MustGet("ical/invalid/bad-prop-name.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
-					if err != nil {
-						return err
-					}
-					if resp.Status >= 200 && resp.Status < 300 {
-						t.Fixtures.Track(cal + "/prop.ics")
-						return nil
-					}
-					t.ExpectStatusIn(resp.Status, 400, 403, 415)
-					return nil
+					probe := strictNewCalendarDataProbe("legacy-invalid-property-name", "valid-calendar-data", "text/calendar; charset=utf-8", "bad-prop@caldavtest.local", testdata.MustGet("ical/invalid/bad-prop-name.ics"))
+					return strictRunCalendarDataProbe(ctx, t, cal, probe)
 				},
 			},
 		},

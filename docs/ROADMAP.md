@@ -258,7 +258,6 @@ violation per fixture.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19c.11 | P | RFC 3744 §7.3–§7.5: ACL behavior across MOVE, COPY, and LOCK | MOVE preserves every non-inherited, non-protected ACE or fails; COPY initializes the destination ACL as for an individual resource creation rather than copying the source ACL; a lock permits only its owner to modify non-inherited, non-protected ACEs |
 | 19c.12 | P | RFC 3253 §3.7/§3.8: exact version-tree and version-subgraph REPORTs | Recursive expand-property and lifecycle metadata checks are implemented in 4.2/4.4/4.6. Still verify exact version subgraphs, predecessor/successor relationships, and report membership for simple and branching histories |
 | 19c.13 | P | RFC 3253 §9.2–§9.4: working-resource CHECKOUT/CHECKIN and auto-update | CHECKOUT of a version creates a distinct working resource, CHECKIN creates the new version and deletes that working resource, and auto-update updates the working resource when the checked-out version changes; there is no equivalent working-resource UNCHECKOUT requirement |
 | 19c.14 | P | RFC 3253 §3.2.2/§3.10–§3.16: each advertised `DAV:auto-version` value | PUT and PROPPATCH perform the defined checkout/checkin and locking transitions for the advertised value, with exact content, dead-property, and version-history results. UNLOCK or lock timeout performs the specified auto-checkin; COPY/MOVE/DELETE and version-controlled collection bindings follow their separate method sections, not a generic DELETE auto-version rule |

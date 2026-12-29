@@ -831,6 +831,13 @@ func registerACL(r *harness.Runner) {
 				Run: strictPrivilegeDenialRunCase,
 			},
 			{
+				ID: strictACLLifecycleCaseID, Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool {
+					return aclRequired(f) && f.HasSecondUser
+				},
+				Run: strictACLLifecycleRunCase,
+			},
+			{
 				ID: "19i.5-principal-property-search", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && len(f.PrincipalCollections) > 0 },
 				Run: strictPrincipalSearchRunCase,

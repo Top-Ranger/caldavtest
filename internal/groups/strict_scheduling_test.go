@@ -116,6 +116,12 @@ type strictSchedulingFake struct {
 	freeBusyConsistencyNormalize bool
 	freeBusyConsistencyPosts     int
 	freeBusyConsistencyAlternate bool
+	entryPointModel              bool
+	entryPointFault              string
+	entryPointCrossOrigin        string
+	entryPointRequests           map[string]int
+	entryPointWire               []strictEntryPointWireRequest
+	entryPointRejected           int
 	privateComments              *strictPrivateCommentsFake
 }
 
@@ -219,6 +225,15 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	path := strings.TrimSuffix(r.URL.Path, "/")
+	if f.entryPointModel {
+		if f.entryPointRequests == nil {
+			f.entryPointRequests = map[string]int{}
+		}
+		f.entryPointRequests[r.Method]++
+		if f.strictEntryPointFakeServeHTTP(w, r, path) {
+			return
+		}
+	}
 	if f.privateComments != nil {
 		f.privateComments.serveHTTP(f, w, r, path)
 		return
@@ -648,6 +663,10 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	if fake.freeBusyConsistencyModel {
 		fake.matrixModel = true
 	}
+	if fake.entryPointModel {
+		fake.matrixModel = true
+		fake.state.Href = "/calendars/original/"
+	}
 	if fake.matrixModel {
 		fake.scheduleAgentModel = true
 		fake.secondUser = true
@@ -672,6 +691,16 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 		ScheduleOutboxURL:     "/outbox/",
 		CalendarUserAddresses: calendarUserAddresses,
 	}
+	if fake.entryPointModel && fake.entryPointFault == "registration-gate" {
+		features.DAVTokens = map[string]bool{}
+		features.HasCalendar = false
+		features.CalendarHome = ""
+		features.CalendarHomeSet = nil
+		features.ScheduleInboxURL = ""
+		features.ScheduleOutboxURL = ""
+		features.CalendarUserAddresses = nil
+		features.HasSecondUser = false
+	}
 	results := &harness.Results{}
 	options := harness.Options{
 		Client: cl, Features: features, Results: results, Seed: 34,
@@ -688,6 +717,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	runner := harness.New(options)
 	registerStrictScheduling(runner)
 	registerStrictSchedulingMatrix(runner)
+	registerStrictSchedulingEntryPoints(runner)
 	registerStrictRevision(runner)
 	registerStrictImplicitFailures(runner)
 	registerStrictFreeBusyInvalid(runner)

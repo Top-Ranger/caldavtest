@@ -258,7 +258,6 @@ violation per fixture.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19c.14 | P | RFC 3253 §3.2.2/§3.10–§3.16: each advertised `DAV:auto-version` value | PUT and PROPPATCH perform the defined checkout/checkin and locking transitions for the advertised value, with exact content, dead-property, and version-history results. UNLOCK or lock timeout performs the specified auto-checkin; COPY/MOVE/DELETE and version-controlled collection bindings follow their separate method sections, not a generic DELETE auto-version rule |
 | 19c.14a | N | RFC 3253 §3.10–§3.16/§4.1.1/§4.1.2/§4.3/§4.4: auto-versioning, fork restrictions, and failed-operation rollback | A forbidden checkout/checkin fork always fails; a discouraged fork fails unless `fork-ok` is supplied. Use the exact applicable precondition and restore prior state wherever the governing method requires atomic failure, while collection COPY/MOVE follows 19b.22 rather than invented global rollback |
 
 

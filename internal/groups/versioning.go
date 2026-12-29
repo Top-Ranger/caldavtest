@@ -414,6 +414,11 @@ func registerVersioning(r *harness.Runner) {
 				Requires: []string{"version-control", "version-history"}, RequiresFunc: versioningRequired,
 				Run: strictAutoVersionRunCase,
 			},
+			{
+				ID: strictForkRollbackCaseID, Group: "versioning", Kind: harness.Negative,
+				Requires: []string{"version-control", "checkout-in-place", "version-history"}, RequiresFunc: versioningRequired,
+				Run: strictForkRollbackRunCase,
+			},
 		},
 	})
 }

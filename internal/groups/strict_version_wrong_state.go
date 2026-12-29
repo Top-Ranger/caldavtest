@@ -25,6 +25,7 @@ type strictWrongStateLock struct {
 }
 
 type strictVersionWrongStateState struct {
+	label            string
 	home             string
 	homeBaseline     map[string]string
 	paths            []string
@@ -40,8 +41,11 @@ type strictVersionWrongStateState struct {
 
 type strictVersionWrongStateFixture struct {
 	state             *strictVersionWrongStateState
+	label             string
 	name              string
 	root              string
+	additional        []string
+	prefixes          []string
 	resources         []strictWrongStateResourceSpec
 	historyByResource map[string]string
 	currentByResource map[string]string
@@ -57,6 +61,10 @@ func strictWrongStateChild(parent, name string) string {
 }
 
 func strictWrongStateNewState(ctx context.Context, t *harness.T) (*strictVersionWrongStateState, error) {
+	return strictWrongStateNewStateLabel(ctx, t, "19c.9")
+}
+
+func strictWrongStateNewStateLabel(ctx context.Context, t *harness.T, label string) (*strictVersionWrongStateState, error) {
 	home := t.Feats.PlainHome
 	if home == "" {
 		home = davBase(t)
@@ -66,12 +74,12 @@ func strictWrongStateNewState(ctx context.Context, t *harness.T) (*strictVersion
 		return nil, err
 	}
 	home = strictPrincipalMatchPath(resolved)
-	baseline, err := strictACEvaluationMembers(ctx, t, home, "19c.9 original home membership")
+	baseline, err := strictACEvaluationMembers(ctx, t, home, label+" original home membership")
 	if err != nil {
 		return nil, err
 	}
 	return &strictVersionWrongStateState{
-		home: home, homeBaseline: baseline, known: map[string]bool{},
+		label: label, home: home, homeBaseline: baseline, known: map[string]bool{},
 		histories: map[string]bool{}, versions: map[string]bool{},
 	}, nil
 }
@@ -123,8 +131,12 @@ func strictWrongStateTrackDestination(t *harness.T, state *strictVersionWrongSta
 }
 
 func strictWrongStateNewFixture(ctx context.Context, t *harness.T, state *strictVersionWrongStateState, name string) (*strictVersionWrongStateFixture, error) {
+	return strictWrongStateNewFixtureLabel(ctx, t, state, name, "19c.9", "wrong-state-")
+}
+
+func strictWrongStateNewFixtureLabel(ctx context.Context, t *harness.T, state *strictVersionWrongStateState, name, label, prefix string, additional ...string) (*strictVersionWrongStateFixture, error) {
 	fixture := &strictVersionWrongStateFixture{
-		state: state, name: name, root: strictWrongStateChild(state.home, t.Fixtures.Path("wrong-state-"+name)),
+		state: state, label: label, name: name, root: strictWrongStateChild(state.home, t.Fixtures.Path(prefix+name)), additional: additional,
 		historyByResource: map[string]string{}, currentByResource: map[string]string{},
 	}
 	if err := strictWrongStateAddCollection(ctx, t, state, fixture.root); err != nil {
@@ -140,7 +152,7 @@ func strictWrongStateNewFixture(ctx context.Context, t *harness.T, state *strict
 		return nil, fmt.Errorf("sentinel color setup failed")
 	}
 	fixture.addResource(strictWrongStateResourceSpec{path: sentinel, body: true})
-	if err := strictACEvaluationExpectGET(ctx, t, sentinel, []byte("sentinel-"+name), true, "19c.9 "+name+" sentinel baseline"); err != nil {
+	if err := strictACEvaluationExpectGET(ctx, t, sentinel, []byte("sentinel-"+name), true, label+" "+name+" sentinel baseline"); err != nil {
 		return nil, err
 	}
 	return fixture, nil
@@ -151,6 +163,7 @@ func (f *strictVersionWrongStateFixture) addResource(spec strictWrongStateResour
 		if f.resources[index].path == spec.path {
 			f.resources[index].body = f.resources[index].body || spec.body
 			f.resources[index].members = f.resources[index].members || spec.members
+			f.resources[index].extraProperties = append(f.resources[index].extraProperties, spec.extraProperties...)
 			return
 		}
 	}
@@ -166,7 +179,7 @@ func (f *strictVersionWrongStateFixture) addFile(ctx context.Context, t *harness
 		return "", fmt.Errorf("color setup failed for %s", path)
 	}
 	f.addResource(strictWrongStateResourceSpec{path: path, body: true})
-	if err := strictACEvaluationExpectGET(ctx, t, path, []byte(body), true, "19c.9 "+f.name+" file baseline"); err != nil {
+	if err := strictACEvaluationExpectGET(ctx, t, path, []byte(body), true, f.label+" "+f.name+" file baseline"); err != nil {
 		return "", err
 	}
 	return path, nil
@@ -242,19 +255,20 @@ func strictWrongStatePreflight(ctx context.Context, t *harness.T, path, label st
 }
 
 func (f *strictVersionWrongStateFixture) makeVC(ctx context.Context, t *harness.T, path string, collection bool) (string, string, error) {
-	additional := []string{}
+	additional := append([]string{}, f.additional...)
 	if collection {
 		additional = append(additional, "version-controlled-collection")
 	}
-	prefixes, err := strictWrongStatePreflight(ctx, t, path, "19c.9 "+f.name, additional...)
+	prefixes, err := strictWrongStatePreflight(ctx, t, path, f.label+" "+f.name, additional...)
 	if err != nil {
 		return "", "", err
 	}
+	f.prefixes = prefixes
 	response, err := t.Fixtures.RequestNoRedirect(ctx, "VERSION-CONTROL", strings.TrimPrefix(path, "/"), nil, nil)
 	if err != nil {
 		return "", "", err
 	}
-	strictNoteStatus(t, "19c.9 "+f.name+" VERSION-CONTROL", response)
+	strictNoteStatus(t, f.label+" "+f.name+" VERSION-CONTROL", response)
 	if response.Status != http.StatusOK && response.Status != http.StatusCreated {
 		return "", "", fmt.Errorf("VERSION-CONTROL returned HTTP %d, want 200/201", response.Status)
 	}
@@ -265,7 +279,7 @@ func (f *strictVersionWrongStateFixture) makeVC(ctx context.Context, t *harness.
 	if collection {
 		properties = append(properties, "eclipsed-set")
 	}
-	resource, err := strictVersionLifecycleRead(ctx, t, path, "19c.9 "+f.name+" VC baseline", properties...)
+	resource, err := strictVersionLifecycleRead(ctx, t, path, f.label+" "+f.name+" VC baseline", properties...)
 	if err != nil {
 		return "", "", err
 	}
@@ -293,7 +307,7 @@ func (f *strictVersionWrongStateFixture) makeVC(ctx context.Context, t *harness.
 		if _, _, err := strictVersionLifecycleRequireProperty(resource.target, davNamespace, "eclipsed-set", http.StatusOK); err != nil {
 			return "", "", err
 		}
-		version, err := strictVersionLifecycleRead(ctx, t, oldPath, "19c.9 "+f.name+" collection version", "version-controlled-binding-set")
+		version, err := strictVersionLifecycleRead(ctx, t, oldPath, f.label+" "+f.name+" collection version", "version-controlled-binding-set")
 		if err != nil {
 			return "", "", err
 		}
@@ -309,15 +323,15 @@ func (f *strictVersionWrongStateFixture) checkout(ctx context.Context, t *harnes
 	if err != nil {
 		return "", err
 	}
-	strictNoteStatus(t, "19c.9 "+f.name+" CHECKOUT setup", response)
+	strictNoteStatus(t, f.label+" "+f.name+" CHECKOUT setup", response)
 	if response.Status != http.StatusOK && response.Status != http.StatusNoContent {
 		return "", fmt.Errorf("CHECKOUT setup returned HTTP %d, want 200/204", response.Status)
 	}
-	strictExpectNoCache(t, "19c.9 "+f.name+" CHECKOUT setup", response)
+	strictExpectNoCache(t, f.label+" "+f.name+" CHECKOUT setup", response)
 	if err := strictVersionLifecycleResponseBody(response, "checkout-response"); err != nil {
 		return "", err
 	}
-	resource, err := strictVersionLifecycleRead(ctx, t, path, "19c.9 "+f.name+" checked-out baseline", "checked-in", "checked-out", "predecessor-set", "version-history")
+	resource, err := strictVersionLifecycleRead(ctx, t, path, f.label+" "+f.name+" checked-out baseline", "checked-in", "checked-out", "predecessor-set", "version-history")
 	if err != nil {
 		return "", err
 	}
@@ -367,7 +381,7 @@ func (f *strictVersionWrongStateFixture) checkin(ctx context.Context, t *harness
 	if err != nil {
 		return "", err
 	}
-	strictNoteStatus(t, "19c.9 "+f.name+" checked-out PUT", put)
+	strictNoteStatus(t, f.label+" "+f.name+" checked-out PUT", put)
 	if put.Status != http.StatusOK && put.Status != http.StatusCreated && put.Status != http.StatusNoContent {
 		return "", fmt.Errorf("checked-out PUT returned HTTP %d", put.Status)
 	}
@@ -375,11 +389,11 @@ func (f *strictVersionWrongStateFixture) checkin(ctx context.Context, t *harness
 	if err != nil {
 		return "", err
 	}
-	strictNoteStatus(t, "19c.9 "+f.name+" CHECKIN setup", response)
+	strictNoteStatus(t, f.label+" "+f.name+" CHECKIN setup", response)
 	if response.Status != http.StatusOK && response.Status != http.StatusCreated {
 		return "", fmt.Errorf("CHECKIN setup returned HTTP %d, want 200/201", response.Status)
 	}
-	strictExpectNoCache(t, "19c.9 "+f.name+" CHECKIN setup", response)
+	strictExpectNoCache(t, f.label+" "+f.name+" CHECKIN setup", response)
 	if err := strictVersionLifecycleResponseBody(response, "checkin-response"); err != nil {
 		return "", err
 	}
@@ -389,7 +403,7 @@ func (f *strictVersionWrongStateFixture) checkin(ctx context.Context, t *harness
 	if err != nil {
 		return "", err
 	}
-	resource, err := strictVersionLifecycleRead(ctx, t, path, "19c.9 "+f.name+" checked-in setup", "checked-in", "checked-out", "version-history")
+	resource, err := strictVersionLifecycleRead(ctx, t, path, f.label+" "+f.name+" checked-in setup", "checked-in", "checked-out", "version-history")
 	if err != nil {
 		return "", err
 	}
@@ -455,7 +469,7 @@ func strictWrongStateExpectAbsent(ctx context.Context, t *harness.T, path, label
 }
 
 func (f *strictVersionWrongStateFixture) probe(ctx context.Context, t *harness.T, method, path string, body []byte, headers map[string]string, precondition, property string, absent ...string) error {
-	label := "19c.9 " + f.name + " " + method
+	label := f.label + " " + f.name + " " + method
 	before, err := f.capture(ctx, t, true, label+" before")
 	if err != nil {
 		return err
@@ -507,8 +521,12 @@ func strictWrongStateProfileError(t *harness.T, label string, err error) error {
 }
 
 func strictWrongStateDiscoverHistories(ctx context.Context, t *harness.T, state *strictVersionWrongStateState) {
+	label := state.label
+	if label == "" {
+		label = "19c.9"
+	}
 	for _, path := range state.paths {
-		resource, err := strictVersionLifecycleRead(ctx, t, path, "19c.9 cleanup history discovery", "version-history")
+		resource, err := strictVersionLifecycleRead(ctx, t, path, label+" cleanup history discovery", "version-history")
 		if err != nil {
 			continue
 		}
@@ -518,7 +536,7 @@ func strictWrongStateDiscoverHistories(ctx context.Context, t *harness.T, state 
 		}
 	}
 	for _, history := range state.historyOrder {
-		resource, err := strictVersionLifecycleRead(ctx, t, history, "19c.9 cleanup version discovery", "version-set")
+		resource, err := strictVersionLifecycleRead(ctx, t, history, label+" cleanup version discovery", "version-set")
 		if err != nil {
 			continue
 		}

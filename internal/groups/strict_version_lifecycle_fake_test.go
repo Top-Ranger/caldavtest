@@ -33,6 +33,7 @@ type strictVersionLifecycleFakeResource struct {
 	autoVersion      string
 	profile          string
 	locks            map[string]bool
+	lockTimeout      string
 	bindingHistories map[string]string
 }
 
@@ -340,7 +341,13 @@ func strictVersionLifecycleFakeProperty(fake *strictVersionLifecycleFake, r *htt
 			builder.WriteString(strictVersionLifecycleFakeEscape(token))
 			builder.WriteString(`</D:href></D:locktoken><D:lockroot><D:href>`)
 			builder.WriteString(strictVersionLifecycleFakeEscape(href(path)))
-			builder.WriteString(`</D:href></D:lockroot><D:timeout>Second-300</D:timeout></D:activelock>`)
+			builder.WriteString(`</D:href></D:lockroot><D:timeout>`)
+			timeout := resource.lockTimeout
+			if timeout == "" {
+				timeout = "Second-300"
+			}
+			builder.WriteString(timeout)
+			builder.WriteString(`</D:timeout></D:activelock>`)
 		}
 		return builder.String(), http.StatusOK
 	case "supportedlock":

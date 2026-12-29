@@ -258,7 +258,6 @@ violation per fixture.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19c.14a | N | RFC 3253 §3.10–§3.16/§4.1.1/§4.1.2/§4.3/§4.4: auto-versioning, fork restrictions, and failed-operation rollback | A forbidden checkout/checkin fork always fails; a discouraged fork fails unless `fork-ok` is supplied. Use the exact applicable precondition and restore prior state wherever the governing method requires atomic failure, while collection COPY/MOVE follows 19b.22 rather than invented global rollback |
 
 
 **DeltaV optional-feature design blocker:** existing cases 4.7/4.8 are only

@@ -33,9 +33,10 @@ type strictWrongStateResource struct {
 }
 
 type strictWrongStateResourceSpec struct {
-	path    string
-	body    bool
-	members bool
+	path            string
+	body            bool
+	members         bool
+	extraProperties []string
 }
 
 var strictWrongStatePropertyNames = []string{
@@ -94,13 +95,14 @@ func strictWrongStateCanonicalParent(cl *client.Client, resourcePath string, nod
 }
 
 func strictWrongStateCaptureResource(ctx context.Context, t *harness.T, spec strictWrongStateResourceSpec, label string) (strictWrongStateResource, error) {
-	resource, err := strictVersionLifecycleRead(ctx, t, spec.path, label, strictWrongStatePropertyNames...)
+	names := append(append([]string{}, strictWrongStatePropertyNames...), spec.extraProperties...)
+	resource, err := strictVersionLifecycleRead(ctx, t, spec.path, label, names...)
 	if err != nil {
 		return strictWrongStateResource{}, err
 	}
 	result := strictWrongStateResource{properties: map[strictWrongStatePropertyKey]strictWrongStateProperty{}}
 	properties := append([]strictWrongStatePropertyKey{{space: davNamespace, local: "resourcetype"}, {space: testNamespace, local: "color"}}, []strictWrongStatePropertyKey{}...)
-	for _, local := range strictWrongStatePropertyNames {
+	for _, local := range names {
 		properties = append(properties, strictWrongStatePropertyKey{space: davNamespace, local: local})
 	}
 	for _, key := range properties {

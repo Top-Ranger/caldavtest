@@ -28,7 +28,7 @@ var (
 	strictBoundaryReferenceFloat      = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)$`)
 	strictBoundaryReferenceDate       = regexp.MustCompile(`^([0-9]{8}|[0-9]{4}-[0-9]{2}|[0-9]{4}|--[0-9]{4}|---[0-9]{2})$`)
 	strictBoundaryReferenceDateTime   = regexp.MustCompile(`^([0-9]{8}T[0-9]{6}|--[0-9]{4}T[0-9]{4}|---[0-9]{2}T[0-9]{2})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
-	strictBoundaryReferenceTime       = regexp.MustCompile(`^([0-9]{6}|[0-9]{4}|[0-9]{2}|-[0-9]{4}|--[0-9]{2})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
+	strictBoundaryReferenceTime       = regexp.MustCompile(`^([0-9]{6}|[0-9]{4}|[0-9]{2}|-[0-9]{4}|-[0-9]{2}|--[0-9]{2})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
 	strictBoundaryReferenceComplete   = regexp.MustCompile(`^[0-9]{8}T[0-9]{6}(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
 	strictBoundaryReferenceV3Fraction = regexp.MustCompile(`^(.*T[0-9]{2}:?[0-9]{2}:?[0-9]{2})[,\.]([0-9]+)(.*)$`)
 )
@@ -232,6 +232,9 @@ func strictBoundaryReferenceTimeValue(value string) error {
 	case len(encoded) == 2:
 		fields = []string{encoded}
 		limits = [][2]int{{0, 23}}
+	case len(encoded) == 3 && encoded[0] == '-' && encoded[1] != '-':
+		fields = []string{encoded[1:3]}
+		limits = [][2]int{{0, 59}}
 	case len(encoded) == 5 && encoded[0] == '-' && encoded[1] != '-':
 		fields = []string{encoded[1:3], encoded[3:5]}
 		limits = [][2]int{{0, 59}, {0, 60}}

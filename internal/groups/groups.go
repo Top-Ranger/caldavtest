@@ -116,6 +116,7 @@ func Register(r *harness.Runner) {
 	registerStrictJCalInvalid(r)
 	registerStrictXCardConversion(r)
 	registerStrictXCardValues(r)
+	registerStrictXCardTemporal(r)
 	registerStrictXCardProperties(r)
 	registerStrictXCardParameters(r)
 	registerStrictXCardInvalid(r)

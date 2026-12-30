@@ -285,7 +285,6 @@ implemented case 19d.28a in FEATURES.md.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19e.21 | P | RFC 6351 and RFC 6352: full xCard namespace and semantic conversion matrix | Format negotiation is implemented in 15.3. When xCard is advertised/requested, verify 200 `application/vcard+xml`, the xCard namespace, and conversion of all properties, parameters, and values back to the same vCard semantics. Implemented 19e.21a covers structured properties, parameters, extensions, groups, XML namespaces, GET and REPORT conversion, and source preservation; 19e.21b covers seventeen temporal, text/URI-alternative, and scalar value forms; 19e.21c covers the remaining standard properties plus ALTID/LANGUAGE and ADR GEO/TZ parameters, including the KIND:group companion required by MEMBER; 19e.21d covers repeated FN instances, ALTID alternatives, structured lists, PREF boundaries, multi-source PID maps, grouped properties, and default VALUE normalization. This row retains only temporal forms whose RFC 6350 and RFC 6351 schemas do not align, including year-only dates, rather than inventing a conversion. Malformed input is implemented in 19e.22 in FEATURES.md |
 
 **VFREEBUSY ATTENDEE-parameter contradiction:** RFC 5545 §3.8.4.1 says the
 listed ATTENDEE parameters MUST NOT appear in VFREEBUSY, while the RFC 5546

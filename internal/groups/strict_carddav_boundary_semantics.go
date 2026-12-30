@@ -53,7 +53,7 @@ var (
 	strictBoundaryV4DateTimeComplete = regexp.MustCompile(`^([0-9]{8})T([0-9]{6})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
 	strictBoundaryV4DateTimeMonthDay = regexp.MustCompile(`^--([0-9]{4})T([0-9]{4})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
 	strictBoundaryV4DateTimeDay      = regexp.MustCompile(`^---([0-9]{2})T([0-9]{2})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
-	strictBoundaryV4Time             = regexp.MustCompile(`^([0-9]{6}|[0-9]{4}|[0-9]{2}|-[0-9]{4}|--[0-9]{2})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
+	strictBoundaryV4Time             = regexp.MustCompile(`^([0-9]{6}|[0-9]{4}|[0-9]{2}|-[0-9]{4}|-[0-9]{2}|--[0-9]{2})(Z|[+-][0-9]{2}([0-9]{2})?)?$`)
 	strictBoundaryV3Fraction         = regexp.MustCompile(`^(.*T[0-9]{2}:?[0-9]{2}:?[0-9]{2})[,\.]([0-9]+)(.*)$`)
 	strictBoundaryV3Offset           = regexp.MustCompile(`^[+-][0-9]{2}:[0-9]{2}$`)
 	strictBoundaryV4Offset           = regexp.MustCompile(`^[+-][0-9]{4}$`)
@@ -314,6 +314,8 @@ func strictBoundaryParseV4Time(value string) (strictBoundaryTemporal, error) {
 		hour, minute = encoded[0:2], encoded[2:4]
 	case len(encoded) == 2:
 		hour = encoded
+	case len(encoded) == 3 && encoded[0] == '-' && encoded[1] != '-':
+		minute = encoded[1:3]
 	case len(encoded) == 5 && encoded[0] == '-' && encoded[1] != '-':
 		minute, second = encoded[1:3], encoded[3:5]
 	case len(encoded) == 4 && strings.HasPrefix(encoded, "--"):

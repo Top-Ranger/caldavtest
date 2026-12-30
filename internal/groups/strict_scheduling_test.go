@@ -122,6 +122,7 @@ type strictSchedulingFake struct {
 	entryPointRequests           map[string]int
 	entryPointWire               []strictEntryPointWireRequest
 	entryPointRejected           int
+	itipMatrix                   *strictITIPFake
 	privateComments              *strictPrivateCommentsFake
 }
 
@@ -225,6 +226,9 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	path := strings.TrimSuffix(r.URL.Path, "/")
+	if f.itipMatrix != nil && f.itipMatrix.serveHTTP(f, w, r, path) {
+		return
+	}
 	if f.entryPointModel {
 		if f.entryPointRequests == nil {
 			f.entryPointRequests = map[string]int{}
@@ -667,6 +671,11 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 		fake.matrixModel = true
 		fake.state.Href = "/calendars/original/"
 	}
+	if fake.itipMatrix != nil {
+		fake.matrixModel = true
+		fake.secondUser = true
+		fake.state.Href = "/calendars/original/"
+	}
 	if fake.matrixModel {
 		fake.scheduleAgentModel = true
 		fake.secondUser = true
@@ -691,7 +700,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 		ScheduleOutboxURL:     "/outbox/",
 		CalendarUserAddresses: calendarUserAddresses,
 	}
-	if fake.entryPointModel && fake.entryPointFault == "registration-gate" {
+	if fake.entryPointModel && fake.entryPointFault == "registration-gate" || fake.itipMatrix != nil && fake.itipMatrix.fault == "registration-gate" {
 		features.DAVTokens = map[string]bool{}
 		features.HasCalendar = false
 		features.CalendarHome = ""
@@ -721,6 +730,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	registerStrictRevision(runner)
 	registerStrictImplicitFailures(runner)
 	registerStrictFreeBusyInvalid(runner)
+	registerStrictITIPMatrix(runner)
 	registerStrictFreeBusyRecipients(runner)
 	registerStrictFreeBusyConsistency(runner)
 	registerStrictForceSend(runner)

@@ -109,6 +109,7 @@ func Register(r *harness.Runner) {
 	registerStrictJCalComponents(r)
 	registerStrictJCalRecurrence(r)
 	registerStrictJCalInput(r)
+	registerStrictJCalVariants(r)
 	registerStrictJCalInvalid(r)
 	registerStrictXCardConversion(r)
 	registerStrictXCardValues(r)

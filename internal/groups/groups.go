@@ -111,6 +111,7 @@ func Register(r *harness.Runner) {
 	registerStrictJCalInput(r)
 	registerStrictJCalVariants(r)
 	registerStrictJCalEnumeration(r)
+	registerStrictJCalWeekdays(r)
 	registerStrictJCalInvalid(r)
 	registerStrictXCardConversion(r)
 	registerStrictXCardValues(r)

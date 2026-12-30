@@ -77,6 +77,7 @@ func (f *strictSchedulingFake) strictScheduleReplyRemoval(username, header strin
 }
 
 func TestStrictScheduleReplyEndToEnd(t *testing.T) {
+	t.Parallel()
 	for _, probe := range []struct {
 		name           string
 		setup          func(*strictSchedulingFake)
@@ -142,6 +143,7 @@ func TestStrictScheduleReplyEndToEnd(t *testing.T) {
 		},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
+			t.Parallel()
 			fake, items := runStrictSchedulingFakeCase(t, "19d.16-schedule-reply-attendee-removal", func(fake *strictSchedulingFake) {
 				fake.secondUser = true
 				fake.forceSendModel = true

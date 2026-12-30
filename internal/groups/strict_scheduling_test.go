@@ -123,6 +123,7 @@ type strictSchedulingFake struct {
 	entryPointWire               []strictEntryPointWireRequest
 	entryPointRejected           int
 	itipMatrix                   *strictITIPFake
+	valueMatrix                  *strictValueFake
 	privateComments              *strictPrivateCommentsFake
 }
 
@@ -226,6 +227,9 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	path := strings.TrimSuffix(r.URL.Path, "/")
+	if f.valueMatrix != nil && f.valueMatrix.serveHTTP(f, w, r, path) {
+		return
+	}
 	if f.itipMatrix != nil && f.itipMatrix.serveHTTP(f, w, r, path) {
 		return
 	}
@@ -676,6 +680,14 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 		fake.secondUser = true
 		fake.state.Href = "/calendars/original/"
 	}
+	if fake.valueMatrix != nil {
+		fake.matrixModel = true
+		fake.secondUser = true
+		fake.state.Href = "/calendars/original/"
+		for _, path := range []string{"/calendars/original/baseline.ics", "/inbox/baseline.ics", "/outbox/baseline.ics"} {
+			fake.objects[path] = strictValueBaselineBody()
+		}
+	}
 	if fake.matrixModel {
 		fake.scheduleAgentModel = true
 		fake.secondUser = true
@@ -690,6 +702,9 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	if fake.freeBusyConsistencyAlternate {
 		calendarUserAddresses = append(calendarUserAddresses, strictFreeBusyConsistencyAlternateAddress)
 	}
+	if fake.valueMatrix != nil {
+		calendarUserAddresses = append(calendarUserAddresses, "mailto:alice-alias@example.test")
+	}
 	features := &discovery.Features{
 		DAVTokens:             map[string]bool{"calendar-access": true},
 		HasCalendar:           true,
@@ -700,7 +715,7 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 		ScheduleOutboxURL:     "/outbox/",
 		CalendarUserAddresses: calendarUserAddresses,
 	}
-	if fake.entryPointModel && fake.entryPointFault == "registration-gate" || fake.itipMatrix != nil && fake.itipMatrix.fault == "registration-gate" {
+	if fake.entryPointModel && fake.entryPointFault == "registration-gate" || fake.itipMatrix != nil && fake.itipMatrix.fault == "registration-gate" || fake.valueMatrix != nil && fake.valueMatrix.fault == "registration-gate" {
 		features.DAVTokens = map[string]bool{}
 		features.HasCalendar = false
 		features.CalendarHome = ""
@@ -731,6 +746,9 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	registerStrictImplicitFailures(runner)
 	registerStrictFreeBusyInvalid(runner)
 	registerStrictITIPMatrix(runner)
+	if fake.valueMatrix != nil {
+		registerStrictValueFake(runner, fake.valueMatrix)
+	}
 	registerStrictFreeBusyRecipients(runner)
 	registerStrictFreeBusyConsistency(runner)
 	registerStrictForceSend(runner)

@@ -285,6 +285,7 @@ func TestStrictRevisionFakeMergeReferences(t *testing.T) {
 }
 
 func TestStrictRevisionProcessingEndToEnd(t *testing.T) {
+	t.Parallel()
 	for _, profile := range []struct {
 		name        string
 		setup       func(*strictSchedulingFake)
@@ -329,6 +330,7 @@ func TestStrictRevisionProcessingEndToEnd(t *testing.T) {
 		{name: "attendee source update", setup: func(fake *strictSchedulingFake) { fake.revisionFault = "attendee-source-update" }, want: harness.StatusFail, wantDetail: "attendee future DTSTAMP organizer calendar"},
 	} {
 		t.Run(profile.name, func(t *testing.T) {
+			t.Parallel()
 			fake, items := runStrictSchedulingFakeCase(t, "19e.18a-revision-processing", func(fake *strictSchedulingFake) {
 				fake.revisionModel = true
 				if profile.setup != nil {

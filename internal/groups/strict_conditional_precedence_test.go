@@ -61,6 +61,7 @@ func strictPrecedenceCheckSnapshot(t *testing.T, fake *strictConditionalPreceden
 }
 
 func TestStrictConditionalPrecedenceCompliant(t *testing.T) {
+	t.Parallel()
 	fake := newStrictConditionalPrecedenceFake("default")
 	result := runStrictConditionalPrecedenceCase(t, fake)
 	if result.Status != harness.StatusPass {
@@ -86,8 +87,10 @@ func TestStrictConditionalPrecedenceCompliant(t *testing.T) {
 }
 
 func TestStrictConditionalPrecedenceAlternatePass(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"range-ignored", "ims-200", "exceptions-412"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			fake := newStrictConditionalPrecedenceFake(fault)
 			result := runStrictConditionalPrecedenceCase(t, fake)
 			if result.Status != harness.StatusPass {
@@ -113,6 +116,7 @@ func TestStrictConditionalPrecedenceAlternatePass(t *testing.T) {
 }
 
 func TestStrictConditionalPrecedenceReducedCoverage(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		fault    string
 		executed int
@@ -123,6 +127,7 @@ func TestStrictConditionalPrecedenceReducedCoverage(t *testing.T) {
 		{fault: "no-validators", executed: 7, want: strictPrecedenceWant(400, 1, 40, 134, 1, 100, 39, 81, 2, 2)},
 	} {
 		t.Run(test.fault, func(t *testing.T) {
+			t.Parallel()
 			fake := newStrictConditionalPrecedenceFake(test.fault)
 			result := runStrictConditionalPrecedenceCase(t, fake)
 			if result.Status != harness.StatusPass {
@@ -149,6 +154,7 @@ func TestStrictConditionalPrecedenceReducedCoverage(t *testing.T) {
 }
 
 func TestStrictConditionalPrecedenceSkip(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		fault string
 		want  strictPrecedenceFakeCounters
@@ -157,6 +163,7 @@ func TestStrictConditionalPrecedenceSkip(t *testing.T) {
 		{fault: "put-refused", want: strictPrecedenceWant(6, 1, 1, 2, 0, 0, 0, 2, 0, 0)},
 	} {
 		t.Run(test.fault, func(t *testing.T) {
+			t.Parallel()
 			fake := newStrictConditionalPrecedenceFake(test.fault)
 			result := runStrictConditionalPrecedenceCase(t, fake)
 			if result.Status != harness.StatusSkip {
@@ -168,6 +175,7 @@ func TestStrictConditionalPrecedenceSkip(t *testing.T) {
 }
 
 func TestStrictConditionalPrecedenceFailures(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		fault  string
 		detail string
@@ -209,6 +217,7 @@ func TestStrictConditionalPrecedenceFailures(t *testing.T) {
 		{fault: "normal-options", detail: "returned HTTP 412, want [200]"},
 	} {
 		t.Run(test.fault, func(t *testing.T) {
+			t.Parallel()
 			fake := newStrictConditionalPrecedenceFake(test.fault)
 			result := runStrictConditionalPrecedenceCase(t, fake)
 			if result.Status != harness.StatusFail {
@@ -223,6 +232,7 @@ func TestStrictConditionalPrecedenceFailures(t *testing.T) {
 }
 
 func TestStrictConditionalPrecedenceCleanupErrors(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		fault  string
 		detail string
@@ -233,6 +243,7 @@ func TestStrictConditionalPrecedenceCleanupErrors(t *testing.T) {
 		{fault: "cleanup-hidden-residual", detail: "remains after DELETE: GET 200 PROPFIND 207", want: strictPrecedenceWant(608, 1, 48, 184, 7, 242, 39, 83, 2, 2), nodes: 39},
 	} {
 		t.Run(test.fault, func(t *testing.T) {
+			t.Parallel()
 			fake := newStrictConditionalPrecedenceFake(test.fault)
 			result := runStrictConditionalPrecedenceCase(t, fake)
 			if result.Status != harness.StatusError {
@@ -247,6 +258,7 @@ func TestStrictConditionalPrecedenceCleanupErrors(t *testing.T) {
 }
 
 func TestStrictConditionalPrecedenceProbeProfile(t *testing.T) {
+	t.Parallel()
 	probes := strictPrecedenceProbeList()
 	if len(probes) != 39 {
 		t.Fatalf("got %d probes, want 39", len(probes))
@@ -271,6 +283,7 @@ func TestStrictConditionalPrecedenceProbeProfile(t *testing.T) {
 }
 
 func TestStrictConditionalPrecedenceComparisons(t *testing.T) {
+	t.Parallel()
 	if strictPrecedenceFakeStrongEqual(`W/"1"`, `"1"`) {
 		t.Errorf("weak and strong tags matched strong comparison")
 	}
@@ -286,6 +299,7 @@ func TestStrictConditionalPrecedenceComparisons(t *testing.T) {
 }
 
 func TestStrictConditionalPrecedenceRegistration(t *testing.T) {
+	t.Parallel()
 	runner := harness.New(harness.Options{Features: &discovery.Features{DAVTokens: map[string]bool{}}})
 	registerStrictConditionals(runner)
 	found := 0

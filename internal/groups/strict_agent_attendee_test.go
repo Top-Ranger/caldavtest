@@ -22,6 +22,7 @@ func strictAgentFakeAttendeeExpectedDeliveries(initialReplies bool) int {
 }
 
 func TestStrictAttendeeAgentEndToEnd(t *testing.T) {
+	t.Parallel()
 	for _, probe := range []struct {
 		name           string
 		fault          string
@@ -38,6 +39,7 @@ func TestStrictAttendeeAgentEndToEnd(t *testing.T) {
 		{name: "missing second-user inbox", fault: "no-inbox", want: harness.StatusSkip},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
+			t.Parallel()
 			fake, items := runStrictSchedulingFakeCase(t, "19d.14c-attendee-schedule-agent", func(fake *strictSchedulingFake) {
 				fake.secondUser = true
 				fake.scheduleAgentModel = true

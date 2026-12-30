@@ -471,6 +471,7 @@ func TestStrictScheduleTagChangeClassification(t *testing.T) {
 }
 
 func TestStrictScheduleTagEndToEnd(t *testing.T) {
+	t.Parallel()
 	for _, probe := range []struct {
 		name       string
 		fault      string
@@ -495,6 +496,7 @@ func TestStrictScheduleTagEndToEnd(t *testing.T) {
 		{name: "header property mismatch", fault: "header-mismatch", want: harness.StatusFail},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
+			t.Parallel()
 			fake, items := runStrictScheduleTagFakeCase(t, probe.fault, probe.whitespace, probe.fold)
 			if len(items) != 1 || items[0].Status != probe.want {
 				t.Fatalf("schedule-tag result = %+v, want %s", items, probe.want)

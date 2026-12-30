@@ -193,6 +193,7 @@ func TestStrictForceSendSetParameterPreservesStoredProperties(t *testing.T) {
 }
 
 func TestStrictForceSendEndToEnd(t *testing.T) {
+	t.Parallel()
 	for _, probe := range []struct {
 		name           string
 		setup          func(*strictSchedulingFake)
@@ -244,6 +245,7 @@ func TestStrictForceSendEndToEnd(t *testing.T) {
 		},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
+			t.Parallel()
 			fake, items := runStrictSchedulingFakeCase(t, "19d.15-force-send-status", func(fake *strictSchedulingFake) {
 				fake.secondUser = true
 				fake.forceSendModel = true

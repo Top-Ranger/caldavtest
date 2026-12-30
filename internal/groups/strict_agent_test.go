@@ -316,12 +316,14 @@ func TestStrictAgentMethodTable(t *testing.T) {
 }
 
 func TestStrictAgentEndToEnd(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"", "missing", "extra", "wrong-method", "wrong-uid", "preserve-agent"} {
 		name := fault
 		if name == "" {
 			name = "compliant"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			fake, items := runStrictSchedulingFakeCase(t, "19d.14b-organizer-schedule-agent", func(fake *strictSchedulingFake) {
 				fake.secondUser = true
 				fake.scheduleAgentModel = true

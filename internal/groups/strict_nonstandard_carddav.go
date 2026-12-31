@@ -187,9 +187,13 @@ func strictNonstandardCardSelections() []strictNonstandardCardSelection {
 }
 
 func strictNonstandardCardReportBody(report, data, path, uid, version string) []byte {
+	href := path
+	if !strings.HasPrefix(href, "/") {
+		href = "/" + href
+	}
 	property := `<D:prop><D:getetag/><C:address-data content-type="text/vcard" version="` + version + `">` + data + `</C:address-data></D:prop>`
 	if report == "addressbook-multiget" {
-		return []byte(`<?xml version="1.0" encoding="utf-8"?><C:addressbook-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">` + property + `<D:href>` + xmlEsc("/"+path) + `</D:href></C:addressbook-multiget>`)
+		return []byte(`<?xml version="1.0" encoding="utf-8"?><C:addressbook-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">` + property + `<D:href>` + xmlEsc(href) + `</D:href></C:addressbook-multiget>`)
 	}
 	filter := `<C:filter><C:prop-filter name="UID"><C:text-match>` + xmlEsc(uid) + `</C:text-match></C:prop-filter></C:filter>`
 	return []byte(`<?xml version="1.0" encoding="utf-8"?><C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">` + property + filter + `</C:addressbook-query>`)

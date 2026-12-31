@@ -264,7 +264,7 @@ func strictForceSendUser2State(ctx context.Context, t *harness.T) (map[string][]
 			continue
 		}
 		resourcetype := strictXMLProperty(response, davNamespace, "resourcetype", 200)
-		if strictXMLFirst(resourcetype, davNamespace, "collection") != nil && strictXMLFirst(resourcetype, caldavNamespace, "calendar") != nil {
+		if strictStateCollection(resourcetype) {
 			collections[canonical] = strictDefaultCalendarRequestPath(href)
 		}
 	}

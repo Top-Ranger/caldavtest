@@ -131,22 +131,22 @@ func TestStrictInvalidCardEndToEnd(t *testing.T) {
 		wantGets   int
 		wantDetail string
 	}{
-		{name: "compliant", want: harness.StatusPass, wantPuts: 218, wantGets: 155, wantDetail: "recorded separately"},
+		{name: "compliant", want: harness.StatusPass, wantPuts: 220, wantGets: 157, wantDetail: "recorded separately"},
 		{name: "compliant 422 and actual status", setup: func(fake *strictInvalidCardFake) {
 			fake.errorStatus = 422
-		}, want: harness.StatusPass, wantPuts: 218, wantGets: 155, wantDetail: "HTTP 422"},
+		}, want: harness.StatusPass, wantPuts: 220, wantGets: 157, wantDetail: "HTTP 422"},
 		{name: "semantic normalization", setup: func(fake *strictInvalidCardFake) {
 			fake.semanticNormalize = true
-		}, want: harness.StatusPass, wantPuts: 218, wantGets: 155},
+		}, want: harness.StatusPass, wantPuts: 220, wantGets: 157},
 		{name: "vCard 3 only", setup: func(fake *strictInvalidCardFake) {
 			fake.versions = map[string]bool{"3.0": true}
-		}, want: harness.StatusPass, wantPuts: 50, wantGets: 36},
+		}, want: harness.StatusPass, wantPuts: 49, wantGets: 36},
 		{name: "vCard 4 only", setup: func(fake *strictInvalidCardFake) {
 			fake.versions = map[string]bool{"4.0": true}
-		}, want: harness.StatusPass, wantPuts: 168, wantGets: 119},
+		}, want: harness.StatusPass, wantPuts: 171, wantGets: 121},
 		{name: "absent advertisement defaults to vCard 3", setup: func(fake *strictInvalidCardFake) {
 			fake.propertyPresent = false
-		}, want: harness.StatusPass, wantPuts: 50, wantGets: 36},
+		}, want: harness.StatusPass, wantPuts: 49, wantGets: 36},
 		{name: "adaptive rejection remains separate", setup: func(fake *strictInvalidCardFake) {
 			fake.validate = func(body []byte, version string) string {
 				if strictInvalidCardIsAdaptive(body) {
@@ -154,58 +154,58 @@ func TestStrictInvalidCardEndToEnd(t *testing.T) {
 				}
 				return strictInvalidCardReferencePrecondition(body, version)
 			}
-		}, want: harness.StatusPass, wantPuts: 218, wantGets: 155, wantDetail: "recorded separately"},
+		}, want: harness.StatusPass, wantPuts: 220, wantGets: 157, wantDetail: "recorded separately"},
 		{name: "accepted invalid writes fail", setup: func(fake *strictInvalidCardFake) {
 			fake.acceptInvalid = true
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "target GET returned HTTP 200"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "target GET returned HTTP 200"},
 		{name: "stored invalid writes fail", setup: func(fake *strictInvalidCardFake) {
 			fake.storeInvalid = true
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "target GET returned HTTP 200"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "target GET returned HTTP 200"},
 		{name: "semantic overwrite mutation fails", setup: func(fake *strictInvalidCardFake) {
 			fake.mutateValid = true
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "semantic properties differ"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "semantic properties differ"},
 		{name: "wrong precondition fails", setup: func(fake *strictInvalidCardFake) {
 			fake.errorPrecondition = "supported-address-data"
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "valid-address-data"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "valid-address-data"},
 		{name: "missing precondition fails", setup: func(fake *strictInvalidCardFake) {
 			fake.omitPrecondition = true
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "missing direct child"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "missing direct child"},
 		{name: "wrong status fails", setup: func(fake *strictInvalidCardFake) {
 			fake.errorStatus = 200
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "want a 4xx/5xx rejection"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "want a 4xx/5xx rejection"},
 		{name: "valid control rejection fails", setup: func(fake *strictInvalidCardFake) {
 			fake.validate = func([]byte, string) string { return "valid-address-data" }
 		}, want: harness.StatusFail, wantPuts: 1, wantDetail: "valid control control-v30-minimal"},
 		{name: "selective required version acceptance fails", setup: func(fake *strictInvalidCardFake) {
 			fake.validate = strictInvalidCardReferenceAccept("required/version")
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "v30-missing-version"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "v30-missing-version"},
 		{name: "selective required FN acceptance fails", setup: func(fake *strictInvalidCardFake) {
 			fake.validate = strictInvalidCardReferenceAccept("required/fn")
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "v30-missing-fn"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "v30-missing-fn"},
 		{name: "selective required N acceptance fails", setup: func(fake *strictInvalidCardFake) {
 			fake.validate = strictInvalidCardReferenceAccept("required/n")
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "v30-missing-n"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "v30-missing-n"},
 		{name: "selective cardinality acceptance fails", setup: func(fake *strictInvalidCardFake) {
 			fake.validate = strictInvalidCardReferenceAccept("cardinality")
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "v40-duplicate-version"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "v40-duplicate-version"},
 		{name: "selective structure acceptance fails", setup: func(fake *strictInvalidCardFake) {
 			fake.validate = strictInvalidCardReferenceAccept("structure")
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "v30-n-four-fields"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "v30-n-six-fields"},
 		{name: "selective parameter acceptance fails", setup: func(fake *strictInvalidCardFake) {
 			fake.validate = strictInvalidCardReferenceAccept("parameter")
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "v30-language-parameter"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "v30-language-parameter"},
 		{name: "selective temporal acceptance fails", setup: func(fake *strictInvalidCardFake) {
 			fake.validate = strictInvalidCardReferenceAccept("temporal")
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "v30-bday-type-mismatch"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "v30-bday-type-mismatch"},
 		{name: "selective KIND acceptance fails", setup: func(fake *strictInvalidCardFake) {
 			fake.validate = strictInvalidCardReferenceAccept("kind")
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "v40-kind-empty"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "v40-kind-empty"},
 		{name: "selective GENDER acceptance fails", setup: func(fake *strictInvalidCardFake) {
 			fake.validate = strictInvalidCardReferenceAccept("gender")
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "v40-gender-sex"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "v40-gender-sex"},
 		{name: "selective value acceptance fails", setup: func(fake *strictInvalidCardFake) {
 			fake.validate = strictInvalidCardReferenceAccept("value")
-		}, want: harness.StatusFail, wantPuts: 218, wantGets: 155, wantDetail: "v30-class-token"},
+		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "v30-class-token"},
 		{name: "overbroad multiple instance rejection fails", setup: func(fake *strictInvalidCardFake) {
 			fake.validate = func(body []byte, version string) string {
 				if len(strictBoundaryReferencePropertiesNamed(strictInvalidCardReferenceProperties(body), "NICKNAME")) != 0 {

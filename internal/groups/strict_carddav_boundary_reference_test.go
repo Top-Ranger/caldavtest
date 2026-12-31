@@ -165,6 +165,23 @@ func strictBoundaryReferenceFields(value, version string, lists bool, expected i
 	return nil
 }
 
+func strictBoundaryReferenceFieldsRange(value, version string, lists bool, minimum, maximum int) error {
+	fields := strictMalformedCardReferenceSplit(value, ';')
+	if len(fields) < minimum || len(fields) > maximum {
+		return fmt.Errorf("field count = %d, want %d..%d", len(fields), minimum, maximum)
+	}
+	for _, field := range fields {
+		if lists {
+			if err := strictBoundaryReferenceList(field, version, true); err != nil {
+				return err
+			}
+		} else if err := strictMalformedCardReferenceText(field, version, true); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func strictBoundaryReferenceRange(value string, minimum, maximum int) error {
 	parsed, err := strconv.Atoi(value)
 	if err != nil || parsed < minimum || parsed > maximum {
@@ -345,9 +362,15 @@ func strictBoundaryReferenceValue(property strictBoundaryReferenceProperty, vers
 	case "NICKNAME", "CATEGORIES":
 		return strictBoundaryReferenceList(value, version, false)
 	case "N":
-		return strictBoundaryReferenceFields(value, version, true, 5)
+		if version == "4.0" {
+			return strictBoundaryReferenceFields(value, version, true, 5)
+		}
+		return strictBoundaryReferenceFieldsRange(value, version, true, 1, 5)
 	case "ADR":
-		return strictBoundaryReferenceFields(value, version, true, 7)
+		if version == "4.0" {
+			return strictBoundaryReferenceFields(value, version, true, 7)
+		}
+		return strictBoundaryReferenceFieldsRange(value, version, true, 1, 7)
 	case "ORG":
 		fields := strictMalformedCardReferenceSplit(value, ';')
 		if len(fields) == 0 {

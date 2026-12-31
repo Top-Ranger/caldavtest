@@ -376,6 +376,32 @@ func strictExpectSubsequentSyncResponses(t *harness.T, label string, ms *dav.Mul
 	}
 }
 
+func strictSyncLimitDisregarded(ms *dav.Multistatus, requestPath string, expected []string) bool {
+	if ms == nil || len(ms.Responses) == 0 {
+		return false
+	}
+	requestCanonical := strictHrefPath("/" + strings.TrimPrefix(strings.TrimSpace(requestPath), "/"))
+	expectedSet := map[string]bool{}
+	for _, path := range expected {
+		expectedSet[strictHrefPath("/"+strings.TrimPrefix(path, "/"))] = true
+	}
+	seen := map[string]bool{}
+	for _, response := range ms.Responses {
+		canonical := strictHrefPath(response.Href)
+		if canonical == requestCanonical {
+			return false
+		}
+		if code, err := dav.StatusCode(response.Status); err == nil && code == 507 {
+			return false
+		}
+		if !expectedSet[canonical] {
+			return false
+		}
+		seen[canonical] = true
+	}
+	return len(seen) == len(expectedSet)
+}
+
 func strictExpectSyncLimitTruncation(t *harness.T, label string, ms *dav.Multistatus, body []byte, requestPath, requestToken string, limit int, expected []string) {
 	strictSyncResponseShapes(t, label, body, true)
 	if ms == nil {
@@ -1404,6 +1430,7 @@ func registerStrictSync(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					refusals := 0
 					honored := 0
+					disregarded := 0
 					err := strictRunSyncProfiles(ctx, t, "limit", func(ctx context.Context, t *harness.T, profile strictSyncProfile, col string) error {
 						put := func(member strictSyncMember) error {
 							return strictPutSyncIfMember(ctx, t, profile, member)
@@ -1415,6 +1442,11 @@ func registerStrictSync(r *harness.Runner) {
 							}
 							if resp.Status == 207 {
 								strictNoteStatus(t, label, resp)
+								if strictSyncLimitDisregarded(ms, col, expected) {
+									disregarded++
+									t.Notef("%s: server returned the complete result set, disregarding the limit as RFC 5323 5.17 allows; negative failure variant not applicable", label)
+									return nil
+								}
 								strictExpectSyncLimitTruncation(t, label, ms, resp.Body, col, token, limit, expected)
 								honored++
 								t.Notef("%s: server honored the limit with partial results; negative failure variant not applicable", label)
@@ -1467,9 +1499,9 @@ func registerStrictSync(r *harness.Runner) {
 						return err
 					}
 					if refusals == 0 {
-						return fmt.Errorf("all %d overflowing limit requests were honored with validated truncation; negative fixture not applicable: %w", honored, fixtures.ErrUnsupported)
+						return fmt.Errorf("all overflowing limit requests were answered without refusal (%d honored with validated truncation, %d disregarded under RFC 5323 5.17); negative fixture not applicable: %w", honored, disregarded, fixtures.ErrUnsupported)
 					}
-					t.Notef("limit matrix completed with %d precondition failures and %d honored truncation responses", refusals, honored)
+					t.Notef("limit matrix completed with %d precondition failures, %d honored truncation responses and %d disregarded limits", refusals, honored, disregarded)
 					return nil
 				},
 			},

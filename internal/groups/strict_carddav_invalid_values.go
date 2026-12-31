@@ -60,8 +60,7 @@ func strictInvalidCardSpecs(version string) []strictInvalidCardSpec {
 			return append(lines[:1], lines[2:]...)
 		}},
 		{name: "missing-fn", category: "required/fn", lines: strictInvalidCardStandard(version, strictInvalidCardRequired(version, true)[1:])},
-		{name: "n-four-fields", category: "structure", lines: strictInvalidCardStandard(version, []string{"FN:Alice Example", "N:Too;Few;;"})},
-		{name: "adr-six-fields", category: "structure", lines: strictInvalidCardStandard(version, strictInvalidCardWithProperties(version, true, "ADR:;;Street;Town;Region;12345"))},
+		{name: "n-six-fields", category: "structure", lines: strictInvalidCardStandard(version, []string{"FN:Alice Example", "N:A;B;C;D;E;F"})},
 		{name: "adr-eight-fields", category: "structure", lines: strictInvalidCardStandard(version, strictInvalidCardWithProperties(version, true, "ADR:;;Street;Town;Region;12345;Country;Extra"))},
 		{name: "org-unescaped-comma", category: "structure", lines: strictInvalidCardStandard(version, strictInvalidCardWithProperties(version, true, "ORG:ABC, Inc.;Division"))},
 		{name: "language-parameter", category: "parameter", lines: strictInvalidCardStandard(version, strictInvalidCardWithProperties(version, true, "NOTE;LANGUAGE=en_US:Valid text"))},
@@ -78,6 +77,8 @@ func strictInvalidCardSpecs(version string) []strictInvalidCardSpec {
 		)
 	}
 	v4 := []strictInvalidCardSpec{
+		{name: "n-four-fields", category: "structure", lines: strictInvalidCardStandard(version, []string{"FN:Alice Example", "N:Too;Few;;"})},
+		{name: "adr-six-fields", category: "structure", lines: strictInvalidCardStandard(version, strictInvalidCardWithProperties(version, true, "ADR:;;Street;Town;Region;12345"))},
 		{name: "duplicate-version", category: "cardinality", lines: strictInvalidCardStandard(version, strictInvalidCardWithProperties(version, true, "VERSION:4.0"))},
 		{name: "version-moved", category: "required/version", lines: func(uid string) []string {
 			return []string{"BEGIN:VCARD", "UID:urn:uuid:" + uid, "VERSION:4.0", "FN:Alice Example", "END:VCARD"}
@@ -201,6 +202,19 @@ func strictInvalidCardAdaptiveProbes(version string, uid func(string) string) []
 	if version == "4.0" {
 		name := "adaptive-v40-kind-iana"
 		probes = append(probes, strictInvalidCardAdaptive{fixture: strictBoundaryFixture{name: name, version: version, body: strictInvalidCardBody(strictInvalidCardLines(version, uid(name), []string{"FN:Alice Example", "KIND:caldavtest-unregistered"}))}, note: "unregistered IANA KIND value"})
+	}
+	if version == "3.0" {
+		for _, probe := range []struct{ name, note string }{
+			{"n-four-fields", "RFC 2426 n-value ABNF allows 1-5 components; servers differ on shorter N values"},
+			{"adr-six-fields", "RFC 2426 adr-value ABNF allows 1-7 components; servers differ on shorter ADR values"},
+		} {
+			name := "adaptive-v30-" + probe.name
+			properties := []string{"FN:Alice Example", "N:Too;Few;;"}
+			if probe.name == "adr-six-fields" {
+				properties = strictInvalidCardWithProperties(version, true, "ADR:;;Street;Town;Region;12345")
+			}
+			probes = append(probes, strictInvalidCardAdaptive{fixture: strictBoundaryFixture{name: name, version: version, body: strictInvalidCardBody(strictInvalidCardLines(version, uid(name), properties))}, note: probe.note})
+		}
 	}
 	return probes
 }

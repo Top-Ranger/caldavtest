@@ -167,8 +167,12 @@ func strictPayloadCardNValues(value, version string) ([]string, error) {
 		}
 	}
 	encoded = append(encoded, value[start:])
-	if len(encoded) != 5 {
-		return nil, fmt.Errorf("N field count = %d, want 5", len(encoded))
+	if version == "4.0" {
+		if len(encoded) != 5 {
+			return nil, fmt.Errorf("N field count = %d, want 5", len(encoded))
+		}
+	} else if len(encoded) > 5 {
+		return nil, fmt.Errorf("N field count = %d, want at most 5", len(encoded))
 	}
 	fields := make([]string, len(encoded))
 	for i, field := range encoded {

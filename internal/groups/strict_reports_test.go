@@ -126,6 +126,9 @@ func (f *strictReportsFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			for _, report := range reports {
 				strictReportsWriteReport(w, f, report)
 			}
+			for _, report := range strictExpandPropertyReport {
+				strictReportsWriteReport(w, f, report)
+			}
 			_, _ = fmt.Fprint(w, `</D:report></D:supported-report></D:supported-report-set>`)
 		}
 		if strings.Contains(string(payload), "resourcetype") {

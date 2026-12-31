@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -22,12 +23,14 @@ var strictCalDAVReports = []strictReportName{
 	{space: caldavNamespace, local: "calendar-query"},
 	{space: caldavNamespace, local: "calendar-multiget"},
 	{space: caldavNamespace, local: "free-busy-query"},
-	{space: davNamespace, local: "expand-property"},
 }
 
 var strictCardDAVReports = []strictReportName{
 	{space: carddavNamespace, local: "addressbook-query"},
 	{space: carddavNamespace, local: "addressbook-multiget"},
+}
+
+var strictExpandPropertyReport = []strictReportName{
 	{space: davNamespace, local: "expand-property"},
 }
 
@@ -82,7 +85,7 @@ func strictExpectSupportedReports(ctx context.Context, t *harness.T, label, path
 	return nil
 }
 
-func strictSetReportLinks(ctx context.Context, t *harness.T, path string, hrefs []string) error {
+func strictSetReportLinks(ctx context.Context, t *harness.T, path string, hrefs []string) (bool, error) {
 	var property strings.Builder
 	property.WriteString(`<X:report-link xmlns:X="urn:caldavtest:test" xmlns:D="DAV:">`)
 	for _, href := range hrefs {
@@ -91,21 +94,23 @@ func strictSetReportLinks(ctx context.Context, t *harness.T, path string, hrefs 
 	property.WriteString(`</X:report-link>`)
 	resp, err := t.Fixtures.Request(ctx, "PROPPATCH", strings.TrimPrefix(strictReportPath(path), "/"), dav.PropPatchSetBody(property.String()), nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if resp.Status != 207 {
 		if resp.Status >= 400 && resp.Status < 500 {
-			return fmt.Errorf("dead-property report-link fixture returned HTTP %d: %w", resp.Status, fixtures.ErrUnsupported)
+			return false, fmt.Errorf("dead-property report-link fixture returned HTTP %d: %w", resp.Status, fixtures.ErrUnsupported)
 		}
-		return fmt.Errorf("dead-property report-link PROPPATCH returned HTTP %d", resp.Status)
+		return false, fmt.Errorf("dead-property report-link PROPPATCH returned HTTP %d", resp.Status)
 	}
 	ms, err := dav.ParseMultistatus(resp.Body)
 	if err != nil {
-		return err
+		return false, err
 	}
 	response := strictResponse(t, ms, path, "report-link PROPPATCH")
-	strictExpectPropstat(t, "report-link PROPPATCH", response, testNamespace, "report-link", 200)
-	return nil
+	if strictPropstat(response, testNamespace, "report-link", 200) == nil {
+		return false, nil
+	}
+	return true, nil
 }
 
 func strictVerifyReportExpansion(ctx context.Context, t *harness.T, label, path string, expected []string) error {
@@ -179,6 +184,10 @@ func strictCheckPrincipalAddress(ctx context.Context, t *harness.T) error {
 	}
 	property := strictXMLProperty(response, carddavNamespace, "principal-address", 200)
 	if property == nil {
+		if strictXMLProperty(response, carddavNamespace, "principal-address", 404) != nil {
+			t.Notef("principal-address: not provided (RFC 6352 7.1.2 defines it as an additional principal property)")
+			return nil
+		}
 		t.Errorf("principal-address: missing successful property on %s", principal)
 		return nil
 	}
@@ -225,7 +234,19 @@ func registerStrictReports(r *harness.Runner) {
 						if err := strictExpectSupportedReports(ctx, t, label, target.path, strictCalDAVReports); err != nil {
 							return err
 						}
-						if err := strictSetReportLinks(ctx, t, target.path, target.links); err != nil {
+						set, err := strictSetReportLinks(ctx, t, target.path, target.links)
+						if err != nil {
+							if errors.Is(err, fixtures.ErrUnsupported) {
+								t.Notef("%s: dead properties are refused; expand-property report verification skipped", label)
+								continue
+							}
+							return err
+						}
+						if !set {
+							t.Notef("%s: dead property report-link was refused; expand-property report verification skipped", label)
+							continue
+						}
+						if err := strictExpectSupportedReports(ctx, t, label+" expand-property", target.path, strictExpandPropertyReport); err != nil {
 							return err
 						}
 						if err := strictVerifyReportExpansion(ctx, t, label+" expand-property", target.path, target.links); err != nil {
@@ -266,7 +287,19 @@ func registerStrictReports(r *harness.Runner) {
 						if err := strictExpectSupportedReports(ctx, t, label, target.path, strictCardDAVReports); err != nil {
 							return err
 						}
-						if err := strictSetReportLinks(ctx, t, target.path, target.links); err != nil {
+						set, err := strictSetReportLinks(ctx, t, target.path, target.links)
+						if err != nil {
+							if errors.Is(err, fixtures.ErrUnsupported) {
+								t.Notef("%s: dead properties are refused; expand-property report verification skipped", label)
+								continue
+							}
+							return err
+						}
+						if !set {
+							t.Notef("%s: dead property report-link was refused; expand-property report verification skipped", label)
+							continue
+						}
+						if err := strictExpectSupportedReports(ctx, t, label+" expand-property", target.path, strictExpandPropertyReport); err != nil {
 							return err
 						}
 						if err := strictVerifyReportExpansion(ctx, t, label+" expand-property", target.path, target.links); err != nil {

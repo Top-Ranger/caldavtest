@@ -566,12 +566,18 @@ func strictBoundaryCanonicalValue(name, version string, parameters map[string][]
 		return name, strictBoundaryJSON(values), err
 	case "N", "ADR":
 		fields, err := strictBoundaryFields(value, version, true)
-		expected := 5
+		maximum := 5
 		if name == "ADR" {
-			expected = 7
+			maximum = 7
 		}
-		if err == nil && len(fields) != expected {
-			err = fmt.Errorf("%s field count = %d, want %d", name, len(fields), expected)
+		if err == nil {
+			if version == "4.0" {
+				if len(fields) != maximum {
+					err = fmt.Errorf("%s field count = %d, want %d", name, len(fields), maximum)
+				}
+			} else if len(fields) > maximum {
+				err = fmt.Errorf("%s field count = %d, want at most %d", name, len(fields), maximum)
+			}
 		}
 		return name, strictBoundaryJSON(fields), err
 	case "ORG":

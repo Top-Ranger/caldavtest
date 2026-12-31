@@ -901,7 +901,7 @@ func registerCardDAV(r *harness.Runner) {
 						return nil
 					}
 					body := dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match collation="` + collation + `">x</C:text-match></C:prop-filter>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}

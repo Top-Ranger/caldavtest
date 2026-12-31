@@ -535,6 +535,7 @@ func registerScheduling(r *harness.Runner) {
 				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) && schedulingRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-6-23", "VEVENT")
+					cal2 := mkCal(ctx, t, "cal-6-23-b", "VEVENT")
 					obj := cal + "/sched.ics"
 					original := schedObj(t, "stag-6-23")
 					resp, err := t.Fixtures.Request(ctx, "PUT", obj, original, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
@@ -546,6 +547,11 @@ func registerScheduling(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
+					sourceBefore, err := t.Fixtures.GET(ctx, obj)
+					if err != nil {
+						return err
+					}
+					strictExpectStatus(t, "source before stale requests", sourceBefore, 200)
 					stale := `"stale-tag-0000"`
 					resp2, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-23"), map[string]string{
 						"Content-Type":          "text/calendar; charset=utf-8",
@@ -556,7 +562,7 @@ func registerScheduling(r *harness.Runner) {
 					}
 					strictExpectStatus(t, "PUT with stale Schedule-Tag", resp2, 412)
 					for _, method := range []string{"DELETE", "COPY", "MOVE"} {
-						destination := cal + "/" + strings.ToLower(method) + ".ics"
+						destination := cal2 + "/" + strings.ToLower(method) + ".ics"
 						headers := map[string]string{"If-Schedule-Tag-Match": stale}
 						if method != "DELETE" {
 							headers["Destination"] = t.Client.Root() + "/" + destination
@@ -578,7 +584,7 @@ func registerScheduling(r *harness.Runner) {
 							return err
 						}
 						strictExpectStatus(t, "source after stale "+method, get, 200)
-						if !ical.EqualUnordered(get.Body, original) {
+						if !ical.EqualUnordered(get.Body, sourceBefore.Body) {
 							t.Errorf("stale %s changed the source scheduling object", method)
 						}
 					}
@@ -642,6 +648,7 @@ func registerScheduling(r *harness.Runner) {
 				Requires: []string{"calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return calRequired(f) && schedulingRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-6-25", "VEVENT")
+					cal2 := mkCal(ctx, t, "cal-6-25-b", "VEVENT")
 					obj := cal + "/sched.ics"
 					resp, err := t.Fixtures.Request(ctx, "PUT", obj, schedObj(t, "stag-6-25"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 					if err != nil {
@@ -656,7 +663,7 @@ func registerScheduling(r *harness.Runner) {
 					if tag == "" {
 						return nil
 					}
-					copyPath := cal + "/copy.ics"
+					copyPath := cal2 + "/copy.ics"
 					copyResp, err := t.Fixtures.Request(ctx, "COPY", obj, nil, map[string]string{"Destination": t.Client.Root() + "/" + copyPath})
 					if err != nil {
 						return err
@@ -671,7 +678,7 @@ func registerScheduling(r *harness.Runner) {
 					if copyHeaderTag != "" && copyTag == originalTag {
 						t.Errorf("direct COPY did not change the organizer's schedule-tag")
 					}
-					movePath := cal + "/moved.ics"
+					movePath := cal2 + "/moved.ics"
 					moveResp, err := t.Fixtures.Request(ctx, "MOVE", copyPath, nil, map[string]string{"Destination": t.Client.Root() + "/" + movePath})
 					if err != nil {
 						return err

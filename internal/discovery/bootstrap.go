@@ -15,37 +15,45 @@ import (
 )
 
 type BootstrapResult struct {
-	Endpoint       ServiceEndpoint
-	Domain         string
-	InitialURL     string
-	ResolvedURL    string
-	UserIdentifier string
-	Principal      string
-	Attempts       int
-	Requests       int
-	PathFallback   bool
-	RootFallback   bool
-	CacheHit       bool
-	CacheRefresh   bool
+	Endpoint        ServiceEndpoint
+	Domain          string
+	InitialURL      string `json:"-" xml:"-"`
+	ResolvedURL     string `json:"-" xml:"-"`
+	UserIdentifier  string
+	Principal       string `json:"-" xml:"-"`
+	Attempts        int
+	Requests        int
+	PathFallback    bool
+	RootFallback    bool
+	CacheHit        bool
+	CacheRefresh    bool
+	Redirects       []client.Redirect `json:"-" xml:"-"`
+	cacheInitialURL string
 }
 
 type BootstrapProbe func(ctx context.Context, cl *client.Client, request client.Request) (*client.Response, error)
 
 type BootstrapOptions struct {
-	Resolver   DNSResolver
-	Random     func(int) int
-	Transport  *http.Transport
-	Endpoint   *ServiceEndpoint
-	InitialURL string
-	Insecure   bool
-	Timeout    time.Duration
-	Probe      BootstrapProbe
-	Cache      *BootstrapCache
+	Resolver           DNSResolver
+	Random             func(int) int
+	Transport          *http.Transport
+	Endpoint           *ServiceEndpoint
+	InitialURL         string
+	Insecure           bool
+	Timeout            time.Duration
+	Probe              BootstrapProbe
+	Cache              *BootstrapCache
+	SameOriginRedirect bool
 }
 
 type BootstrapHTTPError struct {
-	Status int
-	URL    string
+	Status       int
+	URL          string
+	ResponseURL  string
+	Location     string
+	CacheControl []string
+	Requests     int
+	Redirects    []client.Redirect
 }
 
 func (e *BootstrapHTTPError) Error() string {
@@ -177,22 +185,40 @@ func bootstrapServiceSingle(ctx context.Context, kind ServiceKind, address, pass
 		request := client.Request{
 			Method: "PROPFIND", Path: initialURL,
 			Body:    dav.PropfindBody(false, "<D:current-user-principal/>"),
-			Headers: map[string]string{"Depth": "0"},
+			Headers: map[string]string{"Depth": "0"}, SameOriginRedirect: opts.SameOriginRedirect,
 		}
 		response, err := probe(ctx, cl, request)
 		if err != nil {
 			return zero, &BootstrapTransportError{Err: err}
 		}
+		responseURL := ""
+		if response.URL != nil {
+			responseURL = response.URL.String()
+		}
+		requests := 1
+		if opts.SameOriginRedirect {
+			requests += len(response.Redirects)
+		}
 		if response.Status != http.StatusMultiStatus {
-			return zero, &BootstrapHTTPError{Status: response.Status, URL: request.Path}
+			return zero, &BootstrapHTTPError{
+				Status: response.Status, URL: request.Path, ResponseURL: responseURL, Location: response.Headers.Get("Location"),
+				CacheControl: append([]string(nil), response.Headers.Values("Cache-Control")...), Requests: requests, Redirects: response.Redirects,
+			}
 		}
 		principal, err := serviceBootstrapPrincipal(response)
 		if err != nil {
 			return zero, err
 		}
+		resolvedURL := initialURL
+		if opts.SameOriginRedirect && response.URL != nil {
+			resolved := *response.URL
+			resolved.User = nil
+			resolved.Fragment = ""
+			resolvedURL = resolved.String()
+		}
 		return BootstrapResult{
-			Endpoint: endpoint, Domain: domain, InitialURL: initialURL, ResolvedURL: initialURL,
-			UserIdentifier: identifier, Principal: principal, Attempts: index + 1, Requests: 1,
+			Endpoint: endpoint, Domain: domain, InitialURL: initialURL, ResolvedURL: resolvedURL,
+			UserIdentifier: identifier, Principal: principal, Attempts: index + 1, Requests: requests, Redirects: response.Redirects,
 		}, nil
 	}
 	return zero, fmt.Errorf("no service identifiers available")

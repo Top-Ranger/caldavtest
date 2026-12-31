@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+
+	"caldavtest/internal/client"
 )
 
 type BootstrapCache struct {
@@ -34,6 +36,9 @@ func (c *BootstrapCache) store(key string, result BootstrapResult) {
 	}
 	result.CacheHit = false
 	result.CacheRefresh = false
+	if result.cacheInitialURL == "" {
+		result.cacheInitialURL = result.InitialURL
+	}
 	c.entries[key] = result
 }
 
@@ -60,10 +65,21 @@ func BootstrapService(ctx context.Context, kind ServiceKind, address, password s
 			cachedOpts := opts
 			cachedOpts.Cache = nil
 			cachedOpts.Endpoint = &cached.Endpoint
-			cachedOpts.InitialURL = cached.ResolvedURL
+			cachedInitialURL := cached.ResolvedURL
+			if _, err := serviceBootstrapInitialURL(cached.Endpoint, cachedInitialURL); err != nil {
+				cachedInitialURL = cached.cacheInitialURL
+			}
+			if cachedInitialURL == "" {
+				cachedInitialURL = cached.InitialURL
+			}
+			cachedOpts.InitialURL = cachedInitialURL
 			result, err := bootstrapEndpointAttempts(ctx, kind, domain, password, bootstrapCachedIdentifiers(identifiers, cached.UserIdentifier), cached.Endpoint, cachedOpts)
 			if err == nil {
 				result.CacheHit = true
+				result.cacheInitialURL = cached.cacheInitialURL
+				if result.cacheInitialURL == "" {
+					result.cacheInitialURL = cached.InitialURL
+				}
 				opts.Cache.store(key, result)
 				return result, nil
 			}
@@ -168,6 +184,7 @@ func bootstrapEndpointAttempts(ctx context.Context, kind ServiceKind, domain, pa
 	}
 	rootURL := origin + "/"
 	requests := 0
+	var redirects []client.Redirect
 	for index, identifier := range identifiers {
 		currentURL := initialURL
 		pathFallback := false
@@ -181,7 +198,7 @@ func bootstrapEndpointAttempts(ctx context.Context, kind ServiceKind, domain, pa
 			if err == nil {
 				requests += result.Requests
 				result.InitialURL = initialURL
-				result.ResolvedURL = currentURL
+				result.Redirects = append(redirects, result.Redirects...)
 				result.Attempts = index + 1
 				result.Requests = requests
 				result.PathFallback = pathFallback
@@ -190,7 +207,12 @@ func bootstrapEndpointAttempts(ctx context.Context, kind ServiceKind, domain, pa
 			}
 			var httpErr *BootstrapHTTPError
 			if errors.As(err, &httpErr) {
-				requests++
+				requestCount := httpErr.Requests
+				if requestCount < 1 {
+					requestCount = 1
+				}
+				requests += requestCount
+				redirects = append(redirects, httpErr.Redirects...)
 			} else {
 				return zero, err
 			}

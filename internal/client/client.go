@@ -19,13 +19,14 @@ import (
 )
 
 type Request struct {
-	Method     string
-	Path       string
-	Body       []byte
-	Headers    map[string]string
-	NoRedirect bool
-	NoAuth     bool
-	RawAuth    string
+	Method             string
+	Path               string
+	Body               []byte
+	Headers            map[string]string
+	NoRedirect         bool
+	SameOriginRedirect bool
+	NoAuth             bool
+	RawAuth            string
 	// ContentLengthOverride, when non-nil, replaces the request
 	// Content-Length, allowing deliberate mismatch/truncation probes.
 	ContentLengthOverride *int64
@@ -39,11 +40,19 @@ type Request struct {
 	SuppressContentType bool
 }
 
+type Redirect struct {
+	Status       int
+	URL          *url.URL
+	Location     string
+	CacheControl []string
+}
+
 type Response struct {
 	Status        int
 	Headers       http.Header
 	Body          []byte
-	URL           *url.URL `json:"-" xml:"-"`
+	URL           *url.URL   `json:"-" xml:"-"`
+	Redirects     []Redirect `json:"-" xml:"-"`
 	digestError   string
 	digestWarning string
 	trailer       http.Header
@@ -71,6 +80,7 @@ type LoggedExchange struct {
 type ctxKey string
 
 const noRedirectKey ctxKey = "no-redirect"
+const sameOriginRedirectKey ctxKey = "same-origin-redirect"
 
 type Client struct {
 	base         string
@@ -134,6 +144,12 @@ func NewWithTransport(cfg config.ClientConfig, tr *http.Transport) (*Client, err
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if req.Context().Value(noRedirectKey) == true {
 				return http.ErrUseLastResponse
+			}
+			if req.Context().Value(sameOriginRedirectKey) == true && len(via) != 0 {
+				initial := via[0].URL
+				if req.URL.User != nil || !strings.EqualFold(req.URL.Scheme, initial.Scheme) || !strings.EqualFold(req.URL.Host, initial.Host) {
+					return http.ErrUseLastResponse
+				}
 			}
 			if len(via) >= 10 {
 				return fmt.Errorf("too many redirects")
@@ -317,9 +333,29 @@ func (c *Client) doOnce(ctx context.Context, req Request) (*Response, error) {
 	}
 }
 
+func clientRedirects(response *http.Response) []Redirect {
+	var redirects []Redirect
+	for previous := response.Request.Response; previous != nil; previous = previous.Request.Response {
+		if previous.Request == nil {
+			break
+		}
+		responseURL := *previous.Request.URL
+		responseURL.User = nil
+		redirect := Redirect{
+			Status: previous.StatusCode, URL: &responseURL, Location: previous.Header.Get("Location"),
+			CacheControl: append([]string(nil), previous.Header.Values("Cache-Control")...),
+		}
+		redirects = append([]Redirect{redirect}, redirects...)
+	}
+	return redirects
+}
+
 func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Response, error) {
 	if req.NoRedirect {
 		ctx = context.WithValue(ctx, noRedirectKey, true)
+	}
+	if req.SameOriginRedirect {
+		ctx = context.WithValue(ctx, sameOriginRedirectKey, true)
 	}
 	url := req.Path
 	if url == "*" {
@@ -381,7 +417,7 @@ func (c *Client) send(ctx context.Context, req Request, authHeader string) (*Res
 	}
 	responseURL := *httpResp.Request.URL
 	responseURL.User = nil
-	return &Response{Status: httpResp.StatusCode, Headers: httpResp.Header, Body: body, URL: &responseURL, trailer: httpResp.Trailer}, nil
+	return &Response{Status: httpResp.StatusCode, Headers: httpResp.Header, Body: body, URL: &responseURL, Redirects: clientRedirects(httpResp), trailer: httpResp.Trailer}, nil
 }
 
 func (c *Client) Credentials() (user, pass string) {

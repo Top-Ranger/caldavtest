@@ -166,7 +166,7 @@ func TestBootstrapServiceMailboxFallbackAndRedirect(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantURL := fmt.Sprintf("http://dav.example.test:%d/.well-known/caldav", port)
-	if result.InitialURL != wantURL || result.UserIdentifier != "alice" || result.Attempts != 2 || result.Domain != "example.test" {
+	if result.InitialURL != wantURL || result.ResolvedURL != wantURL || result.UserIdentifier != "alice" || result.Attempts != 2 || result.Domain != "example.test" || result.Requests != 2 {
 		t.Errorf("result = %+v", result)
 	}
 	wantPrincipal := fmt.Sprintf("http://dav.example.test:%d/principals/alice/", port)

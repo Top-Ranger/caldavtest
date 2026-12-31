@@ -310,7 +310,6 @@ kept separate from client parser and selection vectors.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19f.4 | P | RFC 6764 §5/§6: redirect resolution and bootstrapping | Clients handle redirects, relative Location references resolve correctly, and the redirected endpoint supports the expected DAV service; redirect and account caching behavior follows the server's declared policy at SHOULD level |
 | 19f.5 | P | RFC 5323 §3/§4/§5.19: DASL and query-schema discovery | `DASL`/`supported-query-grammar-set` and QSD agree; propdesc datatype/searchable/selectable/sortable/caseless and operator descriptions match actual behavior |
 | 19f.6 | P | RFC 5323 §5.4/§5.13: `is-collection` and absolute/relative from-scope at depths 0, 1, and infinity | Exactly the resources in the resolved scope and of the requested collection type are returned, each with propstat |
 | 19f.7 | N | RFC 5323 §2.2.2/§5.4: unsupported multiple scopes and invalid scope/grammar | The named `search-multiple-scope-supported`, `search-scope-valid`, or `search-grammar-supported` precondition fails with the actual status recorded; no results are returned |

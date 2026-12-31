@@ -97,6 +97,6 @@ func strictServiceDiscoveryCase(options *strictServiceDiscoveryOptions) harness.
 func registerStrictServiceDiscovery(r *harness.Runner) {
 	r.Register(harness.Group{
 		Name:  "strict-service-discovery",
-		Cases: []harness.Case{strictServiceDiscoveryCase(nil), strictBootstrapCase(nil), strictServiceFallbackCase(nil), strictBootstrapCacheCase(nil)},
+		Cases: []harness.Case{strictRedirectBootstrapCase(nil), strictServiceDiscoveryCase(nil), strictBootstrapCase(nil), strictServiceFallbackCase(nil), strictBootstrapCacheCase(nil)},
 	})
 }

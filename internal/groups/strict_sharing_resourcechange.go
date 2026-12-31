@@ -37,7 +37,6 @@ type strictSharingResourceChangeFixture struct {
 	history             map[string][]strictSharingResourceChangeTransition
 	batch               string
 	recurrenceValidator func([]*strictXMLNode, strictSharingResourceChangeTransition) error
-	unsupportedRefusal  bool
 	cleaned             bool
 }
 
@@ -438,7 +437,7 @@ func strictSharingResourceChangeIdentityHref(cl *client.Client, raw string, iden
 
 func strictSharingResourceChangeTimestamp(node *strictXMLNode, transitions []strictSharingResourceChangeTransition) error {
 	value := strings.TrimSpace(strictXMLText(node))
-	parsed, err := time.Parse(time.RFC3339, value)
+	parsed, err := strictNotificationStatusTime(value)
 	if err != nil {
 		return fmt.Errorf("changed-by dtstamp %q is invalid", value)
 	}
@@ -983,7 +982,7 @@ func (fixture *strictSharingResourceChangeFixture) validateDocument(href string,
 	if stamp.Name.Space != calendarserverNS || stamp.Name.Local != "dtstamp" || len(stamp.Children) != 0 {
 		return false, fmt.Errorf("notification %s first child is not CS:dtstamp", href)
 	}
-	if _, err := time.Parse(time.RFC3339, strings.TrimSpace(stamp.Text)); err != nil {
+	if err := strictNotificationStatusTimestamp(stamp.Text); err != nil {
 		return false, fmt.Errorf("notification %s dtstamp %q is invalid", href, strings.TrimSpace(stamp.Text))
 	}
 	change := root.Children[1]
@@ -1136,16 +1135,11 @@ func (fixture *strictSharingResourceChangeFixture) operate(ctx context.Context, 
 			valid = response.Status == http.StatusCreated
 		}
 		if !valid {
-			if fixture.unsupportedRefusal {
-				storedBody, readErr := strictSharingResourceChangeReadBoth(ctx, t, fixture, actorPath, recipientPath, label+" refused read-back")
-				if readErr != nil {
-					return readErr
+			if operation != "created" {
+				if storedBody, readErr := strictSharingResourceChangeReadBoth(ctx, t, fixture, actorPath, recipientPath, label+" refused read-back"); readErr == nil && !strictSharingDataSameProjection(storedBody, beforeBody) {
+					t.Errorf("%s refused PUT mutated the stored object", label)
+					return fmt.Errorf("refused PUT mutated the stored object")
 				}
-				if strictSharingDataSameProjection(storedBody, beforeBody) {
-					return sharingUnsupported(label + " orphan recurrence fixture returned HTTP " + strconv.Itoa(response.Status) + " without changing the stored object")
-				}
-				t.Errorf("%s refused orphan recurrence fixture mutated the stored object", label)
-				return fmt.Errorf("refused orphan recurrence fixture mutated state")
 			}
 			t.Errorf("%s PUT returned HTTP %d", label, response.Status)
 			return fmt.Errorf("shared object mutation failed")

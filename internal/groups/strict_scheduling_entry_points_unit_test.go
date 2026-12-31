@@ -76,8 +76,8 @@ func TestStrictEntryPointFreeBusyFixtures(t *testing.T) {
 		t.Fatalf("valid control classification = %+v", got)
 	}
 	probes := strictEntryPointFreeBusyProbes(organizer, attendee)
-	if len(probes) != 17 {
-		t.Fatalf("free-busy probe count = %d, want 17", len(probes))
+	if len(probes) != 15 {
+		t.Fatalf("free-busy probe count = %d, want 15", len(probes))
 	}
 	for i, probe := range probes {
 		body, err := probe.body("probe-" + string(rune('a'+i)) + "@caldavtest.local")
@@ -95,6 +95,22 @@ func TestStrictEntryPointFreeBusyFixtures(t *testing.T) {
 			if classification.status != 403 || classification.precondition != "valid-organizer" || probe.precondition != "valid-organizer" || !reflectStatus(probe.statuses, 403) {
 				t.Errorf("wrong organizer probe = %+v classification %+v", probe, classification)
 			}
+		case "METHOD REPLY":
+			want := []strictEntryPointFreeBusyRejection{
+				{precondition: "valid-scheduling-message", statuses: []int{400}},
+				{precondition: "valid-organizer", statuses: []int{403}},
+			}
+			if classification.status != 400 || classification.precondition != "valid-scheduling-message" || !strictEntryPointRejectionsEqual(probe.alternatives, want) {
+				t.Errorf("REPLY probe = %+v classification %+v", probe, classification)
+			}
+		case "malformed":
+			want := []strictEntryPointFreeBusyRejection{
+				{precondition: "valid-scheduling-message", statuses: []int{400}},
+				{precondition: "valid-calendar-data", statuses: []int{403, 409}},
+			}
+			if classification.status != 400 || classification.precondition != "valid-scheduling-message" || !strictEntryPointRejectionsEqual(probe.alternatives, want) {
+				t.Errorf("malformed probe = %+v classification %+v", probe, classification)
+			}
 		default:
 			if classification.status != 400 || classification.precondition != "valid-scheduling-message" || probe.precondition != "valid-scheduling-message" || !reflectStatus(probe.statuses, 400) {
 				t.Errorf("%s probe = %+v classification %+v", probe.name, probe, classification)
@@ -104,6 +120,18 @@ func TestStrictEntryPointFreeBusyFixtures(t *testing.T) {
 			t.Errorf("PUBLISH fixture retains ATTENDEE")
 		}
 	}
+}
+
+func strictEntryPointRejectionsEqual(got, want []strictEntryPointFreeBusyRejection) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		if got[i].precondition != want[i].precondition || !reflectStatus(got[i].statuses, want[i].statuses...) {
+			return false
+		}
+	}
+	return true
 }
 
 func reflectStatus(got []int, want ...int) bool {

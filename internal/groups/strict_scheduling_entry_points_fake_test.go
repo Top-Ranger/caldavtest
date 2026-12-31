@@ -29,6 +29,10 @@ func (f *strictSchedulingFake) strictEntryPointFakeDefault(w http.ResponseWriter
 		code = 200
 		href = f.state.Href
 	}
+	if path == "/inbox-bob" && f.valueMatrix != nil && strictValueFakeNeedsSecondCalendar(f.valueMatrix) {
+		code = 200
+		href = "/calendars/bob/base/"
+	}
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	w.WriteHeader(207)
 	_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href>%s</D:href><D:propstat><D:prop><C:schedule-default-calendar-URL>`, path)

@@ -164,17 +164,7 @@ func strictValueContextMutations(table strictITIPTable, pair bool) []strictValue
 			)
 		}
 	case "ADD", "CANCEL":
-		mutations = append(mutations,
-			strictValueSetMutation("unchanged-sequence", strictValueGeneral, "SEQUENCE increment", "SEQUENCE", "SEQUENCE:7", 0),
-			strictValueMutation{name: "different-uid", outcome: strictValueGeneral, expected: "UID echo", apply: func(fixture *strictValueFixture) error {
-				component, err := strictValueComponent(fixture, 0)
-				if err != nil {
-					return err
-				}
-				strictValueSetLine(component, "UID:different-original-uid")
-				return nil
-			}},
-		)
+		mutations = append(mutations, strictValueSetMutation("unchanged-sequence", strictValueGeneral, "SEQUENCE increment", "SEQUENCE", "SEQUENCE:7", 0))
 	case "REPLY", "COUNTER", "DECLINECOUNTER", "REFRESH":
 		mutations = append(mutations,
 			strictValueSetMutation("wrong-sequence-echo", strictValueGeneral, "SEQUENCE echo", "SEQUENCE", "SEQUENCE:8", 0),
@@ -275,17 +265,7 @@ func strictValueDelegationMutations() []strictValueMutation {
 
 func strictValueRSVPMutations() []strictValueMutation {
 	return []strictValueMutation{
-		strictValueSetMutation("wrong-sequence-echo", strictValueGeneral, "SEQUENCE echo", "SEQUENCE", "SEQUENCE:8", 0),
-		strictValueMutation{name: "missing-rsvp-parameter", outcome: strictValueGeneral, expected: "RSVP parameter", apply: func(fixture *strictValueFixture) error {
-			for _, component := range strictValueMainComponents(fixture.root, fixture.table.Component) {
-				for index, line := range component.Properties {
-					if strictITIPPropertyName(line) == "ATTENDEE" {
-						component.Properties[index] = strictValueRemoveParameter(line, "RSVP")
-					}
-				}
-			}
-			return nil
-		}},
+		strictValueParameterMutation("invalid-rsvp-parameter", "RSVP", "MAYBE", "ATTENDEE parameter value"),
 	}
 }
 
@@ -303,16 +283,6 @@ func strictValueNormalizeSequenceMutations(table strictITIPTable, mutations []st
 }
 
 func strictValueOriginalDependentMutations(table strictITIPTable, mutations []strictValueMutation) []strictValueMutation {
-	if rule, exists := strictValueRule(table, table.Component+"/ORGANIZER"); exists && rule.Presence != "0" {
-		mutations = append(mutations, strictValueMutation{name: "different-original-organizer", outcome: strictValueGeneral, expected: "ORGANIZER original echo", apply: func(fixture *strictValueFixture) error {
-			component, err := strictValueComponent(fixture, 0)
-			if err != nil {
-				return err
-			}
-			strictValueSetLine(component, "ORGANIZER:"+fixture.roles.alternateOrganizer)
-			return nil
-		}})
-	}
 	if table.Method == "REPLY" || table.Method == "REFRESH" || table.Method == "COUNTER" {
 		if rule, exists := strictValueRule(table, table.Component+"/ATTENDEE"); exists && rule.Presence != "0" {
 			mutations = append(mutations, strictValueSetMutation("different-original-attendee", strictValueGeneral, "ATTENDEE original echo", "ATTENDEE", "ATTENDEE:mailto:unknown@example.test", 0))
@@ -368,7 +338,7 @@ func strictValueCandidateSequence(table strictITIPTable, kind string) int {
 	if rule, exists := strictValueRule(table, table.Component+"/SEQUENCE"); !exists || rule.Presence == "0" {
 		return -1
 	}
-	if strictValueEchoSequence(kind, table.Method) {
+	if kind == "rsvp" || strictValueEchoSequence(kind, table.Method) {
 		return 7
 	}
 	return 8

@@ -78,6 +78,13 @@ func TestStrictITIPFixtureMatrix(t *testing.T) {
 				}
 			}
 			for _, mutation := range strictITIPMutations(table) {
+				if mutation.Operation == "value" && mutation.Rule.Path == "METHOD" {
+					for _, method := range strictITIPMethods {
+						if mutation.Value == method {
+							t.Errorf("METHOD mutation uses another valid method %q", mutation.Value)
+						}
+					}
+				}
 				if _, err := strictITIPMutationBody(table, mutation, uid, organizer, attendee); err != nil {
 					t.Errorf("%s: %v", mutation.Name, err)
 				}

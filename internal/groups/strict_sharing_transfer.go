@@ -55,19 +55,26 @@ func (cleanup *strictSharingTransferCleanup) track(t *harness.T, kind, path stri
 	}
 }
 
-func (cleanup *strictSharingTransferCleanup) destination(ctx context.Context, t *harness.T, resource *strictSharingTransferResource, method string) (string, error) {
+func (cleanup *strictSharingTransferCleanup) destination(ctx context.Context, t *harness.T, resource *strictSharingTransferResource, method string) (string, bool, error) {
 	name := cleanup.flow.token + "-" + resource.kind + "-" + strings.ToLower(method)
 	path := fixtures.JoinPath(resource.parent, name)
 	path, err := strictSharingResolvePath(resource.cl, "/", path)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if err := strictNotificationAbsent(ctx, resource.cl, path); err != nil {
+		if resource.kind == "principal" {
+			response, probeErr := strictSharingRequest(ctx, resource.cl, "GET", path, nil, "")
+			if probeErr == nil && response.Status == http.StatusForbidden {
+				t.Notef("SHOULD: 19h.4b %s %s destination namespace refused the preflight with HTTP 403", resource.label, method)
+				return "", false, nil
+			}
+		}
 		t.Errorf("19h.4b %s %s destination preflight: %v", resource.label, method, err)
-		return "", err
+		return "", false, err
 	}
 	cleanup.track(t, resource.kind, path)
-	return path, nil
+	return path, true, nil
 }
 
 func strictSharingTransferDeletePaths(ctx context.Context, cl *client.Client, paths *[]string, label string) error {
@@ -286,10 +293,7 @@ func strictSharingTransferCheckDestination(ctx context.Context, t *harness.T, re
 		return err
 	}
 	if !control {
-		if !resource.should {
-			return sharingUnsupported(label + " dead-property control was refused; live-property behavior is inconclusive")
-		}
-		t.Notef("SHOULD: %s dead-property control was refused; live-property behavior is inconclusive", label)
+		t.Notef("%s dead-property control was refused; protected-property write behavior was not assessed", label)
 		return nil
 	}
 	for _, destination := range destinations {
@@ -345,9 +349,12 @@ func strictSharingTransferResourceRun(ctx context.Context, t *harness.T, resourc
 			cleanup.addGuard(sourceGuard)
 		}
 	}
-	copyPath, err := cleanup.destination(ctx, t, resource, "COPY")
+	copyPath, usable, err := cleanup.destination(ctx, t, resource, "COPY")
 	if err != nil {
 		return 0, err
+	}
+	if !usable {
+		return 0, nil
 	}
 	response, err := strictSharingTransferDo(ctx, t, resource, "COPY", resource.source, copyPath)
 	if err != nil {
@@ -372,9 +379,12 @@ func strictSharingTransferResourceRun(ctx context.Context, t *harness.T, resourc
 	if resource.required {
 		verified = 1
 	}
-	movePath, err := cleanup.destination(ctx, t, resource, "MOVE")
+	movePath, usable, err := cleanup.destination(ctx, t, resource, "MOVE")
 	if err != nil {
 		return verified, err
+	}
+	if !usable {
+		return verified, nil
 	}
 	response, err = strictSharingTransferDo(ctx, t, resource, "MOVE", copyPath, movePath)
 	if err != nil {

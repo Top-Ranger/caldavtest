@@ -40,7 +40,7 @@ func TestStrictSharingReadonlyCompliant(t *testing.T) {
 				t.Errorf("detail = %q, want substring %q", result.Detail, test.detail)
 			}
 			snapshot := strictSharingReadonlyClean(t, fake, test.preexisting)
-			if snapshot.created != 10 || snapshot.sharePosts != 5 || snapshot.replyPosts != test.replyPosts || snapshot.objectPuts != 13 || snapshot.reportRequests != 0 || snapshot.documentReads != test.documentReads || snapshot.patchRequests != 1 || snapshot.moveRequests != 2 || snapshot.copyRequests != 2 {
+			if snapshot.created != 11 || snapshot.sharePosts != 5 || snapshot.replyPosts != test.replyPosts || snapshot.objectPuts != 13 || snapshot.reportRequests != 0 || snapshot.documentReads != test.documentReads || snapshot.patchRequests != 1 || snapshot.moveRequests != 2 || snapshot.copyRequests != 2 {
 				t.Errorf("request counts = %+v", snapshot)
 			}
 		})

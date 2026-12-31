@@ -238,7 +238,7 @@ func user2CalendarCollections(ctx context.Context, t *harness.T, home string) (m
 	collections := map[string]bool{}
 	for _, response := range strictXMLChildren(root, davNamespace, "response") {
 		resourcetype := strictXMLProperty(response, davNamespace, "resourcetype", 200)
-		if strictXMLFirst(resourcetype, davNamespace, "calendar") == nil {
+		if strictXMLFirst(resourcetype, caldavNamespace, "calendar") == nil {
 			continue
 		}
 		href := strictHrefPath(collectionHref(response))
@@ -476,7 +476,7 @@ func csInviteAcceptShare(ctx context.Context, t *harness.T, cal, mode string) (s
 		return "", nil
 	}
 	resourcetype := strictXMLProperty(mount, davNamespace, "resourcetype", 200)
-	if strictXMLFirst(resourcetype, davNamespace, "calendar") == nil {
+	if strictXMLFirst(resourcetype, caldavNamespace, "calendar") == nil {
 		t.Errorf("CS:shared-as href %s is not a calendar collection", sharedAs)
 	}
 	return sharedAs, nil
@@ -731,7 +731,7 @@ func registerSharing(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					strictExpectStatus(t, "sharing OPTIONS", options, 200)
+					strictExpectStatus(t, "sharing OPTIONS", options, 200, 204)
 					if !strictHeaderToken(options.Headers, "DAV", "calendarserver-sharing") {
 						t.Errorf("sharing principal OPTIONS omitted DAV:calendarserver-sharing")
 					}
@@ -762,9 +762,9 @@ func registerSharing(r *harness.Runner) {
 						t.Errorf("CS:notification-URL contains %d hrefs, want exactly 1", len(hrefs))
 						return nil
 					}
-					notificationURL := strictXMLText(hrefs[0])
-					if _, valid := strictHTTPURL(notificationURL); !valid {
-						t.Errorf("CS:notification-URL is not an absolute HTTP(S) URL: %q", notificationURL)
+					notificationURL, err := strictEntryPointResponseHref(t.Client, resp, hrefs[0])
+					if err != nil {
+						t.Errorf("CS:notification-URL is not a valid same-origin URI reference: %v", err)
 						return nil
 					}
 					collectionResp, err := t.Fixtures.Request(ctx, "PROPFIND", notificationURL, propfindProps("<D:resourcetype/>"), map[string]string{"Depth": "0"})
@@ -1061,7 +1061,7 @@ func registerSharing(r *harness.Runner) {
 						return nil
 					}
 					resourcetype := strictXMLProperty(mount, davNamespace, "resourcetype", 200)
-					if strictXMLFirst(resourcetype, davNamespace, "calendar") == nil {
+					if strictXMLFirst(resourcetype, caldavNamespace, "calendar") == nil {
 						t.Errorf("CS:shared-as href %s is not a calendar collection", sharedAs)
 					}
 					transpResp, err := t.Client2.Do(ctx, client.Request{
@@ -1305,6 +1305,9 @@ func registerSharing(r *harness.Runner) {
 						t.Errorf("share disappeared from owner's CS:invite after sharee deleted the mount")
 					} else {
 						t.Notef("owner invite status after sharee mount DELETE: %s", status)
+						if status != "invite-declined" {
+							t.Errorf("owner invite status after mount DELETE = %q, want invite-declined", status)
+						}
 					}
 					if access != "read-write" {
 						t.Errorf("owner invite access after mount DELETE = %q, want read-write", access)

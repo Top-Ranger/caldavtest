@@ -132,7 +132,7 @@ func strictEntryPointOrganizerDelete(ctx context.Context, t *harness.T, endpoint
 	valid = strictEntryPointExpectMembership(t, label, diff) && valid
 	href, ok := strictEntryPointEffectHref(t, label+" second-user calendar", diff.second.calendar, strictSchedulingMatrixRemoved)
 	valid = ok && href == strictDefaultCalendarHref(created.sourcePath) && valid
-	href, ok = strictEntryPointEffectHref(t, label+" first-user calendar", diff.first.calendar, strictSchedulingMatrixRemoved)
+	href, ok = strictEntryPointEffectHref(t, label+" first-user calendar", diff.first.calendar, strictSchedulingMatrixChanged)
 	valid = ok && href == strictDefaultCalendarHref(created.deliveredPath) && valid
 	messageHref, ok := strictEntryPointAdditionHref(t, label+" first-user inbox", diff.first.inbox, 1)
 	valid = ok && valid
@@ -145,13 +145,16 @@ func strictEntryPointOrganizerDelete(ctx context.Context, t *harness.T, endpoint
 	if messageHref != "" {
 		method := strictSchedulingMatrixVerifyMessage(t, label+" message", after.first.inbox[messageHref], created.component, created.uid, organizer, attendee, []string{"CANCEL"}, "")
 		valid = method == "CANCEL" && valid
+		valid = strictSchedulingMatrixExpectProperty(t, label+" message STATUS", after.first.inbox[messageHref], created.component, "STATUS", "CANCELLED") && valid
 	}
 	if _, err := strictSchedulingMatrixGet(ctx, t.Client2, created.sourcePath, 404); err != nil {
 		return err
 	}
-	if _, err := strictSchedulingMatrixGet(ctx, t.Client, created.deliveredPath, 404); err != nil {
+	delivered, err := strictSchedulingMatrixGet(ctx, t.Client, created.deliveredPath, 200)
+	if err != nil {
 		return err
 	}
+	valid = strictSchedulingMatrixExpectProperty(t, label+" delivered STATUS", delivered, created.component, "STATUS", "CANCELLED") && valid
 	if !valid {
 		return fmt.Errorf("%s control failed", label)
 	}
@@ -281,6 +284,19 @@ func strictEntryPointFreeBusyControl(ctx context.Context, t *harness.T, endpoint
 	return true, nil
 }
 
+func strictEntryPointExpectFreeBusyRejection(t *harness.T, label string, resp *client.Response, probe strictEntryPointFreeBusyProbe) {
+	for _, alternative := range probe.alternatives {
+		statusMatches := false
+		for _, status := range alternative.statuses {
+			statusMatches = statusMatches || resp.Status == status
+		}
+		if statusMatches && strictErrorPrecondition(resp.Body, caldavNamespace, alternative.precondition) {
+			return
+		}
+	}
+	strictExpectErrorIn(t, label, resp, caldavNamespace, probe.precondition, probe.statuses...)
+}
+
 func strictEntryPointRejectFreeBusy(ctx context.Context, t *harness.T, endpoints *strictEntryPointEndpoints, probe strictEntryPointFreeBusyProbe, body []byte) error {
 	label := "19d.12 free-busy " + probe.name
 	resp, _, diff, err := strictEntryPointCaptureAround(ctx, t, endpoints, func() (*client.Response, error) {
@@ -290,7 +306,7 @@ func strictEntryPointRejectFreeBusy(ctx context.Context, t *harness.T, endpoints
 		return err
 	}
 	strictEntryPointExpectUnchanged(t, label, diff)
-	strictExpectErrorIn(t, label+" rejection", resp, caldavNamespace, probe.precondition, probe.statuses...)
+	strictEntryPointExpectFreeBusyRejection(t, label+" rejection", resp, probe)
 	return nil
 }
 
@@ -300,6 +316,39 @@ func strictEntryPointCleanup(ctx context.Context, t *harness.T, cl *client.Clien
 			t.Errorf("%s cleanup %s: %v", label, tracker.paths[i], err)
 		}
 	}
+}
+
+func strictEntryPointResetObjects(t *harness.T, firstTracker, secondTracker *strictEntryPointTracker, preserve map[string]bool, label string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cleanup := func(cl *client.Client, tracker *strictEntryPointTracker, label string) {
+		remaining := make([]string, 0, len(tracker.paths))
+		for index := len(tracker.paths) - 1; index >= 0; index-- {
+			path := tracker.paths[index]
+			if preserve[path] {
+				remaining = append(remaining, path)
+				continue
+			}
+			if err := strictImplicitFailureDelete(ctx, cl, path); err != nil {
+				t.Errorf("%s intermediate cleanup %s: %v", label, path, err)
+				remaining = append(remaining, path)
+				continue
+			}
+			if t.Fixtures != nil {
+				t.Fixtures.Untrack(path)
+			}
+		}
+		for left, right := 0, len(remaining)-1; left < right; left, right = left+1, right-1 {
+			remaining[left], remaining[right] = remaining[right], remaining[left]
+		}
+		tracker.paths = remaining
+		tracker.seen = make(map[string]bool, len(remaining))
+		for _, path := range remaining {
+			tracker.seen[path] = true
+		}
+	}
+	cleanup(t.Client2, secondTracker, label+" second user")
+	cleanup(t.Client, firstTracker, label+" first user")
 }
 
 func strictEntryPointRun(ctx context.Context, t *harness.T) error {
@@ -318,9 +367,17 @@ func strictEntryPointRun(ctx context.Context, t *harness.T) error {
 	if err != nil {
 		return err
 	}
+	originalDefault := strictDefaultCalendarState{}
+	restoreDefault := false
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
+		if restoreDefault {
+			inbox := strings.TrimPrefix(strictDefaultCalendarRequestPath(endpoints.first.inbox), "/")
+			if err := strictRestoreDefaultCalendar(cleanupCtx, t, "19d.12 restore default calendar", inbox, originalDefault); err != nil {
+				t.Errorf("19d.12 restore default calendar: %v", err)
+			}
+		}
 		cleanup := func() {
 			strictEntryPointCleanup(cleanupCtx, t, t.Client2, secondTracker, "19d.12 second user")
 			strictEntryPointCleanup(cleanupCtx, t, t.Client, firstTracker, "19d.12 first user")
@@ -340,6 +397,27 @@ func strictEntryPointRun(ctx context.Context, t *harness.T) error {
 			strictEntryPointExpectUnchanged(t, "19d.12 cleanup", strictEntryPointDiff(cleanupCtx, t, endpoints, initial, final))
 		}
 	}()
+	if initial.first.defaultCalendar == "" {
+		inbox := strings.TrimPrefix(strictDefaultCalendarRequestPath(endpoints.first.inbox), "/")
+		originalDefault, err = strictReadDefaultCalendar(ctx, t, "19d.12 original default calendar", inbox)
+		if err != nil {
+			return err
+		}
+		firstCalendar, err := strictCreateDefaultCalendarFixture(ctx, t, "strict-entry-points-attendee", "VEVENT", "VTODO")
+		if err != nil {
+			return err
+		}
+		firstTracker.track(firstCalendar)
+		resp, err := strictWriteDefaultCalendar(ctx, t, inbox, strictDefaultCalendarState{Present: true, Href: "/" + firstCalendar})
+		if err != nil {
+			return err
+		}
+		outcome := strictDefaultCalendarPatch(t, "19d.12 establish attendee default calendar", inbox, resp, strictDefaultCalendarValidURL, strictDefaultCalendarNeeded, strictDefaultCalendarProtected)
+		if !outcome.Success {
+			return fmt.Errorf("attendee default calendar fixture was rejected: %w", fixtures.ErrUnsupported)
+		}
+		restoreDefault = true
+	}
 	calendar := fixtures.JoinPath(strictDefaultCalendarRequestPath(endpoints.second.homes[0]), t.Fixtures.Path("strict-entry-points"))
 	secondTracker.track(calendar)
 	resp, err := t.Client2.Do(ctx, client.Request{

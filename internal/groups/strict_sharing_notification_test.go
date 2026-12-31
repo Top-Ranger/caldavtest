@@ -168,6 +168,18 @@ func TestStrictSharingNotificationCompliant(t *testing.T) {
 	}
 }
 
+func TestStrictSharingNotificationCleanupAcceptsGet405(t *testing.T) {
+	fake := newStrictSharingNotificationFake("cleanup-get-405")
+	result := runStrictSharingNotificationCase(t, fake)
+	if result.Status != harness.StatusPass {
+		t.Fatalf("status = %s, detail = %s", result.Status, result.Detail)
+	}
+	snapshot := fake.snapshot()
+	if snapshot.calendars != 0 || snapshot.mounts != 0 || snapshot.invites != 0 || snapshot.notifications != 2 {
+		t.Errorf("residual state = %+v", snapshot)
+	}
+}
+
 func TestStrictSharingNotificationOptionalProfiles(t *testing.T) {
 	for _, test := range []struct {
 		name          string

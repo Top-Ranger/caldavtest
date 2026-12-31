@@ -30,12 +30,12 @@ func TestStrictSharingRecurrenceCompliant(t *testing.T) {
 		documentReads int
 		preexisting   bool
 	}{
-		{name: "minimal", fault: "recurrence-minimal", replyPosts: 1, documentReads: 485},
-		{name: "full", fault: "recurrence-full", replyPosts: 1, documentReads: 485},
-		{name: "prose", fault: "recurrence-prose", replyPosts: 1, documentReads: 485},
-		{name: "instant", fault: "recurrence-instant", replyPosts: 0, documentReads: 484},
-		{name: "mount", fault: "recurrence-mount", replyPosts: 1, documentReads: 485},
-		{name: "preexisting", fault: "recurrence-preexisting", replyPosts: 1, documentReads: 485, preexisting: true},
+		{name: "minimal", fault: "recurrence-minimal", replyPosts: 1, documentReads: 401},
+		{name: "full", fault: "recurrence-full", replyPosts: 1, documentReads: 401},
+		{name: "prose", fault: "recurrence-prose", replyPosts: 1, documentReads: 401},
+		{name: "instant", fault: "recurrence-instant", replyPosts: 0, documentReads: 400},
+		{name: "mount", fault: "recurrence-mount", replyPosts: 1, documentReads: 401},
+		{name: "preexisting", fault: "recurrence-preexisting", replyPosts: 1, documentReads: 401, preexisting: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fake := newStrictSharingNotificationFake(test.fault)
@@ -45,7 +45,7 @@ func TestStrictSharingRecurrenceCompliant(t *testing.T) {
 			}
 			strictSharingRecurrenceRequireCompletion(t, result.Detail)
 			snapshot := strictSharingNotifyClean(t, fake, test.preexisting)
-			if snapshot.created != 1 || snapshot.sharePosts != 1 || snapshot.replyPosts != test.replyPosts || snapshot.objectPuts != 20 || snapshot.patchRequests != 0 || snapshot.documentReads != test.documentReads || snapshot.reportRequests != 0 || snapshot.moveRequests != 0 || snapshot.copyRequests != 0 {
+			if snapshot.created != 1 || snapshot.sharePosts != 1 || snapshot.replyPosts != test.replyPosts || snapshot.objectPuts != 18 || snapshot.patchRequests != 0 || snapshot.documentReads != test.documentReads || snapshot.reportRequests != 0 || snapshot.moveRequests != 0 || snapshot.copyRequests != 0 {
 				t.Errorf("request counts = %+v", snapshot)
 			}
 		})
@@ -61,7 +61,6 @@ func TestStrictSharingRecurrenceSkipProfiles(t *testing.T) {
 		{name: "sharing-disabled", fault: "sharing-disabled", detail: "can-be-shared"},
 		{name: "fixture-refused", fault: "fixture-refused", detail: "MKCALENDAR"},
 		{name: "notification-url-missing", fault: "notification-url-missing", detail: "notifications"},
-		{name: "orphan-refused", fault: "recurrence-orphan-refused", detail: "orphan recurrence fixture returned HTTP 403 without changing the stored object"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fake := newStrictSharingNotificationFake(test.fault)
@@ -86,7 +85,8 @@ func TestStrictSharingRecurrenceFaults(t *testing.T) {
 		{name: "share-refused", fault: "share-refused", detail: "CS:share returned HTTP 403"},
 		{name: "created-missing", fault: "notify-created-missing", detail: "matching resource-change notification missing"},
 		{name: "operation-refused", fault: "notify-operation-refused", detail: "PUT returned HTTP 403"},
-		{name: "orphan-mutation", fault: "recurrence-orphan-mutation", detail: "refused orphan recurrence fixture mutated the stored object"},
+		{name: "orphan-refused", fault: "recurrence-orphan-refused", detail: "orphan-add updated PUT returned HTTP 403"},
+		{name: "orphan-mutation", fault: "recurrence-orphan-mutation", detail: "refused PUT mutated the stored object"},
 		{name: "id-wrong", fault: "recurrence-id-wrong", detail: "did not change in the actual fixture"},
 		{name: "id-local", fault: "recurrence-id-local", detail: "must be normalized to UTC"},
 		{name: "added-flag", fault: "recurrence-flag-added", detail: "added/removed flags differ"},

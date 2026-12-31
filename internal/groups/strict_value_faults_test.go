@@ -40,8 +40,8 @@ func TestStrictValueProfiles(t *testing.T) {
 		}(), want: harness.StatusSkip, details: []string{"no applicable negative profile"}, clean: true},
 		{name: "registration-gate", model: &strictValueFake{fault: "registration-gate"}, want: harness.StatusSkip, details: []string{"not advertised"}, clean: true},
 		{name: "accept-invalid", model: strictValueIndependentFaultModel("accept-invalid"), want: harness.StatusFail, details: []string{"neither a top-level failure", "state changed"}, clean: true},
-		{name: "control-mutation", model: strictValueIndependentFaultModel("control-mutation"), want: harness.StatusFail, details: []string{"calendar", "changed protected state"}},
-		{name: "unrelated-addition", model: strictValueIndependentFaultModel("unrelated-addition"), want: harness.StatusFail, details: []string{"outbox", "changed protected state"}, clean: true},
+		{name: "control-mutation", model: strictValueIndependentFaultModel("control-mutation"), want: harness.StatusFail, details: []string{"calendar change", "is not owned by fixture UID"}},
+		{name: "unrelated-addition", model: strictValueIndependentFaultModel("unrelated-addition"), want: harness.StatusFail, details: []string{"outbox changed"}, clean: true},
 		{name: "refusal-mutation", model: func() *strictValueFake {
 			model := strictValueIndependentFaultModel("refusal-mutation")
 			model.profiles["vevent-request-independent"] = false

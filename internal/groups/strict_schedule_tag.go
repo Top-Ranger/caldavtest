@@ -191,7 +191,7 @@ func strictScheduleTagAwaitAttendee(ctx context.Context, t *harness.T, before ma
 
 func strictScheduleTagCleanupCalendar(ctx context.Context, t *harness.T, path string) {
 	strictCleanupSecondUserSchedulingCalendar(ctx, t, path)
-	resp, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: path})
+	resp, err := t.Client2.Do(ctx, client.Request{Method: "PROPFIND", Path: path, Body: dav.PropfindBody(false, "<D:resourcetype/>"), Headers: map[string]string{"Depth": "0"}})
 	if err != nil {
 		t.Errorf("second-user schedule-tag calendar cleanup verification %s: %v", path, err)
 	} else if resp.Status != 404 {
@@ -279,7 +279,7 @@ func strictScheduleTagAttendee(body []byte, address string) (strictICalProperty,
 	return strictICalProperty{}, false
 }
 
-func strictScheduleTagExpectAttendeePreserved(t *harness.T, label string, current, merged []byte, address string) {
+func strictScheduleTagExpectAttendeePreserved(t *harness.T, label string, current, merged []byte, address string, allowScheduleStatusChange bool) {
 	before, found := strictScheduleTagAttendee(current, address)
 	if !found {
 		t.Errorf("%s: current object is missing ATTENDEE %s", label, address)
@@ -290,7 +290,17 @@ func strictScheduleTagExpectAttendeePreserved(t *harness.T, label string, curren
 		t.Errorf("%s: merged object is missing ATTENDEE %s", label, address)
 		return
 	}
-	if !strings.EqualFold(before.Component, after.Component) || !strings.EqualFold(before.Value, after.Value) || !reflect.DeepEqual(before.Parameters, after.Parameters) {
+	parameters := func(input map[string]string) map[string]string {
+		output := map[string]string{}
+		for name, value := range input {
+			if allowScheduleStatusChange && name == "SCHEDULE-STATUS" {
+				continue
+			}
+			output[name] = value
+		}
+		return output
+	}
+	if !strings.EqualFold(before.Component, after.Component) || !strings.EqualFold(before.Value, after.Value) || !reflect.DeepEqual(parameters(before.Parameters), parameters(after.Parameters)) {
 		t.Errorf("%s: ATTENDEE %s changed from %+v to %+v instead of preserving the current server property", label, address, before, after)
 	}
 }
@@ -358,8 +368,8 @@ func strictScheduleTagRunOrganizer(ctx context.Context, t *harness.T) error {
 	strictAllowedChangeExpectProperty(t, "organizer matching-tag merge", merged.Body, strictAllowedChangeTarget{component: "VEVENT"}, "SUMMARY", []string{"Organizer client merge"})
 	strictAllowedChangeExpectParameter(t, "organizer matching-tag merge", merged.Body, "ATTENDEE", fixture.Attendee, "PARTSTAT", "ACCEPTED", true)
 	strictAllowedChangeExpectParameter(t, "organizer matching-tag merge", merged.Body, "ATTENDEE", fixture.OtherAttendee, "PARTSTAT", "NEEDS-ACTION", true)
-	strictScheduleTagExpectAttendeePreserved(t, "organizer matching-tag merge", organizerAfter.Body, merged.Body, fixture.Attendee)
-	strictScheduleTagExpectAttendeePreserved(t, "organizer matching-tag merge", organizerAfter.Body, merged.Body, fixture.OtherAttendee)
+	strictScheduleTagExpectAttendeePreserved(t, "organizer matching-tag merge", organizerAfter.Body, merged.Body, fixture.Attendee, true)
+	strictScheduleTagExpectAttendeePreserved(t, "organizer matching-tag merge", organizerAfter.Body, merged.Body, fixture.OtherAttendee, false)
 	stale, err := strictAllowedChangeEditProperty(merged.Body, strictAllowedChangeTarget{component: "VEVENT"}, "SUMMARY", "modify", "Stale organizer overwrite")
 	if err != nil {
 		return err
@@ -492,7 +502,7 @@ func strictScheduleTagRunAttendeePartstat(ctx context.Context, t *harness.T) err
 	strictScheduleTagExpectChange(t, "attendee direct merge PUT", attendeeAfter.Tag, merged.Tag, true)
 	strictAllowedChangeExpectParameter(t, "attendee matching-tag merge", merged.Body, "ATTENDEE", fixture.Attendee, "PARTSTAT", "ACCEPTED", true)
 	strictAllowedChangeExpectParameter(t, "attendee matching-tag merge", merged.Body, "ATTENDEE", fixture.OtherAttendee, "PARTSTAT", "DECLINED", true)
-	strictScheduleTagExpectAttendeePreserved(t, "attendee matching-tag merge", attendeeAfter.Body, merged.Body, fixture.OtherAttendee)
+	strictScheduleTagExpectAttendeePreserved(t, "attendee matching-tag merge", attendeeAfter.Body, merged.Body, fixture.OtherAttendee, false)
 	resp, err = t.Client.Do(ctx, client.Request{
 		Method: "DELETE", Path: fixture.AttendeePath,
 		Headers: map[string]string{"If-Schedule-Tag-Match": fixture.AttendeeInitial.RawTag, "Schedule-Reply": "F"},

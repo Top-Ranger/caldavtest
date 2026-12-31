@@ -257,7 +257,7 @@ func strictSharingParseNotification(body []byte) (*strictSharingNotificationDocu
 		return nil, fmt.Errorf("notification first child is not CS:dtstamp")
 	}
 	value := strings.TrimSpace(stamp.Text)
-	if _, err := time.Parse(time.RFC3339, value); err != nil {
+	if err := strictNotificationStatusTimestamp(value); err != nil {
 		return nil, fmt.Errorf("notification dtstamp %q is invalid", value)
 	}
 	typeChild := root.Children[1]
@@ -631,9 +631,9 @@ func strictSharingFlowCleanup(ctx context.Context, t *harness.T, flow *strictSha
 			record(checkErr)
 		} else if check.Status != http.StatusNotFound {
 			_, probe, probeErr := t.Fixtures.Propfind(ctx, flow.calendar, "0", false, "<D:resourcetype/>")
-			if probeErr != nil {
+			if probeErr != nil && (probe == nil || probe.Status != http.StatusNotFound) {
 				record(probeErr)
-			} else if probe.Status != http.StatusNotFound {
+			} else if probe != nil && probe.Status != http.StatusNotFound {
 				record(fmt.Errorf("19h.2 owner calendar remains: GET %d PROPFIND %d", check.Status, probe.Status))
 			}
 		}

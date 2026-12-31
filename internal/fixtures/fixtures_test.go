@@ -58,6 +58,17 @@ func TestDoNormalizesDoubleSlash(t *testing.T) {
 	}
 }
 
+func TestUntrackRemovesOnlyMatchingPaths(t *testing.T) {
+	r := newTestRun(t)
+	r.Track("/one")
+	r.Track("/two")
+	r.Track("/one")
+	r.Untrack("one")
+	if got := strings.Join(r.Created(), ","); got != "two" {
+		t.Fatalf("created paths = %q, want two", got)
+	}
+}
+
 func TestTrackLockRetainsTokenFromMultistatus(t *testing.T) {
 	r := &Run{}
 	r.trackLock(client.Request{Method: "LOCK", Path: "/locked"}, &client.Response{

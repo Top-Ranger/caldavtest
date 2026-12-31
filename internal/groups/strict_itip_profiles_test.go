@@ -93,10 +93,11 @@ func TestStrictITIPMatrixProfiles(t *testing.T) {
 			matrix.general["VFREEBUSY/PUBLISH"] = true
 			matrix.fault = "cleanup-refused"
 		}, want: harness.StatusFail, details: []string{"cleanup"}},
-		{name: "cleanup-teardown", setup: func(matrix *strictITIPFake) {
+		{name: "cleanup-intermediate-refused", setup: func(matrix *strictITIPFake) {
 			matrix.general["VEVENT/REQUEST"] = true
+			matrix.extended = true
 			matrix.fault = "cleanup-teardown"
-		}, want: harness.StatusError, details: []string{"teardown"}, clean: true},
+		}, want: harness.StatusFail, details: []string{"intermediate cleanup"}, clean: true},
 	}
 	for _, profile := range profiles {
 		t.Run(profile.name, func(t *testing.T) {
@@ -120,7 +121,7 @@ func TestStrictITIPMatrixProfiles(t *testing.T) {
 			if profile.clean {
 				strictITIPCheckCleanFake(t, fake)
 			}
-			if profile.name == "cleanup-teardown" {
+			if profile.name == "cleanup-intermediate-refused" {
 				fake.mu.Lock()
 				deletes := matrix.cleanupDeletes
 				fake.mu.Unlock()

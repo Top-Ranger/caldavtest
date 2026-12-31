@@ -344,7 +344,7 @@ func strictPayloadCardQueryXML(value string) string {
 }
 
 func strictPayloadCardReportBody(fixture strictPayloadCardFixture, match string) []byte {
-	return []byte(`<?xml version="1.0" encoding="utf-8"?><C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><C:address-data content-type="text/vcard" version="` + fixture.version + `"/></D:prop><C:filter><C:prop-filter name="UID"><C:text-match collation="i;unicode-casemap">` + strictPayloadCardQueryXML(fixture.uid) + `</C:text-match></C:prop-filter><C:prop-filter name="FN"><C:text-match collation="i;unicode-casemap">` + strictPayloadCardQueryXML(match) + `</C:text-match></C:prop-filter></C:filter></C:addressbook-query>`)
+	return []byte(`<?xml version="1.0" encoding="utf-8"?><C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><C:address-data content-type="text/vcard" version="` + fixture.version + `"/></D:prop><C:filter test="allof"><C:prop-filter name="UID"><C:text-match collation="i;unicode-casemap">` + strictPayloadCardQueryXML(fixture.uid) + `</C:text-match></C:prop-filter><C:prop-filter name="FN"><C:text-match collation="i;unicode-casemap">` + strictPayloadCardQueryXML(match) + `</C:text-match></C:prop-filter></C:filter></C:addressbook-query>`)
 }
 
 func strictPayloadCardVerifyReports(ctx context.Context, t *harness.T, addressbook, path string, fixture strictPayloadCardFixture) (bool, error) {

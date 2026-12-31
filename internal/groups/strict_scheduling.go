@@ -224,9 +224,12 @@ func strictCalendarCollectionExists(ctx context.Context, t *harness.T, label, pa
 	return strictXMLFirst(resourcetype, davNamespace, "collection") != nil && strictXMLFirst(resourcetype, caldavNamespace, "calendar") != nil, nil
 }
 
-func strictCreateDefaultCalendarFixture(ctx context.Context, t *harness.T, suffix string) (string, error) {
+func strictCreateDefaultCalendarFixture(ctx context.Context, t *harness.T, suffix string, components ...string) (string, error) {
+	if len(components) == 0 {
+		components = []string{"VEVENT"}
+	}
 	path := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, suffix), "/")
-	if err := t.Fixtures.MKCALENDAR(ctx, path, suffix, "VEVENT"); err != nil {
+	if err := t.Fixtures.MKCALENDAR(ctx, path, suffix, components...); err != nil {
 		return "", err
 	}
 	return path, nil
@@ -248,8 +251,7 @@ func strictStateCollection(resourcetype *strictXMLNode) bool {
 	if resourcetype == nil || strictXMLFirst(resourcetype, davNamespace, "collection") == nil {
 		return false
 	}
-	return strictXMLFirst(resourcetype, caldavNamespace, "calendar") != nil ||
-		strictXMLFirst(resourcetype, caldavNamespace, "schedule-inbox") != nil
+	return strictXMLFirst(resourcetype, caldavNamespace, "calendar") != nil
 }
 
 func strictDefaultCalendarObjects(ctx context.Context, t *harness.T) (map[string]bool, error) {
@@ -527,6 +529,10 @@ func strictCleanupSecondUserSchedulingCalendar(ctx context.Context, t *harness.T
 
 func strictPutSecondUserSchedulingObject(ctx context.Context, t *harness.T, path string, body []byte) (*client.Response, error) {
 	return t.Client2.Do(ctx, client.Request{Method: "PUT", Path: path, Body: body, Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8"}})
+}
+
+func strictSchedulingMessageObjectState(ctx context.Context, t *harness.T) (map[string][]byte, error) {
+	return strictAgentCollectionState(ctx, t.Client, t.Feats.ScheduleInboxURL)
 }
 
 func strictDefaultCalendarObjectState(ctx context.Context, t *harness.T) (map[string][]byte, error) {

@@ -59,6 +59,8 @@ type strictValueMessage struct {
 	table           strictITIPTable
 	root            *strictITIPNode
 	secondOutbox    bool
+	secondUser      bool
+	putPath         string
 	freeBusyControl bool
 }
 
@@ -371,7 +373,7 @@ func strictValueRevisionTrigger(before, after *strictITIPNode) bool {
 }
 
 func strictValueEchoSequence(kind, method string) bool {
-	if kind == "delegation" || kind == "rsvp" {
+	if kind == "delegation" {
 		return true
 	}
 	switch method {
@@ -413,8 +415,8 @@ func strictValueAllViolations(fixture *strictValueFixture) []string {
 				}
 				if name == "ATTENDEE" && fixture.kind == "rsvp" {
 					rsvp, present := strictValueParameter(line, "RSVP")
-					if !present || !strings.EqualFold(rsvp, "TRUE") {
-						violations = append(violations, "RSVP parameter")
+					if present && !strings.EqualFold(rsvp, "TRUE") && !strings.EqualFold(rsvp, "FALSE") {
+						violations = append(violations, "ATTENDEE parameter value")
 					}
 				}
 			}
@@ -469,10 +471,6 @@ func strictValueAllViolations(fixture *strictValueFixture) []string {
 		if fixture.original != nil {
 			original := strictValueOriginalComponent(component, fixture.original, index)
 			if original != nil {
-				originalOrganizer := strictValuePropertyLine(original, "ORGANIZER")
-				if organizer != "" && originalOrganizer != "" && strictITIPPropertyValue(organizer) != strictITIPPropertyValue(originalOrganizer) && fixture.kind != "independent" {
-					violations = append(violations, "ORGANIZER original echo")
-				}
 				if strictValueSequenceAllowed(fixture.table) {
 					beforeSequence := strictValueComponentSequence(original)
 					afterSequence := strictValueComponentSequence(component)

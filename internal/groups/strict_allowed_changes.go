@@ -352,7 +352,7 @@ func registerStrictAllowedChanges(r *harness.Runner) {
 				ID: "19d.13a-allowed-attendee-changes", Group: "strict-allowed-changes", Kind: harness.Positive,
 				Requires: []string{"calendar-access"}, RequiresFunc: strictSchedulingObjectRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					calendar, err := strictCreateDefaultCalendarFixture(ctx, t, "allowed-attendee-changes")
+					calendar, err := strictCreateDefaultCalendarFixture(ctx, t, "allowed-attendee-changes", "VEVENT", "VTODO")
 					if err != nil {
 						return err
 					}

@@ -48,6 +48,16 @@ func TestStrictNotificationStatusTimestamps(t *testing.T) {
 	}
 }
 
+func TestStrictSharingNotificationAcceptsCompactTimestamp(t *testing.T) {
+	document, err := strictSharingParseNotification([]byte(strictNotificationStatusDocument("20111209T111253Z", `<CS:systemstatus/>`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if document.typeName != "systemstatus" {
+		t.Fatalf("notification type = %q", document.typeName)
+	}
+}
+
 func TestStrictNotificationStatusReferenceMatrix(t *testing.T) {
 	for _, test := range []struct {
 		name  string

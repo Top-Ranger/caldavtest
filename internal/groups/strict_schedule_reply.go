@@ -42,6 +42,10 @@ func strictScheduleReplyProbes() []strictScheduleReplyProbe {
 }
 
 func strictScheduleReplyExpectDeclined(t *harness.T, label string, body []byte, uid, organizer, attendee string) {
+	methods := strictICalProperties(body, "METHOD")
+	if len(methods) != 1 || !strings.EqualFold(methods[0].Value, "REPLY") {
+		t.Errorf("%s: delivered METHOD set = %+v, want exactly REPLY", label, methods)
+	}
 	var eventUIDs []strictICalProperty
 	for _, property := range strictICalProperties(body, "UID") {
 		if strings.EqualFold(property.Component, "VEVENT") {
@@ -95,7 +99,15 @@ func strictScheduleReplyRunProbe(ctx context.Context, t *harness.T, calendar, pl
 		t.Fixtures.Track(destination)
 	}
 
-	before, err := strictForceSendUser2State(ctx, t)
+	inbox, err := strictAgentUser2Inbox(ctx, t)
+	if err != nil {
+		return err
+	}
+	if inbox == "" {
+		return fmt.Errorf("organizer scheduling inbox is required: %w", fixtures.ErrUnsupported)
+	}
+	endpoint := &strictAgentEndpoint{client: t.Client2, inbox: inbox, secondUser: true, trackSecond: track}
+	before, err := endpoint.snapshot(ctx, t)
 	if err != nil {
 		return err
 	}
@@ -103,15 +115,15 @@ func strictScheduleReplyRunProbe(ctx context.Context, t *harness.T, calendar, pl
 	if err := strictForceSendFirstUserPut(ctx, t, source, body, true); err != nil {
 		return err
 	}
-	after, err := strictForceSendUser2State(ctx, t)
+	after, err := endpoint.snapshot(ctx, t)
 	if err != nil {
 		return err
 	}
 	var initialDelivery []byte
 	if agent == "SERVER" {
-		initialDelivery = strictForceSendCreateReply(t, before, after, track)
+		initialDelivery = strictForceSendCreateReplyPair(t, before, after, track)
 	} else {
-		strictForceSendDelivery(t, label+" non-SERVER create", before, after, 0, track)
+		strictForceSendDeliveryPair(t, label+" non-SERVER create", before, after, 0, track)
 	}
 	if initialDelivery != nil {
 		strictForceSendExpectAbsent(t, label+" initial generated REPLY", initialDelivery, true)
@@ -146,11 +158,11 @@ func strictScheduleReplyRunProbe(ctx context.Context, t *harness.T, calendar, pl
 	} else if !strictExpectStatus(t, label, resp, 201, 204) {
 		return nil
 	}
-	after, err = strictForceSendUser2State(ctx, t)
+	after, err = endpoint.snapshot(ctx, t)
 	if err != nil {
 		return err
 	}
-	delivered := strictForceSendDelivery(t, label+" organizer delivery", before, after, probe.wantDelivery, track)
+	delivered := strictForceSendDeliveryPairAdaptive(t, label+" organizer delivery", before, after, probe.wantDelivery, track)
 	if probe.wantDelivery != 0 {
 		strictScheduleReplyExpectDeclined(t, label, delivered, uid, organizer, attendee)
 		strictForceSendExpectAbsent(t, label+" generated REPLY", delivered, true)

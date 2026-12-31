@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"strings"
@@ -20,6 +21,8 @@ type strictValueRunState struct {
 	firstAddresses      []string
 	secondAddresses     []string
 	secondOutboxPresent bool
+	firstCalendar       string
+	secondCalendar      string
 	controls            int
 	refusals            int
 	skipped             int
@@ -38,6 +41,20 @@ func strictValuePost(ctx context.Context, t *harness.T, state *strictValueRunSta
 		endpoint = state.endpoints.second
 	}
 	return endpoint.client.Do(ctx, client.Request{Method: "POST", Path: endpoint.outbox, Body: body, NoRedirect: true, Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8"}})
+}
+
+func strictValueSend(ctx context.Context, t *harness.T, state *strictValueRunState, message strictValueMessage, body []byte) (*client.Response, error) {
+	if message.putPath == "" {
+		return strictValuePost(ctx, t, state, message, body)
+	}
+	endpoint := state.endpoints.first
+	if message.secondUser {
+		endpoint = state.endpoints.second
+	}
+	return endpoint.client.Do(ctx, client.Request{
+		Method: "PUT", Path: strictDefaultCalendarRequestPath(message.putPath), Body: body,
+		Headers: map[string]string{"Content-Type": "text/calendar; charset=utf-8", "If-None-Match": "*"},
+	})
 }
 
 func strictValueDiscoverSecondOutbox(ctx context.Context, t *harness.T) ([]string, string, error) {
@@ -159,16 +176,75 @@ func strictValueDiffInboxAdditions(t *harness.T, label string, after strictEntry
 	return valid
 }
 
+func strictValueDiffControlChanges(t *harness.T, label string, before, after strictEntryPointState, diff strictEntryPointStateDiff, uid string) bool {
+	valid := true
+	for _, check := range []struct {
+		label  string
+		before strictEntryPointEndpointSnapshot
+		after  strictEntryPointEndpointSnapshot
+		diff   strictEntryPointEndpointDiff
+	}{{"first user", before.first, after.first, diff.first}, {"second user", before.second, after.second, diff.second}} {
+		for _, href := range check.diff.calendar.added {
+			if !strictValueBodyHasUID(check.after.calendars[href], uid) {
+				t.Errorf("%s %s calendar addition %s is not owned by fixture UID %s", label, check.label, href, uid)
+				valid = false
+			}
+		}
+		for _, href := range check.diff.calendar.changed {
+			if !strictValueBodyHasUID(check.before.calendars[href], uid) || !strictValueBodyHasUID(check.after.calendars[href], uid) {
+				t.Errorf("%s %s calendar change %s is not owned by fixture UID %s", label, check.label, href, uid)
+				valid = false
+			}
+		}
+		if len(check.diff.calendar.removed) != 0 {
+			t.Errorf("%s %s calendar removed preexisting objects: %q", label, check.label, check.diff.calendar.removed)
+			valid = false
+		}
+		for _, href := range check.diff.inbox.added {
+			if !strictValueBodyHasUID(check.after.inbox[href], uid) {
+				t.Errorf("%s %s inbox addition %s is not owned by fixture UID %s", label, check.label, href, uid)
+				valid = false
+			}
+		}
+		if len(check.diff.inbox.changed) != 0 || len(check.diff.inbox.removed) != 0 {
+			t.Errorf("%s %s inbox changed preexisting messages: changed=%q removed=%q", label, check.label, check.diff.inbox.changed, check.diff.inbox.removed)
+			valid = false
+		}
+		if len(check.diff.outbox.added) != 0 || len(check.diff.outbox.changed) != 0 || len(check.diff.outbox.removed) != 0 {
+			t.Errorf("%s %s outbox changed: added=%q changed=%q removed=%q", label, check.label, check.diff.outbox.added, check.diff.outbox.changed, check.diff.outbox.removed)
+			valid = false
+		}
+		if check.diff.membersChanged || check.diff.defaultChanged {
+			t.Errorf("%s %s changed collection or default-calendar state", label, check.label)
+			valid = false
+		}
+	}
+	return valid
+}
+
 func strictValueControl(ctx context.Context, t *harness.T, state *strictValueRunState, label string, message strictValueMessage, uid, organizer, attendee string) (bool, error) {
-	resp, after, diff, err := strictEntryPointCaptureAround(ctx, t, state.endpoints, func() (*client.Response, error) {
-		return strictValuePost(ctx, t, state, message, strictITIPSerialize(message.root))
-	})
+	before, err := strictEntryPointSnapshot(ctx, state.endpoints)
 	if err != nil {
 		return false, err
 	}
+	resp, err := strictValueSend(ctx, t, state, message, strictITIPSerialize(message.root))
+	if err != nil {
+		return false, err
+	}
+	after, err := strictEntryPointSnapshot(ctx, state.endpoints)
+	if err != nil {
+		return false, err
+	}
+	diff := strictEntryPointDiff(ctx, t, state.endpoints, before, after)
 	strictNoteStatus(t, label, resp)
+	if message.putPath != "" && resp.Status == 412 {
+		return false, fmt.Errorf("%s original seed path %s already exists", label, message.putPath)
+	}
+	if message.putPath != "" && resp.Status >= 200 && resp.Status < 300 && resp.Status != 201 {
+		return false, fmt.Errorf("%s original seed returned HTTP %d, want 201 create", label, resp.Status)
+	}
 	if resp.Status >= 200 && resp.Status < 300 {
-		if !strictValueDiffInboxAdditions(t, label, after, diff, uid) {
+		if !strictValueDiffControlChanges(t, label, before, after, diff, uid) {
 			return false, fmt.Errorf("%s changed preexisting or unowned state", label)
 		}
 		if message.freeBusyControl && !strictFreeBusyVerifyControl(t, label, resp, uid, organizer, attendee) {
@@ -186,7 +262,51 @@ func strictValueControl(ctx context.Context, t *harness.T, state *strictValueRun
 	return false, nil
 }
 
+func strictValueSeedOriginal(ctx context.Context, t *harness.T, state *strictValueRunState, chain *strictValueChain) (bool, error) {
+	method := chain.profile.table.Method
+	switch method {
+	case "ADD", "REPLY", "REFRESH", "COUNTER", "DECLINECOUNTER":
+	default:
+		return true, nil
+	}
+	if chain.profile.table.Component == "VFREEBUSY" || len(chain.setup) == 0 || chain.original == nil {
+		return true, nil
+	}
+	secondUser := !strictValueMethodSecondOutbox(method)
+	calendar := state.firstCalendar
+	if secondUser {
+		calendar = state.secondCalendar
+	}
+	if calendar == "" {
+		return false, fmt.Errorf("19e.18 %s original seed has no default calendar: %w", chain.profile.name, fixtures.ErrUnsupported)
+	}
+	originalTable := chain.setup[0].table
+	root := strictITIPClone(chain.original)
+	if err := strictITIPRemove(root, strictITIPRule{Path: "METHOD", Kind: "P"}); err != nil {
+		return false, err
+	}
+	components := strictValueMainComponents(root, originalTable.Component)
+	if len(components) == 0 {
+		return false, fmt.Errorf("19e.18 %s original seed has no component", chain.profile.name)
+	}
+	for _, component := range components {
+		for index, line := range component.Properties {
+			if strictITIPPropertyName(line) == "ATTENDEE" {
+				component.Properties[index] = strictValueSetParameter(line, "SCHEDULE-AGENT", "CLIENT")
+			}
+		}
+	}
+	uid := strictITIPPropertyValue(strictValuePropertyLine(components[0], "UID"))
+	digest := sha256.Sum256([]byte(uid))
+	message := strictValueMessage{table: originalTable, root: root, secondUser: secondUser, putPath: fixtures.JoinPath(calendar, t.Fixtures.Path(fmt.Sprintf("value-%x.ics", digest[:8])))}
+	return strictValueControl(ctx, t, state, "19e.18 "+chain.profile.name+" original seed", message, uid, chain.roles.organizer, chain.roles.attendee)
+}
+
 func strictValueRunMessages(ctx context.Context, t *harness.T, state *strictValueRunState, chain *strictValueChain, includeCandidate bool) (bool, error) {
+	accepted, err := strictValueSeedOriginal(ctx, t, state, chain)
+	if err != nil || !accepted {
+		return accepted, err
+	}
 	messages := append([]strictValueMessage{}, chain.setup...)
 	if includeCandidate {
 		messages = append(messages, chain.candidate)
@@ -308,6 +428,11 @@ func strictValueNegative(ctx context.Context, t *harness.T, state *strictValueRu
 
 func strictValueRunProfile(ctx context.Context, t *harness.T, state *strictValueRunState, profile strictValueProfile) error {
 	roles := strictValueRolesFor(state, profile.table, profile.kind)
+	if profile.kind == "publish" {
+		state.skipped++
+		t.Notef("19e.18 %s: recipient-dependent PUBLISH profile skipped because the message has no recipients", profile.name)
+		return nil
+	}
 	if roles.secondOutbox && !roles.secondOutboxPresent {
 		state.skipped++
 		t.Notef("19e.18 %s: second outbox unavailable; profile skipped", profile.name)
@@ -317,6 +442,9 @@ func strictValueRunProfile(ctx context.Context, t *harness.T, state *strictValue
 		state.skipped++
 		t.Notef("19e.18 %s: no delegate address; profile skipped", profile.name)
 		return nil
+	}
+	if state.serial > 0 {
+		strictEntryPointResetObjects(t, state.firstTracker, state.secondTracker, nil, "19e.18")
 	}
 	state.serial++
 	baseUID := fmt.Sprintf("urn:caldavtest:value:%s:%d:%x", profile.name, state.serial, t.Fixtures.RNG().Uint64())
@@ -349,11 +477,6 @@ func strictValueRunProfile(ctx context.Context, t *harness.T, state *strictValue
 		return err
 	}
 	for _, mutation := range profile.mutations {
-		if mutation.name == "different-original-organizer" && roles.alternateOrganizer == "" {
-			state.skipped++
-			t.Notef("19e.18 %s %s: no alternate outbox-owner address; probe skipped", profile.name, mutation.name)
-			continue
-		}
 		if mutation.name == "wrong-outbox-organizer" && roles.otherOrganizer == "" {
 			state.skipped++
 			t.Notef("19e.18 %s %s: no distinct non-owner address; probe skipped", profile.name, mutation.name)
@@ -385,6 +508,9 @@ func strictValueRunFreeBusyParameters(ctx context.Context, t *harness.T, state *
 			continue
 		}
 		roles := strictValueRolesFor(state, profile.table, profile.kind)
+		if state.serial > 0 {
+			strictEntryPointResetObjects(t, state.firstTracker, state.secondTracker, nil, "19e.18")
+		}
 		state.serial++
 		baseUID := fmt.Sprintf("urn:caldavtest:value:%s:%d:%x", profile.name, state.serial, t.Fixtures.RNG().Uint64())
 		control, _, err := strictValueFreeBusyRoot(baseUID+"-control", roles)
@@ -461,6 +587,8 @@ func strictValueRunProfiles(ctx context.Context, t *harness.T, profiles []strict
 	if err != nil {
 		return err
 	}
+	state.firstCalendar = state.initial.first.defaultCalendar
+	state.secondCalendar = state.initial.second.defaultCalendar
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()

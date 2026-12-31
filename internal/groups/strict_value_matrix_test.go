@@ -25,52 +25,52 @@ func TestStrictValueMatrixCompliant(t *testing.T) {
 		probes int
 		detail string
 	}{
-		{name: "request-context", probes: 4, detail: "top-level/recipient failures 2/0, stale 2", setup: func(model *strictValueFake) {
+		{name: "request-context", probes: 3, detail: "top-level/recipient failures 1/0, stale 2", setup: func(model *strictValueFake) {
 			model.general["VEVENT/REQUEST"] = true
 			model.profiles = map[string]bool{"vevent-request-context": true}
 		}},
-		{name: "rsvp-context", probes: 3, detail: "top-level/recipient failures 3/0", setup: func(model *strictValueFake) {
+		{name: "rsvp-context", probes: 1, detail: "top-level/recipient failures 1/0", setup: func(model *strictValueFake) {
 			model.general["VEVENT/REQUEST"] = true
 			model.general["RSVP"] = true
 			model.profiles = map[string]bool{"vevent-request-rsvp": true}
 		}},
-		{name: "delegation-context", probes: 5, detail: "top-level/recipient failures 5/0", setup: func(model *strictValueFake) {
+		{name: "delegation-context", probes: 4, detail: "top-level/recipient failures 4/0", setup: func(model *strictValueFake) {
 			model.general["VEVENT/REQUEST"] = true
 			model.general["DELEGATION"] = true
 			model.profiles = map[string]bool{"vevent-request-delegation": true}
 		}},
-		{name: "optional-refusals", probes: 3, detail: "unchanged refusals 2, skipped 2", setup: func(model *strictValueFake) {
+		{name: "optional-refusals", probes: 1, detail: "unchanged refusals 2, skipped 2", setup: func(model *strictValueFake) {
 			model.general["VEVENT/REQUEST"] = true
 			model.general["RSVP"] = true
 			model.general["VEVENT/COUNTER"] = true
 			model.profiles = map[string]bool{"vevent-request-delegation": true, "vevent-request-rsvp": true, "vevent-declinecounter-context": true}
 		}},
-		{name: "add-context", probes: 12, detail: "top-level/recipient failures 12/0", setup: func(model *strictValueFake) {
+		{name: "add-context", probes: 10, detail: "top-level/recipient failures 10/0", setup: func(model *strictValueFake) {
 			model.general["VEVENT/PUBLISH"] = true
 			model.general["VEVENT/ADD"] = true
 			model.profiles = map[string]bool{"vevent-add-context": true}
 		}},
-		{name: "cancel-context", probes: 19, detail: "top-level/recipient failures 19/0", setup: func(model *strictValueFake) {
+		{name: "cancel-context", probes: 17, detail: "top-level/recipient failures 17/0", setup: func(model *strictValueFake) {
 			model.general["VEVENT/REQUEST"] = true
 			model.general["VEVENT/CANCEL"] = true
 			model.profiles = map[string]bool{"vevent-cancel-context": true}
 		}},
-		{name: "reply-context", probes: 21, detail: "top-level/recipient failures 21/0", setup: func(model *strictValueFake) {
+		{name: "reply-context", probes: 20, detail: "top-level/recipient failures 20/0", setup: func(model *strictValueFake) {
 			model.general["VEVENT/REQUEST"] = true
 			model.general["VEVENT/REPLY"] = true
 			model.profiles = map[string]bool{"vevent-reply-context": true}
 		}},
-		{name: "refresh-context", probes: 15, detail: "top-level/recipient failures 15/0", setup: func(model *strictValueFake) {
+		{name: "refresh-context", probes: 14, detail: "top-level/recipient failures 14/0", setup: func(model *strictValueFake) {
 			model.general["VEVENT/REQUEST"] = true
 			model.general["VEVENT/REFRESH"] = true
 			model.profiles = map[string]bool{"vevent-refresh-context": true}
 		}},
-		{name: "counter-context", probes: 17, detail: "top-level/recipient failures 17/0", setup: func(model *strictValueFake) {
+		{name: "counter-context", probes: 16, detail: "top-level/recipient failures 16/0", setup: func(model *strictValueFake) {
 			model.general["VEVENT/REQUEST"] = true
 			model.general["VEVENT/COUNTER"] = true
 			model.profiles = map[string]bool{"vevent-counter-context": true}
 		}},
-		{name: "declinecounter-context", probes: 21, detail: "top-level/recipient failures 21/0", setup: func(model *strictValueFake) {
+		{name: "declinecounter-context", probes: 20, detail: "top-level/recipient failures 20/0", setup: func(model *strictValueFake) {
 			model.general["VEVENT/COUNTER"] = true
 			model.general["VEVENT/DECLINECOUNTER"] = true
 			model.profiles = map[string]bool{"vevent-declinecounter-context": true}
@@ -144,5 +144,49 @@ func TestStrictValueMatrixCompliant(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestStrictValuePublishContextWithoutRecipients(t *testing.T) {
+	strictValueParallelHTTP(t)
+	model := newStrictValueFake()
+	model.general["VEVENT/PUBLISH"] = true
+	model.profiles = map[string]bool{"vevent-publish-independent": true, "vevent-publish-context": true}
+	fake, items := runStrictSchedulingFakeCase(t, strictValueCaseID, func(fake *strictSchedulingFake) {
+		fake.valueMatrix = model
+	})
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("result = %+v", items)
+	}
+	if !strings.Contains(items[0].Detail, "probes 15,") || !strings.Contains(items[0].Detail, "skipped 1,") {
+		t.Errorf("PUBLISH profile detail = %s", items[0].Detail)
+	}
+	strictValueCheckWire(t, model)
+	strictValueCheckCleanFake(t, fake)
+}
+
+func TestStrictValueDiffControlChanges(t *testing.T) {
+	body := func(uid string) []byte {
+		return []byte("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:" + uid + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+	}
+	before := strictEntryPointState{second: strictEntryPointEndpointSnapshot{calendars: map[string][]byte{"/owned": body("fixture"), "/other": body("other")}}}
+	after := strictEntryPointState{second: strictEntryPointEndpointSnapshot{
+		calendars: map[string][]byte{"/owned": body("fixture"), "/other": body("other"), "/new": body("fixture")},
+		inbox:     map[string][]byte{"/message": body("fixture")},
+	}}
+	diff := strictEntryPointStateDiff{second: strictEntryPointEndpointDiff{
+		calendar: strictForceSendChanges{added: []string{"/new"}, changed: []string{"/owned"}},
+		inbox:    strictForceSendChanges{added: []string{"/message"}},
+	}}
+	if !strictValueDiffControlChanges(&harness.T{}, "owned", before, after, diff, "fixture") {
+		t.Error("fixture-owned calendar and inbox changes were rejected")
+	}
+	after.second.calendars["/other"] = body("fixture")
+	diff.second.calendar.changed = append(diff.second.calendar.changed, "/other")
+	if strictValueDiffControlChanges(&harness.T{}, "unrelated", before, after, diff, "fixture") {
+		t.Error("an unrelated object became allowed by changing its UID")
+	}
+	if strictValueDiffInboxAdditions(&harness.T{}, "stale", after, diff, "fixture") {
+		t.Error("stale path accepted calendar changes")
 	}
 }

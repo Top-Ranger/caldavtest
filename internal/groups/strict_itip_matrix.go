@@ -14,16 +14,21 @@ import (
 const strictITIPMatrixCaseID = "19e.17-itip-method-component-matrix"
 
 type strictITIPRunState struct {
-	endpoints      *strictEntryPointEndpoints
-	firstTracker   *strictEntryPointTracker
-	secondTracker  *strictEntryPointTracker
-	initial        strictEntryPointState
-	generalAccept  int
-	generalRefuse  int
-	generalProbes  int
-	freeBusyProbes int
-	implicitProbes int
-	serial         int
+	endpoints          *strictEntryPointEndpoints
+	firstTracker       *strictEntryPointTracker
+	secondTracker      *strictEntryPointTracker
+	initial            strictEntryPointState
+	generalAccept      int
+	generalRefuse      int
+	generalControlUIDs map[string]bool
+	generalProbes      int
+	freeBusyProbes     int
+	implicitProbes     int
+	serial             int
+}
+
+func strictITIPResetObjects(t *harness.T, state *strictITIPRunState, preserve map[string]bool) {
+	strictEntryPointResetObjects(t, state.firstTracker, state.secondTracker, preserve, "19e.17")
 }
 
 func strictITIPPost(ctx context.Context, t *harness.T, endpoints *strictEntryPointEndpoints, body []byte) (*client.Response, error) {
@@ -54,6 +59,7 @@ func strictITIPAllowAdditions(t *harness.T, label string, diff strictEntryPointS
 }
 
 func strictITIPGeneralControl(ctx context.Context, t *harness.T, state *strictITIPRunState, label string, body []byte) (bool, error) {
+	defer strictITIPResetObjects(t, state, nil)
 	resp, _, diff, err := strictEntryPointCaptureAround(ctx, t, state.endpoints, func() (*client.Response, error) {
 		return strictITIPPost(ctx, t, state.endpoints, body)
 	})
@@ -64,6 +70,18 @@ func strictITIPGeneralControl(ctx context.Context, t *harness.T, state *strictIT
 	if resp.Status >= 200 && resp.Status < 300 {
 		if !strictITIPAllowAdditions(t, label, diff) {
 			return false, fmt.Errorf("%s changed preexisting state", label)
+		}
+		uids := strictICalProperties(body, "UID")
+		if len(uids) != 0 {
+			uid := uids[0].Value
+			if state.generalControlUIDs[uid] {
+				t.Errorf("%s reuses accepted control UID %q", label, uid)
+				return false, fmt.Errorf("%s reused an accepted control UID", label)
+			}
+			if state.generalControlUIDs == nil {
+				state.generalControlUIDs = map[string]bool{}
+			}
+			state.generalControlUIDs[uid] = true
 		}
 		state.generalAccept++
 		return true, nil
@@ -78,6 +96,7 @@ func strictITIPGeneralControl(ctx context.Context, t *harness.T, state *strictIT
 }
 
 func strictITIPGeneralRejection(ctx context.Context, t *harness.T, state *strictITIPRunState, label string, body []byte) error {
+	defer strictITIPResetObjects(t, state, nil)
 	resp, _, diff, err := strictEntryPointCaptureAround(ctx, t, state.endpoints, func() (*client.Response, error) {
 		return strictITIPPost(ctx, t, state.endpoints, body)
 	})
@@ -139,7 +158,8 @@ func strictITIPRunGeneral(ctx context.Context, t *harness.T, state *strictITIPRu
 			}
 		}
 		for variant := 1; variant <= 2; variant++ {
-			extended, err := strictITIPBuildExtended(table, uid, organizer, attendee, variant == 2)
+			extendedUID := fmt.Sprintf("%s-extended-%d", uid, variant)
+			extended, err := strictITIPBuildExtended(table, extendedUID, organizer, attendee, variant == 2)
 			if err != nil {
 				return err
 			}
@@ -154,7 +174,7 @@ func strictITIPRunGeneral(ctx context.Context, t *harness.T, state *strictITIPRu
 				if mutation.Extended != variant {
 					continue
 				}
-				body, err := strictITIPMutationBody(table, mutation, fmt.Sprintf("%s-extended-%d", uid, variant), organizer, attendee)
+				body, err := strictITIPMutationBody(table, mutation, extendedUID, organizer, attendee)
 				if err != nil {
 					return fmt.Errorf("%s %s: %w", label, mutation.Name, err)
 				}
@@ -212,6 +232,7 @@ func strictITIPFreeBusyControlDiff(t *harness.T, label string, diff strictEntryP
 }
 
 func strictITIPFreeBusyControl(ctx context.Context, t *harness.T, state *strictITIPRunState, label, uid, organizer, attendee string, body []byte) (bool, error) {
+	defer strictITIPResetObjects(t, state, nil)
 	resp, _, diff, err := strictEntryPointCaptureAround(ctx, t, state.endpoints, func() (*client.Response, error) {
 		return strictITIPPost(ctx, t, state.endpoints, body)
 	})
@@ -237,6 +258,7 @@ func strictITIPFreeBusyControl(ctx context.Context, t *harness.T, state *strictI
 }
 
 func strictITIPFreeBusyRejection(ctx context.Context, t *harness.T, state *strictITIPRunState, label string, body []byte) error {
+	defer strictITIPResetObjects(t, state, nil)
 	resp, _, diff, err := strictEntryPointCaptureAround(ctx, t, state.endpoints, func() (*client.Response, error) {
 		return strictITIPPost(ctx, t, state.endpoints, body)
 	})
@@ -310,22 +332,17 @@ func strictITIPRunFreeBusy(ctx context.Context, t *harness.T, state *strictITIPR
 			return err
 		}
 	}
-	for _, component := range strictITIPComponents {
-		if component == "VFREEBUSY" {
+	for _, method := range strictITIPMethods {
+		if _, err := strictITIPTableFor("VFREEBUSY", method); err == nil {
 			continue
 		}
-		for _, method := range strictITIPMethods {
-			if method == "REQUEST" {
-				continue
-			}
-			cellUID := fmt.Sprintf("urn:caldavtest:itip:freebusy:%s:%s:%x", component, method, t.Fixtures.RNG().Uint64())
-			body, err := strictITIPCellBody(component, method, cellUID, organizer, attendee)
-			if err != nil {
-				return err
-			}
-			if err := strictITIPFreeBusyRejection(ctx, t, state, "19e.17 free-busy cell "+component+" "+method, body); err != nil {
-				return err
-			}
+		cellUID := fmt.Sprintf("urn:caldavtest:itip:freebusy:VFREEBUSY:%s:%x", method, t.Fixtures.RNG().Uint64())
+		body, err := strictITIPCellBody("VFREEBUSY", method, cellUID, organizer, attendee)
+		if err != nil {
+			return err
+		}
+		if err := strictITIPFreeBusyRejection(ctx, t, state, "19e.17 free-busy cell VFREEBUSY "+method, body); err != nil {
+			return err
 		}
 	}
 	return nil

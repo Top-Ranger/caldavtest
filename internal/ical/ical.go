@@ -167,6 +167,9 @@ func Validate(data []byte) error {
 }
 
 func Serialize(lines []string) []byte {
+	for len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
 	var b bytes.Buffer
 	for _, l := range lines {
 		b.WriteString(l)

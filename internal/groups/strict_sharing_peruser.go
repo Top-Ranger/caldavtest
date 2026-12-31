@@ -34,6 +34,9 @@ func strictSharingPerUserProperties() []strictSharingPerUserProperty {
 
 func strictSharingPerUserSetXML(name strictSharingPropertyName, value string) string {
 	prefix, namespace := strictSharingPropertyXMLName(name)
+	if name.space == caldavNamespace && name.local == "schedule-calendar-transp" && (value == "opaque" || value == "transparent") {
+		return `<` + prefix + `:` + name.local + ` xmlns:` + prefix + `="` + namespace + `"><` + prefix + `:` + value + `/></` + prefix + `:` + name.local + `>`
+	}
 	return `<` + prefix + `:` + name.local + ` xmlns:` + prefix + `="` + namespace + `">` + xmlEsc(value) + `</` + prefix + `:` + name.local + `>`
 }
 
@@ -44,6 +47,16 @@ func strictSharingPerUserRead(ctx context.Context, cl *client.Client, path strin
 	}
 	if property == nil {
 		return "", false, nil
+	}
+	if name.space == caldavNamespace && name.local == "schedule-calendar-transp" {
+		if len(property.Children) != 1 || strings.TrimSpace(property.Text) != "" {
+			return "", false, fmt.Errorf("%s must contain exactly one opaque or transparent element", strictSharingPropertyLabel(name))
+		}
+		child := property.Children[0]
+		if child.Name.Space != caldavNamespace || child.Name.Local != "opaque" && child.Name.Local != "transparent" || len(child.Children) != 0 || strings.TrimSpace(child.Text) != "" {
+			return "", false, fmt.Errorf("%s contains an invalid value", strictSharingPropertyLabel(name))
+		}
+		return child.Name.Local, true, nil
 	}
 	if len(property.Children) != 0 {
 		return "", false, fmt.Errorf("%s contains child elements", strictSharingPropertyLabel(name))

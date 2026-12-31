@@ -187,6 +187,9 @@ func TestStrictForceSendSetParameterPreservesStoredProperties(t *testing.T) {
 	if len(strictICalProperties(updated, "SUMMARY")) != 1 {
 		t.Fatal("unrelated stored property was lost")
 	}
+	if !strings.HasSuffix(string(updated), "\r\n") {
+		t.Fatal("parameter update dropped the final CRLF")
+	}
 	if _, err := strictForceSendSetParameter(updated, "ATTENDEE", "mailto:missing@example.test", "SCHEDULE-FORCE-SEND", "REQUEST"); err == nil {
 		t.Fatal("missing stored attendee did not return an error")
 	}
@@ -201,6 +204,21 @@ func TestStrictForceSendEndToEnd(t *testing.T) {
 		wantDeliveries int
 	}{
 		{name: "compliant", want: harness.StatusPass, wantDeliveries: 4},
+		{
+			name: "compliant with unchanged forced calendar",
+			setup: func(fake *strictSchedulingFake) {
+				fake.preserveForceCalendar = true
+			},
+			want: harness.StatusPass, wantDeliveries: 4,
+		},
+		{
+			name: "compliant with initial reply and unchanged forced calendar",
+			setup: func(fake *strictSchedulingFake) {
+				fake.deliverInitialReply = true
+				fake.preserveForceCalendar = true
+			},
+			want: harness.StatusPass, wantDeliveries: 5,
+		},
 		{
 			name: "compliant with initial reply",
 			setup: func(fake *strictSchedulingFake) {
@@ -249,6 +267,7 @@ func TestStrictForceSendEndToEnd(t *testing.T) {
 			fake, items := runStrictSchedulingFakeCase(t, "19d.15-force-send-status", func(fake *strictSchedulingFake) {
 				fake.secondUser = true
 				fake.forceSendModel = true
+				fake.inboxDelivery = true
 				if probe.setup != nil {
 					probe.setup(fake)
 				}

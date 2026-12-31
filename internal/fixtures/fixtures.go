@@ -227,6 +227,19 @@ func (r *Run) Track(path string) {
 	r.register(strings.TrimPrefix(path, "/"))
 }
 
+func (r *Run) Untrack(path string) {
+	path = strings.TrimPrefix(normalizePath(path), "/")
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	kept := r.created[:0]
+	for _, created := range r.created {
+		if strings.TrimPrefix(normalizePath(created), "/") != path {
+			kept = append(kept, created)
+		}
+	}
+	r.created = kept
+}
+
 func (r *Run) Propfind(ctx context.Context, path, depth string, allprop bool, props ...string) (*dav.Multistatus, *client.Response, error) {
 	resp, err := r.do(ctx, client.Request{
 		Method:  "PROPFIND",

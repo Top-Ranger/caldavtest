@@ -47,6 +47,7 @@ type strictSchedulingFake struct {
 	deliveries               int
 	emptyOnRemove            bool
 	suppressDelivery         bool
+	inboxDelivery            bool
 	rejected                 int
 	acceptSchedulingInvalid  bool
 	disablePrivacy           bool
@@ -55,6 +56,7 @@ type strictSchedulingFake struct {
 	includeLimitAllprop      bool
 	acceptLimitInvalid       bool
 	forceSendModel           bool
+	preserveForceCalendar    bool
 	deliverInitialReply      bool
 	preserveSchedulingParams bool
 	omitUnknownStatus        bool
@@ -293,6 +295,10 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			storedPayload, _ = strictForceSendRewrite(storedPayload, true)
 		}
 		previous, exists := f.objects[path]
+		if exists && r.Header.Get("If-None-Match") == "*" {
+			w.WriteHeader(412)
+			return
+		}
 		username, _, _ := r.BasicAuth()
 		if f.policyModel {
 			if f.rejectDuplicate && f.strictPolicyDuplicate(username, path, storedPayload) {
@@ -377,10 +383,23 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 					deliveryBody = strictSchedulingDeliveryBody(deliveryBody, "mailto:alice@example.test", !f.suppressEXDATE)
 				}
 				deliveryPath := strictSchedulingDeliveryPath(target, storedPayload)
-				if f.forceSendModel && f.objects[deliveryPath] != nil {
+				deliveryExisted := f.objects[deliveryPath] != nil
+				if f.forceSendModel && deliveryExisted && !f.preserveForceCalendar {
 					deliveryBody = strictForceSendNextDTSTAMP(deliveryBody)
 				}
 				f.objects[deliveryPath] = deliveryBody
+				if f.inboxDelivery {
+					inboxTarget := "/inbox"
+					if reverse {
+						inboxTarget = "/inbox-bob"
+					}
+					inboxPath := strictSchedulingDeliveryPath(inboxTarget, storedPayload)
+					inboxBody := deliveryBody
+					if f.forceSendModel && f.objects[inboxPath] != nil && (!deliveryExisted || f.preserveForceCalendar) {
+						inboxBody = strictForceSendNextDTSTAMP(inboxBody)
+					}
+					f.objects[inboxPath] = inboxBody
+				}
 			}
 		}
 		if exists {
@@ -455,7 +474,7 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href>/principals/bob/</D:href><D:propstat><D:prop>%s</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`, property)
 			return
 		}
-		if f.scheduleAgentModel && (path == "/inbox" || path == "/inbox-bob") && r.Header.Get("Depth") == "1" {
+		if (f.scheduleAgentModel || f.inboxDelivery) && (path == "/inbox" || path == "/inbox-bob") && r.Header.Get("Depth") == "1" {
 			w.WriteHeader(207)
 			_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`)
 			strictSchedulingWriteResource(w, path, true, false)
@@ -467,7 +486,7 @@ func (f *strictSchedulingFake) ServeHTTP(w http.ResponseWriter, r *http.Request)
 			_, _ = fmt.Fprint(w, `</D:multistatus>`)
 			return
 		}
-		if path == "/inbox" {
+		if path == "/inbox" && !f.inboxDelivery {
 			code := 404
 			if f.state.Present {
 				code = 200
@@ -684,6 +703,9 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 		fake.matrixModel = true
 		fake.secondUser = true
 		fake.state.Href = "/calendars/original/"
+		if strictValueFakeNeedsSecondCalendar(fake.valueMatrix) {
+			fake.calendars["/calendars/bob/base"] = true
+		}
 		for _, path := range []string{"/calendars/original/baseline.ics", "/inbox/baseline.ics", "/outbox/baseline.ics"} {
 			fake.objects[path] = strictValueBaselineBody()
 		}

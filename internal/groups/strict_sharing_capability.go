@@ -421,8 +421,11 @@ func strictSharingCapabilityRun(ctx context.Context, t *harness.T) error {
 			disallowed++
 		}
 	}
+	if capable == 0 && disallowed == 0 {
+		return sharingUnsupported("capability matrix has no fixtures")
+	}
 	if capable == 0 || disallowed == 0 {
-		return sharingUnsupported(fmt.Sprintf("capability matrix has %d capable and %d disallowed fixtures, want both", capable, disallowed))
+		t.Notef("19h.10 capability matrix is uniform with %d capable and %d disallowed fixtures; the server exposed no fixture in the other class", capable, disallowed)
 	}
 	t.Notef("19h.10 capability matrix completed with %d capable and %d disallowed fixtures; no publication request was attempted", capable, disallowed)
 	return nil

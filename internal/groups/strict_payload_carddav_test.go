@@ -647,3 +647,10 @@ func TestStrictPayloadCardEndToEnd(t *testing.T) {
 		})
 	}
 }
+
+func TestStrictPayloadCardReportBodyRequiresAllFilters(t *testing.T) {
+	body := strictPayloadCardReportBody(strictPayloadCardFixture{version: "4.0", uid: "card-1"}, "Example")
+	if !bytes.Contains(body, []byte(`<C:filter test="allof">`)) {
+		t.Fatalf("REPORT filter does not require every property filter: %s", body)
+	}
+}

@@ -413,11 +413,7 @@ func strictITIPMutations(table strictITIPTable) []strictITIPMutation {
 			add("missing", rule, extended, "", rule.Path+" presence")
 			add("duplicate", rule, extended, "", rule.Path+" presence")
 			if rule.Path == "METHOD" {
-				value := "PUBLISH"
-				if table.Method == value {
-					value = "REQUEST"
-				}
-				add("value", rule, 0, value, "METHOD value")
+				add("value", rule, 0, "INVALID", "METHOD value")
 			}
 			if rule.Path == "VERSION" {
 				add("value", rule, 0, "1.0", "VERSION value")

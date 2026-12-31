@@ -119,6 +119,12 @@ go run ./cmd/caldavtest -list-tests
 
 # run only selected tests by ID
 go run ./cmd/caldavtest -server ... -only 0.1-options-dav-header,5.2-mkcalendar-creates
+
+# run all tests except selected IDs
+go run ./cmd/caldavtest -server ... -except 5.2-mkcalendar-creates
+
+# combine filters: -only chooses candidates, then -except removes matches
+go run ./cmd/caldavtest -server ... -only 0.1-options-dav-header,5.2-mkcalendar-creates -except 5.2-mkcalendar-creates
 ```
 
 Server, credential, and files-home settings have these environment equivalents;
@@ -148,6 +154,7 @@ other flags do not automatically have environment variables:
 | `-webui` / `-webui-addr` | off / `127.0.0.1:8080` | Live web UI, loopback only. When started without `-server`/`-user`, the web UI opens a configuration form first; all settings can be entered there and the run starts on submit |
 | `-list-tests` | `false` | List all test/section IDs and exit (no server required) |
 | `-only` | — | Comma-separated test IDs to run (default: all) |
+| `-except` | — | Comma-separated test IDs to omit; applied after `-only` when both are set, so exclusion wins for IDs in both lists |
 | `-well-known` | `true` | Probe `/.well-known` endpoints during discovery |
 | `-files-home` | auto-detected | Path of a plain WebDAV area for the generic RFC 4918 cases (env `CALDAVTEST_FILES_HOME`). Discovery probes the calendar/address book homes and common file areas such as `/dav/file/<user>/`; when found it is preferred for plain-collection cases, otherwise they fall back to the calendar/address book home |
 

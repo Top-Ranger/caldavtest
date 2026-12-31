@@ -14,6 +14,16 @@ func TestLoadRequiresServerAndUser(t *testing.T) {
 	}
 }
 
+func TestLoadTestSelection(t *testing.T) {
+	cfg, err := Load([]string{"-server", "http://x", "-user", "u", "-only", "a,b", "-except", "b,c"})
+	if err != nil {
+		t.Fatalf("only and except together should be accepted: %v", err)
+	}
+	if cfg.Only != "a,b" || cfg.Except != "b,c" {
+		t.Fatalf("selection = only %q, except %q", cfg.Only, cfg.Except)
+	}
+}
+
 func TestLoadWebUIOptionalServerUser(t *testing.T) {
 	cfg, err := Load([]string{"-webui"})
 	if err != nil {

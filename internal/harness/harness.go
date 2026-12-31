@@ -254,6 +254,7 @@ type Options struct {
 	Results         *Results
 	OnResult        func(Result)
 	Seed            int64
+	Except          []string
 	FixturePrefixes []string
 }
 
@@ -315,9 +316,17 @@ func (r *Runner) Run(ctx context.Context) *Results {
 		results = &Results{}
 	}
 	results.SetOnResult(r.opts.OnResult)
+	excluded := make(map[string]bool, len(r.opts.Except))
+	for _, id := range r.opts.Except {
+		excluded[id] = true
+	}
 	total := 0
 	for _, g := range r.groups {
-		total += len(g.Cases)
+		for _, c := range g.Cases {
+			if !excluded[c.ID] {
+				total++
+			}
+		}
 	}
 	results.SetTotal(total)
 	parallel := r.opts.Parallel
@@ -328,6 +337,9 @@ func (r *Runner) Run(ctx context.Context) *Results {
 	var wg sync.WaitGroup
 	for _, g := range r.groups {
 		for _, c := range g.Cases {
+			if excluded[c.ID] {
+				continue
+			}
 			if !r.opts.Features.Requires(c.Requires...) ||
 				(c.RequiresFunc != nil && !c.RequiresFunc(r.opts.Features)) {
 				detail := c.SkipDetail

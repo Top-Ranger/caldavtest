@@ -50,6 +50,7 @@ type Config struct {
 	WebUIAddr string
 	ListTests bool
 	Only      string
+	Except    string
 }
 
 func (c *Config) HasRequired() bool {
@@ -83,6 +84,7 @@ func Load(args []string) (*Config, error) {
 	fs.StringVar(&cfg.WebUIAddr, "webui-addr", "127.0.0.1:8080", "web UI listen address (must be loopback)")
 	fs.BoolVar(&cfg.ListTests, "list-tests", false, "list all test/section IDs and exit")
 	fs.StringVar(&cfg.Only, "only", "", "comma-separated test IDs to run (default: all)")
+	fs.StringVar(&cfg.Except, "except", "", "comma-separated test IDs to omit (applied after -only)")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}

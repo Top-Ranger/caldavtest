@@ -315,7 +315,6 @@ kept separate from client parser and selection vectors.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19g.4 | N | RFC 5842 §4–§8: complete BIND/UNBIND/REBIND precondition and loop matrix | Exercise malformed bodies, non-collection targets, missing sources/segments, binding disallowed, cross-server targets, invalid names, Overwrite not T, cycles, and every locked-update/overwrite/source/destination protection precondition. Return the applicable named precondition with the method-assigned status, recording the actual status where RFC 5842 assigns none; cross-server BIND has no mandated 502. BIND, UNBIND, and REBIND failures MUST restore the prior state. Infinity traversal terminates with 508, or 208 inside 207 only for bind-aware clients, and 208 **SHOULD NOT** be used without `DAV: bind` |
 
 ### 19h. Apple sharing and notification drafts
 

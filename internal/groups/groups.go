@@ -136,6 +136,7 @@ func Register(r *harness.Runner) {
 	registerStrictQuota(r)
 	registerStrictQuotaMethod(r)
 	registerStrictBind(r)
+	registerStrictBindFailure(r)
 	registerStrictBindParent(r)
 	registerStrictOrdering(r)
 	registerStrictOrderingPosition(r)

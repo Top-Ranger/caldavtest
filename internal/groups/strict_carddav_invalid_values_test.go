@@ -108,11 +108,19 @@ func strictInvalidCardReferenceCategory(body []byte, version string) string {
 	for _, property := range properties {
 		switch property.base {
 		case "N":
-			if err := strictBoundaryReferenceFields(property.value, version, true, 5); err != nil {
+			if version == "4.0" {
+				if err := strictBoundaryReferenceFields(property.value, version, true, 5); err != nil {
+					return "structure"
+				}
+			} else if err := strictBoundaryReferenceFieldsRange(property.value, version, true, 1, 5); err != nil {
 				return "structure"
 			}
 		case "ADR":
-			if err := strictBoundaryReferenceFields(property.value, version, true, 7); err != nil {
+			if version == "4.0" {
+				if err := strictBoundaryReferenceFields(property.value, version, true, 7); err != nil {
+					return "structure"
+				}
+			} else if err := strictBoundaryReferenceFieldsRange(property.value, version, true, 1, 7); err != nil {
 				return "structure"
 			}
 		case "ORG":
@@ -224,9 +232,9 @@ func TestStrictInvalidCardProbeReference(t *testing.T) {
 	for _, version := range []string{"3.0", "4.0"} {
 		uid := func(name string) string { return "3df403f4-5924-4bb7-b077-3c711d9eb34b" }
 		probes := strictInvalidCardProbes(version, uid)
-		want := 14
+		want := 13
 		if version == "4.0" {
-			want = 49
+			want = 50
 		}
 		if len(probes) != want {
 			t.Errorf("vCard %s probe count = %d, want %d", version, len(probes), want)
@@ -262,7 +270,7 @@ func TestStrictInvalidCardProbeReference(t *testing.T) {
 			}
 		}
 		adaptive := strictInvalidCardAdaptiveProbes(version, uid)
-		wantAdaptive := 2
+		wantAdaptive := 4
 		if version == "4.0" {
 			wantAdaptive = 3
 		}

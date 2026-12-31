@@ -82,8 +82,8 @@ func TestSameOriginRedirectMethodSemantics(t *testing.T) {
 		wantMethod string
 		wantBody   string
 	}{
-		{status: 301, wantMethod: "GET"},
-		{status: 302, wantMethod: "GET"},
+		{status: 301, wantMethod: "PROPFIND", wantBody: "payload"},
+		{status: 302, wantMethod: "PROPFIND", wantBody: "payload"},
 		{status: 303, wantMethod: "GET"},
 		{status: 307, wantMethod: "PROPFIND", wantBody: "payload"},
 		{status: 308, wantMethod: "PROPFIND", wantBody: "payload"},

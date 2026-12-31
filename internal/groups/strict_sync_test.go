@@ -171,6 +171,7 @@ type strictSyncFake struct {
 	unsupportedSuffix string
 	unsupportedReason string
 	honorLimits       bool
+	disregardLimits   bool
 }
 
 func newStrictSyncFake() *strictSyncFake {
@@ -369,7 +370,7 @@ func (f *strictSyncFake) serveReport(w http.ResponseWriter, r *http.Request, pat
 		}
 	}
 	truncated := false
-	if request.Limit != nil && len(results) > request.Limit.NResults {
+	if request.Limit != nil && len(results) > request.Limit.NResults && !f.disregardLimits {
 		if request.Limit.NResults <= 0 || !f.honorLimits {
 			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 			w.WriteHeader(507)
@@ -694,17 +695,20 @@ func TestStrictInfiniteSyncUnsupportedChildEndToEnd(t *testing.T) {
 
 func TestStrictSyncLimitCannotApplyEndToEnd(t *testing.T) {
 	for _, probe := range []struct {
-		name  string
-		honor bool
-		want  harness.Status
-		note  string
+		name      string
+		honor     bool
+		disregard bool
+		want      harness.Status
+		note      string
 	}{
-		{name: "limit refused", want: harness.StatusPass, note: "12 precondition failures and 0 honored truncation responses"},
+		{name: "limit refused", want: harness.StatusPass, note: "12 precondition failures, 0 honored truncation responses and 0 disregarded limits"},
 		{name: "limit honored", honor: true, want: harness.StatusSkip, note: "negative failure variant not applicable"},
+		{name: "limit disregarded", disregard: true, want: harness.StatusSkip, note: "disregarding the limit"},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
 			fake, items := runStrictSyncFakeCase(t, "19d.20a-sync-limit-cannot-apply", func(fake *strictSyncFake) {
 				fake.honorLimits = probe.honor
+				fake.disregardLimits = probe.disregard
 			})
 			if len(items) != 1 || items[0].Status != probe.want || !strings.Contains(items[0].Detail, probe.note) {
 				t.Fatalf("sync limit result = %+v, want status %s and note %q", items, probe.want, probe.note)

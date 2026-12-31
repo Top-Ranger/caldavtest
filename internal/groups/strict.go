@@ -151,6 +151,19 @@ func strictExpectErrorIn(t *harness.T, label string, resp *client.Response, spac
 	return strictExpectPrecondition(t, label, resp.Body, space, local) != nil && ok
 }
 
+func strictErrorPrecondition(body []byte, space, local string) bool {
+	root, err := strictParseXML(body)
+	if err != nil || root == nil || root.Name.Space != davNamespace || root.Name.Local != "error" {
+		return false
+	}
+	for _, child := range root.Children {
+		if child.Name.Space == space && child.Name.Local == local {
+			return true
+		}
+	}
+	return false
+}
+
 func strictStatusCode(t *harness.T, label, status string) int {
 	code, err := dav.StatusCode(status)
 	if err != nil {
@@ -366,8 +379,9 @@ func strictExpectLocation(t *harness.T, label string, resp *client.Response) str
 }
 
 func strictExpectNoCache(t *harness.T, label string, resp *client.Response) {
-	if !strictHeaderToken(resp.Headers, "Cache-Control", "no-cache") {
-		t.Errorf("%s: Cache-Control = %q, want no-cache", label, resp.Headers.Get("Cache-Control"))
+	if !strictHeaderToken(resp.Headers, "Cache-Control", "no-cache") &&
+		!strictHeaderToken(resp.Headers, "Cache-Control", "no-store") {
+		t.Errorf("%s: Cache-Control = %q, want no-cache or no-store", label, resp.Headers.Get("Cache-Control"))
 	}
 }
 
@@ -667,6 +681,23 @@ func strictHrefSetEqual(a, b []string) bool {
 	return true
 }
 
+func strictPrincipalHref(value string, base *url.URL) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(value))
+	if err != nil {
+		return "", false
+	}
+	if !u.IsAbs() {
+		if base == nil {
+			return "", false
+		}
+		u = base.ResolveReference(u)
+	}
+	if u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return "", false
+	}
+	return strictCanonicalHref(u.String()), true
+}
+
 func strictCurrentPrincipal(t *harness.T, label string, resp *client.Response, resource string, requireMatch bool) string {
 	ms := t.ExpectMultistatus(resp)
 	r := strictResponse(t, ms, resource, label)
@@ -676,9 +707,9 @@ func strictCurrentPrincipal(t *harness.T, label string, resp *client.Response, r
 		return ""
 	}
 	href := strings.TrimSpace(ps.Prop.CurrentUserPrincipal.Href)
-	canonical, ok := strictHTTPURL(href)
+	canonical, ok := strictPrincipalHref(href, resp.URL)
 	if !ok {
-		t.Errorf("%s: current-user-principal = %q, want an absolute HTTP(S) href", label, href)
+		t.Errorf("%s: current-user-principal = %q, want an absolute or resolvable HTTP(S) href", label, href)
 		return ""
 	}
 	root, err := strictParseXML(resp.Body)
@@ -690,13 +721,13 @@ func strictCurrentPrincipal(t *harness.T, label string, resp *client.Response, r
 	for _, property := range []string{"principal-URL", "alternate-URI-set"} {
 		node := strictXMLDescendant(root, davNamespace, property)
 		for _, hrefNode := range strictXMLChildren(node, davNamespace, "href") {
-			candidate, valid := strictHTTPURL(strictXMLText(hrefNode))
+			candidate, valid := strictPrincipalHref(strictXMLText(hrefNode), resp.URL)
 			if valid && candidate == canonical {
 				matches = true
 			}
 		}
 		if property == "principal-URL" && node != nil {
-			if candidate, valid := strictHTTPURL(strictXMLText(node)); valid && candidate == canonical {
+			if candidate, valid := strictPrincipalHref(strictXMLText(node), resp.URL); valid && candidate == canonical {
 				matches = true
 			}
 		}

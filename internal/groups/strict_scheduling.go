@@ -244,6 +244,14 @@ func strictDefaultCalendarDepthOne(ctx context.Context, t *harness.T, path strin
 	return strictParseXML(resp.Body)
 }
 
+func strictStateCollection(resourcetype *strictXMLNode) bool {
+	if resourcetype == nil || strictXMLFirst(resourcetype, davNamespace, "collection") == nil {
+		return false
+	}
+	return strictXMLFirst(resourcetype, caldavNamespace, "calendar") != nil ||
+		strictXMLFirst(resourcetype, caldavNamespace, "schedule-inbox") != nil
+}
+
 func strictDefaultCalendarObjects(ctx context.Context, t *harness.T) (map[string]bool, error) {
 	homes := append([]string{}, t.Feats.CalendarHomeSet...)
 	if len(homes) == 0 && t.Feats.CalendarHome != "" {
@@ -262,8 +270,7 @@ func strictDefaultCalendarObjects(ctx context.Context, t *harness.T) (map[string
 			if canonical == "" || canonical == homeCanonical {
 				continue
 			}
-			resourcetype := strictXMLProperty(response, davNamespace, "resourcetype", 200)
-			if strictXMLFirst(resourcetype, davNamespace, "collection") != nil && strictXMLFirst(resourcetype, caldavNamespace, "calendar") != nil {
+			if strictStateCollection(strictXMLProperty(response, davNamespace, "resourcetype", 200)) {
 				collections[canonical] = strictDefaultCalendarRequestPath(href)
 			}
 		}

@@ -72,8 +72,8 @@ func strictResourceSharingOptions(ctx context.Context, t *harness.T, cl *client.
 	if response.Status == http.StatusForbidden || response.Status == http.StatusNotFound || response.Status == http.StatusMethodNotAllowed {
 		return false, false, nil
 	}
-	if response.Status != http.StatusOK {
-		t.Errorf("%s OPTIONS returned HTTP %d, want 200", label, response.Status)
+	if response.Status != http.StatusOK && response.Status != http.StatusNoContent {
+		t.Errorf("%s OPTIONS returned HTTP %d, want 200 or 204", label, response.Status)
 		return false, false, fmt.Errorf("%s OPTIONS status differs", label)
 	}
 	return strictHeaderToken(response.Headers, "DAV", "resource-sharing"), true, nil

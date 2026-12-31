@@ -298,6 +298,10 @@ func (f *strictLegacyFake) servePut(w http.ResponseWriter, r *http.Request, requ
 		if f.fault == "wrong-status" {
 			status = 400
 		}
+		if f.fault == "charset-status-500" && status == 415 {
+			w.WriteHeader(500)
+			return
+		}
 		if status == 415 {
 			w.WriteHeader(status)
 			return
@@ -754,7 +758,8 @@ func TestStrictLegacyAlignmentFaultsEndToEnd(t *testing.T) {
 		want       harness.Status
 		wantDetail string
 	}{
-		{name: "wrong PUT status", fault: "wrong-status", ids: []string{"5.10-put-text-plain-415", "5.37-put-wrong-charset-415"}, want: harness.StatusFail, wantDetail: "status 400"},
+		{name: "wrong PUT status", fault: "wrong-status", ids: []string{"5.10-put-text-plain-415"}, want: harness.StatusFail, wantDetail: "status 400"},
+		{name: "wrong charset PUT status", fault: "charset-status-500", ids: []string{"5.37-put-wrong-charset-415"}, want: harness.StatusFail, wantDetail: "status: got 500"},
 		{name: "wrong REPORT precondition", fault: "wrong-precondition", ids: []string{"5.28-unknown-report-400"}, want: harness.StatusFail, wantDetail: "supported-report"},
 		{name: "unfiltered report", fault: "unfiltered-report", ids: []string{"5.30d-comp-and-prop-filter-same-level-400", "5.43-empty-filter-400", "5.53-text-match-unsupported-collation", "5.58-prop-directly-under-calendar-data-400", "5.66-free-busy-query-no-time-range-400"}, want: harness.StatusFail},
 		{name: "malformed REPORT accepted", fault: "malformed-report-207", ids: []string{"5.29-report-malformed-xml-400"}, want: harness.StatusFail},

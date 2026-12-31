@@ -332,31 +332,31 @@ func TestStrictInvalidCalendarObjectDataEndToEnd(t *testing.T) {
 		wantPuts   int
 		wantDetail string
 	}{
-		{name: "compliant 403", want: harness.StatusPass, wantPuts: 30},
+		{name: "compliant 403", want: harness.StatusPass, wantPuts: 28},
 		{name: "compliant 409", setup: func(fake *strictCalendarDataFake) {
 			fake.errorStatus = 409
-		}, want: harness.StatusPass, wantPuts: 30},
+		}, want: harness.StatusPass, wantPuts: 28},
 		{name: "event only support profile", setup: func(fake *strictCalendarDataFake) {
 			fake.componentMode = "event-only"
-		}, want: harness.StatusPass, wantPuts: 26, wantDetail: "mixed-component variant skipped"},
+		}, want: harness.StatusPass, wantPuts: 24, wantDetail: "mixed-component variant skipped"},
 		{name: "absent component property", setup: func(fake *strictCalendarDataFake) {
 			fake.componentMode = "absent"
-		}, want: harness.StatusPass, wantPuts: 27, wantDetail: "unsupported-component variant skipped"},
+		}, want: harness.StatusPass, wantPuts: 25, wantDetail: "unsupported-component variant skipped"},
 		{name: "absent media property uses default", setup: func(fake *strictCalendarDataFake) {
 			fake.dataMode = "absent"
-		}, want: harness.StatusPass, wantPuts: 30},
+		}, want: harness.StatusPass, wantPuts: 28},
 		{name: "version one advertised uses fallback", setup: func(fake *strictCalendarDataFake) {
 			fake.dataMode = "version1"
-		}, want: harness.StatusPass, wantPuts: 30},
+		}, want: harness.StatusPass, wantPuts: 28},
 		{name: "all candidate versions advertised", setup: func(fake *strictCalendarDataFake) {
 			fake.dataMode = "all-versions"
-		}, want: harness.StatusPass, wantPuts: 27, wantDetail: "unsupported-version variant skipped"},
+		}, want: harness.StatusPass, wantPuts: 25, wantDetail: "unsupported-version variant skipped"},
 		{name: "accepted invalid writes fail", setup: func(fake *strictCalendarDataFake) {
 			fake.acceptInvalid = true
-		}, want: harness.StatusFail, wantPuts: 30},
+		}, want: harness.StatusFail, wantPuts: 28},
 		{name: "wrong precondition fails", setup: func(fake *strictCalendarDataFake) {
 			fake.errorPrecondition = "valid-filter"
-		}, want: harness.StatusFail, wantPuts: 30},
+		}, want: harness.StatusFail, wantPuts: 28},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
 			var setups []func(*strictCalendarDataFake)

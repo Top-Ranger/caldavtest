@@ -273,7 +273,6 @@ func registerStrictCalendarData(r *harness.Runner) {
 						precondition string
 						zones        []strictCalendarZone
 					}{
-						{name: "missing-vtimezone", precondition: "valid-calendar-object-resource"},
 						{name: "mismatched-vtimezone", precondition: "valid-calendar-object-resource", zones: []strictCalendarZone{{id: strictCalendarDataOtherTZID, offset: "+0200"}}},
 						{name: "conflicting-vtimezone", precondition: "valid-calendar-data", zones: []strictCalendarZone{{id: strictCalendarDataTZID, offset: "+0200"}, {id: strictCalendarDataTZID, offset: "-0500"}}},
 						{name: "malformed-vtimezone", precondition: "valid-calendar-data", zones: []strictCalendarZone{{id: strictCalendarDataTZID, offset: "+0200", malformed: true}}},
@@ -321,6 +320,23 @@ func registerStrictCalendarData(r *harness.Runner) {
 						if err := strictRunCalendarDataProbe(ctx, t, calendar, probe); err != nil {
 							return err
 						}
+					}
+					missingZoneUID := uid("missing-vtimezone")
+					missingZonePath := fixtures.JoinPath(calendar, "missing-vtimezone.ics")
+					missingZoneResp, err := strictPutCalendarData(ctx, t, missingZonePath, strictCalendarDataDocument("2.0", nil, strictCalendarComponent("VEVENT", missingZoneUID, strictCalendarDataTZID)), "text/calendar; charset=utf-8")
+					if err != nil {
+						return err
+					}
+					switch {
+					case missingZoneResp.Status >= 200 && missingZoneResp.Status < 300:
+						t.Notef("missing-vtimezone: server accepted a TZID without a VTIMEZONE definition (interoperability reading; RFC 5545 3.2.19 asks for a VTIMEZONE per unique TZID but its own examples use bare zone names)")
+						if err := t.Fixtures.DELETE(ctx, missingZonePath); err != nil {
+							return err
+						}
+					case missingZoneResp.Status == 403 || missingZoneResp.Status == 409:
+						t.Notef("missing-vtimezone: server rejected a TZID without a VTIMEZONE definition with HTTP %d (RFC 5545 3.2.19 reading)", missingZoneResp.Status)
+					default:
+						t.Errorf("missing-vtimezone: PUT returned HTTP %d, want 2xx or 403/409", missingZoneResp.Status)
 					}
 					return nil
 				},

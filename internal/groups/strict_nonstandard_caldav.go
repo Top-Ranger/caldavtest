@@ -112,9 +112,13 @@ func strictNonstandardCalendarSelections() []strictNonstandardCalendarSelection 
 }
 
 func strictNonstandardCalendarReportBody(report, data, path, uid string) []byte {
+	href := path
+	if !strings.HasPrefix(href, "/") {
+		href = "/" + href
+	}
 	property := `<D:prop><D:getetag/><C:calendar-data>` + data + `</C:calendar-data></D:prop>`
 	if report == "calendar-multiget" {
-		return []byte(`<?xml version="1.0" encoding="utf-8"?><C:calendar-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` + property + `<D:href>` + xmlEsc("/"+path) + `</D:href></C:calendar-multiget>`)
+		return []byte(`<?xml version="1.0" encoding="utf-8"?><C:calendar-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` + property + `<D:href>` + xmlEsc(href) + `</D:href></C:calendar-multiget>`)
 	}
 	filter := `<C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="UID"><C:text-match collation="i;octet">` + xmlEsc(uid) + `</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter></C:filter>`
 	return []byte(`<?xml version="1.0" encoding="utf-8"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` + property + filter + `</C:calendar-query>`)

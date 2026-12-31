@@ -270,10 +270,14 @@ func strictMalformedCardSplitEscaped(value string, separator byte) []string {
 
 func strictMalformedCardNValues(value, version string) ([][]string, error) {
 	encodedFields := strictMalformedCardSplitEscaped(value, ';')
-	if len(encodedFields) != 5 {
-		return nil, fmt.Errorf("N field count = %d, want 5", len(encodedFields))
+	if version == "4.0" {
+		if len(encodedFields) != 5 {
+			return nil, fmt.Errorf("N field count = %d, want 5", len(encodedFields))
+		}
+	} else if len(encodedFields) > 5 {
+		return nil, fmt.Errorf("N field count = %d, want at most 5", len(encodedFields))
 	}
-	fields := make([][]string, 5)
+	fields := make([][]string, len(encodedFields))
 	for i, field := range encodedFields {
 		for _, encoded := range strictMalformedCardSplitEscaped(field, ',') {
 			decoded, err := strictMalformedCardText(encoded, version, true)

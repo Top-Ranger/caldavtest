@@ -94,9 +94,9 @@ func strictCurrentPrincipalRead(ctx context.Context, cl *client.Client, path, la
 	if value.Name.Space != davNamespace || value.Name.Local != "href" || strings.TrimSpace(strictXMLText(value)) == "" {
 		return "", fmt.Errorf("%s current-user-principal is not one nonempty DAV:href", label)
 	}
-	href, ok := strictHTTPURL(strictXMLText(value))
+	href, ok := strictPrincipalHref(strictXMLText(value), response.URL)
 	if !ok {
-		return "", fmt.Errorf("%s current-user-principal %q is not an absolute HTTP(S) URL", label, strictXMLText(value))
+		return "", fmt.Errorf("%s current-user-principal %q is not an HTTP(S) URL", label, strictXMLText(value))
 	}
 	return href, nil
 }

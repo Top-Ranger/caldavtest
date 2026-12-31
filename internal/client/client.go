@@ -154,6 +154,19 @@ func NewWithTransport(cfg config.ClientConfig, tr *http.Transport) (*Client, err
 			if len(via) >= 10 {
 				return fmt.Errorf("too many redirects")
 			}
+			if req.Response != nil && len(via) != 0 {
+				code := req.Response.StatusCode
+				previous := via[len(via)-1]
+				if (code == http.StatusMovedPermanently || code == http.StatusFound) &&
+					req.Method == http.MethodGet && previous.Method != http.MethodGet &&
+					previous.Method != http.MethodHead && previous.Method != http.MethodPost &&
+					previous.GetBody != nil {
+					req.Method = previous.Method
+					req.Body, _ = previous.GetBody()
+					req.ContentLength = previous.ContentLength
+					req.GetBody = previous.GetBody
+				}
+			}
 			return nil
 		},
 	}

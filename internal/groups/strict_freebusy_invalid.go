@@ -199,7 +199,7 @@ func strictFreeBusyProbes() []strictFreeBusyProbe {
 	probes := []strictFreeBusyProbe{
 		strictFreeBusyPropertyProbe("missing METHOD", "VCALENDAR", "METHOD", "remove", ""),
 		strictFreeBusyPropertyProbe("duplicate METHOD", "VCALENDAR", "METHOD", "duplicate", ""),
-		strictFreeBusyPropertyProbe("wrong METHOD", "VCALENDAR", "METHOD", "modify", "REPLY"),
+		strictFreeBusyPropertyProbe("wrong METHOD", "VCALENDAR", "METHOD", "modify", "CANCEL"),
 		{name: "wrong component", status: 400, precondition: "valid-scheduling-message", mutate: func(body []byte) ([]byte, error) {
 			text := strings.ReplaceAll(string(body), "BEGIN:VFREEBUSY", "BEGIN:VEVENT")
 			text = strings.ReplaceAll(text, "END:VFREEBUSY", "END:VEVENT")

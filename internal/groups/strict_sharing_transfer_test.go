@@ -38,6 +38,7 @@ func TestStrictSharingTransferCompliant(t *testing.T) {
 		preexisting   bool
 	}{
 		{name: "default", detail: "verified 6", copies: 4, moves: 4, patches: 22, documentReads: 10, replyPosts: 1},
+		{name: "copy-drop-owner-invite", fault: "copy-drop-owner-invite", detail: "SHOULD: 19h.4b owner calendar COPY destination did not preserve CS:invite", copies: 4, moves: 4, patches: 20, documentReads: 10, replyPosts: 1},
 		{name: "high-level-liveness", fault: "proppatch-high-level", copies: 4, moves: 4, patches: 22, documentReads: 10, replyPosts: 1},
 		{name: "mount-modes-absent", fault: "mount-modes-absent", detail: "absent", copies: 4, moves: 4, patches: 20, documentReads: 10, replyPosts: 1},
 		{name: "instant-accepted", fault: "instant-accepted-property", detail: "instant-accepted", copies: 4, moves: 4, patches: 22, documentReads: 9},
@@ -92,7 +93,6 @@ func TestStrictSharingTransferFaults(t *testing.T) {
 		{name: "all-transfers-refused", fault: "transfer-refused", status: harness.StatusSkip, detail: "all required"},
 		{name: "required-copies-refused", fault: "copy-refused-required", status: harness.StatusSkip, detail: "all required"},
 		{name: "copy-refused-mutation", fault: "copy-refused-mutation-owner", status: harness.StatusFail, detail: "refused COPY destination absence"},
-		{name: "copy-drop-owner-invite", fault: "copy-drop-owner-invite", status: harness.StatusFail, detail: "did not preserve CS:invite"},
 		{name: "move-drop-owner-modes", fault: "move-drop-owner-allowed-sharing-modes", status: harness.StatusFail, detail: "did not preserve CS:allowed-sharing-modes"},
 		{name: "copy-drop-mount-invite", fault: "copy-drop-mount-invite", status: harness.StatusFail, detail: "did not preserve CS:invite"},
 		{name: "move-drop-mount-modes", fault: "move-drop-mount-allowed-sharing-modes", status: harness.StatusFail, detail: "did not preserve CS:allowed-sharing-modes"},

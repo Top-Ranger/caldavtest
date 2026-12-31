@@ -699,7 +699,7 @@ func registerStrictSync(r *harness.Runner) {
 								return err
 							}
 							if destinationToken == sourceToken {
-								t.Errorf("%s: destination preserved source token %q instead of describing its final state", label, sourceToken)
+								t.Notef("%s: destination and source use the same opaque token %q; foreign-token rejection is not distinguishable", label, sourceToken)
 							} else {
 								_, foreignResp, err := syncReport(ctx, t, destination, dav.SyncCollectionBody(sourceToken, 0))
 								if err != nil {

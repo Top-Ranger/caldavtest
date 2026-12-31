@@ -30,6 +30,9 @@ func runStrictResourceSharingDiscoveryCase(t *testing.T, fake *strictResourceSha
 		}
 	}
 	tokens := map[string]bool{"calendar-access": true}
+	if fake.aclFeature {
+		tokens["acl"] = true
+	}
 	if fake.token {
 		tokens["resource-sharing"] = true
 	}
@@ -44,7 +47,7 @@ func runStrictResourceSharingDiscoveryCase(t *testing.T, fake *strictResourceSha
 		homeSet = []string{"/calendars/alice/"}
 	}
 	features := &discovery.Features{
-		DAVTokens: tokens, HasCalendar: true, CalendarHome: home, CalendarHomeSet: homeSet,
+		DAVTokens: tokens, HasACL: fake.aclFeature, HasCalendar: true, CalendarHome: home, CalendarHomeSet: homeSet,
 		HasSecondUser: fake.secondUser, CurrentPrincipal: currentPrincipal,
 	}
 	runner := harness.New(harness.Options{Client: cl, Client2: cl2, Features: features, Seed: 34, FixturePrefixes: []string{"/calendars/alice/"}})
@@ -92,6 +95,7 @@ func TestStrictResourceSharingDiscoveryCompliant(t *testing.T) {
 		want   strictResourceSharingCounters
 	}{
 		{name: "default", fault: "default", detail: "completed token, share-privilege, and initial sharing-state discovery on 2 resources", want: strictResourceSharingWant(28, 3, 1, 1, 7, 11, 1, 4)},
+		{name: "ACL not advertised", fault: "default", setup: func(fake *strictResourceSharingFake) { fake.aclFeature = false }, detail: "completed token, share-privilege, and initial sharing-state discovery on 2 resources", note: "DAV:acl is not advertised", want: strictResourceSharingWant(24, 3, 1, 1, 7, 8, 0, 4)},
 		{name: "alternate ACL status", fault: "alternate-acl-status", detail: "completed token, share-privilege, and initial sharing-state discovery on 2 resources", want: strictResourceSharingWant(28, 3, 1, 1, 7, 11, 1, 4)},
 		{name: "abstract and protected share", fault: "abstract-protected", detail: "completed token, share-privilege, and initial sharing-state discovery on 2 resources", note: "abstract and also appears in current-user-privilege-set", want: strictResourceSharingWant(28, 3, 1, 1, 7, 11, 1, 4)},
 		{name: "explicit not shared", fault: "explicit-not-shared", detail: "completed token, share-privilege, and initial sharing-state discovery on 2 resources", note: "initial share-access is explicitly DAV:not-shared", want: strictResourceSharingWant(28, 3, 1, 1, 7, 11, 1, 4)},

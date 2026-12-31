@@ -331,6 +331,16 @@ func strictResponse(t *harness.T, ms *dav.Multistatus, path, label string) *dav.
 	return nil
 }
 
+func strictDeadPropertyRefusal(status int, highLevel bool) bool {
+	switch status {
+	case http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusFailedDependency, http.StatusNotImplemented:
+		return true
+	case http.StatusMethodNotAllowed, http.StatusUnsupportedMediaType:
+		return highLevel
+	}
+	return false
+}
+
 func strictSetDeadProperty(ctx context.Context, t *harness.T, path, local, value string) bool {
 	property := `<X:` + local + ` xmlns:X="` + testNamespace + `">` + value + `</X:` + local + `>`
 	resp, err := t.Fixtures.Request(ctx, "PROPPATCH", path, dav.PropPatchSetBody(property), nil)
@@ -338,9 +348,64 @@ func strictSetDeadProperty(ctx context.Context, t *harness.T, path, local, value
 		t.Errorf("set dead property %s on %s: %v", local, path, err)
 		return false
 	}
-	ms := t.ExpectMultistatus(resp)
-	r := strictResponse(t, ms, path, "PROPPATCH "+local)
-	return strictExpectPropstat(t, "PROPPATCH "+local, r, testNamespace, local, 200)
+	if strictDeadPropertyRefusal(resp.Status, true) {
+		t.Skipf("optional dead property %s on %s refused with HTTP %d; arbitrary dead properties are a SHOULD in RFC 4918 section 9.2", local, path, resp.Status)
+		return false
+	}
+	if resp.Status != http.StatusMultiStatus {
+		t.Errorf("PROPPATCH %s on %s: status %d, want 207", local, path, resp.Status)
+		return false
+	}
+	ms, err := dav.ParseMultistatus(resp.Body)
+	if err != nil {
+		t.Errorf("PROPPATCH %s on %s: malformed multistatus: %v", local, path, err)
+		return false
+	}
+	response := strictResponse(t, ms, path, "PROPPATCH "+local)
+	if response == nil {
+		return false
+	}
+	var codes []int
+	for i := range response.Propstats {
+		propstat := &response.Propstats[i]
+		names := propstat.Prop.ChildNames
+		if names == nil {
+			names, err = strictChildNames(propstat.Prop.InnerXML)
+			if err != nil {
+				t.Errorf("PROPPATCH %s on %s: malformed property list: %v", local, path, err)
+				return false
+			}
+		}
+		matched := false
+		for _, name := range names {
+			matched = matched || name.Space == testNamespace && name.Local == local
+		}
+		if !matched {
+			continue
+		}
+		code, statusErr := dav.StatusCode(propstat.Status)
+		if statusErr != nil {
+			t.Errorf("PROPPATCH %s on %s: invalid propstat status: %v", local, path, statusErr)
+			return false
+		}
+		codes = append(codes, code)
+	}
+	if len(codes) == 0 {
+		return strictExpectPropstat(t, "PROPPATCH "+local, response, testNamespace, local, 200)
+	}
+	if len(codes) == 1 && codes[0] == http.StatusOK {
+		return true
+	}
+	refused := true
+	for _, code := range codes {
+		refused = refused && strictDeadPropertyRefusal(code, false)
+	}
+	if refused {
+		t.Skipf("optional dead property %s on %s refused with propstat HTTP %d; arbitrary dead properties are a SHOULD in RFC 4918 section 9.2", local, path, codes[0])
+		return false
+	}
+	t.Errorf("PROPPATCH %s on %s: conflicting or unexpected propstat statuses %v, want one 200 or an explicit optional-property refusal", local, path, codes)
+	return false
 }
 
 func strictGET(ctx context.Context, t *harness.T, path string) ([]byte, string, bool) {

@@ -358,6 +358,10 @@ func strictResourceSharingInvalidOwnerACL(ctx context.Context, t *harness.T, fix
 	if fixture.applied && (fixture.profile.mode == "valid" || fixture.profile.mode == "mixed") {
 		return nil
 	}
+	if !t.Feats.HasACL {
+		t.Notef("19l.4 %s owner ACL comparison is reduced because DAV:acl is not advertised", fixture.profile.name)
+		return nil
+	}
 	response, err := strictResourceSharingPropfind(ctx, t, t.Client, fixture.base.calendar, "19l.4 "+fixture.profile.name+" owner ACL", "<D:acl/>")
 	if err != nil {
 		return err

@@ -153,25 +153,27 @@ type strictSyncEvent struct {
 }
 
 type strictSyncFake struct {
-	mu                sync.Mutex
-	collections       map[string]string
-	objects           map[string][]byte
-	aliases           map[string]string
-	dead              map[string]map[string]string
-	events            map[string][]strictSyncEvent
-	issued            map[string]map[string]int
-	created           int
-	binds             int
-	patches           int
-	puts              int
-	mkcols            int
-	revisions         int
-	reportLevels      map[string]int
-	unsupported       map[string]string
-	unsupportedSuffix string
-	unsupportedReason string
-	honorLimits       bool
-	disregardLimits   bool
+	mu                    sync.Mutex
+	collections           map[string]string
+	objects               map[string][]byte
+	aliases               map[string]string
+	dead                  map[string]map[string]string
+	events                map[string][]strictSyncEvent
+	issued                map[string]map[string]int
+	created               int
+	binds                 int
+	patches               int
+	puts                  int
+	mkcols                int
+	revisions             int
+	reportLevels          map[string]int
+	unsupported           map[string]string
+	unsupportedSuffix     string
+	unsupportedReason     string
+	honorLimits           bool
+	disregardLimits       bool
+	preserveCopyMoveToken bool
+	refuseDead            bool
 }
 
 func newStrictSyncFake() *strictSyncFake {
@@ -510,6 +512,11 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				_, _ = fmt.Fprint(w, `<D:propstat><D:prop><X:after/></D:prop><D:status>HTTP/1.1 424 Failed Dependency</D:status></D:propstat>`)
 			}
 		} else {
+			if f.refuseDead {
+				_, _ = fmt.Fprint(w, `<D:propstat><D:prop><X:before/></D:prop><D:status>HTTP/1.1 403 Forbidden</D:status></D:propstat>`)
+				_, _ = fmt.Fprint(w, `</D:response></D:multistatus>`)
+				return
+			}
 			f.dead[path]["before"] = "old"
 			_, _ = fmt.Fprint(w, `<D:propstat><D:prop><X:before>old</X:before></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>`)
 		}
@@ -555,7 +562,15 @@ func (f *strictSyncFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.created++
-		f.issueToken(destination)
+		if f.preserveCopyMoveToken {
+			f.collections[destination] = token
+			if f.issued[destination] == nil {
+				f.issued[destination] = map[string]int{}
+			}
+			f.issued[destination][token] = f.revisions
+		} else {
+			f.issueToken(destination)
+		}
 		f.dead[destination] = map[string]string{}
 		prefix := path + "/"
 		moved := []string{}
@@ -775,18 +790,52 @@ func TestStrictProtectedSyncTokenEndToEnd(t *testing.T) {
 	}
 }
 
-func TestStrictSyncCopyMoveEndToEnd(t *testing.T) {
-	fake, items := runStrictSyncFakeCase(t, "19d.34-sync-token-allprop-copy-move")
-	if len(items) != 1 || items[0].Status != harness.StatusPass {
-		t.Fatalf("sync COPY/MOVE result = %+v", items)
+func TestStrictProtectedSyncTokenDeadPropertyRefusalSkipsAfterMandatoryProbes(t *testing.T) {
+	fake, items := runStrictSyncFakeCase(t, "19d.34a-proppatch-sync-token-protected", func(fake *strictSyncFake) {
+		fake.refuseDead = true
+	})
+	if len(items) != 1 || items[0].Status != harness.StatusSkip || !strings.Contains(items[0].Detail, "SHOULD") {
+		t.Fatalf("protected sync-token refusal result = %+v", items)
 	}
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
-	if fake.created != 12 || fake.patches != 0 {
-		t.Fatalf("created collections = %d, PROPPATCH requests = %d; want 12 and 0", fake.created, fake.patches)
+	if fake.created != 3 || fake.patches != 9 {
+		t.Fatalf("created collections = %d, PROPPATCH requests = %d; want 3 and 9 mandatory-plus-optional probes", fake.created, fake.patches)
 	}
 	if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
 		t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)
+	}
+}
+
+func TestStrictSyncCopyMoveEndToEnd(t *testing.T) {
+	for _, probe := range []struct {
+		name     string
+		preserve bool
+		note     string
+	}{
+		{name: "distinct tokens"},
+		{name: "same opaque token", preserve: true, note: "same opaque token"},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			var setups []func(*strictSyncFake)
+			if probe.preserve {
+				setups = append(setups, func(fake *strictSyncFake) {
+					fake.preserveCopyMoveToken = true
+				})
+			}
+			fake, items := runStrictSyncFakeCase(t, "19d.34-sync-token-allprop-copy-move", setups...)
+			if len(items) != 1 || items[0].Status != harness.StatusPass || probe.note != "" && !strings.Contains(items[0].Detail, probe.note) {
+				t.Fatalf("sync COPY/MOVE result = %+v", items)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if fake.created != 12 || fake.patches != 0 {
+				t.Fatalf("created collections = %d, PROPPATCH requests = %d; want 12 and 0", fake.created, fake.patches)
+			}
+			if len(fake.collections) != 0 || len(fake.dead) != 0 || len(fake.objects) != 0 {
+				t.Fatalf("fixtures leaked: collections=%v dead=%v objects=%v", fake.collections, fake.dead, fake.objects)
+			}
+		})
 	}
 }
 

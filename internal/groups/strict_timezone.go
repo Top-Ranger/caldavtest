@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 
@@ -145,7 +146,7 @@ func strictMKCALENDARRequired(f *discovery.Features) bool {
 }
 
 func strictMKCALENDARTimezoneBody(value string) []byte {
-	return []byte(`<?xml version="1.0"?><C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:X="urn:caldavtest:test"><D:set><D:prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype><D:displayname>strict-timezone-mkcalendar</D:displayname>` + strictCalendarTimezoneProperty(value) + `<X:after>dependent</X:after></D:prop></D:set></C:mkcalendar>`)
+	return []byte(`<?xml version="1.0"?><C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype><D:displayname>strict-timezone-mkcalendar</D:displayname>` + strictCalendarTimezoneProperty(value) + `</D:prop></D:set></C:mkcalendar>`)
 }
 
 func strictCalendarResourceExists(ctx context.Context, t *harness.T, path string) (bool, error) {
@@ -229,13 +230,6 @@ func strictExpectCalendarCreationProperties(ctx context.Context, t *harness.T, l
 	if !present || displayname != "strict-timezone-mkcalendar" {
 		t.Errorf("%s: displayname = %q, want strict-timezone-mkcalendar", label, displayname)
 	}
-	after, present, err := strictReadCalendarProperty(ctx, t, path, testNamespace, "after")
-	if err != nil {
-		return err
-	}
-	if !present || after != "dependent" {
-		t.Errorf("%s: dependent property = %q, want dependent", label, after)
-	}
 	return nil
 }
 
@@ -275,6 +269,13 @@ func strictExpectExtendedMKCOLSuccess(ctx context.Context, t *harness.T, label, 
 }
 
 func strictExpectCreationOrder(ctx context.Context, t *harness.T, label, path string) error {
+	after, present, err := strictReadCalendarProperty(ctx, t, path, testNamespace, "after")
+	if err != nil {
+		return err
+	}
+	if !present || after != "dependent" {
+		t.Errorf("%s: dependent property = %q, want dependent", label, after)
+	}
 	order, present, err := strictReadCalendarProperty(ctx, t, path, testNamespace, "order")
 	if err != nil {
 		return err
@@ -285,20 +286,126 @@ func strictExpectCreationOrder(ctx context.Context, t *harness.T, label, path st
 	return nil
 }
 
-func strictCalendarCreationPropertiesXML(orders ...string) string {
-	property := `<D:resourcetype><D:collection/><C:calendar/></D:resourcetype><D:displayname>strict-timezone-mkcalendar</D:displayname>` + strictCalendarTimezoneProperty(strictValidCalendarTimezone()) + `<X:after>dependent</X:after>`
+func strictCalendarCreationPropertiesXML() string {
+	return `<D:resourcetype><D:collection/><C:calendar/></D:resourcetype><D:displayname>strict-timezone-mkcalendar</D:displayname>` + strictCalendarTimezoneProperty(strictValidCalendarTimezone())
+}
+
+func strictMKCALENDARCreationBody() []byte {
+	return []byte(`<?xml version="1.0"?><C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop>` + strictCalendarCreationPropertiesXML() + `</D:prop></D:set></C:mkcalendar>`)
+}
+
+func strictExtendedMKCOLCreationBody() []byte {
+	return []byte(`<?xml version="1.0"?><D:mkcol xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop>` + strictCalendarCreationPropertiesXML() + `</D:prop></D:set></D:mkcol>`)
+}
+
+func strictCalendarOrderPropertiesXML(orders ...string) string {
+	property := strictCalendarCreationPropertiesXML() + `<X:after>dependent</X:after>`
 	for _, order := range orders {
 		property += `<X:order>` + xmlEsc(order) + `</X:order>`
 	}
 	return property
 }
 
-func strictMKCALENDARCreationBody() []byte {
-	return []byte(`<?xml version="1.0"?><C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:X="urn:caldavtest:test"><D:set><D:prop>` + strictCalendarCreationPropertiesXML("first", "second") + `</D:prop></D:set></C:mkcalendar>`)
+func strictMKCALENDAROrderBody() []byte {
+	return []byte(`<?xml version="1.0"?><C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:X="urn:caldavtest:test"><D:set><D:prop>` + strictCalendarOrderPropertiesXML("first", "second") + `</D:prop></D:set></C:mkcalendar>`)
 }
 
-func strictExtendedMKCOLCreationBody() []byte {
-	return []byte(`<?xml version="1.0"?><D:mkcol xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:X="urn:caldavtest:test"><D:set><D:prop>` + strictCalendarCreationPropertiesXML("first") + `</D:prop></D:set><D:set><D:prop><X:order>second</X:order></D:prop></D:set></D:mkcol>`)
+func strictExtendedMKCOLOrderBody() []byte {
+	return []byte(`<?xml version="1.0"?><D:mkcol xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:X="urn:caldavtest:test"><D:set><D:prop>` + strictCalendarOrderPropertiesXML("first") + `</D:prop></D:set><D:set><D:prop><X:order>second</X:order></D:prop></D:set></D:mkcol>`)
+}
+
+func strictOptionalCreationRefused(t *harness.T, label string, resp *client.Response) bool {
+	if strictDeadPropertyRefusal(resp.Status, true) {
+		t.Skipf("%s: optional dead-property creation refused with HTTP %d; arbitrary dead properties are a SHOULD in RFC 4918 section 9.2", label, resp.Status)
+		return true
+	}
+	if resp.Status != http.StatusMultiStatus {
+		return false
+	}
+	root, err := strictParseXML(resp.Body)
+	if err != nil {
+		t.Errorf("%s: malformed optional creation response: %v", label, err)
+		return true
+	}
+	if root == nil {
+		t.Errorf("%s: empty optional creation response", label)
+		return true
+	}
+	var propstats []*strictXMLNode
+	var collect func(*strictXMLNode)
+	collect = func(node *strictXMLNode) {
+		if node.Name.Space == davNamespace && node.Name.Local == "propstat" {
+			propstats = append(propstats, node)
+		}
+		for _, child := range node.Children {
+			collect(child)
+		}
+	}
+	collect(root)
+	optionalFailure := false
+	mandatoryFailure := false
+	success := false
+	malformed := false
+	for _, propstat := range propstats {
+		code, statusErr := dav.StatusCode(strictXMLText(strictXMLFirst(propstat, davNamespace, "status")))
+		if statusErr != nil {
+			t.Errorf("%s: invalid optional creation propstat status: %v", label, statusErr)
+			malformed = true
+			continue
+		}
+		if code >= 200 && code < 300 {
+			success = true
+		}
+		switch code {
+		case http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusNotImplemented:
+		default:
+			continue
+		}
+		prop := strictXMLFirst(propstat, davNamespace, "prop")
+		if prop == nil {
+			t.Errorf("%s: optional creation propstat has no DAV:prop", label)
+			malformed = true
+			continue
+		}
+		for _, property := range prop.Children {
+			if property.Name.Space == testNamespace {
+				optionalFailure = true
+			} else {
+				mandatoryFailure = true
+			}
+		}
+	}
+	if malformed {
+		return true
+	}
+	if success {
+		t.Errorf("%s: atomic optional creation failure contains a successful propstat", label)
+		return true
+	}
+	if optionalFailure && !mandatoryFailure {
+		t.Skipf("%s: optional dead-property creation refused by its propstat; arbitrary dead properties are a SHOULD in RFC 4918 section 9.2", label)
+		return true
+	}
+	return false
+}
+
+func strictRunOptionalCreationProfile(ctx context.Context, t *harness.T, label, path, method string, body []byte) error {
+	t.Fixtures.Track(path)
+	resp, err := t.Fixtures.Request(ctx, method, path, body, nil)
+	if err != nil {
+		return err
+	}
+	if strictOptionalCreationRefused(t, label, resp) {
+		return nil
+	}
+	if method == "MKCALENDAR" {
+		if err := strictExpectMKCALENDARSuccess(ctx, t, label, path, strictValidCalendarTimezone(), resp); err != nil {
+			return err
+		}
+	} else if err := strictExpectExtendedMKCOLSuccess(ctx, t, label, path, strictValidCalendarTimezone(), resp); err != nil {
+		return err
+	}
+	return strictExpectCreationOrder(ctx, t, label+" document order", path)
 }
 
 func registerStrictTimezone(r *harness.Runner) {
@@ -405,9 +512,6 @@ func registerStrictTimezone(r *harness.Runner) {
 					if err := strictExpectMKCALENDARSuccess(ctx, t, "MKCALENDAR creation", mainPath, strictValidCalendarTimezone(), resp); err != nil {
 						return err
 					}
-					if err := strictExpectCreationOrder(ctx, t, "MKCALENDAR document order", mainPath); err != nil {
-						return err
-					}
 					if !t.Feats.DAVTokens["extended-mkcol"] {
 						t.Notef("extended MKCOL not advertised; alternative skipped")
 						return nil
@@ -426,7 +530,23 @@ func registerStrictTimezone(r *harness.Runner) {
 					if err := strictExpectExtendedMKCOLSuccess(ctx, t, "extended MKCOL creation", extendedPath, strictValidCalendarTimezone(), resp); err != nil {
 						return err
 					}
-					return strictExpectCreationOrder(ctx, t, "extended MKCOL document order", extendedPath)
+					return nil
+				},
+			},
+			{
+				ID: "19d.7c-dead-property-creation-order", Group: "strict-timezone", Kind: harness.Positive,
+				Requires: []string{"calendar-access"}, RequiresFunc: strictMKCALENDARRequired,
+				Run: func(ctx context.Context, t *harness.T) error {
+					mainPath := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, "strict-timezone-order-main"), "/")
+					if err := strictRunOptionalCreationProfile(ctx, t, "MKCALENDAR dead-property creation", mainPath, "MKCALENDAR", strictMKCALENDAROrderBody()); err != nil {
+						return err
+					}
+					if !t.Feats.DAVTokens["extended-mkcol"] {
+						t.Notef("extended MKCOL not advertised; optional alternative skipped")
+						return nil
+					}
+					extendedPath := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, "strict-timezone-order-extended"), "/")
+					return strictRunOptionalCreationProfile(ctx, t, "extended MKCOL dead-property creation", extendedPath, "MKCOL", strictExtendedMKCOLOrderBody())
 				},
 			},
 		},

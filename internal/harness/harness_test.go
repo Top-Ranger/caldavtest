@@ -124,6 +124,44 @@ func TestRunNotApplicableSkips(t *testing.T) {
 	}
 }
 
+func TestRunRecordedSkipPrecedence(t *testing.T) {
+	for _, probe := range []struct {
+		name       string
+		assertion  bool
+		err        error
+		want       Status
+		wantDetail string
+	}{
+		{name: "skip", want: StatusSkip, wantDetail: "optional dead properties refused"},
+		{name: "assertion wins", assertion: true, want: StatusFail, wantDetail: "recorded assertion"},
+		{name: "error wins", err: errors.New("transport failed"), want: StatusError, wantDetail: "transport failed"},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			results := &Results{}
+			r := New(Options{Features: testFeatures(), Results: results})
+			r.Register(Group{Name: "g", Cases: []Case{{ID: "case", Group: "g", Run: func(ctx context.Context, tt *T) error {
+				tt.Skipf("optional dead properties refused")
+				tt.Skipf("a later reduced profile")
+				if probe.assertion {
+					tt.Errorf("recorded assertion")
+				}
+				return probe.err
+			}}}})
+			r.Run(context.Background())
+			items := results.Snapshot()
+			if len(items) != 1 || items[0].Status != probe.want {
+				t.Fatalf("result = %+v, want %s", items, probe.want)
+			}
+			if !strings.Contains(items[0].Detail, probe.wantDetail) {
+				t.Fatalf("detail = %q, want substring %q", items[0].Detail, probe.wantDetail)
+			}
+			if probe.want == StatusSkip && strings.Contains(items[0].Detail, "later reduced") {
+				t.Fatalf("detail = %q, want only the first skip reason", items[0].Detail)
+			}
+		})
+	}
+}
+
 func TestRunFailurePrecedesCaseError(t *testing.T) {
 	for _, probe := range []struct {
 		name string

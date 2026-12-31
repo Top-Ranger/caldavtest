@@ -9,11 +9,12 @@ servers, written in Go. The suite needs only a running server and valid credenti
 it never touches server internals, and it creates and cleans up all of its own test
 data, so runs are repeatable and non-destructive.
 
-**Status:** 634 test cases in `internal/groups/` are listed with their case IDs in
+**Status:** 635 test cases in `internal/groups/` are listed with their case IDs in
 [docs/FEATURES.md](docs/FEATURES.md). [docs/ROADMAP.md](docs/ROADMAP.md) contains
-one open DeltaV optional-feature design item and three blocked or excluded items:
-`19d.31c`, Apple principal property search, and WebDAV-Push. A green run is not a
-claim of complete RFC or frozen-draft conformance.
+one open DeltaV optional-feature design item and four blocked or excluded entries:
+`19d.31c`, Apple principal property search, WebDAV-Push, and server-deferred
+floating-time/`VTIMEZONE` filtering. A green run is not a claim of complete RFC or
+frozen-draft conformance.
 
 ## Documentation map
 

@@ -30,17 +30,18 @@ type strictSharingNotificationURLGuard struct {
 }
 
 type strictSharingProtectedTarget struct {
-	label       string
-	cl          *client.Client
-	path        string
-	name        strictSharingPropertyName
-	setProperty string
-	document    bool
-	optional    bool
-	should      bool
-	guard       *strictSharingNotificationURLGuard
-	before      strictSharingProtectedState
-	skip        bool
+	label              string
+	cl                 *client.Client
+	path               string
+	name               strictSharingPropertyName
+	setProperty        string
+	document           bool
+	optional           bool
+	should             bool
+	preservationShould bool
+	guard              *strictSharingNotificationURLGuard
+	before             strictSharingProtectedState
+	skip               bool
 }
 
 func strictSharingPropertyXMLName(name strictSharingPropertyName) (string, string) {

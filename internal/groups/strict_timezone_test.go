@@ -43,6 +43,7 @@ type strictTimezoneFake struct {
 	invalidResponseBody bool
 	extendedStatus      int
 	mainStatus          int
+	refuseDead          bool
 }
 
 func newStrictTimezoneFake() *strictTimezoneFake {
@@ -153,6 +154,10 @@ func (f *strictTimezoneFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "MKCALENDAR":
 		f.mkcalendars++
 		payload, _ := io.ReadAll(r.Body)
+		if f.refuseDead && strings.Contains(string(payload), "<X:") {
+			w.WriteHeader(403)
+			return
+		}
 		if f.cacheOmit == false {
 			w.Header().Set("Cache-Control", "no-cache")
 		}
@@ -198,6 +203,10 @@ func (f *strictTimezoneFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		payload, _ := io.ReadAll(r.Body)
+		if f.refuseDead && strings.Contains(string(payload), "<X:") {
+			w.WriteHeader(403)
+			return
+		}
 		var request struct {
 			Sets []strictTimezoneFakeSet `xml:"set"`
 		}
@@ -460,12 +469,24 @@ func TestStrictInvalidCalendarTimezoneMKCALENDAREndToEnd(t *testing.T) {
 func TestStrictMKCALENDARExtendedMKCOLCreationEndToEnd(t *testing.T) {
 	for _, probe := range []struct {
 		name         string
+		id           string
 		setup        func(*strictTimezoneFake)
 		want         harness.Status
 		wantMain     int
 		wantExtended int
 		note         string
 	}{
+		{
+			name: "optional creation compliant", id: "19d.7c-dead-property-creation-order",
+			want: harness.StatusPass, wantMain: 1, wantExtended: 1,
+		},
+		{
+			name: "optional creation refused", id: "19d.7c-dead-property-creation-order",
+			setup: func(fake *strictTimezoneFake) {
+				fake.refuseDead = true
+			},
+			want: harness.StatusSkip, wantMain: 1, wantExtended: 1,
+		},
 		{
 			name: "both response bodies",
 			setup: func(fake *strictTimezoneFake) {
@@ -489,7 +510,7 @@ func TestStrictMKCALENDARExtendedMKCOLCreationEndToEnd(t *testing.T) {
 			want: harness.StatusPass, wantMain: 1, wantExtended: 1,
 		},
 		{
-			name: "reversed document order",
+			name: "reversed document order", id: "19d.7c-dead-property-creation-order",
 			setup: func(fake *strictTimezoneFake) {
 				fake.reverseOrder = true
 			},
@@ -523,7 +544,11 @@ func TestStrictMKCALENDARExtendedMKCOLCreationEndToEnd(t *testing.T) {
 			if probe.setup != nil {
 				setups = append(setups, probe.setup)
 			}
-			fake, items := runStrictTimezoneFakeCase(t, "19d.7b-mkcalendar-extended-mkcol-creation", setups...)
+			id := probe.id
+			if id == "" {
+				id = "19d.7b-mkcalendar-extended-mkcol-creation"
+			}
+			fake, items := runStrictTimezoneFakeCase(t, id, setups...)
 			if len(items) != 1 || items[0].Status != probe.want || probe.note != "" && !strings.Contains(items[0].Detail, probe.note) {
 				t.Fatalf("calendar creation result = %+v, want %s and note %q", items, probe.want, probe.note)
 			}

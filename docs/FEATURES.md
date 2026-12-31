@@ -241,9 +241,9 @@ Legend: **P** = positive test, **N** = negative test.
 ### 5e. Partial calendar-data (RFC 4791 §9.6)
 | # | Type | Test | Expected | Case ID |
 |---|------|------|----------|---------|
-| 5.54 | P | `calendar-query` with `<allprop/>` returns every property of the matched components | 207, all props present | `5.54-calendar-data-allprop` |
+| 5.54 | P | `calendar-query` with `<comp name="VCALENDAR"><allprop/><allcomp/></comp>` (allprop/allcomp are children of `comp` per the RFC 4791 §9.6 DTD, not of `calendar-data`) returns every property of the matched components | 207, all props present | `5.54-calendar-data-allprop` |
 | 5.55 | P | `<comp name="VEVENT"><prop name="SUMMARY"/><prop name="DTSTART"/></comp>` returns only the requested props | 207, SUMMARY+DTSTART present, DESCRIPTION absent | `5.55-calendar-data-partial-comp-prop` |
-| 5.56 | P | `<allcomp/>` includes nested sub-components (VALARM inside VEVENT) | 207 with VALARM | `5.56-calendar-data-allcomp-valarm` |
+| 5.56 | P | `<comp name="VCALENDAR"><allcomp/></comp>` includes nested sub-components (VALARM inside VEVENT) | 207 with VALARM | `5.56-calendar-data-allcomp-valarm` |
 | 5.57 | P | partial `calendar-data` selection in `calendar-multiget` | 207, only requested props | `5.57-multiget-partial-calendar-data` |
 | 5.58 | N | `prop` directly under `calendar-data` (not inside `comp`) | Exact 400 with no DAV:response or unfiltered 207 and unchanged state; no filter precondition is invented for the misplaced selector | `5.58-prop-directly-under-calendar-data-400` |
 | 5.59 | P | `expand` combined with `comp`/`prop` selection (RFC 4791 §9.6 DTD) returns expanded instances with only the selected properties | 207, expanded + partial props | `5.59-expand-with-comp-prop-selection` |

@@ -170,8 +170,13 @@ func strictMalformedCardProbes(version string, uid func(string) string) []strict
 		{name: "escape-comma", category: "text/escape", mutate: func(body []byte, _ string) []byte {
 			return strictMalformedCardLine(body, "FN:", func(string) string { return "FN:Unescaped,comma" })
 		}},
-		{name: "n-field-count", category: "structure/delimiter", mutate: func(body []byte, _ string) []byte {
-			return strictMalformedCardLine(body, "N:", func(string) string { return "N:Too;Few;;" })
+		{name: "n-field-count", category: "structure/delimiter", mutate: func(body []byte, version string) []byte {
+			return strictMalformedCardLine(body, "N:", func(string) string {
+				if version == "3.0" {
+					return "N:A;B;C;D;E;F"
+				}
+				return "N:Too;Few;;"
+			})
 		}},
 		{name: "n-unescaped-semicolon", category: "structure/delimiter", mutate: func(body []byte, _ string) []byte {
 			return strictMalformedCardLine(body, "N:", func(line string) string { return strings.Replace(line, `\;`, `;`, 1) })

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/xml"
 	"fmt"
 	"os"
 	"os/signal"
@@ -11,7 +12,9 @@ import (
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/config"
+	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 	"caldavtest/internal/groups"
 	"caldavtest/internal/harness"
 	"caldavtest/internal/report"
@@ -29,6 +32,51 @@ func isTerminal(f *os.File) bool {
 	return st.Mode()&os.ModeCharDevice != 0
 }
 
+type schedulingBaseline struct {
+	fixtures *fixtures.Run
+	inbox    string
+}
+
+func ensureSchedulingBaseline(ctx context.Context, cl *client.Client, features *discovery.Features, seed int64) (*schedulingBaseline, error) {
+	if len(features.CalendarCollections) != 0 || features.CalendarHome == "" || features.ScheduleInboxURL == "" {
+		return nil, nil
+	}
+	allowed := append(features.HomeSetPaths(), features.CalendarHome, features.ScheduleInboxURL)
+	fx := fixtures.NewRun(cl, seed, allowed)
+	path := strings.TrimPrefix(fixtures.JoinPath(features.CalendarHome, fx.Path("scheduling-baseline")), "/")
+	if err := fx.MKCALENDAR(ctx, path, "caldavtest scheduling baseline", "VEVENT", "VTODO", "VJOURNAL", "VFREEBUSY"); err != nil {
+		return nil, err
+	}
+	baseline := &schedulingBaseline{fixtures: fx, inbox: features.ScheduleInboxURL}
+	var href strings.Builder
+	_ = xml.EscapeText(&href, []byte("/"+path+"/"))
+	property := `<C:schedule-default-calendar-URL xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:D="DAV:"><D:href>` + href.String() + `</D:href></C:schedule-default-calendar-URL>`
+	resp, err := fx.Request(ctx, "PROPPATCH", baseline.inbox, dav.PropPatchSetBody(property), nil)
+	if err == nil && resp.Status != 207 {
+		err = fmt.Errorf("set scheduling baseline default calendar: status %d", resp.Status)
+	}
+	if err != nil {
+		cleanCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if cleanupErrs := fx.Cleanup(cleanCtx); len(cleanupErrs) != 0 {
+			err = fmt.Errorf("%w; cleanup: %v", err, cleanupErrs)
+		}
+		return nil, err
+	}
+	return baseline, nil
+}
+
+func (b *schedulingBaseline) Cleanup(ctx context.Context) []error {
+	var errs []error
+	resp, err := b.fixtures.Request(ctx, "PROPPATCH", b.inbox, dav.PropPatchRemoveBody(`<C:schedule-default-calendar-URL xmlns:C="urn:ietf:params:xml:ns:caldav"/>`), nil)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("remove scheduling baseline default calendar: %w", err))
+	} else if resp.Status != 207 && resp.Status != 404 {
+		errs = append(errs, fmt.Errorf("remove scheduling baseline default calendar: status %d", resp.Status))
+	}
+	return append(errs, b.fixtures.Cleanup(ctx)...)
+}
+
 func splitTestIDs(value string) []string {
 	if value == "" {
 		return nil
@@ -40,7 +88,7 @@ func splitTestIDs(value string) []string {
 	return ids
 }
 
-func run() int {
+func run() (retCode int) {
 	cfg, err := config.Load(os.Args[1:])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "config:", err)
@@ -140,6 +188,42 @@ func run() int {
 		} else {
 			fmt.Fprintln(os.Stderr, "warning: -user3 credentials rejected; multi-sharee tests will be skipped")
 		}
+	}
+
+	var baselines []*schedulingBaseline
+	defer func() {
+		cleanCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		for index := len(baselines) - 1; index >= 0; index-- {
+			if errs := baselines[index].Cleanup(cleanCtx); len(errs) != 0 {
+				fmt.Fprintln(os.Stderr, "scheduling baseline cleanup:", errs)
+				if retCode == 0 {
+					retCode = 2
+				}
+			}
+		}
+	}()
+	addBaseline := func(cl *client.Client, features *discovery.Features) {
+		baseline, err := ensureSchedulingBaseline(ctx, cl, features, cfg.Seed)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "scheduling baseline for", cl.User()+":", err)
+			return
+		}
+		if baseline != nil {
+			baselines = append(baselines, baseline)
+		}
+	}
+	addBaseline(cl, feats)
+	for _, additional := range []*client.Client{cl2, cl3} {
+		if additional == nil {
+			continue
+		}
+		features, err := discovery.Discover(ctx, additional, cfg.Discovery)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "scheduling baseline discovery for", additional.User()+":", err)
+			continue
+		}
+		addBaseline(additional, features)
 	}
 
 	bar := report.NewBar(os.Stderr, isTerminal(os.Stderr), results.Total)

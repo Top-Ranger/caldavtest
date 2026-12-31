@@ -67,8 +67,6 @@ func TestStrictSharingCapabilitySkipProfiles(t *testing.T) {
 		fault  string
 		detail string
 	}{
-		{name: "sharing-disabled", fault: "sharing-disabled", detail: "capability matrix"},
-		{name: "all-capable", fault: "capability-all-capable", detail: "capability matrix"},
 		{name: "fixture-refused", fault: "fixture-refused", detail: "MKCALENDAR"},
 		{name: "notification-url-missing", fault: "notification-url-missing", detail: "notifications"},
 	} {
@@ -80,6 +78,24 @@ func TestStrictSharingCapabilitySkipProfiles(t *testing.T) {
 			}
 			if !strings.Contains(result.Detail, test.detail) {
 				t.Fatalf("detail = %q, want substring %q", result.Detail, test.detail)
+			}
+			strictSharingCapabilityClean(t, fake, false)
+		})
+	}
+}
+
+func TestStrictSharingCapabilityUniform(t *testing.T) {
+	for _, fault := range []string{"sharing-disabled", "capability-all-capable"} {
+		t.Run(fault, func(t *testing.T) {
+			fake := newStrictSharingNotificationFake(fault)
+			result := runStrictSharingCase(t, fake, "19h.10-share-without-capability")
+			if result.Status != harness.StatusPass {
+				t.Fatalf("status = %s, detail = %s", result.Status, result.Detail)
+			}
+			for _, want := range []string{"capability matrix is uniform", "no publication request was attempted"} {
+				if !strings.Contains(result.Detail, want) {
+					t.Errorf("detail = %q, want substring %q", result.Detail, want)
+				}
 			}
 			strictSharingCapabilityClean(t, fake, false)
 		})

@@ -1552,6 +1552,12 @@ func strictSharingFakePerUserTarget(body []byte) (strictSharingPropertyName, boo
 		return strictSharingPropertyName{}, false, "", false
 	}
 	value := strictXMLText(target)
+	if name.space == caldavNamespace && name.local == "schedule-calendar-transp" && set {
+		value = ""
+		if len(target.Children) == 1 {
+			value = target.Children[0].Name.Local
+		}
+	}
 	if name.space == calendarserverNS && name.local == "notify-changes" && set {
 		value = ""
 		if len(target.Children) == 1 {
@@ -1574,6 +1580,9 @@ func strictSharingFakePerUserXML(name strictSharingPropertyName, value string) s
 	}
 	if value == "" {
 		return `<` + prefix + `:` + name.local + ` xmlns:` + prefix + `="` + namespace + `"/>`
+	}
+	if name.space == caldavNamespace && name.local == "schedule-calendar-transp" && (value == "opaque" || value == "transparent") {
+		return `<` + prefix + `:` + name.local + ` xmlns:` + prefix + `="` + namespace + `"><` + prefix + `:` + value + `/></` + prefix + `:` + name.local + `>`
 	}
 	return `<` + prefix + `:` + name.local + ` xmlns:` + prefix + `="` + namespace + `">` + xmlEsc(value) + `</` + prefix + `:` + name.local + `>`
 }
@@ -2142,7 +2151,7 @@ func (f *strictSharingNotificationFake) serveObjectPut(w http.ResponseWriter, us
 		for key := range components {
 			orphan = orphan && key != ""
 		}
-		if orphan {
+		if exists && orphan {
 			if f.fault == "recurrence-orphan-mutation" {
 				f.objects[objectPath] = shared
 			}
@@ -2653,10 +2662,18 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 	if r.Method == "PUT" && f.serveObjectPut(w, user, path, body) {
 		return
 	}
+	if f.fault == "cleanup-get-405" && r.Method == "PROPFIND" && strings.HasPrefix(path, "/calendars/alice/") && !f.calendars[path] {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
 	if r.Method == "GET" && f.serveObjectGet(w, user, path) {
 		return
 	}
 	if r.Method == "GET" {
+		if f.fault == "principal-preflight-refused" && strings.Contains(path, "-principal-copy") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		if _, ok := f.principalCopies[path]; ok {
 			w.WriteHeader(http.StatusOK)
 			return
@@ -2670,6 +2687,10 @@ func (f *strictSharingNotificationFake) ServeHTTP(w http.ResponseWriter, r *http
 		}
 		if f.calendars[path] || f.collections[path] || f.mounts[path] {
 			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if f.fault == "cleanup-get-405" && strings.HasPrefix(path, "/calendars/alice/") {
+			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)

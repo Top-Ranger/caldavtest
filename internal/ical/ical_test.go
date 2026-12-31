@@ -1,6 +1,9 @@
 package ical
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestValidateValid(t *testing.T) {
 	data := Serialize([]string{"BEGIN:VCALENDAR", "VERSION:2.0", "END:VCALENDAR"})
@@ -46,5 +49,19 @@ func TestSplitLinesDropsTrailingEmpty(t *testing.T) {
 	parts := SplitLines("A\r\nB\r\n")
 	if len(parts) != 2 || parts[0] != "A" || parts[1] != "B" {
 		t.Errorf("SplitLines = %q", parts)
+	}
+}
+
+func TestUnfoldSerializeRoundTripDoesNotAddBlankLines(t *testing.T) {
+	want := "A\r\nB\r\n"
+	got := []byte(want)
+	for i := 0; i < 3; i++ {
+		got = Serialize(Unfold(string(got)))
+	}
+	if string(got) != want {
+		t.Fatalf("round trip = %q, want %q", got, want)
+	}
+	if joined := strings.Join(Unfold(want), "\r\n"); joined != want {
+		t.Fatalf("Join(Unfold()) = %q, want %q", joined, want)
 	}
 }

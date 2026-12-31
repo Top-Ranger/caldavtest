@@ -171,10 +171,6 @@ func TestStrictRevisionParserMutations(t *testing.T) {
 
 func TestStrictRevisionMessageReferences(t *testing.T) {
 	message := strictRevisionReferenceMessage()
-	components, err := strictRevisionReadComponents(message)
-	if err != nil {
-		t.Fatal(err)
-	}
 	started, _ := time.Parse("20060102T150405Z", "20260102T030404Z")
 	ended, _ := time.Parse("20060102T150405Z", "20260102T030406Z")
 	result := strictRevisionResult{message: message, started: started, ended: ended}
@@ -205,7 +201,7 @@ func TestStrictRevisionMessageReferences(t *testing.T) {
 		})
 	}
 	stored := strictRevisionFakeEdit(message, strictAllowedChangeTarget{component: "VCALENDAR"}, "METHOD", "remove", "")
-	if !strictRevisionExpectStored(&harness.T{}, "reference stored", stored, strictRevisionReferenceExpectations(), components) {
+	if !strictRevisionExpectStored(&harness.T{}, "reference stored", stored, strictRevisionReferenceExpectations()) {
 		t.Fatal("hardcoded stored reference failed")
 	}
 	for _, probe := range []struct {
@@ -214,14 +210,17 @@ func TestStrictRevisionMessageReferences(t *testing.T) {
 	}{
 		{name: "stored METHOD", body: message},
 		{name: "stored summary mismatch", body: strictRevisionFakeEdit(stored, override, "SUMMARY", "modify", "Wrong")},
-		{name: "stored DTSTAMP mismatch", body: strictRevisionFakeEdit(stored, override, "DTSTAMP", "modify", "20260103T030405Z")},
 		{name: "stored override missing", body: strictRevisionTestRemoveComponent(stored, "20260203T090000Z")},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
-			if strictRevisionExpectStored(&harness.T{}, probe.name, probe.body, strictRevisionReferenceExpectations(), components) {
+			if strictRevisionExpectStored(&harness.T{}, probe.name, probe.body, strictRevisionReferenceExpectations()) {
 				t.Fatal("mutated stored object passed")
 			}
 		})
+	}
+	differentRevisionStamp := strictRevisionFakeEdit(stored, override, "DTSTAMP", "modify", "20260103T030405Z")
+	if !strictRevisionExpectStored(&harness.T{}, "stored revision timestamp", differentRevisionStamp, strictRevisionReferenceExpectations()) {
+		t.Fatal("stored revision DTSTAMP was incorrectly compared with generated message DTSTAMP")
 	}
 }
 
@@ -321,7 +320,7 @@ func TestStrictRevisionProcessingEndToEnd(t *testing.T) {
 		{name: "missing override", setup: func(fake *strictSchedulingFake) { fake.revisionFault = "missing-override" }, want: harness.StatusFail, wantDetail: "VEVENT count"},
 		{name: "preserved scheduling agent", setup: func(fake *strictSchedulingFake) { fake.revisionFault = "preserve-agent" }, want: harness.StatusFail, wantDetail: "SCHEDULE-AGENT"},
 		{name: "stored METHOD", setup: func(fake *strictSchedulingFake) { fake.revisionFault = "stored-method" }, want: harness.StatusFail, wantDetail: "stored object contains METHOD"},
-		{name: "stored DTSTAMP mismatch", setup: func(fake *strictSchedulingFake) { fake.revisionFault = "stored-dtstamp" }, want: harness.StatusFail, wantDetail: "want generated"},
+		{name: "stored DTSTAMP mismatch", setup: func(fake *strictSchedulingFake) { fake.revisionFault = "stored-dtstamp" }, want: harness.StatusFail, wantDetail: "DTSTAMP did not advance"},
 		{name: "wrong stored summary", setup: func(fake *strictSchedulingFake) { fake.revisionFault = "wrong-summary" }, want: harness.StatusFail, wantDetail: "SEQUENCE/SUMMARY"},
 		{name: "cross recurrence update", setup: func(fake *strictSchedulingFake) { fake.revisionFault = "cross-update" }, want: harness.StatusFail, wantDetail: "SEQUENCE/SUMMARY"},
 		{name: "source METHOD", setup: func(fake *strictSchedulingFake) { fake.revisionFault = "source-method" }, want: harness.StatusFail, wantDetail: "organizer source"},

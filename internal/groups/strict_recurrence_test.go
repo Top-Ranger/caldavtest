@@ -148,6 +148,7 @@ func TestStrictExcludedInstancePrivacyEndToEnd(t *testing.T) {
 		t.Run(probe.name, func(t *testing.T) {
 			fake, items := runStrictSchedulingFakeCase(t, "19d.34c-excluded-instance-privacy", func(fake *strictSchedulingFake) {
 				fake.secondUser = true
+				fake.inboxDelivery = true
 				fake.disablePrivacy = probe.disable
 				fake.suppressEXDATE = probe.suppress
 			})
@@ -178,6 +179,7 @@ func TestStrictOverrideOnlyAttendeeEndToEnd(t *testing.T) {
 		t.Run(probe.name, func(t *testing.T) {
 			fake, items := runStrictSchedulingFakeCase(t, "19d.34b-override-only-attendee", func(fake *strictSchedulingFake) {
 				fake.secondUser = true
+				fake.inboxDelivery = true
 				fake.disablePrivacy = probe.disable
 			})
 			if len(items) != 1 || items[0].Status != probe.want {

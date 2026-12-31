@@ -43,7 +43,10 @@ type strictSharingCalendarComponentData struct {
 }
 
 func strictSharingCalendarAlarm(action, description, trigger string, attach bool) []string {
-	lines := []string{"BEGIN:VALARM", "ACTION:" + action, "DESCRIPTION:" + description}
+	lines := []string{"BEGIN:VALARM", "ACTION:" + action}
+	if action == "DISPLAY" || action == "EMAIL" {
+		lines = append(lines, "DESCRIPTION:"+description)
+	}
 	if attach {
 		lines = append(lines, "ATTACH;FMTTYPE=audio/basic:https://example.test/alarm.au")
 	}
@@ -245,22 +248,26 @@ func strictSharingCalendarValidateShared(t *harness.T, label, profile string, bo
 
 func strictSharingCalendarForbidUser(t *harness.T, label string, body []byte, user strictSharingCalendarUserInput, alarms bool) error {
 	markers := []strictSharingIsolationMarker{{name: "TRANSP", value: user.master.transp}}
-	if alarms {
-		for _, input := range []strictSharingCalendarComponentInput{user.master, user.redundant, user.shared} {
-			for _, alarm := range input.alarms {
-				for _, line := range alarm {
-					name, value, _ := strictAllowedChangeLineProperty(line)
-					if name == "DESCRIPTION" {
-						markers = append(markers, strictSharingIsolationMarker{name: name, value: strings.TrimSpace(value)})
-					}
-				}
-			}
-		}
-	}
 	for _, marker := range markers {
 		if strictSharingIsolationHasProperty(body, marker) {
 			t.Errorf("%s contained forbidden per-user data %s:%s", label, marker.name, marker.value)
 			return fmt.Errorf("forbidden per-user data")
+		}
+	}
+	if alarms {
+		forbidden := map[string]bool{}
+		for _, input := range []strictSharingCalendarComponentInput{user.master, user.redundant, user.shared} {
+			for _, alarm := range input.alarms {
+				forbidden[strictSharingCalendarAlarmSignature(alarm)] = true
+			}
+		}
+		for recurrenceID, component := range strictSharingCalendarComponents(body) {
+			for _, signature := range component.alarms {
+				if forbidden[signature] {
+					t.Errorf("%s contained forbidden per-user VALARM in component %q", label, recurrenceID)
+					return fmt.Errorf("forbidden per-user alarm")
+				}
+			}
 		}
 	}
 	return nil

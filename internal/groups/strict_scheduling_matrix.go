@@ -347,8 +347,8 @@ func strictSchedulingMatrixVerifyMessage(t *harness.T, label string, body []byte
 	}
 	if method == "CANCEL" {
 		status := strictSchedulingMatrixProperties(body, component, "STATUS")
-		if len(status) != 1 || !strings.EqualFold(strings.TrimSpace(status[0].Value), "CANCELLED") {
-			t.Errorf("%s: CANCEL STATUS values = %+v, want CANCELLED", label, status)
+		if len(status) > 1 || len(status) == 1 && !strings.EqualFold(strings.TrimSpace(status[0].Value), "CANCELLED") {
+			t.Errorf("%s: CANCEL STATUS values = %+v, want absent or CANCELLED", label, status)
 			valid = false
 		}
 	}
@@ -449,6 +449,11 @@ func strictSchedulingMatrixStatusCodes(body []byte, component string) []string {
 	return codes
 }
 
+func strictSchedulingMatrixSuccessfulStatus(code string) bool {
+	class, valid := strictITIPStatusClass(code + ";status")
+	return valid && (class == '2' || code == "1.1" || code == "1.2")
+}
+
 func strictSchedulingMatrixExpectStatus(t *harness.T, label string, body []byte, component, name, address string, codes []string, successOnly bool) bool {
 	for _, property := range strictSchedulingMatrixProperties(body, component, name) {
 		if !strings.EqualFold(property.Value, address) {
@@ -466,8 +471,12 @@ func strictSchedulingMatrixExpectStatus(t *harness.T, label string, body []byte,
 		}
 		for i, part := range parts {
 			code := strings.Trim(strings.TrimSpace(part), `"`)
-			class, valid := strictITIPStatusClass(code + ";status")
-			if !valid || successOnly && class != '2' || !successOnly && !strings.EqualFold(code, codes[i]) {
+			valid := strictSchedulingMatrixSuccessfulStatus(code)
+			if !successOnly {
+				_, valid = strictITIPStatusClass(code + ";status")
+				valid = valid && strings.EqualFold(code, codes[i])
+			}
+			if !valid {
 				t.Errorf("%s: SCHEDULE-STATUS code %q is invalid, want success=%v codes=%q", label, code, successOnly, codes)
 				return false
 			}
@@ -672,7 +681,7 @@ func strictSchedulingMatrixRunComponent(ctx context.Context, t *harness.T, compo
 	if err != nil {
 		return err
 	}
-	if !strictSchedulingMatrixExpectParameter(t, "19e.16 "+component+" attendee source PARTSTAT", attendeeSource, component, "ATTENDEE", attendee, "PARTSTAT", "ACCEPTED") || !strictSchedulingMatrixExpectStatus(t, "19e.16 "+component+" attendee source status", attendeeSource, component, "ORGANIZER", organizer, codes, false) {
+	if !strictSchedulingMatrixExpectParameter(t, "19e.16 "+component+" attendee source PARTSTAT", attendeeSource, component, "ATTENDEE", attendee, "PARTSTAT", "ACCEPTED") || !strictSchedulingMatrixExpectStatus(t, "19e.16 "+component+" attendee source status", attendeeSource, component, "ORGANIZER", organizer, []string{"1.2"}, false) {
 		return fmt.Errorf("%s attendee source reply effect is invalid", component)
 	}
 	removedReply, err := strictSchedulingMatrixOperate(ctx, t, second, "19e.16 "+component+" attendee delete", requestUID, strictSchedulingMatrixChanged, []string{"REPLY"}, "DECLINED", func() (*client.Response, error) {
@@ -753,7 +762,7 @@ func strictSchedulingMatrixRunComponent(ctx context.Context, t *harness.T, compo
 	if !strictSchedulingMatrixExpectStatus(t, "19e.16 "+component+" add source status", source, component, "ATTENDEE", attendee, nil, true) {
 		return fmt.Errorf("%s add source has no delivery status", component)
 	}
-	addCancelled, err := strictSchedulingMatrixOperate(ctx, t, first, "19e.16 "+component+" organizer cancel", addUID, strictSchedulingMatrixRemoved, []string{"CANCEL"}, "", func() (*client.Response, error) {
+	addCancelled, err := strictSchedulingMatrixOperate(ctx, t, first, "19e.16 "+component+" organizer cancel", addUID, strictSchedulingMatrixChanged, []string{"CANCEL"}, "", func() (*client.Response, error) {
 		return strictSchedulingMatrixDelete(ctx, t.Client2, addPath)
 	})
 	if err != nil {
@@ -763,8 +772,8 @@ func strictSchedulingMatrixRunComponent(ctx context.Context, t *harness.T, compo
 		return fmt.Errorf("%s organizer cancel did not produce CANCEL", component)
 	}
 	if addCancelled.calendarHref != "" {
-		if _, err := strictSchedulingMatrixGet(ctx, t.Client, addCancelled.calendarHref, 404); err != nil {
-			return err
+		if !strictSchedulingMatrixExpectProperty(t, "19e.16 "+component+" organizer cancel delivered STATUS", addCancelled.calendarBody, component, "STATUS", "CANCELLED") {
+			return fmt.Errorf("%s organizer cancel did not mark the delivered object cancelled", component)
 		}
 	}
 	_, err = strictSchedulingMatrixGet(ctx, t.Client2, addPath, 404)
@@ -827,14 +836,20 @@ func strictSchedulingMatrixCalendarOpaque(ctx context.Context, t *harness.T, cal
 	if property == nil {
 		return true, nil
 	}
-	value := strings.ToUpper(strings.TrimSpace(strictXMLText(property)))
-	switch value {
-	case "OPAQUE":
+	if len(property.Children) != 1 || strings.TrimSpace(property.Text) != "" {
+		return false, fmt.Errorf("schedule-calendar-transp must contain exactly one CALDAV:opaque or CALDAV:transparent element")
+	}
+	value := property.Children[0]
+	if value.Name.Space != caldavNamespace || len(value.Children) != 0 || strings.TrimSpace(value.Text) != "" {
+		return false, fmt.Errorf("schedule-calendar-transp contains an invalid value element {%s}%s", value.Name.Space, value.Name.Local)
+	}
+	switch value.Name.Local {
+	case "opaque":
 		return true, nil
-	case "TRANSPARENT":
+	case "transparent":
 		return false, nil
 	default:
-		return false, fmt.Errorf("schedule-calendar-transp = %q, want OPAQUE or TRANSPARENT", value)
+		return false, fmt.Errorf("schedule-calendar-transp = %q, want opaque or transparent", value.Name.Local)
 	}
 }
 

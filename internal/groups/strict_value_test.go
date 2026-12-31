@@ -7,10 +7,101 @@ import (
 	"testing"
 )
 
-const strictValueExpectedReferenceFingerprint = "1f68eb82f50ef75bca8f5a8728832b4157e05f315928fb165894bf099ea12ffd"
+const strictValueExpectedReferenceFingerprint = "3a2d24d5225371ec6864287b674642272d78280d5761dc3029070782585eab21"
 
 func strictValueReferenceRoles() strictValueRoles {
 	return strictValueRoles{organizer: "mailto:alice@example.test", alternateOrganizer: "mailto:alice-alias@example.test", attendee: "mailto:bob@example.test", delegate: "mailto:bob-alias@example.test", otherOrganizer: "mailto:bob@example.test", owner: "mailto:alice@example.test"}
+}
+
+func TestStrictValueOrganizerAliasIsSameCalendarUser(t *testing.T) {
+	profiles, err := strictValueProfiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	roles := strictValueReferenceRoles()
+	for _, profile := range profiles {
+		for _, mutation := range profile.mutations {
+			if mutation.name == "different-original-organizer" {
+				t.Errorf("%s treats an alternate address of the same principal as a different organizer", profile.name)
+			}
+		}
+		if profile.name != "vevent-request-context" {
+			continue
+		}
+		chain, err := strictValueBuildChain(profile, "urn:caldavtest:value:organizer-alias", roles)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := strictITIPClone(chain.candidate.root)
+		component := strictValueMainComponents(root, "VEVENT")[0]
+		strictValueSetLine(component, "ORGANIZER:"+roles.alternateOrganizer)
+		fixture := &strictValueFixture{table: profile.table, root: root, original: chain.original, roles: roles, kind: profile.kind}
+		for _, violation := range strictValueAllViolations(fixture) {
+			if strings.Contains(violation, "ORGANIZER original echo") {
+				t.Errorf("same-principal organizer alias was rejected: %v", strictValueAllViolations(fixture))
+			}
+		}
+	}
+}
+
+func TestStrictValueRSVPAllowsOrdinaryRequestReadings(t *testing.T) {
+	profiles, err := strictValueProfiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	roles := strictValueReferenceRoles()
+	for _, profile := range profiles {
+		if profile.kind != "rsvp" {
+			continue
+		}
+		if len(profile.mutations) != 1 || profile.mutations[0].name != "invalid-rsvp-parameter" {
+			t.Errorf("%s RSVP probes = %+v, want only invalid-rsvp-parameter", profile.name, profile.mutations)
+		}
+		if profile.name != "vevent-request-rsvp" {
+			continue
+		}
+		chain, err := strictValueBuildChain(profile, "urn:caldavtest:value:rsvp-readings", roles)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sequence := strictValueComponentSequence(strictValueMainComponents(chain.candidate.root, "VEVENT")[0]); sequence != 7 {
+			t.Errorf("RSVP control SEQUENCE = %d, want original value 7", sequence)
+		}
+		for _, reading := range []string{"higher-sequence", "without-rsvp"} {
+			root := strictITIPClone(chain.candidate.root)
+			component := strictValueMainComponents(root, "VEVENT")[0]
+			if reading == "higher-sequence" {
+				strictValueSetLine(component, "SEQUENCE:8")
+			} else {
+				for index, line := range component.Properties {
+					if strictITIPPropertyName(line) == "ATTENDEE" {
+						component.Properties[index] = strictValueRemoveParameter(line, "RSVP")
+					}
+				}
+			}
+			fixture := &strictValueFixture{table: profile.table, root: root, original: chain.original, roles: roles, kind: profile.kind}
+			if violations := strictValueAllViolations(fixture); len(violations) != 0 {
+				t.Errorf("%s reading was rejected: %v", reading, violations)
+			}
+		}
+	}
+}
+
+func TestStrictValueAddCancelAllowUnknownUID(t *testing.T) {
+	profiles, err := strictValueProfiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, profile := range profiles {
+		if profile.table.Method != "ADD" && profile.table.Method != "CANCEL" {
+			continue
+		}
+		for _, mutation := range profile.mutations {
+			if mutation.name == "different-uid" {
+				t.Errorf("%s requires rejection of an uncorrelated %s", profile.name, profile.table.Method)
+			}
+		}
+	}
 }
 
 func strictValueReferenceFingerprint(profiles []strictValueProfile) (string, error) {
@@ -93,7 +184,7 @@ func TestStrictValueReferenceProfiles(t *testing.T) {
 	if len(tables) != 22 {
 		t.Errorf("tables = %d, want 22", len(tables))
 	}
-	if mutations != 365 || outcomes[strictValueGeneral] != 349 || outcomes[strictValueStale] != 10 || outcomes[strictValueOrganizer] != 6 {
+	if mutations != 334 || outcomes[strictValueGeneral] != 318 || outcomes[strictValueStale] != 10 || outcomes[strictValueOrganizer] != 6 {
 		t.Errorf("mutations = %d, outcomes = %v", mutations, outcomes)
 	}
 	fingerprint, err := strictValueReferenceFingerprint(profiles)

@@ -481,12 +481,10 @@ func strictSharingRecurrenceRun(ctx context.Context, t *harness.T) error {
 	zoned := strictSharingRecurrenceMaster("20990202T090000", strictSharingRecurrenceTZID)
 	floating := strictSharingRecurrenceMaster("20990202T090000", "")
 	orphan := strictSharingRecurrenceOverride(utc, "Master")
-	operateOrphan := func(stage string, body []byte) error {
-		fixture.unsupportedRefusal = true
-		err := fixture.operate(ctx, t, stage, "updated", body)
-		fixture.unsupportedRefusal = false
-		return err
-	}
+	baseline := strictSharingRecurrenceMaster("20990301T090000Z", "")
+	baseline.end = "20990301T100000Z"
+	baseline.master = false
+	baseline.summary = "Baseline"
 	if err := fixture.operate(ctx, t, "unchanged-add", "created", strictSharingRecurrenceBody(uid("unchanged-add"), false, utc)); err != nil {
 		return err
 	}
@@ -525,16 +523,13 @@ func strictSharingRecurrenceRun(ctx context.Context, t *harness.T) error {
 	if err := fixture.operate(ctx, t, "cancellation", "updated", strictSharingRecurrenceBody(uid("cancellation"), false, cancelled)); err != nil {
 		return err
 	}
-	if err := fixture.operate(ctx, t, "orphan-add", "created", strictSharingRecurrenceBody(uid("orphan-add"), true)); err != nil {
+	if err := fixture.operate(ctx, t, "orphan-add", "created", strictSharingRecurrenceBody(uid("orphan-add"), false, baseline)); err != nil {
 		return err
 	}
-	if err := operateOrphan("orphan-add", strictSharingRecurrenceBody(uid("orphan-add"), false, orphan)); err != nil {
+	if err := fixture.operate(ctx, t, "orphan-add", "updated", strictSharingRecurrenceBody(uid("orphan-add"), false, orphan)); err != nil {
 		return err
 	}
-	if err := fixture.operate(ctx, t, "orphan-change", "created", strictSharingRecurrenceBody(uid("orphan-change"), true)); err != nil {
-		return err
-	}
-	if err := operateOrphan("orphan-change", strictSharingRecurrenceBody(uid("orphan-change"), false, orphan)); err != nil {
+	if err := fixture.operate(ctx, t, "orphan-change", "created", strictSharingRecurrenceBody(uid("orphan-change"), false, orphan)); err != nil {
 		return err
 	}
 	changedOrphan := orphan
@@ -542,13 +537,10 @@ func strictSharingRecurrenceRun(ctx context.Context, t *harness.T) error {
 	if err := fixture.operate(ctx, t, "orphan-change", "updated", strictSharingRecurrenceBody(uid("orphan-change"), false, changedOrphan)); err != nil {
 		return err
 	}
-	if err := fixture.operate(ctx, t, "orphan-remove", "created", strictSharingRecurrenceBody(uid("orphan-remove"), true)); err != nil {
+	if err := fixture.operate(ctx, t, "orphan-remove", "created", strictSharingRecurrenceBody(uid("orphan-remove"), false, orphan)); err != nil {
 		return err
 	}
-	if err := operateOrphan("orphan-remove", strictSharingRecurrenceBody(uid("orphan-remove"), false, orphan)); err != nil {
-		return err
-	}
-	if err := fixture.operate(ctx, t, "orphan-remove", "updated", strictSharingRecurrenceBody(uid("orphan-remove"), true)); err != nil {
+	if err := fixture.operate(ctx, t, "orphan-remove", "updated", strictSharingRecurrenceBody(uid("orphan-remove"), false, baseline)); err != nil {
 		return err
 	}
 	if err := strictSharingNotifyCleanupStages(ctx, t, base, stages); err != nil {

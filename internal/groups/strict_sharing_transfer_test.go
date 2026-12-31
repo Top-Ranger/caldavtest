@@ -44,7 +44,8 @@ func TestStrictSharingTransferCompliant(t *testing.T) {
 		{name: "preexisting-mount", fault: "preexisting-mount", copies: 4, moves: 4, patches: 22, documentReads: 10, replyPosts: 1, preexisting: true},
 		{name: "move-refused", fault: "move-refused", detail: "MOVE refusal recorded", copies: 4, moves: 4, patches: 11, documentReads: 8, replyPosts: 1},
 		{name: "principal-copy-refused", fault: "principal-copy-refused", detail: "SHOULD", copies: 4, moves: 3, patches: 18, documentReads: 10, replyPosts: 1},
-		{name: "principal-control-refused", fault: "principal-dead-control-refused", detail: "live-property behavior is inconclusive", copies: 4, moves: 4, patches: 20, documentReads: 10, replyPosts: 1},
+		{name: "principal-preflight-refused", fault: "principal-preflight-refused", detail: "destination namespace refused", copies: 3, moves: 3, patches: 18, documentReads: 10, replyPosts: 1},
+		{name: "principal-control-refused", fault: "principal-dead-control-refused", detail: "protected-property write behavior was not assessed", copies: 4, moves: 4, patches: 20, documentReads: 10, replyPosts: 1},
 		{name: "principal-dead-copy-should", fault: "dead-principal-notification-URL", detail: "SHOULD", copies: 4, moves: 4, patches: 24, documentReads: 10, replyPosts: 1},
 		{name: "principal-copy-drop-should", fault: "copy-drop-principal-notification-URL", detail: "did not preserve CS:notification-URL", copies: 4, moves: 4, patches: 20, documentReads: 10, replyPosts: 1},
 		{name: "principal-move-drop-should", fault: "move-drop-principal-notification-URL", detail: "did not preserve CS:notification-URL", copies: 4, moves: 4, patches: 21, documentReads: 10, replyPosts: 1},
@@ -66,6 +67,18 @@ func TestStrictSharingTransferCompliant(t *testing.T) {
 	}
 }
 
+func TestStrictSharingTransferDeadControlRefused(t *testing.T) {
+	fake := newStrictSharingNotificationFake("dead-control-refused")
+	result := runStrictSharingCase(t, fake, "19h.4b-copy-move-property-matrix")
+	if result.Status != harness.StatusPass {
+		t.Fatalf("status = %s, detail = %s", result.Status, result.Detail)
+	}
+	if !strings.Contains(result.Detail, "protected-property write behavior was not assessed") || !strings.Contains(result.Detail, "verified 6") {
+		t.Fatalf("detail = %q", result.Detail)
+	}
+	strictSharingTransferClean(t, fake, false)
+}
+
 func TestStrictSharingTransferFaults(t *testing.T) {
 	for _, test := range []struct {
 		name   string
@@ -78,7 +91,6 @@ func TestStrictSharingTransferFaults(t *testing.T) {
 		{name: "notification-url-missing", fault: "notification-url-missing", status: harness.StatusSkip},
 		{name: "all-transfers-refused", fault: "transfer-refused", status: harness.StatusSkip, detail: "all required"},
 		{name: "required-copies-refused", fault: "copy-refused-required", status: harness.StatusSkip, detail: "all required"},
-		{name: "dead-control-refused", fault: "dead-control-refused", status: harness.StatusSkip, detail: "inconclusive"},
 		{name: "copy-refused-mutation", fault: "copy-refused-mutation-owner", status: harness.StatusFail, detail: "refused COPY destination absence"},
 		{name: "copy-drop-owner-invite", fault: "copy-drop-owner-invite", status: harness.StatusFail, detail: "did not preserve CS:invite"},
 		{name: "move-drop-owner-modes", fault: "move-drop-owner-allowed-sharing-modes", status: harness.StatusFail, detail: "did not preserve CS:allowed-sharing-modes"},

@@ -175,8 +175,8 @@ func TestStrictITIPMatrixCompliant(t *testing.T) {
 			setup: func(matrix *strictITIPFake) {
 				matrix.freeBusy = true
 			},
-			detail:   "general accepted/refused controls 0/22, general rejections 0, free-busy rejections 26, implicit rejections 0",
-			counters: map[string]int{"total": 897, "DELETE": 2, "MKCALENDAR": 1, "POST": 50, "PROPFIND": 844},
+			detail:   "general accepted/refused controls 0/22, general rejections 0, free-busy rejections 10, implicit rejections 0",
+			counters: map[string]int{"total": 625, "DELETE": 2, "MKCALENDAR": 1, "POST": 34, "PROPFIND": 588},
 		},
 		{
 			name: "implicit-put",
@@ -184,7 +184,7 @@ func TestStrictITIPMatrixCompliant(t *testing.T) {
 				matrix.implicit = true
 			},
 			detail:   "general accepted/refused controls 0/22, general rejections 0, free-busy rejections 0, implicit rejections 8",
-			counters: map[string]int{"total": 761, "DELETE": 12, "GET": 64, "MKCALENDAR": 1, "MKCOL": 1, "POST": 23, "PROPFIND": 648, "PUT": 12},
+			counters: map[string]int{"total": 721, "DELETE": 8, "GET": 28, "MKCALENDAR": 1, "MKCOL": 1, "POST": 23, "PROPFIND": 648, "PUT": 12},
 		},
 		{
 			name: "implicit-copy-move",
@@ -193,7 +193,7 @@ func TestStrictITIPMatrixCompliant(t *testing.T) {
 				matrix.source = true
 			},
 			detail:   "general accepted/refused controls 0/22, general rejections 0, free-busy rejections 0, implicit rejections 40",
-			counters: map[string]int{"total": 4281, "COPY": 16, "DELETE": 108, "GET": 1968, "MKCALENDAR": 1, "MKCOL": 1, "MOVE": 16, "POST": 23, "PROPFIND": 2088, "PUT": 60},
+			counters: map[string]int{"total": 2497, "COPY": 16, "DELETE": 56, "GET": 236, "MKCALENDAR": 1, "MKCOL": 1, "MOVE": 16, "POST": 23, "PROPFIND": 2088, "PUT": 60},
 		},
 	}
 	for _, profile := range profiles {

@@ -23,14 +23,19 @@ type strictNotificationStatusScan struct {
 	recognized map[string]int
 }
 
-func strictNotificationStatusTimestamp(value string) error {
+func strictNotificationStatusTime(value string) (time.Time, error) {
 	value = strings.TrimSpace(value)
 	for _, layout := range []string{time.RFC3339, "20060102T150405Z0700", "20060102T150405-0700"} {
-		if _, err := time.Parse(layout, value); err == nil {
-			return nil
+		if parsed, err := time.Parse(layout, value); err == nil {
+			return parsed, nil
 		}
 	}
-	return fmt.Errorf("notification dtstamp %q is neither RFC 3339 nor compact date-time", value)
+	return time.Time{}, fmt.Errorf("notification dtstamp %q is neither RFC 3339 nor compact date-time", value)
+}
+
+func strictNotificationStatusTimestamp(value string) error {
+	_, err := strictNotificationStatusTime(value)
+	return err
 }
 
 func strictNotificationStatusParse(body []byte) (*strictSharingNotificationDocument, error) {

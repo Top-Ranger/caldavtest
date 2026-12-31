@@ -7,16 +7,16 @@ import (
 
 var strictValueExpectedProfileCounters = map[string]map[string]int{
 	"independent":                   {"total": 529, "DELETE": 2, "GET": 152, "POST": 18, "PROPFIND": 357},
-	"request-context":               {"total": 268, "DELETE": 10, "GET": 92, "POST": 7, "PROPFIND": 159},
-	"rsvp-context":                  {"total": 225, "DELETE": 6, "GET": 72, "POST": 6, "PROPFIND": 141},
-	"delegation-context":            {"total": 287, "DELETE": 6, "GET": 96, "POST": 8, "PROPFIND": 177},
-	"optional-refusals":             {"total": 365, "DELETE": 11, "GET": 131, "POST": 10, "PROPFIND": 213},
-	"add-context":                   {"total": 504, "DELETE": 6, "GET": 180, "POST": 15, "PROPFIND": 303},
-	"cancel-context":                {"total": 721, "DELETE": 6, "GET": 264, "POST": 22, "PROPFIND": 429},
-	"reply-context":                 {"total": 785, "DELETE": 7, "GET": 289, "POST": 24, "PROPFIND": 465},
-	"refresh-context":               {"total": 599, "DELETE": 7, "GET": 217, "POST": 18, "PROPFIND": 357},
-	"counter-context":               {"total": 661, "DELETE": 7, "GET": 241, "POST": 20, "PROPFIND": 393},
-	"declinecounter-context":        {"total": 787, "DELETE": 8, "GET": 290, "POST": 24, "PROPFIND": 465},
+	"request-context":               {"total": 233, "DELETE": 10, "GET": 76, "POST": 6, "PROPFIND": 141},
+	"rsvp-context":                  {"total": 163, "DELETE": 6, "GET": 48, "POST": 4, "PROPFIND": 105},
+	"delegation-context":            {"total": 256, "DELETE": 6, "GET": 84, "POST": 7, "PROPFIND": 159},
+	"optional-refusals":             {"total": 324, "DELETE": 9, "GET": 90, "POST": 8, "PROPFIND": 216, "PUT": 1},
+	"add-context":                   {"total": 585, "DELETE": 10, "GET": 224, "POST": 13, "PROPFIND": 336, "PUT": 2},
+	"cancel-context":                {"total": 659, "DELETE": 6, "GET": 240, "POST": 20, "PROPFIND": 393},
+	"reply-context":                 {"total": 908, "DELETE": 13, "GET": 387, "POST": 23, "PROPFIND": 483, "PUT": 2},
+	"refresh-context":               {"total": 698, "DELETE": 13, "GET": 291, "POST": 17, "PROPFIND": 375, "PUT": 2},
+	"counter-context":               {"total": 768, "DELETE": 13, "GET": 323, "POST": 19, "PROPFIND": 411, "PUT": 2},
+	"declinecounter-context":        {"total": 959, "DELETE": 12, "GET": 386, "POST": 23, "PROPFIND": 536, "PUT": 2},
 	"vtodo-request-independent":     {"total": 529, "DELETE": 2, "GET": 152, "POST": 18, "PROPFIND": 357},
 	"vjournal-publish-independent":  {"total": 475, "DELETE": 2, "GET": 136, "POST": 16, "PROPFIND": 321},
 	"vfreebusy-publish-independent": {"total": 232, "DELETE": 2, "GET": 64, "POST": 7, "PROPFIND": 159},
@@ -37,7 +37,7 @@ var strictValueExpectedProfileCounters = map[string]map[string]int{
 	"freebusy-wrong-precondition":   {"total": 92, "GET": 21, "POST": 2, "PROPFIND": 69},
 	"stale-mutation":                {"total": 197, "DELETE": 8, "GET": 61, "POST": 5, "PROPFIND": 123},
 	"cleanup-refused":               {"total": 531, "DELETE": 2, "GET": 154, "POST": 18, "PROPFIND": 357},
-	"cleanup-teardown":              {"total": 784, "DELETE": 7, "GET": 288, "POST": 24, "PROPFIND": 465},
+	"cleanup-teardown":              {"total": 905, "DELETE": 13, "GET": 384, "POST": 23, "PROPFIND": 483, "PUT": 2},
 }
 
 func strictValueCheckCounters(t *testing.T, model *strictValueFake, name string) {

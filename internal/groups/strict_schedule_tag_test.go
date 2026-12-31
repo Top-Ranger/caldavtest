@@ -240,6 +240,9 @@ func (f *strictScheduleTagFake) put(w http.ResponseWriter, r *http.Request, path
 	if username == "bob" && !exists {
 		stored, _ = strictForceSendSetParameter(stored, "ATTENDEE", "mailto:alice@example.test", "SCHEDULE-STATUS", "1.2")
 	}
+	if username == "bob" && exists && rawTag != "" {
+		stored, _ = strictForceSendSetParameter(stored, "ATTENDEE", "mailto:alice@example.test", "SCHEDULE-STATUS", "1.2")
+	}
 	f.objects[path] = stored
 	f.updateTag(path, "direct")
 	if username == "bob" {

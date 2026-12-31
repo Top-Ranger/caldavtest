@@ -547,12 +547,16 @@ func strictSharingReadonlyCopy(ctx context.Context, t *harness.T, fixture *stric
 	if err := strictAvailabilityPut(ctx, t, strings.TrimPrefix(ownerObject, "/"), strictSharingDataBody(input), label+" owner fixture"); err != nil {
 		return err
 	}
-	owned, err := strictSharingSchedulingCreateOwnedCalendar(ctx, t, fixture.env, fixture.cleanup, "strict-sharing-readonly-"+fixture.profile.name+"-copy-control")
+	ownedSource, err := strictSharingSchedulingCreateOwnedCalendar(ctx, t, fixture.env, fixture.cleanup, "strict-sharing-readonly-"+fixture.profile.name+"-copy-source")
 	if err != nil {
 		return err
 	}
-	controlSource := strictSharingReadonlyPath(owned, "source.ics")
-	controlDestination := strictSharingReadonlyPath(owned, "destination.ics")
+	ownedDestination, err := strictSharingSchedulingCreateOwnedCalendar(ctx, t, fixture.env, fixture.cleanup, "strict-sharing-readonly-"+fixture.profile.name+"-copy-destination")
+	if err != nil {
+		return err
+	}
+	controlSource := strictSharingReadonlyPath(ownedSource, "source.ics")
+	controlDestination := strictSharingReadonlyPath(ownedDestination, "destination.ics")
 	controlInput := strictSharingDataSimple(fixture.uid+"-owned-control", "Owned COPY control")
 	controlBody := strictSharingDataBody(controlInput)
 	if err := strictSharingReadonlyPutControl(ctx, t, fixture, controlSource, controlInput); err != nil {
@@ -578,7 +582,8 @@ func strictSharingReadonlyCopy(ctx context.Context, t *harness.T, fixture *stric
 		{label: "controlDestination", cl: t.Client2, path: controlDestination},
 	}
 	collections := strictSharingSchedulingCollections(t, fixture.env, fixture.mount,
-		strictSharingSchedulingCollection{label: "owned COPY control", cl: t.Client2, path: owned},
+		strictSharingSchedulingCollection{label: "owned COPY source", cl: t.Client2, path: ownedSource},
+		strictSharingSchedulingCollection{label: "owned COPY destination", cl: t.Client2, path: ownedDestination},
 	)
 	before, err := strictSharingReadonlyCapture(ctx, t, fixture, objects, collections)
 	if err != nil {

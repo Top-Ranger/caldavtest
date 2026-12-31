@@ -177,6 +177,9 @@ func strictRevisionFakeMerge(stored, incoming []byte, fault string) []byte {
 }
 
 func (f *strictSchedulingFake) strictRevisionFakeStoreDelivery(path string, body []byte) {
+	if f.revisionFault == "stored-dtstamp" {
+		body = strictRevisionFakeEdit(body, strictAllowedChangeTarget{component: "VEVENT", recurrenceID: "20260203T090000Z"}, "DTSTAMP", "modify", "20260101T000000Z")
+	}
 	f.objects[path] = body
 	if f.revisionFault == "extra-delivery" {
 		slash := strings.LastIndex(path, "/")
@@ -205,12 +208,13 @@ func (f *strictSchedulingFake) strictRevisionFakeDeliver(payload []byte, method 
 	if f.revisionFault == "suppress-delivery" {
 		return
 	}
-	delivery := strictRevisionFakeEdit(message, strictAllowedChangeTarget{component: "VCALENDAR"}, "METHOD", "remove", "")
+	deliverySource := message
+	if method != "CANCEL" {
+		deliverySource, _ = strictForceSendRewrite(payload, true)
+	}
+	delivery := strictRevisionFakeEdit(deliverySource, strictAllowedChangeTarget{component: "VCALENDAR"}, "METHOD", "remove", "")
 	if f.revisionFault == "stored-method" {
 		delivery = strictRevisionFakeEdit(delivery, strictAllowedChangeTarget{component: "VCALENDAR"}, "METHOD", "add", method)
-	}
-	if f.revisionFault == "stored-dtstamp" {
-		delivery = strictRevisionFakeEdit(delivery, strictAllowedChangeTarget{component: "VEVENT", recurrenceID: "20260203T090000Z"}, "DTSTAMP", "modify", "20260101T000000Z")
 	}
 	if f.revisionFault == "wrong-summary" && strings.Contains(string(payload), "SUMMARY:Revision higher") {
 		delivery = strictRevisionFakeEdit(delivery, strictAllowedChangeTarget{component: "VEVENT", recurrenceID: "20260203T090000Z"}, "SUMMARY", "modify", "Fault summary")
@@ -233,7 +237,7 @@ func (f *strictSchedulingFake) strictRevisionFakeDeliver(payload []byte, method 
 	}
 	if method == "CANCEL" {
 		if f.revisionFault != "ignore-cancel" && strictRevisionFakeCancelWins(existing, delivery, f.revisionFault) {
-			delete(f.objects, deliveryPath)
+			f.strictRevisionFakeStoreDelivery(deliveryPath, f.strictRevisionFakeNormalize(strictRevisionFakeMerge(existing, delivery, f.revisionFault)))
 		}
 		return
 	}

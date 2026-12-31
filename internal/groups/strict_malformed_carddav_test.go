@@ -63,7 +63,7 @@ func strictMalformedCardReferenceSplit(value string, separator byte) []string {
 
 func strictMalformedCardReferenceN(value, version string) error {
 	fields := strictMalformedCardReferenceSplit(value, ';')
-	if len(fields) != 5 {
+	if version == "4.0" && len(fields) != 5 || version == "3.0" && len(fields) > 5 {
 		return fmt.Errorf("N field count = %d", len(fields))
 	}
 	for _, field := range fields {
@@ -333,6 +333,33 @@ func TestStrictMalformedCardStructuredValues(t *testing.T) {
 	}
 	if err := strictMalformedCardReferenceText(`Bad;Semicolon`, "3.0", false); err == nil {
 		t.Error("vCard 3 unescaped FN semicolon accepted")
+	}
+}
+
+func TestStrictMalformedCardNFieldCountRespectsVersion(t *testing.T) {
+	if err := strictMalformedCardReferenceN("Too;Few;;", "3.0"); err != nil {
+		t.Errorf("vCard 3 four-field N rejected: %v", err)
+	}
+	if err := strictMalformedCardReferenceN("A;B;C;D;E;F", "3.0"); err == nil {
+		t.Error("vCard 3 six-field N accepted")
+	}
+	if err := strictMalformedCardReferenceN("Too;Few;;", "4.0"); err == nil {
+		t.Error("vCard 4 four-field N accepted")
+	}
+	for _, version := range []string{"3.0", "4.0"} {
+		uid := func(name string) string { return name }
+		for _, probe := range strictMalformedCardProbes(version, uid) {
+			if !strings.HasSuffix(probe.fixture.name, "n-field-count") {
+				continue
+			}
+			want := "N:Too;Few;;"
+			if version == "3.0" {
+				want = "N:A;B;C;D;E;F"
+			}
+			if !bytes.Contains(probe.body, []byte(want+"\r\n")) {
+				t.Errorf("vCard %s N field probe does not contain %q", version, want)
+			}
+		}
 	}
 }
 

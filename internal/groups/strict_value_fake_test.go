@@ -15,6 +15,7 @@ type strictValueWireRequest struct {
 	path        string
 	host        string
 	contentType string
+	ifNoneMatch string
 	body        []byte
 }
 
@@ -37,6 +38,22 @@ type strictValueFake struct {
 
 func newStrictValueFake() *strictValueFake {
 	return &strictValueFake{general: map[string]bool{}, originals: map[string]*strictITIPNode{}, requests: map[string]int{}, deleteCounts: map[string]int{}}
+}
+
+func strictValueFakeNeedsSecondCalendar(model *strictValueFake) bool {
+	profiles, err := strictValueProfiles()
+	if err != nil {
+		return false
+	}
+	for _, profile := range profiles {
+		if model.profiles != nil && !model.profiles[profile.name] {
+			continue
+		}
+		if profile.table.Method == "ADD" || profile.table.Method == "DECLINECOUNTER" {
+			return true
+		}
+	}
+	return false
 }
 
 func strictValueFakeMethod(root *strictITIPNode) string {
@@ -285,7 +302,7 @@ func (f *strictValueFake) serveHTTP(parent *strictSchedulingFake, w http.Respons
 		f.requests = map[string]int{}
 	}
 	f.requests[r.Method]++
-	f.wire = append(f.wire, strictValueWireRequest{method: r.Method, path: path, host: r.Host, contentType: r.Header.Get("Content-Type"), body: append([]byte(nil), payload...)})
+	f.wire = append(f.wire, strictValueWireRequest{method: r.Method, path: path, host: r.Host, contentType: r.Header.Get("Content-Type"), ifNoneMatch: r.Header.Get("If-None-Match"), body: append([]byte(nil), payload...)})
 	switch r.Method {
 	case "POST":
 		if path != "/outbox" && path != "/outbox-bob" {
@@ -304,6 +321,11 @@ func (f *strictValueFake) serveHTTP(parent *strictSchedulingFake, w http.Respons
 		}
 		if (path == "/inbox" || path == "/inbox-bob") && r.Header.Get("Depth") == "0" && strings.Contains(string(payload), "schedule-default-calendar-URL") {
 			parent.strictEntryPointFakeDefault(w, path)
+			return true
+		}
+	case "PUT":
+		if f.fault == "original-seed-collision" && strings.Contains(path, "value-") {
+			strictEntryPointFakeError(w, 412, "valid-calendar-object-resource")
 			return true
 		}
 	case "DELETE":

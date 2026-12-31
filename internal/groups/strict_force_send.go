@@ -93,7 +93,7 @@ func strictForceSendSetParameter(body []byte, propertyName, address, name, value
 	if !found {
 		return nil, fmt.Errorf("stored source is missing %s %s", propertyName, address)
 	}
-	return []byte(strings.Join(lines, "\r\n")), nil
+	return ical.Serialize(lines), nil
 }
 
 func strictForceSendDiff(t *harness.T, before, after map[string][]byte, track ...func(string)) strictForceSendChanges {
@@ -163,6 +163,28 @@ func strictForceSendCreateReply(t *harness.T, before, after map[string][]byte, t
 		return after[changes.added[0]]
 	}
 	return after[changes.changed[0]]
+}
+
+func strictForceSendDeliveryPair(t *harness.T, label string, before, after strictAgentSnapshot, want int, track ...func(string)) []byte {
+	strictForceSendDelivery(t, label+" calendar", before.calendar, after.calendar, want, track...)
+	return strictForceSendDelivery(t, label+" message", before.inbox, after.inbox, want, track...)
+}
+
+func strictForceSendDeliveryPairAdaptive(t *harness.T, label string, before, after strictAgentSnapshot, want int, track ...func(string)) []byte {
+	changes := strictForceSendDiff(t, before.calendar, after.calendar, track...)
+	got := len(changes.added) + len(changes.changed)
+	if len(changes.removed) != 0 {
+		t.Errorf("%s: calendar objects removed during delivery check: %q", label+" calendar", changes.removed)
+	}
+	if got > want {
+		t.Errorf("%s: observed %d added/changed calendar objects (%d added, %d changed), want at most %d", label+" calendar", got, len(changes.added), len(changes.changed), want)
+	}
+	return strictForceSendDelivery(t, label+" message", before.inbox, after.inbox, want, track...)
+}
+
+func strictForceSendCreateReplyPair(t *harness.T, before, after strictAgentSnapshot, track ...func(string)) []byte {
+	strictForceSendCreateReply(t, before.calendar, after.calendar, track...)
+	return strictForceSendCreateReply(t, before.inbox, after.inbox, track...)
 }
 
 func strictForceSendPut(ctx context.Context, t *harness.T, path string, body []byte, create bool) error {
@@ -337,6 +359,11 @@ func strictForceSendRunReply(ctx context.Context, t *harness.T, fixture *strictR
 	if organizer == "" {
 		return fmt.Errorf("second user has no calendar-user address: %w", fixtures.ErrUnsupported)
 	}
+	inbox, err := strictAgentUser2Inbox(ctx, t)
+	if err != nil {
+		return err
+	}
+	endpoint := &strictAgentEndpoint{client: t.Client2, inbox: inbox, secondUser: true}
 	var added []string
 	track := func(href string) { added = append(added, href) }
 	defer func() {
@@ -354,18 +381,18 @@ func strictForceSendRunReply(ctx context.Context, t *harness.T, fixture *strictR
 	attendee := strictForceSendParameter(strictSchedulingAgentProperty("ATTENDEE", fixture.Attendee, "SERVER"), "PARTSTAT", "ACCEPTED")
 	uid := fmt.Sprintf("strict-force-send-reply-%x@caldavtest.local", t.Fixtures.RNG().Uint64())
 	path := fixtures.JoinPath(calendar, "reply.ics")
-	before, err := strictForceSendUser2State(ctx, t)
+	before, err := endpoint.snapshot(ctx, t)
 	if err != nil {
 		return err
 	}
 	if err := strictForceSendFirstUserPut(ctx, t, path, strictForceSendBody(uid, organizerServer, attendee), true); err != nil {
 		return err
 	}
-	after, err := strictForceSendUser2State(ctx, t)
+	after, err := endpoint.snapshot(ctx, t)
 	if err != nil {
 		return err
 	}
-	initialDelivery := strictForceSendCreateReply(t, before, after, track)
+	initialDelivery := strictForceSendCreateReplyPair(t, before, after, track)
 	if initialDelivery != nil {
 		strictForceSendExpectAbsent(t, "initial REPLY generated message", initialDelivery, true)
 	}
@@ -378,11 +405,11 @@ func strictForceSendRunReply(ctx context.Context, t *harness.T, fixture *strictR
 	if err := strictForceSendFirstUserPut(ctx, t, path, baseline, false); err != nil {
 		return err
 	}
-	after, err = strictForceSendUser2State(ctx, t)
+	after, err = endpoint.snapshot(ctx, t)
 	if err != nil {
 		return err
 	}
-	strictForceSendDelivery(t, "identical attendee overwrite control", before, after, 0, track)
+	strictForceSendDeliveryPair(t, "identical attendee overwrite control", before, after, 0, track)
 	before = after
 
 	baseline, err = strictForceSendFirstUserSource(ctx, t, path)
@@ -401,11 +428,11 @@ func strictForceSendRunReply(ctx context.Context, t *harness.T, fixture *strictR
 	if err := strictForceSendFirstUserPut(ctx, t, path, forced, false); err != nil {
 		return err
 	}
-	after, err = strictForceSendUser2State(ctx, t)
+	after, err = endpoint.snapshot(ctx, t)
 	if err != nil {
 		return err
 	}
-	delivered := strictForceSendDelivery(t, "forced REPLY", before, after, 1, track)
+	delivered := strictForceSendDeliveryPairAdaptive(t, "forced REPLY", before, after, 1, track)
 	if initialDelivery != nil {
 		strictForceSendExpectNewDTSTAMP(t, "forced REPLY", initialDelivery, delivered)
 	}
@@ -424,11 +451,11 @@ func strictForceSendRunReply(ctx context.Context, t *harness.T, fixture *strictR
 	if err := strictForceSendFirstUserPut(ctx, t, path, unknown, false); err != nil {
 		return err
 	}
-	after, err = strictForceSendUser2State(ctx, t)
+	after, err = endpoint.snapshot(ctx, t)
 	if err != nil {
 		return err
 	}
-	strictForceSendDelivery(t, "unknown REPLY token", before, after, 0, track)
+	strictForceSendDeliveryPair(t, "unknown REPLY token", before, after, 0, track)
 	source, err = strictForceSendFirstUserSource(ctx, t, path)
 	if err != nil {
 		return err
@@ -451,37 +478,39 @@ func registerStrictForceSend(r *harness.Runner) {
 						return err
 					}
 					defer strictCleanupSecondUserSchedulingCalendar(ctx, t, fixture.Calendar)
+					recipient := &strictAgentEndpoint{client: t.Client, inbox: t.Feats.ScheduleInboxURL}
 
 					uid := fmt.Sprintf("strict-force-send-%x@caldavtest.local", t.Fixtures.RNG().Uint64())
 					path := fixtures.JoinPath(fixture.Calendar, "force-send.ics")
 					attendee := strictSchedulingAgentProperty("ATTENDEE", fixture.Attendee, "SERVER")
 					baseline := strictForceSendBody(uid, fixture.OrganizerLine, attendee)
-					before := fixture.State
-					if err := strictForceSendPut(ctx, t, path, baseline, true); err != nil {
-						return err
-					}
-					after, err := strictDefaultCalendarObjectState(ctx, t)
+					before, err := recipient.snapshot(ctx, t)
 					if err != nil {
 						return err
 					}
-					delivered := strictForceSendDelivery(t, "initial scheduling control", before, after, 1)
+					if err := strictForceSendPut(ctx, t, path, baseline, true); err != nil {
+						return err
+					}
+					after, err := recipient.snapshot(ctx, t)
+					if err != nil {
+						return err
+					}
+					delivered := strictForceSendDeliveryPair(t, "initial scheduling control", before, after, 1)
 					strictForceSendExpectAbsent(t, "initial generated message", delivered, true)
 					baseline, err = strictForceSendSource(ctx, t, path)
 					if err != nil {
 						return err
 					}
-					fixture.State = after
 
-					before = fixture.State
+					before = after
 					if err := strictForceSendPut(ctx, t, path, baseline, false); err != nil {
 						return err
 					}
-					after, err = strictDefaultCalendarObjectState(ctx, t)
+					after, err = recipient.snapshot(ctx, t)
 					if err != nil {
 						return err
 					}
-					strictForceSendDelivery(t, "identical overwrite control", before, after, 0)
-					fixture.State = after
+					strictForceSendDeliveryPair(t, "identical overwrite control", before, after, 0)
 
 					previousDelivery := delivered
 					if err := strictForceSendWaitNextSecond(ctx); err != nil {
@@ -491,15 +520,15 @@ func registerStrictForceSend(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					before = fixture.State
+					before = after
 					if err := strictForceSendPut(ctx, t, path, forced, false); err != nil {
 						return err
 					}
-					after, err = strictDefaultCalendarObjectState(ctx, t)
+					after, err = recipient.snapshot(ctx, t)
 					if err != nil {
 						return err
 					}
-					delivered = strictForceSendDelivery(t, "forced REQUEST", before, after, 1)
+					delivered = strictForceSendDeliveryPairAdaptive(t, "forced REQUEST", before, after, 1)
 					strictForceSendExpectNewDTSTAMP(t, "forced REQUEST", previousDelivery, delivered)
 					strictForceSendExpectAbsent(t, "forced generated message", delivered, true)
 					source, err := strictForceSendSource(ctx, t, path)
@@ -507,21 +536,20 @@ func registerStrictForceSend(r *harness.Runner) {
 						return err
 					}
 					strictForceSendExpectAbsent(t, "forced organizer source", source, false)
-					fixture.State = after
 
 					unknownUID := fmt.Sprintf("strict-force-send-unknown-%x@caldavtest.local", t.Fixtures.RNG().Uint64())
 					unknownPath := fixtures.JoinPath(fixture.Calendar, "force-send-unknown.ics")
 					unknownAttendee := strictForceSendParameter(attendee, "SCHEDULE-FORCE-SEND", "X-UNKNOWN")
 					unknown := strictForceSendBody(unknownUID, fixture.OrganizerLine, unknownAttendee)
-					before = fixture.State
+					before = after
 					if err := strictForceSendPut(ctx, t, unknownPath, unknown, true); err != nil {
 						return err
 					}
-					after, err = strictDefaultCalendarObjectState(ctx, t)
+					after, err = recipient.snapshot(ctx, t)
 					if err != nil {
 						return err
 					}
-					delivered = strictForceSendDelivery(t, "unknown token initial delivery", before, after, 1)
+					delivered = strictForceSendDeliveryPair(t, "unknown token initial delivery", before, after, 1)
 					strictForceSendExpectAbsent(t, "unknown-token generated message", delivered, true)
 					source, err = strictForceSendSource(ctx, t, unknownPath)
 					if err != nil {

@@ -70,10 +70,19 @@ func (f *strictSchedulingFake) strictScheduleReplyRemoval(username, header strin
 		}
 	}
 	deliveryPath := strictSchedulingDeliveryPath(target, payload)
+	inboxBody := deliveryBody
 	if f.objects[deliveryPath] != nil {
 		deliveryBody = strictForceSendNextDTSTAMP(deliveryBody)
 	}
 	f.objects[deliveryPath] = deliveryBody
+	if f.inboxDelivery {
+		inboxBody = []byte(strings.Replace(string(inboxBody), "BEGIN:VCALENDAR\r\n", "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\n", 1))
+		inboxPath := strictSchedulingDeliveryPath("/inbox-bob", payload)
+		if f.objects[inboxPath] != nil {
+			inboxBody = strictForceSendNextDTSTAMP(inboxBody)
+		}
+		f.objects[inboxPath] = inboxBody
+	}
 }
 
 func TestStrictScheduleReplyEndToEnd(t *testing.T) {
@@ -147,6 +156,7 @@ func TestStrictScheduleReplyEndToEnd(t *testing.T) {
 			fake, items := runStrictSchedulingFakeCase(t, "19d.16-schedule-reply-attendee-removal", func(fake *strictSchedulingFake) {
 				fake.secondUser = true
 				fake.forceSendModel = true
+				fake.inboxDelivery = true
 				fake.scheduleReplyModel = true
 				if probe.setup != nil {
 					probe.setup(fake)

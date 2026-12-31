@@ -63,12 +63,12 @@ func TestStrictSchedulingEntryPointsCompliant(t *testing.T) {
 	}
 	fake.mu.Lock()
 	counters := strictEntryPointCounters(fake)
-	wantCounters := map[string]int{"total": 1552, "MKCALENDAR": 1, "PUT": 20, "GET": 664, "PROPFIND": 785, "POST": 18, "DELETE": 64}
+	wantCounters := map[string]int{"total": 1572, "MKCALENDAR": 1, "PUT": 20, "GET": 722, "PROPFIND": 749, "POST": 16, "DELETE": 64}
 	if !reflect.DeepEqual(counters, wantCounters) {
 		t.Errorf("counters = %s, want %s", strictEntryPointCounterText(counters), strictEntryPointCounterText(wantCounters))
 	}
-	if fake.entryPointRejected != 33 {
-		t.Errorf("rejections = %d, want 33", fake.entryPointRejected)
+	if fake.entryPointRejected != 31 {
+		t.Errorf("rejections = %d, want 31", fake.entryPointRejected)
 	}
 	putMethods := map[string]int{}
 	validPuts := 0
@@ -119,10 +119,10 @@ func TestStrictSchedulingEntryPointsCompliant(t *testing.T) {
 			}
 		}
 	}
-	if posts != 18 || plainPosts != 1 {
-		t.Errorf("POSTs/plain = %d/%d, want 18/1", posts, plainPosts)
+	if posts != 16 || plainPosts != 1 {
+		t.Errorf("POSTs/plain = %d/%d, want 16/1", posts, plainPosts)
 	}
-	wantClassifications := map[string]int{"200/": 2, "400/valid-scheduling-message": 15, "403/valid-organizer": 1}
+	wantClassifications := map[string]int{"200/": 2, "400/valid-scheduling-message": 13, "403/valid-organizer": 1}
 	if !reflect.DeepEqual(classifications, wantClassifications) {
 		t.Errorf("POST classifications = %+v, want %+v", classifications, wantClassifications)
 	}
@@ -130,7 +130,7 @@ func TestStrictSchedulingEntryPointsCompliant(t *testing.T) {
 }
 
 func TestStrictSchedulingEntryPointsProfiles(t *testing.T) {
-	defaultCounters := strictEntryPointWantCounters(1552, 1, 20, 664, 785, 18, 64)
+	defaultCounters := strictEntryPointWantCounters(1572, 1, 20, 722, 749, 16, 64)
 	profiles := []struct {
 		name      string
 		fault     string
@@ -140,22 +140,22 @@ func TestStrictSchedulingEntryPointsProfiles(t *testing.T) {
 		rejected  int
 		counters  map[string]int
 	}{
-		{name: "reduced component", advertise: map[string]bool{"VEVENT": true}, want: harness.StatusPass, detail: "VTODO variants skipped", rejected: 25, counters: strictEntryPointWantCounters(903, 1, 10, 272, 569, 18, 33)},
-		{name: "free-busy refused", fault: "freebusy-refused", want: harness.StatusPass, detail: "free-busy POST variants skipped", rejected: 16, counters: strictEntryPointWantCounters(889, 1, 20, 324, 479, 1, 64)},
+		{name: "reduced component", advertise: map[string]bool{"VEVENT": true}, want: harness.StatusPass, detail: "VTODO variants skipped", rejected: 23, counters: strictEntryPointWantCounters(882, 1, 10, 289, 533, 16, 33)},
+		{name: "free-busy refused", fault: "freebusy-refused", want: harness.StatusPass, detail: "free-busy POST variants skipped", rejected: 16, counters: strictEntryPointWantCounters(927, 1, 20, 362, 479, 1, 64)},
 		{name: "setup refused", fault: "setup-refused", want: harness.StatusSkip, detail: "server refuses fixture", rejected: 0, counters: strictEntryPointWantCounters(39, 1, 0, 0, 36, 0, 2)},
 		{name: "setup mutation", fault: "setup-mutation", want: harness.StatusFail, detail: "changed state", rejected: 0, counters: strictEntryPointWantCounters(40, 1, 0, 0, 37, 0, 2)},
 		{name: "registration gate", fault: "registration-gate", want: harness.StatusSkip, detail: "not advertised", rejected: 0, counters: map[string]int{"total": 0}},
-		{name: "accept implicit", fault: "accept-implicit", want: harness.StatusFail, detail: "status", rejected: 33},
-		{name: "wrong implicit status", fault: "wrong-status-implicit", want: harness.StatusFail, detail: "status", rejected: 33},
-		{name: "wrong implicit precondition", fault: "wrong-precondition-implicit", want: harness.StatusFail, detail: "DAV:error missing direct child", rejected: 33},
-		{name: "implicit state leak", fault: "implicit-state-leak", want: harness.StatusFail, detail: "state changed", rejected: 33, counters: strictEntryPointWantCounters(1637, 1, 20, 746, 785, 18, 67)},
-		{name: "implicit delivery leak", fault: "implicit-delivery-leak", want: harness.StatusFail, detail: "state changed", rejected: 33, counters: strictEntryPointWantCounters(1637, 1, 20, 746, 785, 18, 67)},
-		{name: "accept free-busy", fault: "accept-freebusy", want: harness.StatusFail, detail: "status", rejected: 33},
-		{name: "wrong free-busy status", fault: "wrong-status-freebusy", want: harness.StatusFail, detail: "status", rejected: 33},
-		{name: "wrong free-busy precondition", fault: "wrong-precondition-freebusy", want: harness.StatusFail, detail: "DAV:error missing direct child", rejected: 33},
-		{name: "free-busy state leak", fault: "freebusy-state-leak", want: harness.StatusFail, detail: "state changed", rejected: 33, counters: strictEntryPointWantCounters(1589, 1, 20, 698, 785, 18, 67)},
-		{name: "free-busy delivery leak", fault: "freebusy-delivery-leak", want: harness.StatusFail, detail: "state changed", rejected: 33, counters: strictEntryPointWantCounters(1589, 1, 20, 698, 785, 18, 67)},
-		{name: "cleanup refused", fault: "cleanup-refused", want: harness.StatusFail, detail: "cleanup", rejected: 33, counters: strictEntryPointWantCounters(1558, 1, 20, 668, 787, 18, 64)},
+		{name: "accept implicit", fault: "accept-implicit", want: harness.StatusFail, detail: "status", rejected: 31},
+		{name: "wrong implicit status", fault: "wrong-status-implicit", want: harness.StatusFail, detail: "status", rejected: 31},
+		{name: "wrong implicit precondition", fault: "wrong-precondition-implicit", want: harness.StatusFail, detail: "DAV:error missing direct child", rejected: 31},
+		{name: "implicit state leak", fault: "implicit-state-leak", want: harness.StatusFail, detail: "state changed", rejected: 31, counters: strictEntryPointWantCounters(1653, 1, 20, 800, 749, 16, 67)},
+		{name: "implicit delivery leak", fault: "implicit-delivery-leak", want: harness.StatusFail, detail: "state changed", rejected: 31, counters: strictEntryPointWantCounters(1653, 1, 20, 800, 749, 16, 67)},
+		{name: "accept free-busy", fault: "accept-freebusy", want: harness.StatusFail, detail: "status", rejected: 31},
+		{name: "wrong free-busy status", fault: "wrong-status-freebusy", want: harness.StatusFail, detail: "status", rejected: 31},
+		{name: "wrong free-busy precondition", fault: "wrong-precondition-freebusy", want: harness.StatusFail, detail: "DAV:error missing direct child", rejected: 31},
+		{name: "free-busy state leak", fault: "freebusy-state-leak", want: harness.StatusFail, detail: "state changed", rejected: 31, counters: strictEntryPointWantCounters(1605, 1, 20, 752, 749, 16, 67)},
+		{name: "free-busy delivery leak", fault: "freebusy-delivery-leak", want: harness.StatusFail, detail: "state changed", rejected: 31, counters: strictEntryPointWantCounters(1605, 1, 20, 752, 749, 16, 67)},
+		{name: "cleanup refused", fault: "cleanup-refused", want: harness.StatusFail, detail: "cleanup", rejected: 31, counters: strictEntryPointWantCounters(1578, 1, 20, 726, 751, 16, 64)},
 	}
 	for _, profile := range profiles {
 		if profile.counters == nil {

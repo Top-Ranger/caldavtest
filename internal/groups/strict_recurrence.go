@@ -18,6 +18,7 @@ type strictRecurrenceFixture struct {
 	OrganizerLine string
 	Attendee      string
 	State         map[string][]byte
+	CalendarState map[string][]byte
 }
 
 type strictRecurrenceProbe struct {
@@ -53,7 +54,11 @@ func strictCreateRecurrenceFixture(ctx context.Context, t *harness.T, suffix str
 			strictCleanupSecondUserSchedulingCalendar(ctx, t, calendar)
 		}
 	}()
-	state, err := strictDefaultCalendarObjectState(ctx, t)
+	state, err := strictSchedulingMessageObjectState(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	calendarState, err := strictDefaultCalendarObjectState(ctx, t)
 	if err != nil {
 		return nil, err
 	}
@@ -63,6 +68,7 @@ func strictCreateRecurrenceFixture(ctx context.Context, t *harness.T, suffix str
 		OrganizerLine: strictSchedulingAgentProperty("ORGANIZER", organizer, "SERVER"),
 		Attendee:      t.Feats.CalendarUserAddresses[0],
 		State:         state,
+		CalendarState: calendarState,
 	}, nil
 }
 
@@ -205,14 +211,23 @@ func (f *strictRecurrenceFixture) runProbe(ctx context.Context, t *harness.T, pr
 		return fmt.Errorf("%s: organizer source GET returned HTTP %d", probe.name, stored.Status)
 	}
 	strictExpectOrganizerSource(t, probe.name, stored.Body, uid)
-	after, err := strictDefaultCalendarObjectState(ctx, t)
+	after, err := strictSchedulingMessageObjectState(ctx, t)
 	if err != nil {
 		return err
 	}
+	afterCalendar, err := strictDefaultCalendarObjectState(ctx, t)
+	if err != nil {
+		return err
+	}
+	calendarAdded := strictTrackCalendarChanges(t, f.CalendarState, afterCalendar)
+	if len(calendarAdded) != 1 {
+		t.Errorf("%s: created %d attendee calendar objects, want exactly 1", probe.name, len(calendarAdded))
+	}
 	added := strictTrackCalendarChanges(t, f.State, after)
 	f.State = after
+	f.CalendarState = afterCalendar
 	if len(added) != 1 {
-		t.Errorf("%s: created %d attendee objects, want exactly 1", probe.name, len(added))
+		t.Errorf("%s: created %d attendee inbox messages, want exactly 1", probe.name, len(added))
 		return nil
 	}
 	strictExpectRecurrenceDelivery(t, probe.name, after[added[0]], uid, probe)

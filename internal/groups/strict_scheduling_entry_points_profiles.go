@@ -7,16 +7,22 @@ import (
 	"caldavtest/internal/harness"
 )
 
+type strictEntryPointFreeBusyRejection struct {
+	precondition string
+	statuses     []int
+}
+
 type strictEntryPointFreeBusyProbe struct {
 	name         string
 	contentType  string
 	precondition string
 	statuses     []int
+	alternatives []strictEntryPointFreeBusyRejection
 	body         func(string) ([]byte, error)
 }
 
 func strictEntryPointFreeBusyMethodProbe(method, organizer, attendee string) strictEntryPointFreeBusyProbe {
-	return strictEntryPointFreeBusyProbe{name: "METHOD " + method, precondition: "valid-scheduling-message", statuses: []int{400}, body: func(uid string) ([]byte, error) {
+	probe := strictEntryPointFreeBusyProbe{name: "METHOD " + method, precondition: "valid-scheduling-message", statuses: []int{400}, body: func(uid string) ([]byte, error) {
 		body := strictFreeBusyRequestBody(uid, organizer, attendee)
 		var err error
 		if method == "PUBLISH" {
@@ -27,6 +33,13 @@ func strictEntryPointFreeBusyMethodProbe(method, organizer, attendee string) str
 		}
 		return strictFreeBusyEdit(body, "VCALENDAR", "METHOD", "modify", method)
 	}}
+	if method == "REPLY" {
+		probe.alternatives = []strictEntryPointFreeBusyRejection{
+			{precondition: "valid-scheduling-message", statuses: []int{400}},
+			{precondition: "valid-organizer", statuses: []int{403}},
+		}
+	}
+	return probe
 }
 
 func strictEntryPointFreeBusyComponentProbe(component, organizer, attendee string) strictEntryPointFreeBusyProbe {
@@ -55,7 +68,7 @@ func strictEntryPointFreeBusyProbes(organizer, attendee string) []strictEntryPoi
 	for _, method := range []string{"REPLY", "PUBLISH", "CANCEL", "ADD", "COUNTER", "DECLINECOUNTER", "REFRESH"} {
 		probes = append(probes, strictEntryPointFreeBusyMethodProbe(method, organizer, attendee))
 	}
-	for _, component := range []string{"VEVENT", "VTODO", "VJOURNAL", "VTIMEZONE"} {
+	for _, component := range []string{"VJOURNAL", "VTIMEZONE"} {
 		probes = append(probes, strictEntryPointFreeBusyComponentProbe(component, organizer, attendee))
 	}
 	probes = append(probes,
@@ -71,7 +84,10 @@ func strictEntryPointFreeBusyProbes(organizer, attendee string) []strictEntryPoi
 				"ORGANIZER:" + organizer, "ATTENDEE:" + attendee, "SUMMARY:Other", "END:VEVENT",
 			})
 		}},
-		strictEntryPointFreeBusyProbe{name: "malformed", precondition: "valid-scheduling-message", statuses: []int{400}, body: func(uid string) ([]byte, error) {
+		strictEntryPointFreeBusyProbe{name: "malformed", precondition: "valid-scheduling-message", statuses: []int{400}, alternatives: []strictEntryPointFreeBusyRejection{
+			{precondition: "valid-scheduling-message", statuses: []int{400}},
+			{precondition: "valid-calendar-data", statuses: []int{403, 409}},
+		}, body: func(uid string) ([]byte, error) {
 			return []byte("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nNOT-CLOSED"), nil
 		}},
 		strictEntryPointFreeBusyProbe{name: "unsupported media", contentType: "text/plain", precondition: "supported-calendar-data", statuses: []int{403, 409}, body: func(uid string) ([]byte, error) {

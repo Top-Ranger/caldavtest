@@ -113,6 +113,7 @@ func (f *strictITIPFake) serveHTTP(parent *strictSchedulingFake, w http.Response
 		if f.fault == "cleanup-teardown" && path == "/inbox/itip-cleanup.ics" {
 			f.cleanupDeletes++
 			if f.cleanupDeletes >= 3 {
+				f.fault = ""
 				strictITIPFakeError(w, 403, "need-privileges")
 				return true
 			}

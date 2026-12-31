@@ -38,12 +38,12 @@ func strictSchedulingMatrixFakeReadComponents(payload []byte) map[string]bool {
 
 func (f *strictSchedulingFake) strictSchedulingMatrixFakeComponentProperty(w http.ResponseWriter, path string, payload []byte) bool {
 	if f.matrixModel && f.calendars[path] && strings.Contains(string(payload), "schedule-calendar-transp") {
-		value := "OPAQUE"
+		value := "opaque"
 		if f.matrixTransparent {
-			value = "TRANSPARENT"
+			value = "transparent"
 		}
 		w.WriteHeader(207)
-		_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href>%s</D:href><D:propstat><D:prop><C:schedule-calendar-transp>%s</C:schedule-calendar-transp></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`, path, value)
+		_, _ = fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href>%s</D:href><D:propstat><D:prop><C:schedule-calendar-transp><C:%s/></C:schedule-calendar-transp></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`, path, value)
 		return true
 	}
 	if !f.matrixModel || !f.calendars[path] || !strings.Contains(string(payload), "supported-calendar-component-set") {
@@ -177,7 +177,7 @@ func (f *strictSchedulingFake) strictSchedulingMatrixFakeDeliver(username, metho
 					updated, _ = strictForceSendSetParameter(updated, "ATTENDEE", "mailto:alice@example.test", "SCHEDULE-STATUS", "2.0")
 				}
 			} else if strings.HasPrefix(path, "/calendars/") && f.matrixCalendarFault != "missing-status" {
-				updated, _ = strictForceSendSetParameter(updated, "ORGANIZER", "mailto:bob@example.test", "SCHEDULE-STATUS", "2.0")
+				updated, _ = strictForceSendSetParameter(updated, "ORGANIZER", "mailto:bob@example.test", "SCHEDULE-STATUS", "1.2")
 			}
 			f.objects[path] = updated
 		}
@@ -189,6 +189,26 @@ func (f *strictSchedulingFake) strictSchedulingMatrixFakeDeliver(username, metho
 	}
 	calendarPath := strictSchedulingMatrixFakeDeliveryPath(target, payload)
 	if method == "CANCEL" {
+		if bytes.Contains(f.objects[inboxPath], []byte("STATUS:CANCELLED")) && f.objects[calendarPath] != nil {
+			updated := f.objects[calendarPath]
+			for _, component := range strictSchedulingMatrixComponents(updated) {
+				target := strictAllowedChangeTarget{component: component}
+				for _, property := range []struct {
+					name  string
+					value string
+				}{{name: "STATUS", value: "CANCELLED"}, {name: "SEQUENCE", value: "1"}} {
+					operation := "add"
+					if len(strictSchedulingMatrixProperties(updated, component, property.name)) != 0 {
+						operation = "modify"
+					}
+					if changed, err := strictAllowedChangeEditProperty(updated, target, property.name, operation, property.value); err == nil {
+						updated = changed
+					}
+				}
+			}
+			f.objects[calendarPath] = updated
+			return
+		}
 		delete(f.objects, calendarPath)
 		return
 	}
@@ -531,5 +551,24 @@ func TestStrictSchedulingMatrixCoverageReference(t *testing.T) {
 				t.Fatalf("coverage = %v, want %v", got, probe.want)
 			}
 		})
+	}
+}
+
+func TestStrictSchedulingMatrixSuccessfulStatus(t *testing.T) {
+	for _, probe := range []struct {
+		code string
+		want bool
+	}{
+		{code: "1.0", want: false},
+		{code: "1.1", want: true},
+		{code: "1.2", want: true},
+		{code: "2.0", want: true},
+		{code: "2.3", want: true},
+		{code: "3.7", want: false},
+		{code: "invalid", want: false},
+	} {
+		if got := strictSchedulingMatrixSuccessfulStatus(probe.code); got != probe.want {
+			t.Errorf("status %q = %v, want %v", probe.code, got, probe.want)
+		}
 	}
 }

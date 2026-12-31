@@ -64,7 +64,7 @@ func strictValueCheckCleanFake(t *testing.T, fake *strictSchedulingFake) {
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
 	for path := range fake.calendars {
-		if path != "/calendars/original" {
+		if path != "/calendars/original" && path != "/calendars/bob/base" {
 			t.Errorf("calendar fixture leaked: %s", path)
 		}
 	}
@@ -130,4 +130,43 @@ func TestStrictValueIndependentCompliant(t *testing.T) {
 	strictValueCheckCounters(t, model, "independent")
 	strictValueCheckWire(t, model)
 	strictValueCheckCleanFake(t, fake)
+}
+
+func TestStrictValueOriginalSeedCollision(t *testing.T) {
+	strictValueParallelHTTP(t)
+	model := newStrictValueFake()
+	model.general["VEVENT/REQUEST"] = true
+	model.general["VEVENT/REPLY"] = true
+	model.profiles = map[string]bool{"vevent-reply-context": true}
+	model.fault = "original-seed-collision"
+	_, items := runStrictSchedulingFakeCase(t, strictValueCaseID, func(fake *strictSchedulingFake) {
+		fake.valueMatrix = model
+	})
+	if len(items) != 1 || items[0].Status != harness.StatusError {
+		t.Fatalf("result = %+v, want %s", items, harness.StatusError)
+	}
+	if !strings.Contains(items[0].Detail, "original seed path") || !strings.Contains(items[0].Detail, "already exists") {
+		t.Fatalf("detail = %s", items[0].Detail)
+	}
+	model.mu.Lock()
+	wire := append([]strictValueWireRequest(nil), model.wire...)
+	model.mu.Unlock()
+	puts := 0
+	for _, request := range wire {
+		if request.method == "PUT" {
+			puts++
+			if request.ifNoneMatch != "*" {
+				t.Errorf("original seed If-None-Match = %q, want *", request.ifNoneMatch)
+			}
+			if !strings.Contains(request.path, "caldavtest-run-") {
+				t.Errorf("original seed path is not run-namespaced: %s", request.path)
+			}
+		}
+		if request.method == "DELETE" && strings.Contains(request.path, "value-") {
+			t.Errorf("preexisting original seed path was deleted: %s", request.path)
+		}
+	}
+	if puts != 1 {
+		t.Errorf("original seed PUT count = %d, want 1", puts)
+	}
 }

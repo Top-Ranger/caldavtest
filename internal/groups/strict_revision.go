@@ -152,7 +152,7 @@ func strictRevisionBody(uid, organizer, attendee, stamp, masterSummary, override
 		"DTSTAMP:" + stamp,
 		"DTSTART:20260202T090000Z",
 		"DTEND:20260202T100000Z",
-		"RRULE:FREQ=WEEKLY;COUNT=3",
+		"RRULE:FREQ=DAILY;COUNT=3",
 		organizerLine,
 		attendeeLine,
 		"SUMMARY:" + masterSummary,
@@ -355,7 +355,7 @@ func strictRevisionExpectMessage(t *harness.T, label string, result strictRevisi
 	return components, valid
 }
 
-func strictRevisionExpectStored(t *harness.T, label string, body []byte, expected map[strictRevisionKey]strictRevisionExpectation, message map[strictRevisionKey]strictRevisionComponent) bool {
+func strictRevisionExpectStored(t *harness.T, label string, body []byte, expected map[strictRevisionKey]strictRevisionExpectation) bool {
 	valid := true
 	if methods := strictSchedulingMatrixTopLevelProperties(body, "METHOD"); len(methods) != 0 {
 		t.Errorf("%s: stored object contains METHOD values %+v", label, methods)
@@ -381,13 +381,6 @@ func strictRevisionExpectStored(t *harness.T, label string, body []byte, expecte
 			t.Errorf("%s: stored component %+v SEQUENCE/SUMMARY = %d/%q, want %d/%q", label, key, component.sequence, component.summary, want.sequence, want.summary)
 			valid = false
 		}
-		if message != nil {
-			generated, exists := message[key]
-			if !exists || !component.dtstamp.Equal(generated.dtstamp) {
-				t.Errorf("%s: stored component %+v DTSTAMP = %s, want generated %s", label, key, component.dtstamp.Format("20060102T150405Z"), generated.dtstamp.Format("20060102T150405Z"))
-				valid = false
-			}
-		}
 	}
 	return valid
 }
@@ -410,7 +403,7 @@ func strictRevisionRunPut(ctx context.Context, t *harness.T, alice, bob *strictR
 	if !valid {
 		return result, message, fmt.Errorf("%s generated message is invalid", label)
 	}
-	if !strictRevisionExpectStored(t, label+" organizer source", result.sourceBody, expected, nil) {
+	if !strictRevisionExpectStored(t, label+" organizer source", result.sourceBody, expected) {
 		return result, message, fmt.Errorf("%s organizer source is invalid", label)
 	}
 	return result, message, nil
@@ -545,11 +538,11 @@ func strictRevisionRun(ctx context.Context, t *harness.T) error {
 	sourcePath := fixtures.JoinPath(calendar, "revision.ics")
 	baselineExpected := expectations(1, 2, "Revision master", "Revision baseline")
 	baselineBody := strictRevisionBody(uid, organizer, attendee, "20260101T000000Z", "Revision master", "Revision baseline", 1, 2, false)
-	baseline, baselineMessage, err := strictRevisionRunPut(ctx, t, alice, bob, "19e.18a baseline", sourcePath, uid, organizer, attendee, baselineBody, true, strictRevisionAdded, "", "", baselineExpected)
+	baseline, _, err := strictRevisionRunPut(ctx, t, alice, bob, "19e.18a baseline", sourcePath, uid, organizer, attendee, baselineBody, true, strictRevisionAdded, "", "", baselineExpected)
 	if err != nil {
 		return err
 	}
-	if !strictRevisionExpectStored(t, "19e.18a baseline delivery", baseline.calendarBody, baselineExpected, baselineMessage) {
+	if !strictRevisionExpectStored(t, "19e.18a baseline delivery", baseline.calendarBody, baselineExpected) {
 		return fmt.Errorf("baseline delivery is invalid")
 	}
 	deliveredPath := baseline.calendarHref
@@ -558,11 +551,11 @@ func strictRevisionRun(ctx context.Context, t *harness.T) error {
 	}
 	higherExpected := expectations(2, 4, "Revision master", "Revision higher")
 	higherBody := strictRevisionBody(uid, organizer, attendee, "20260102T000000Z", "Revision master", "Revision higher", 2, 4, true)
-	higher, higherMessage, err := strictRevisionRunPut(ctx, t, alice, bob, "19e.18a higher SEQUENCE", sourcePath, uid, organizer, attendee, higherBody, false, strictRevisionChanged, deliveredPath, sourcePath, higherExpected)
+	higher, _, err := strictRevisionRunPut(ctx, t, alice, bob, "19e.18a higher SEQUENCE", sourcePath, uid, organizer, attendee, higherBody, false, strictRevisionChanged, deliveredPath, sourcePath, higherExpected)
 	if err != nil {
 		return err
 	}
-	if !strictRevisionExpectStored(t, "19e.18a higher delivery", higher.calendarBody, higherExpected, higherMessage) {
+	if !strictRevisionExpectStored(t, "19e.18a higher delivery", higher.calendarBody, higherExpected) {
 		return fmt.Errorf("higher-SEQUENCE delivery is invalid")
 	}
 	lowerExpected := expectations(1, 3, "Revision master lower", "Revision lower")
@@ -571,7 +564,7 @@ func strictRevisionRun(ctx context.Context, t *harness.T) error {
 	if err != nil {
 		return err
 	}
-	if !strictRevisionExpectStored(t, "19e.18a lower-SEQUENCE stored revision", lower.calendarBody, higherExpected, nil) || !ical.EqualUnordered(higher.calendarBody, lower.calendarBody) {
+	if !strictRevisionExpectStored(t, "19e.18a lower-SEQUENCE stored revision", lower.calendarBody, higherExpected) || !ical.EqualUnordered(higher.calendarBody, lower.calendarBody) {
 		return fmt.Errorf("lower SEQUENCE changed the stored revision")
 	}
 	if err := strictForceSendWaitNextSecond(ctx); err != nil {
@@ -579,11 +572,11 @@ func strictRevisionRun(ctx context.Context, t *harness.T) error {
 	}
 	equalExpected := expectations(2, 4, "Revision master", "Revision equal newer")
 	equalBody := strictRevisionBody(uid, organizer, attendee, "20260103T000000Z", "Revision master", "Revision equal newer", 2, 4, true)
-	equal, equalMessage, err := strictRevisionRunPut(ctx, t, alice, bob, "19e.18a equal SEQUENCE newer DTSTAMP", sourcePath, uid, organizer, attendee, equalBody, false, strictRevisionChanged, deliveredPath, sourcePath, equalExpected)
+	equal, _, err := strictRevisionRunPut(ctx, t, alice, bob, "19e.18a equal SEQUENCE newer DTSTAMP", sourcePath, uid, organizer, attendee, equalBody, false, strictRevisionChanged, deliveredPath, sourcePath, equalExpected)
 	if err != nil {
 		return err
 	}
-	if !strictRevisionExpectStored(t, "19e.18a equal-sequence newer delivery", equal.calendarBody, equalExpected, equalMessage) {
+	if !strictRevisionExpectStored(t, "19e.18a equal-sequence newer delivery", equal.calendarBody, equalExpected) {
 		return fmt.Errorf("equal-sequence newer delivery is invalid")
 	}
 	higherComponents, err := strictRevisionReadComponents(higher.calendarBody)
@@ -618,7 +611,7 @@ func strictRevisionRun(ctx context.Context, t *harness.T) error {
 		return fmt.Errorf("attendee DTSTAMP update returned HTTP %d", future.response.Status)
 	}
 	semanticMatch := ical.EqualUnordered(futureBody, future.calendarBody)
-	storedValid := strictRevisionExpectStored(t, "19e.18a attendee future stored revision", future.calendarBody, equalExpected, nil)
+	storedValid := strictRevisionExpectStored(t, "19e.18a attendee future stored revision", future.calendarBody, equalExpected)
 	if !semanticMatch {
 		t.Errorf("19e.18a attendee DTSTAMP-only update changed data beyond DTSTAMP")
 	}
@@ -642,11 +635,11 @@ func strictRevisionRun(ctx context.Context, t *harness.T) error {
 	if err != nil {
 		return err
 	}
-	if !strictRevisionExpectStored(t, "19e.18a equal-sequence older stored revision", staleEqual.calendarBody, equalExpected, nil) || !ical.EqualUnordered(future.calendarBody, staleEqual.calendarBody) {
+	if !strictRevisionExpectStored(t, "19e.18a equal-sequence older stored revision", staleEqual.calendarBody, equalExpected) || !ical.EqualUnordered(future.calendarBody, staleEqual.calendarBody) {
 		return fmt.Errorf("older equal-sequence DTSTAMP changed the stored revision")
 	}
 	cancelExpected := expectations(3, 5, "Revision master stale", "Revision equal stale")
-	cancelled, err := strictRevisionOperate(ctx, t, alice, bob, "19e.18a organizer CANCEL", strictRevisionRemoved, strictRevisionRemoved, deliveredPath, sourcePath, true, func() (*client.Response, error) {
+	cancelled, err := strictRevisionOperate(ctx, t, alice, bob, "19e.18a organizer CANCEL", strictRevisionChanged, strictRevisionRemoved, deliveredPath, sourcePath, true, func() (*client.Response, error) {
 		return strictSchedulingMatrixDelete(ctx, t.Client2, sourcePath)
 	})
 	if err != nil {
@@ -661,8 +654,17 @@ func strictRevisionRun(ctx context.Context, t *harness.T) error {
 	if _, err := strictSchedulingMatrixGet(ctx, t.Client2, sourcePath, 404); err != nil {
 		return err
 	}
-	_, err = strictSchedulingMatrixGet(ctx, t.Client, deliveredPath, 404)
-	return err
+	if _, err = strictSchedulingMatrixGet(ctx, t.Client, deliveredPath, 200); err != nil {
+		return err
+	}
+	for _, target := range []strictAllowedChangeTarget{{component: "VEVENT"}, {component: "VEVENT", recurrenceID: overrideKey.recurrenceID}} {
+		values, valueErr := strictAllowedChangePropertyValues(cancelled.calendarBody, target, "STATUS")
+		if valueErr != nil || len(values) != 1 || !strings.EqualFold(values[0], "CANCELLED") {
+			t.Errorf("19e.18a organizer CANCEL delivered STATUS = %q, want CANCELLED", values)
+			return fmt.Errorf("organizer CANCEL did not mark every delivered component cancelled")
+		}
+	}
+	return nil
 }
 
 func registerStrictRevision(r *harness.Runner) {

@@ -207,6 +207,54 @@ func TestNoFailuresWhenAllPass(t *testing.T) {
 	}
 }
 
+func TestExceptSelection(t *testing.T) {
+	probes := []struct {
+		name   string
+		only   []string
+		except []string
+		want   []string
+	}{
+		{name: "no filters", want: []string{"a", "b", "c", "d"}},
+		{name: "only", only: []string{"a", "c"}, want: []string{"a", "c"}},
+		{name: "except", except: []string{"b", "d"}, want: []string{"a", "c"}},
+		{name: "only and except", only: []string{"a", "b", "c"}, except: []string{"b"}, want: []string{"a", "c"}},
+		{name: "except wins", only: []string{"a", "b"}, except: []string{"a", "b"}},
+	}
+	for _, probe := range probes {
+		t.Run(probe.name, func(t *testing.T) {
+			results := &Results{}
+			r := New(Options{Features: testFeatures(), Results: results, Except: probe.except})
+			run := func(ctx context.Context, tt *T) error { return nil }
+			r.Register(Group{Name: "one", Cases: []Case{
+				{ID: "a", Group: "one", Run: run},
+				{ID: "b", Group: "one", Run: run},
+			}})
+			r.Register(Group{Name: "two", Cases: []Case{
+				{ID: "c", Group: "two", Run: run},
+				{ID: "d", Group: "two", Run: run},
+			}})
+			if probe.only == nil {
+				r.Run(context.Background())
+			} else {
+				r.RunSelected(context.Background(), probe.only)
+			}
+			items := results.Snapshot()
+			got := make(map[string]bool, len(items))
+			for _, item := range items {
+				got[item.Case.ID] = true
+			}
+			if len(items) != len(probe.want) || results.Total() != len(probe.want) {
+				t.Fatalf("got %d results and total %d, want %d: %+v", len(items), results.Total(), len(probe.want), items)
+			}
+			for _, id := range probe.want {
+				if !got[id] {
+					t.Errorf("case %s did not run; got %v", id, got)
+				}
+			}
+		})
+	}
+}
+
 func TestExpectBodyContainsFoldedUnfoldsContentLines(t *testing.T) {
 	tt := &T{}
 	tt.ExpectBodyContainsFolded([]byte("PHOTO:AAAA\r\n BBBB\r\nEND:VCARD\r\n"), "PHOTO:AAAABBBB")

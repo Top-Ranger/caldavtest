@@ -29,6 +29,17 @@ func isTerminal(f *os.File) bool {
 	return st.Mode()&os.ModeCharDevice != 0
 }
 
+func splitTestIDs(value string) []string {
+	if value == "" {
+		return nil
+	}
+	ids := strings.Split(value, ",")
+	for i := range ids {
+		ids[i] = strings.TrimSpace(ids[i])
+	}
+	return ids
+}
+
 func run() int {
 	cfg, err := config.Load(os.Args[1:])
 	if err != nil {
@@ -142,6 +153,7 @@ func run() int {
 		Results:         results,
 		OnResult:        bar.Add,
 		Seed:            cfg.Seed,
+		Except:          splitTestIDs(cfg.Except),
 		FixturePrefixes: feats.HomeSetPaths(),
 	})
 
@@ -152,11 +164,7 @@ func run() int {
 	groups.Register(runner)
 
 	if cfg.Only != "" {
-		ids := strings.Split(cfg.Only, ",")
-		for i := range ids {
-			ids[i] = strings.TrimSpace(ids[i])
-		}
-		runner.RunSelected(ctx, ids)
+		runner.RunSelected(ctx, splitTestIDs(cfg.Only))
 	} else {
 		runner.Run(ctx)
 	}

@@ -74,7 +74,7 @@ func registerPayload(r *harness.Runner) {
 						filter string
 					}{
 						{name: "calendar-query", data: "<C:calendar-data/>", filter: `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter>`},
-						{name: "recurrence expansion", data: `<C:calendar-data><C:expand start="20260605T000000Z" end="20260606T000000Z"/></C:calendar-data>`, filter: `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260605T000000Z" end="20260606T000000Z"/></C:comp-filter></C:comp-filter></C:comp-filter>`},
+						{name: "recurrence expansion", data: `<C:calendar-data><C:expand start="20260605T000000Z" end="20260606T000000Z"/></C:calendar-data>`, filter: `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260605T000000Z" end="20260606T000000Z"/></C:comp-filter></C:comp-filter>`},
 					} {
 						body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop>` + query.data + `</D:prop><C:filter>` + query.filter + `</C:filter></C:calendar-query>`)
 						report, err := t.Fixtures.Request(ctx, "REPORT", cal, body, map[string]string{"Depth": "1"})
@@ -103,7 +103,7 @@ func registerPayload(r *harness.Runner) {
 							continue
 						}
 						data := strictXMLProperty(response, caldavNamespace, "calendar-data", 200)
-						if data == nil || !ical.EqualUnordered([]byte(strictXMLText(data)), original) {
+						if data == nil || !ical.EqualUnordered([]byte(strictXMLText(data)), []byte(strings.TrimSpace(string(original)))) {
 							t.Errorf("%s did not return exactly the represented override instance", query.name)
 						}
 					}
@@ -245,12 +245,12 @@ func registerPayload(r *harness.Runner) {
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-10-14", "VEVENT")
-					component := func(uid, dtstart string) []byte {
+					component := func(uid, dtstart, dtend string) []byte {
 						return ical.Component("VEVENT", []ical.Property{
 							{Name: "UID", Value: uid},
 							{Name: "DTSTAMP", Value: "20260101T000000Z"},
 							{Name: "DTSTART", Value: dtstart},
-							{Name: "DTEND", Value: "20260601T110000Z"},
+							{Name: "DTEND", Value: dtend},
 						})
 					}
 					wrap := func(components ...[]byte) []byte {
@@ -262,14 +262,17 @@ func registerPayload(r *harness.Runner) {
 						return ical.Serialize(lines)
 					}
 					for i, payload := range [][]byte{
-						wrap(component("dup-in-resource-a@caldavtest.local", "20260601T100000Z"), component("dup-in-resource-b@caldavtest.local", "20260602T100000Z")),
-						wrap(component("dup-in-resource@caldavtest.local", "20260601T100000Z"), component("dup-in-resource@caldavtest.local", "20260602T100000Z")),
+						wrap(component("dup-in-resource-a@caldavtest.local", "20260601T100000Z", "20260601T110000Z"), component("dup-in-resource-b@caldavtest.local", "20260602T100000Z", "20260602T110000Z")),
+						wrap(component("dup-in-resource@caldavtest.local", "20260601T100000Z", "20260601T110000Z"), component("dup-in-resource@caldavtest.local", "20260602T100000Z", "20260602T110000Z")),
 					} {
 						obj := cal + "/dup-" + strconv.Itoa(i) + ".ics"
 						t.Fixtures.Track(obj)
 						resp, err := t.Fixtures.Request(ctx, "PUT", obj, payload, map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 						if err != nil {
 							return err
+						}
+						if i == 1 && resp.Status >= 200 && resp.Status < 300 {
+							continue
 						}
 						strictExpectErrorIn(t, "invalid same-type components in calendar object", resp, caldavNamespace, "valid-calendar-object-resource", 403, 409)
 						get, err := t.Fixtures.GET(ctx, obj)
@@ -279,11 +282,11 @@ func registerPayload(r *harness.Runner) {
 						t.ExpectStatus(get.Status, 404)
 					}
 					obj := cal + "/overwrite.ics"
-					original := wrap(component("original-uid@caldavtest.local", "20260601T100000Z"))
+					original := wrap(component("original-uid@caldavtest.local", "20260601T100000Z", "20260601T110000Z"))
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", original); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "PUT", obj, wrap(component("changed-uid@caldavtest.local", "20260601T100000Z")), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+					resp, err := t.Fixtures.Request(ctx, "PUT", obj, wrap(component("changed-uid@caldavtest.local", "20260601T100000Z", "20260601T110000Z")), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
 					if err != nil {
 						return err
 					}

@@ -151,6 +151,19 @@ func strictExpectErrorIn(t *harness.T, label string, resp *client.Response, spac
 	return strictExpectPrecondition(t, label, resp.Body, space, local) != nil && ok
 }
 
+func strictErrorPrecondition(body []byte, space, local string) bool {
+	root, err := strictParseXML(body)
+	if err != nil || root == nil || root.Name.Space != davNamespace || root.Name.Local != "error" {
+		return false
+	}
+	for _, child := range root.Children {
+		if child.Name.Space == space && child.Name.Local == local {
+			return true
+		}
+	}
+	return false
+}
+
 func strictStatusCode(t *harness.T, label, status string) int {
 	code, err := dav.StatusCode(status)
 	if err != nil {

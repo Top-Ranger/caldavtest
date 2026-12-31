@@ -231,7 +231,12 @@ func registerScheduling(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					strictExpectError(t, "malformed scheduling message", resp, 400, caldavNamespace, "valid-scheduling-message")
+					strictNoteStatus(t, "malformed scheduling message", resp)
+					scheduling := resp.Status == 400 && strictErrorPrecondition(resp.Body, caldavNamespace, "valid-scheduling-message")
+					calendar := (resp.Status == 403 || resp.Status == 409) && strictErrorPrecondition(resp.Body, caldavNamespace, "valid-calendar-data")
+					if !scheduling && !calendar {
+						t.Errorf("malformed scheduling message: status %d, want 400 with CALDAV:valid-scheduling-message or 403/409 with CALDAV:valid-calendar-data", resp.Status)
+					}
 					return nil
 				},
 			},

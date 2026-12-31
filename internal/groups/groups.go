@@ -45,6 +45,7 @@ func Register(r *harness.Runner) {
 	registerDASL(r)
 	registerStrictDASL(r)
 	registerStrictDASLScope(r)
+	registerStrictDASLInvalid(r)
 	registerACL(r)
 	registerOperational(r)
 	registerScheduling(r)

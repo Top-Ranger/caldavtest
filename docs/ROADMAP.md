@@ -310,7 +310,6 @@ kept separate from client parser and selection vectors.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19f.8a | P | RFC 5323 §5.5–§5.16 and Appendix A: basicsearch comparisons, Boolean/three-valued logic, and optional operators | Cover eq/lt/lte/gt/gte, and/or/not with TRUE/FALSE/UNKNOWN, NULL and empty-string ordering, mixed-content UNKNOWN, supported typed literals, include-versions, and advertised like/contains/language operators with exact result sets |
 | 19f.8b | N | RFC 5323 §5.4/§5.5.2/§5.11/§5.17/§5.18: invalid nresults, typed literals, operators, caseless matching, and include-versions | Unknown typed literals and unsupported operators return 422; uncastable typed values are rejected **SHOULD**; unsupported caseless returns 422 **SHOULD**; unsupported include-versions fails `search-scope-valid`; invalid nresults has no fixed status, so require appropriate non-2xx and record it |
 
 ### 19g. Optional WebDAV and availability extensions

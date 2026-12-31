@@ -492,25 +492,29 @@ func strictResourceSharingDiscoveryRun(ctx context.Context, t *harness.T) error 
 	if !available || !supported {
 		return sharingUnsupported("fresh collection does not advertise resource-sharing")
 	}
-	owner, err := strictResourceSharingOwnerProperties(ctx, t, collection, "19l.1 owner collection", true)
+	owner, err := strictResourceSharingOwnerProperties(ctx, t, collection, "19l.1 owner collection", t.Feats.HasACL)
 	if err != nil {
 		return strictResourceSharingSetupError(t, err)
 	}
 	if err := strictResourceSharingVerifyOwnerState(t, "19l.1 owner collection", owner); err != nil {
 		return err
 	}
-	ownerHrefs := strictXMLHrefs(owner.owner)
-	if len(ownerHrefs) != 1 || strings.TrimSpace(ownerHrefs[0]) == "" {
-		t.Errorf("19l.1 fixture DAV:owner href count = %d, want one nonempty href", len(ownerHrefs))
-		return fmt.Errorf("19l.1 fixture owner is invalid")
-	}
-	ownerPrincipal, err := strictSharingResolvePath(t.Client, collection, ownerHrefs[0])
-	if err != nil {
-		return err
-	}
-	if strictHrefPath(ownerPrincipal) != strictHrefPath(currentPrincipal) {
-		t.Errorf("19l.1 fixture owner = %s, current principal = %s", ownerPrincipal, currentPrincipal)
-		return fmt.Errorf("19l.1 fixture owner differs")
+	if owner.owner == nil {
+		t.Notef("19l.1 DAV:owner is unavailable without DAV:acl; owner-principal comparison is reduced")
+	} else {
+		ownerHrefs := strictXMLHrefs(owner.owner)
+		if len(ownerHrefs) != 1 || strings.TrimSpace(ownerHrefs[0]) == "" {
+			t.Errorf("19l.1 fixture DAV:owner href count = %d, want one nonempty href", len(ownerHrefs))
+			return fmt.Errorf("19l.1 fixture owner is invalid")
+		}
+		ownerPrincipal, err := strictSharingResolvePath(t.Client, collection, ownerHrefs[0])
+		if err != nil {
+			return err
+		}
+		if strictHrefPath(ownerPrincipal) != strictHrefPath(currentPrincipal) {
+			t.Errorf("19l.1 fixture owner = %s, current principal = %s", ownerPrincipal, currentPrincipal)
+			return fmt.Errorf("19l.1 fixture owner differs")
+		}
 	}
 	fixture.object = collection + "/baseline.ics"
 	if err := strictNotificationAbsent(ctx, t.Client, fixture.object); err != nil {
@@ -568,27 +572,31 @@ func strictResourceSharingDiscoveryRun(ctx context.Context, t *harness.T) error 
 	} else {
 		t.Notef("19l.1 object does not advertise resource-sharing; object profile is reduced")
 	}
-	grant := `<D:ace><D:principal><D:href>` + xmlEsc(secondPrincipal) + `</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace>`
-	aclBody, expectedACL, err := strictPrivateEventsAppendGrant(owner.acl, grant)
-	if err != nil {
-		t.Errorf("19l.1 could not construct the read-only ACL grant: %v", err)
-		return err
-	}
-	aclResponse, err := t.Fixtures.RequestNoRedirect(ctx, "ACL", fixture.calendar, aclBody, map[string]string{"Content-Type": "application/xml; charset=utf-8"})
-	if err != nil {
-		return err
-	}
-	strictNoteStatus(t, "19l.1 read-only ACL grant", aclResponse)
-	switch aclResponse.Status {
-	case http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusConflict, http.StatusNotImplemented:
-		return fmt.Errorf("19l.1 read-only ACL fixture returned HTTP %d: %w", aclResponse.Status, fixtures.ErrUnsupported)
-	}
-	if aclResponse.Status != http.StatusOK && aclResponse.Status != http.StatusNoContent {
-		t.Errorf("19l.1 read-only ACL grant returned HTTP %d, want 200 or 204", aclResponse.Status)
-		return fmt.Errorf("19l.1 ACL status differs")
-	}
-	if err := strictPrivateEventsPublicExpectACL(ctx, t, collection, "19l.1 ACL read-back", expectedACL); err != nil {
-		return err
+	if t.Feats.HasACL {
+		grant := `<D:ace><D:principal><D:href>` + xmlEsc(secondPrincipal) + `</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace>`
+		aclBody, expectedACL, err := strictPrivateEventsAppendGrant(owner.acl, grant)
+		if err != nil {
+			t.Errorf("19l.1 could not construct the read-only ACL grant: %v", err)
+			return err
+		}
+		aclResponse, err := t.Fixtures.RequestNoRedirect(ctx, "ACL", fixture.calendar, aclBody, map[string]string{"Content-Type": "application/xml; charset=utf-8"})
+		if err != nil {
+			return err
+		}
+		strictNoteStatus(t, "19l.1 read-only ACL grant", aclResponse)
+		switch aclResponse.Status {
+		case http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusConflict, http.StatusNotImplemented:
+			return fmt.Errorf("19l.1 read-only ACL fixture returned HTTP %d: %w", aclResponse.Status, fixtures.ErrUnsupported)
+		}
+		if aclResponse.Status != http.StatusOK && aclResponse.Status != http.StatusNoContent {
+			t.Errorf("19l.1 read-only ACL grant returned HTTP %d, want 200 or 204", aclResponse.Status)
+			return fmt.Errorf("19l.1 ACL status differs")
+		}
+		if err := strictPrivateEventsPublicExpectACL(ctx, t, collection, "19l.1 ACL read-back", expectedACL); err != nil {
+			return err
+		}
+	} else {
+		t.Notef("19l.1 DAV:acl is not advertised; ACL grant and ACL read-back are reduced")
 	}
 	read, err := t.Client2.Do(ctx, client.Request{Method: http.MethodGet, Path: fixture.object, NoRedirect: true})
 	if err != nil {

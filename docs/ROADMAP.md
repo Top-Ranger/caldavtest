@@ -1,15 +1,15 @@
 # CalDAV / CardDAV Test Roadmap
 
 The current registered-case inventory is in [FEATURES.md](FEATURES.md). This
-document lists only work that is not implemented. The suite currently has 634
+document lists only work that is not implemented. The suite currently has 635
 registered cases; a green run means those cases passed at their documented
 requirement levels, not that every cited RFC or frozen draft is fully covered.
 
 ## Status
 
 - **Open:** one DeltaV optional-feature design item.
-- **Blocked or excluded:** three items: `19d.31c`, Apple principal property
-  search, and WebDAV-Push.
+- **Blocked or excluded:** four entries: `19d.31c`, Apple principal property
+  search, WebDAV-Push, and server-deferred floating-time/`VTIMEZONE` filtering.
 
 ## Open
 
@@ -27,6 +27,17 @@ cases and update [FEATURES.md](FEATURES.md) only after that matrix and its
 fixture requirements are agreed.
 
 ## Blocked or excluded
+
+### Server-deferred floating-time/`VTIMEZONE` filtering
+
+The tester implementation is complete and registered as `19d.8` and `19d.26`;
+these cases run by default and are not skipped or reclassified as passing.
+Whitegopher deliberately defers the corresponding server behavior because its
+current `go-ical` dependency cannot provide the required timezone evaluation.
+Its blocker is https://github.com/emersion/go-ical/issues/10. Server CI may
+exclude only those two documented case IDs; mandatory sync-token and other
+conformance coverage must remain enabled. Remove the exclusion when the server
+implements the behavior.
 
 ### `19d.31c`: parameter-only selection
 

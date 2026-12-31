@@ -1294,9 +1294,15 @@ func (f *strictSharingNotificationFake) serveTransfer(w http.ResponseWriter, r *
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	if kind != "notification" && r.Header.Get("Depth") != "0" {
-		w.WriteHeader(http.StatusBadRequest)
-		return
+	if kind != "notification" {
+		wantDepth := "infinity"
+		if r.Method == "COPY" {
+			wantDepth = "0"
+		}
+		if r.Header.Get("Depth") != wantDepth {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 	}
 	if f.transferExists(destination) {
 		w.WriteHeader(http.StatusPreconditionFailed)

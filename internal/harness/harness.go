@@ -48,13 +48,14 @@ type Case struct {
 }
 
 type T struct {
-	Client   *client.Client
-	Client2  *client.Client
-	Client3  *client.Client
-	Feats    *discovery.Features
-	Fixtures *fixtures.Run
-	failures []string
-	notes    []string
+	Client     *client.Client
+	Client2    *client.Client
+	Client3    *client.Client
+	Feats      *discovery.Features
+	Fixtures   *fixtures.Run
+	failures   []string
+	notes      []string
+	skipDetail string
 }
 
 func (t *T) Errorf(format string, args ...any) {
@@ -63,6 +64,12 @@ func (t *T) Errorf(format string, args ...any) {
 
 func (t *T) Notef(format string, args ...any) {
 	t.notes = append(t.notes, fmt.Sprintf(format, args...))
+}
+
+func (t *T) Skipf(format string, args ...any) {
+	if t.skipDetail == "" {
+		t.skipDetail = fmt.Sprintf(format, args...)
+	}
 }
 
 func (t *T) ExpectStatus(got, want int) {
@@ -426,6 +433,11 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 		}
 		res.Status = StatusError
 		res.Detail = runErr.Error()
+		return res
+	}
+	if t.skipDetail != "" {
+		res.Status = StatusSkip
+		res.Detail = t.skipDetail
 		return res
 	}
 	res.Status = StatusPass

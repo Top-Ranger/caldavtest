@@ -30,6 +30,7 @@ type strictResourceSharingFake struct {
 	currentPrincipal bool
 	secondPrincipal  bool
 	secondHome       bool
+	aclFeature       bool
 	calendars        map[string]bool
 	objects          map[string][]byte
 	acl              *strictXMLNode
@@ -42,7 +43,7 @@ func newStrictResourceSharingFake(fault string) *strictResourceSharingFake {
 		panic(err)
 	}
 	return &strictResourceSharingFake{
-		fault: fault, token: true, calendarHome: true, secondUser: true, client2: true, currentPrincipal: true, secondPrincipal: true, secondHome: true,
+		fault: fault, token: true, calendarHome: true, secondUser: true, client2: true, currentPrincipal: true, secondPrincipal: true, secondHome: true, aclFeature: true,
 		calendars: map[string]bool{"/calendars/alice/original": true, "/calendars/bob/original": true},
 		objects:   map[string][]byte{"/calendars/alice/original/keep.ics": []byte("alice-baseline"), "/calendars/bob/original/keep.ics": []byte("bob-baseline")},
 		acl:       acl,
@@ -216,14 +217,14 @@ func (f *strictResourceSharingFake) serveResourcePropfind(w http.ResponseWriter,
 		}
 	}
 	if strings.Contains(text, "<D:owner") {
-		if f.calendars[path] {
+		if f.calendars[path] && f.aclFeature {
 			strictResourceSharingPropstat(w, http.StatusOK, `<D:owner xmlns:D="DAV:"><D:href>/principals/alice/</D:href></D:owner>`)
 		} else {
 			strictResourceSharingPropstat(w, http.StatusNotFound, `<D:owner xmlns:D="DAV:"/>`)
 		}
 	}
 	if strings.Contains(text, "<D:acl") {
-		if f.calendars[path] {
+		if f.calendars[path] && f.aclFeature {
 			acl := f.acl
 			if f.fault == "acl-readback-mismatch" && len(acl.Children) > 0 {
 				copyACL := *acl
@@ -262,11 +263,14 @@ func (f *strictResourceSharingFake) ServeHTTP(w http.ResponseWriter, r *http.Req
 		if f.fault == "home-token-missing" && path == "/calendars/alice" || f.fault == "collection-token-missing" && f.calendars[path] || f.fault == "object-token-missing" && strings.HasSuffix(path, ".ics") || f.fault == "all-tokens-missing" && path != "/calendars/alice" {
 			supported = false
 		}
-		if supported && f.token {
-			w.Header().Set("DAV", "1, 2, calendar-access, resource-sharing")
-		} else {
-			w.Header().Set("DAV", "1, 2, calendar-access")
+		dav := "1, 2, calendar-access"
+		if f.aclFeature {
+			dav += ", acl"
 		}
+		if supported && f.token {
+			dav += ", resource-sharing"
+		}
+		w.Header().Set("DAV", dav)
 		w.WriteHeader(http.StatusOK)
 	case "PROPFIND":
 		f.counters.propfinds++
@@ -302,6 +306,10 @@ func (f *strictResourceSharingFake) ServeHTTP(w http.ResponseWriter, r *http.Req
 	case "GET":
 		f.counters.gets++
 		body, ok := f.objects[path]
+		if user == "bob" && !f.aclFeature {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		if !ok || user == "bob" && f.fault == "nonowner-inaccessible" {
 			w.WriteHeader(http.StatusNotFound)
 			return
@@ -317,6 +325,10 @@ func (f *strictResourceSharingFake) ServeHTTP(w http.ResponseWriter, r *http.Req
 		_, _ = w.Write(body)
 	case "ACL":
 		f.counters.acls++
+		if !f.aclFeature {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
 		if f.fault == "acl-refused" {
 			w.WriteHeader(http.StatusForbidden)
 			return

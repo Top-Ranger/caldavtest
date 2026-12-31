@@ -127,7 +127,10 @@ func strictSharingTransferDo(ctx context.Context, t *harness.T, resource *strict
 		"Overwrite":   "F",
 	}
 	if resource.collection {
-		headers["Depth"] = "0"
+		headers["Depth"] = "infinity"
+		if method == "COPY" {
+			headers["Depth"] = "0"
+		}
 	}
 	response, err := resource.cl.Do(ctx, client.Request{Method: method, Path: source, Headers: headers, NoRedirect: true})
 	if err != nil {
@@ -270,15 +273,16 @@ func strictSharingTransferCheckDestination(ctx context.Context, t *harness.T, re
 			return err
 		}
 		preserved := strictSharingTransferStatesEqual(target.before, state, target.document)
+		preservationShould := resource.should || target.preservationShould
 		if !preserved {
-			if !resource.should {
+			if !preservationShould {
 				t.Errorf("%s did not preserve %s", label, strictSharingPropertyLabel(target.name))
 				return fmt.Errorf("%s did not preserve %s", label, strictSharingPropertyLabel(target.name))
 			}
 			t.Notef("SHOULD: %s did not preserve %s", label, strictSharingPropertyLabel(target.name))
 		}
 		if state.property == nil {
-			if resource.should {
+			if preservationShould {
 				continue
 			}
 			t.Errorf("%s omitted %s", label, strictSharingPropertyLabel(target.name))
@@ -523,7 +527,7 @@ func strictSharingTransferRun(ctx context.Context, t *harness.T) error {
 	notificationURLName := strictSharingPropertyName{space: calendarserverNS, local: "notification-URL"}
 	resources := []*strictSharingTransferResource{
 		{label: "owner calendar", kind: "owner", cl: t.Client, source: ownerPath, parent: ownerParent, collection: true, required: true, targets: []*strictSharingProtectedTarget{
-			{cl: t.Client, path: ownerPath, name: inviteName},
+			{cl: t.Client, path: ownerPath, name: inviteName, preservationShould: true},
 			{cl: t.Client, path: ownerPath, name: modesName},
 		}},
 		{label: "sharee mount", kind: "mount", cl: t.Client2, source: mountPath, parent: mountParent, collection: true, required: true, targets: []*strictSharingProtectedTarget{

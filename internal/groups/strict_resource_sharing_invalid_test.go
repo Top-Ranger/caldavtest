@@ -97,7 +97,7 @@ func TestStrictResourceSharingInvalidCompliant(t *testing.T) {
 		{name: "abstract protected share", fault: "abstract-protected", detail: "mixed recorded HTTP 400 and valid-second-applied=false", want: full},
 		{name: "unrelated state preserved", fault: "default", setup: strictResourceSharingInvalidUnrelatedSetup, detail: "mixed recorded HTTP 400 and valid-second-applied=false", want: full},
 		{name: "notifications unadvertised", fault: "default", setup: func(fake *strictResourceSharingEnforcementFake) { fake.notifications = false }, detail: "mixed recorded HTTP 400 and valid-second-applied=false", notes: []string{"notification observation is reduced"}, want: strictResourceSharingEnforcementWant(396, 12, 12, 12, 144, 156, 0, 12, 48)},
-		{name: "ACL token unadvertised", fault: "default", setup: func(fake *strictResourceSharingEnforcementFake) { fake.aclFeature = false }, detail: "mixed recorded HTTP 400 and valid-second-applied=false", want: full},
+		{name: "ACL token unadvertised", fault: "default", setup: func(fake *strictResourceSharingEnforcementFake) { fake.aclFeature = false }, detail: "mixed recorded HTTP 400 and valid-second-applied=false", notes: []string{"owner ACL comparison is reduced"}, want: strictResourceSharingEnforcementWant(570, 12, 12, 12, 219, 255, 0, 12, 48)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fake := newStrictResourceSharingEnforcementFake(test.fault)

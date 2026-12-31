@@ -244,7 +244,7 @@ func strictResourceSharingEnforcementResourceState(ctx context.Context, t *harne
 	if _, _, err := strictResourceSharingProperty(t, response, davNamespace, "resourcetype", label+" resourcetype", true); err != nil {
 		return state, err
 	}
-	state.acl, _, err = strictResourceSharingProperty(t, response, davNamespace, "acl", label+" acl", collection)
+	state.acl, _, err = strictResourceSharingProperty(t, response, davNamespace, "acl", label+" acl", collection && t.Feats.HasACL)
 	if err != nil {
 		return state, err
 	}

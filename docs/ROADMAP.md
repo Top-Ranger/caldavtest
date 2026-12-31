@@ -310,7 +310,6 @@ kept separate from client parser and selection vectors.
 
 | # | Type | Test | Expected |
 |---|------|------|----------|
-| 19f.6 | P | RFC 5323 §5.4/§5.13: `is-collection` and absolute/relative from-scope at depths 0, 1, and infinity | Exactly the resources in the resolved scope and of the requested collection type are returned, each with propstat |
 | 19f.7 | N | RFC 5323 §2.2.2/§5.4: unsupported multiple scopes and invalid scope/grammar | The named `search-multiple-scope-supported`, `search-scope-valid`, or `search-grammar-supported` precondition fails with the actual status recorded; no results are returned |
 | 19f.8 | P | RFC 5323 §2.3.1/§5.17.1: ordered search truncation and highest-result selection | Limit and response-shape checks are implemented in 13.7. Servers MAY disregard `nresults`; for ordered queries, partial results MUST remain ordered, truncation uses 207 with search-arbiter 507 and SHOULD include partial results, and returning the highest ordered results is SHOULD |
 | 19f.8a | P | RFC 5323 §5.5–§5.16 and Appendix A: basicsearch comparisons, Boolean/three-valued logic, and optional operators | Cover eq/lt/lte/gt/gte, and/or/not with TRUE/FALSE/UNKNOWN, NULL and empty-string ordering, mixed-content UNKNOWN, supported typed literals, include-versions, and advertised like/contains/language operators with exact result sets |

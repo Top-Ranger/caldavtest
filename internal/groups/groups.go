@@ -120,6 +120,7 @@ func Register(r *harness.Runner) {
 	registerStrictXCardProperties(r)
 	registerStrictXCardParameters(r)
 	registerStrictXCardInvalid(r)
+	registerStrictCurrentPrincipal(r)
 	registerStrictCollationCalendar(r)
 	registerStrictCollationCardDAV(r)
 	registerStrictCardMultiget(r)

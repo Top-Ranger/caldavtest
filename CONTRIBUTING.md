@@ -18,6 +18,26 @@ strict or complete standards coverage.
 - Work happens on a `vibe/<slug>-<suffix>` branch with a draft PR; see the
   GitHub workflow (PRs via `gh pr create --draft --body-file`).
 
+## Documentation and evidence invariants
+
+- Treat registration in `internal/groups/` as the source of truth. Compare
+  `go run ./cmd/caldavtest -list-tests` with the final Case ID cells in
+  `docs/FEATURES.md` as multisets. Whole-document occurrence counts are not an
+  inventory check: one row can name multiple cases, and explanatory references
+  can repeat an ID.
+- FEATURES.md describes implemented behavior; ROADMAP.md contains only open,
+  blocked, or excluded work. Audit narrative as well as tables when classifying
+  remaining items, and record each blocker or exclusion and its next unblock step.
+- Keep current feature requirements in FEATURES.md. Keep run-specific timings,
+  request counters, and fault-profile outcomes in test or PR evidence instead.
+  When condensing documentation, preserve every case and behavior cell, escape
+  literal table pipes, and check section ordering, local anchors, and fences.
+- Distinguish exhaustive reference-matrix validation from representative HTTP
+  execution in reports. Profile-scoped helpers must call the same production
+  runner and must not reduce registered full-profile coverage. Tester self-tests
+  remain loopback-only; never contact an external conformance target or
+  dereference cross-origin hrefs in test fixtures.
+
 ## Adding a test case
 
 Registered groups live in `internal/groups/` and are registered from
@@ -89,8 +109,14 @@ Conventions for cases:
   (`httptest`); see `internal/groups/e2e_test.go` and
   `internal/discovery/discovery_test.go` for the pattern. Loopback only —
   never bind or dial non-loopback addresses in tests.
-- Run everything: `go test -count=1 ./...`; run the race suite with
-  `go test -race -count=1 ./...` before delivery.
+- After the final edit, run the complete gate before delivery:
+
+  ```sh
+  test -z "$(gofmt -l .)" && go build ./... && go vet ./... && go test -count=1 ./... && go test -race -count=1 ./... && git diff --check
+  ```
+
+  The gate can take several minutes. Treat a command timeout as incomplete
+  verification, not as a passed gate or a diagnosed assertion failure.
 
 ## Typical workflow
 
@@ -98,8 +124,7 @@ Conventions for cases:
 git checkout -b vibe/<slug>-<suffix>
 # implement one open roadmap item or extend a current case
 # update FEATURES.md and ROADMAP.md to match the registered inventory
-go build ./... && go vet ./... && go test -count=1 ./...
-go test -race -count=1 ./...
+# run the complete gate above after the final edit
 git add <changed files> && git commit -m "Implement <case or design item>"
 git push -u origin <branch>
 gh pr create --draft --head <branch> --title "..." --body-file /tmp/pr-body.md

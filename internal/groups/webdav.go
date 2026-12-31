@@ -2433,6 +2433,66 @@ func registerWebDAV(r *harness.Runner) {
 					return strictQuotaExhaustion(ctx, t, col, col+"/big.bin")
 				},
 			},
+			{
+				ID: strictLivePropertyCopyMoveCaseID, Group: "webdav-core", Kind: harness.Positive,
+				Run: runStrictLivePropertyCopyMove,
+			},
+			{
+				ID: strictHeaderCopyMoveCaseID, Group: "webdav-core", Kind: harness.Negative,
+				Run: runStrictHeaderCopyMove,
+			},
+			{
+				ID: strictPreferencesCaseID, Group: "webdav-core", Kind: harness.Positive,
+				Run: runStrictPreferences,
+			},
+			{
+				ID: strictReturnPreferencesCaseID, Group: "webdav-core", Kind: harness.Positive,
+				Run: runStrictReturnPreferences,
+			},
+			{
+				ID: strictPatchFormatsCaseID, Group: "webdav-core", Kind: harness.Positive,
+				Run: runStrictPatchFormats,
+			},
+			{
+				ID: strictPatchAtomicCaseID, Group: "webdav-core", Kind: harness.Negative,
+				Run: runStrictPatchAtomic,
+			},
+			{
+				ID: strictExtendedMKCOLCaseID, Group: "webdav-core", Kind: harness.Positive,
+				Run: runStrictExtendedMKCOL,
+			},
+			{
+				ID: strictExtendedMKCOLInvalidCaseID, Group: "webdav-core", Kind: harness.Negative,
+				Run: runStrictExtendedMKCOLInvalid,
+			},
+			{
+				ID: strictExtendedMKCOLFailureCaseID, Group: "webdav-core", Kind: harness.Negative,
+				Run: runStrictExtendedMKCOLFailure,
+			},
+			{
+				ID: strictClass2LockCaseID, Group: "webdav-core", Kind: harness.Positive,
+				Run: runStrictClass2Lock,
+			},
+			{
+				ID: strictUnmappedLockCaseID, Group: "webdav-core", Kind: harness.Positive,
+				Run: runStrictUnmappedLock,
+			},
+			{
+				ID: strictCollectionLockCaseID, Group: "webdav-core", Kind: harness.Positive,
+				Run: runStrictCollectionLock,
+			},
+			{
+				ID: strictIfListCaseID, Group: "webdav-core", Kind: harness.Positive,
+				Run: runStrictIfList,
+			},
+			{
+				ID: strictXMLExtensionCaseID, Group: "webdav-core", Kind: harness.Positive,
+				Run: runStrictXMLExtension,
+			},
+			{
+				ID: strictDescendantCopyMoveCaseID, Group: "webdav-core", Kind: harness.Negative,
+				Run: runStrictDescendantCopyMove,
+			},
 		},
 	})
 }

@@ -66,6 +66,7 @@ func TestUnboundPrefixes(t *testing.T) {
 // TestRequestBodiesNamespaceBound runs every case against a trivial fake
 // server and checks that no XML request body uses an undeclared prefix.
 func TestRequestBodiesNamespaceBound(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	type rec struct{ method, path string }
 	bad := map[string]rec{}

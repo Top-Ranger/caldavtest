@@ -2,204 +2,138 @@
 
 Design of the Go black-box test suite (`cmd/caldavtest` + `internal/*`). The suite
 talks to a running CalDAV/CardDAV server over HTTP(S) only; it never touches server
-internals, databases, or config files.
+internals, databases, or configuration files.
 
 ## Goals
 
-1. **Black-box**: server is reached only through its HTTP API with credentials.
-2. **Feature-gated**: advertised capabilities (DAV header, principal/collection
-   PROPFIND, Accept negotiation) decide which test groups run; everything else
-   reports `SKIP (not advertised)`.
-3. **Non-destructive & repeatable**: every run creates its own namespaced fixtures,
-   cleans them up even on failure, and leaves the server as it found it.
-4. **Deterministic & debuggable**: seeded randomness, recorded requests/responses
-   (sanitized), machine-readable reports.
+1. **Black-box**: the server is reached only through its HTTP API with credentials.
+2. **Feature-gated**: advertised capabilities and discovered principal/collection
+   properties decide which cases run; inapplicable cases report `SKIP`.
+3. **Non-destructive and repeatable**: each run creates namespaced fixtures, tracks
+   them for cleanup, and verifies removal even after failures.
+4. **Deterministic and debuggable**: seeded randomness, recorded seeds, sanitized
+   exchanges, and machine-readable reports.
 
 ## Component map
 
 ```
 cmd/caldavtest          CLI entrypoint: flags, wiring, exit code
-internal/config         Flags + env (CALDAVTEST_*), validation, secret handling
-internal/client         HTTP transport: auth (Basic/Digest/bearer), TLS options,
-                        timeouts, retry-with-backoff on 5xx, request/response log
+internal/config         Flags and environment overrides, validation, secret handling
+internal/client         HTTP transport: Basic/Digest auth, TLS options, timeouts,
+                        retries, redirect/auth controls, request/response logging
 internal/discovery      Feature detection -> Features struct gating all groups
-internal/dav            WebDAV XML model: multistatus, PROPFIND/PROPPATCH bodies,
-                        REPORT builders (calendar-query, addressbook-query,
-                        sync-collection, free-busy-query, basicsearch, ACL...)
-internal/ical           iCalendar/iTIP model, parse+serialize, RFC 5545/5546
-                        validation helpers (CRLF, folding, required props)
-internal/vcard          vCard 3.0/4.0 model, parse+serialize, RFC 2426/6350 checks
-internal/fixtures       Test-data management (see below)
-internal/harness        Runner: group registry, gating (Requires/RequiresFunc),
-                        P/N execution, fixtures lifecycle, result collection,
-                        panic recovery per test, OnResult progress callback
-internal/groups         Roadmap sections as test groups; groups.Register(runner)
-internal/report         Reporters: console, JUnit XML, JSON; sanitized log file;
-                        loopback web UI; CLI progress bar; secret redaction
-internal/testdata       Embedded golden payloads (go:embed) under data/
+internal/dav            WebDAV XML model, multistatus parsing, request-body builders
+internal/ical           iCalendar/iTIP builders, parsing, and validation helpers
+internal/vcard          vCard builders, parsing, and validation helpers
+internal/fixtures       Namespaced fixture registry, path guard, verified cleanup
+internal/harness        Group registry, gating, case runner, assertions, results
+internal/groups         Registered test cases; groups.Register(runner)
+internal/report         Console/JUnit/JSON reporters, sanitized logs, loopback web UI
+internal/testdata       Embedded golden payloads under data/
 ```
 
 Data flow: `config -> client -> discovery -> harness -> (fixtures, dav/ical/vcard) -> report`.
+The module uses Go 1.23 and the existing `golang.org/x/text` dependency for RFC 7616
+NFC credential handling.
 
 ## Execution model
 
-- **Groups** implement roadmap sections 0–18; section 19 is the audit backlog and
-  does not yet have registered groups. Each group declares its `Requires`
-  (feature predicate over `Features`) and a list of test cases.
-- A **test case** is a struct: ID, kind (P/N), fixture dependencies, and a
-  `func(t *T, ctx *Context) error` where `T` exposes assertion helpers
-  (`ExpectStatus`, `ExpectProp`, `ExpectMultistatus`, …) that record failures
-  instead of aborting, so one case reports all violated expectations.
-- **Results**: `PASS`, `FAIL`, `SKIP (not advertised)`, `ERROR` (unexpected
-  transport/panic). Exit code is non-zero if any FAIL/ERROR.
-- **Ordering**: groups run sequentially by default (predictable server load).
-  `--parallel N` runs independent groups concurrently; every fixture name embeds
-  the test ID, so parallel runs cannot collide.
-- **Timeouts**: per-request timeout (default 30s), per-group timeout, global run
-  timeout; a hung request fails the case, not the run.
+- A **group** declares its feature requirements and registered cases. A case has an
+  ID, positive/negative kind, and a Run function with this shape:
+
+  ```go
+  func(ctx context.Context, t *harness.T) error
+  ```
+
+- The runner schedules **cases** through a semaphore. The default is one concurrent
+  case; `-parallel N` permits N concurrent cases. Fixture names are collision-free.
+- The global run context applies to the run, and `-req-timeout` applies to each
+  request. Fixture cleanup uses a fresh 15-second background context so cancellation
+  of the run does not skip teardown.
+- Assertion failures are recorded on `harness.T` and take precedence over a returned
+  case error. `harness.ErrNotApplicable` and `fixtures.ErrUnsupported` produce
+  `SKIP`; other case errors and recovered panics produce `ERROR`.
+- Results are `PASS`, `FAIL`, `SKIP`, or `ERROR`. Any failure or error makes the run
+  unsuccessful. Cleanup details are added to the case result, and a nominal `PASS`
+  can become `ERROR` when teardown fails.
 
 ## Feature discovery (`internal/discovery`)
 
-1. `OPTIONS /` → parse `DAV` tokens (compliance classes, `calendar-access`,
-   `addressbook`, `acl`, `version-control`/`checkout`/`checkin`, `calendar-proxy`,
-   `sync-collection`, DASL grammar tokens) and `Allow`.
-2. Resolve `current-user-principal` (`.well-known/caldav|carddav` → `OPTIONS` →
-   PROPFIND, or authenticated root PROPFIND), then PROPFIND the principal for
-   `calendar-home-set`, `addressbook-home-set`, `schedule-inbox-URL`,
-   `schedule-outbox-URL`, `principal-collection-set`, `acl-restrictions`,
-   `calendar-user-address-set`.
-3. PROPFIND home sets Depth:1 → per-collection `resourcetype`,
-   `supported-calendar-component-set`, `supported-calendar-data`,
-   `supported-address-data`, `max-resource-size`, `min/max-date-time`,
-   `max-instances`, `calendar-timezone`.
-4. Probe content negotiation (`Accept: application/calendar+json`,
-   `application/vcard+xml`) for section 15.
+1. `OPTIONS` reads `DAV` and `Allow` tokens, including calendar/access, address book,
+   ACL, DeltaV, proxy, synchronization, and DASL capabilities.
+2. Discovery resolves `current-user-principal` through the configured root and
+   well-known paths, then queries principal properties such as calendar/address-book
+   home sets, scheduling Inbox/Outbox URLs, and calendar user addresses.
+3. Collection PROPFINDs discover resource types, supported components and payload
+   formats, scheduling properties, sync support, limits, and related features.
+4. The resulting `Features` struct gates groups and supplies discovered URLs to
+   fixtures and cases.
 
-The result is an immutable `Features` struct; groups read only from it.
+## Test data and fixtures
 
-## Test data & fixtures (`internal/fixtures`) — the core design
+### Embedded and generated payloads
 
-Test data comes from three layers, chosen by what the test needs:
+`internal/testdata/data` contains 21 embedded files across `ical`, `itip`, and
+`vcard`. Tests access them through `testdata.MustGet` and enumerate them with
+`testdata.List`; the embedded files are immutable. Generated payloads use the
+`internal/ical` and `internal/vcard` helpers. XML request bodies are built by
+`internal/dav` rather than stored as universal fixture manifests.
 
-### 1. Static golden payloads (embedded)
+Round-trips compare parsed semantics where the format allows it, including decoded
+binary values, rather than requiring identical lexical storage. Negative cases
+assert only the rollback or partial success required by the governing specification.
 
-`internal/testdata/data/` is embedded with `go:embed` and versioned in git
-(accessed via `testdata.MustGet("ical/valid/event.ics")` etc.):
+### Fixture registry and request guard
 
-- `data/ical/valid/*.ics` — valid VEVENT/VTODO, recurring events.
-- `data/ical/invalid/*.ics` — each file violates exactly one RFC 5545 rule
-  (bare LF, >75-octet unfolded line, missing UID, DTEND+DURATION, …) so
-  failures map to a known cause.
-- `data/vcard/valid|invalid/*.vcf` — vCard 3.0/4.0, one file per RFC 2426/6350
-  violation.
-- `data/itip/valid|invalid/*.ics` — iTIP REQUEST per RFC 5546 method tables.
-
-Request-body XML (PROPFIND/REPORT filters) is built by `internal/dav` builders,
-not stored as files. Static payloads are immutable; tests never write into the
-embedded FS.
-
-### 2. Generative fixtures (per run)
-
-Anything that must be unique or server-assigned is generated with a **seeded**
-RNG (seed from `--seed`, random if unset; the seed is printed and stored in the
-report so any run is reproducible):
-
-- Run ID: `run-<UTC timestamp>-<random hex>-<counter>` (the atomic counter makes
-  parallel per-case runs collision-free); every created collection/resource
-  name embeds it, e.g. `caldavtest-<runid>-cal-basic/`, `event-<n>.ics`.
-- UID/DTSTAMP values for generated iCalendar: `UID: <uuid>@caldavtest.local`.
-- Random-but-seeded property values (summaries, emails) for search/filter tests.
-
-### 3. Fixture registry & lifecycle
-
-Every test case declares the fixtures it needs by builder functions:
+The harness constructs fixture state with:
 
 ```go
-fx := fixtures.New(t, client, runID)
-cal := fx.MustMKCALENDAR("cal-basic")          // creates, registers for cleanup
-evt := fx.MustPUTEvent(cal, "event-1.ics", ical.ValidEvent) // PUT golden payload
-defer fx.Cleanup()                              // always runs, even on failure/panic
+fixtures.NewRun(cl, seed, allowedPrefixes)
 ```
 
-- The registry records every created href (collections and resources) in order.
-- `Cleanup()` deletes in reverse order (children before parents), tolerates
-  already-missing resources, and **verifies** each DELETE returned 204/404 and a
-  follow-up GET returns 404. Cleanup failures are reported as `TEARDOWN-FAIL`
-  and fail the run, so leaks are visible instead of silent.
-- **Isolation guarantee**: the suite only ever touches paths under its own
-  `caldavtest-<runid>-*` namespaces inside the discovered home sets. It refuses
-  to run with `--root /` targeting pre-existing user collections; destructive
-  cases (DELETE of a fixture) only delete fixtures the run created. A guard in
-  the client rejects any request whose path does not start with an allowed
-  prefix (home-set or fixture namespace).
-- **Precondition**: before the run, the harness asserts the namespace prefix is
-  absent (PROPFIND → 404); if present (leftover from a killed run), it either
-  adopts and cleans it (`--reuse-namespace`) or aborts, so reruns never delete
-  another run's data.
+`fixtures.Run` provides `MKCOL`, `MKCALENDAR`, `PUT`, `PUTGolden`, `GET`, `DELETE`,
+`Request`, `RequestNoRedirect`, `Track`, `Propfind`, `Options`, `REPORT`, and
+`Cleanup`. Cases normally use the harness-owned `t.Fixtures` value. `Track` registers
+a created href; the allowed-prefix guard rejects unintended paths. Direct client use
+is reserved for probes that intentionally need different authentication, redirect,
+or tracking behavior.
 
-### Data flow for a test case
+Cleanup releases tracked locks, deletes tracked hrefs in reverse order, accepts
+2xx/404 deletion results, and verifies absence with GET 404 and PROPFIND fallback.
+It returns teardown details instead of silently ignoring leaks. There is no namespace
+adoption or reuse mode: runs create and clean their own namespaced fixtures.
 
-```
-declare fixtures -> build requests from golden/golden+generated data
--> send via client (logged, sanitized) -> assert on status/XML/payload
--> fixtures stay registered -> Cleanup() at group end
+## Secrets and sanitization
+
+Credentials come from flags, the documented environment overrides, netrc, or
+`-pass-stdin`; they must never be committed or printed. Log and report sanitization
+uses this sensitive-header expression:
+
+```text
+(?i)^(authorization|cookie|www-authenticate|proxy-authorization)$|(?i)(token|secret|api[-_]?key)
 ```
 
-### Payload handling rules
-
-- iCalendar/vCard payloads are read from `testdata/`, optionally templated
-  (e.g. `{{UID}}`, `{{DTSTART}}` placeholders) with seeded values, then serialized
-  with CRLF endings by `internal/ical`/`internal/vcard` — never hand-concatenated.
-- Negative payloads are used verbatim from `testdata/*/invalid/` so the exact
-  violation is reviewable in git.
-- Large/binary payloads (PHOTO, ATTACH) are generated byte-slices of configured
-  size (default small; `--size-large` for max-resource-size boundary tests), with
-  hashes recorded for decoded-binary identity assertions. Calendar/contact
-  round-trips compare parsed semantics rather than lexical storage or raw encoded
-  bytes; negative cases verify only the rollback or partial success that the
-  governing specification defines.
-
-## Secrets & sanitization
-
-- Credentials come from flags or env (`CALDAVTEST_USER`/`CALDAVTEST_PASS` or a
-  `--netrc` file); never committed, never printed. `--pass-stdin` supported.
-- The request/response log and all reports pass through a redactor that strips
-  `Authorization`, `Cookie`, `WWW-Authenticate` values, and any header whose
-  name matches `*token*|*secret*|*key*` before writing to disk.
-- Reports contain no credentials; fixture names contain only the run ID.
+The web UI is loopback-only, and non-loopback listen addresses are refused.
 
 ## Reporting
 
-- Console: per-group summary with P/N/SKIP counts and failure details.
-- JUnit XML (`-report junit -out report.xml`) for CI; JSON for tooling.
-- Each report embeds: config (minus secrets), `Features` discovered, seed, run ID,
-  fixture manifest (created/deleted), and per-case sanitized request/response.
+- JSON reports contain `results` and `features` data for tooling.
+- JUnit reports contain per-case `testcases` for CI.
+- Console output prints results, discovered features, and a summary.
+- Log files contain the seed, user, features, results, and sanitized HTTP exchanges.
+- The loopback web UI exposes live progress and results without providing a public
+  listener.
 
-## Error handling & robustness of the tester itself
+Reports do not embed credentials or a universal fixture manifest.
 
-- Per-case `recover()`: a panic fails that case only.
-- Transport errors are retried with exponential backoff (max 3) only on
-  connection errors and 5xx; 4xx are never retried.
-- XML parsing is XXE-hardened (the tester parses server responses too).
-- Global watchdog: if the whole run exceeds `--timeout`, remaining groups are
-  marked `ERROR (timeout)`, cleanup still runs, exit code non-zero.
+## Client retries and failure handling
 
-## Build & layout
+The client supports Basic and Digest authentication, not bearer authentication.
+Transport errors and HTTP 503 are retried up to three times with linear 500 ms
+backoff; other HTTP statuses are returned to the case. HTTP 429 honors `Retry-After`
+for up to five retries with waits no greater than 90 seconds unless the request sets
+`NoThrottleRetry`.
 
-```
-cmd/caldavtest/            CLI entrypoint
-assets/                    logo.svg (embedded, served by the web UI)
-internal/
-  config/                  flags + env, validation (loopback-only web UI addr)
-  client/                  HTTP transport: Basic/Digest auth, cookie jar, retries,
-                           NoRedirect/NoAuth per request, exchange log
-  discovery/               OPTIONS/well-known/principal -> Features
-  dav/                     typed multistatus + request-body builders
-  ical/ vcard/             payload builders + validators
-  testdata/                embedded golden payloads under data/
-  fixtures/                per-run namespaced fixtures, path guard, verified cleanup
-  harness/                 runner, gating (Requires/RequiresFunc), P/N, assertions
-  groups/                  roadmap sections as test groups (groups.Register)
-  report/                  console/junit/json, log file, web UI, CLI progress bar
-go.mod                     module caldavtest; stdlib only (no external deps)
-```
+Each case recovers from panics so one case does not terminate the process. The global
+watchdog bounds the run, while the fresh cleanup context still allows tracked
+fixtures to be removed and teardown failures to be reported.

@@ -9,26 +9,26 @@ servers, written in Go. The suite needs only a running server and valid credenti
 it never touches server internals, and it creates and cleans up all of its own test
 data, so runs are repeatable and non-destructive.
 
-**Status:** 410 test cases in `internal/groups/` are listed with their case IDs in
-[docs/FEATURES.md](docs/FEATURES.md). A strict feature audit found missing and
-overly permissive coverage across the listed specifications; [roadmap section 19](docs/ROADMAP.md#19-strict-compliance-audit-backlog)
-now tracks the new tests and the existing cases that must be tightened. A green
-run is not yet a claim of complete RFC or frozen-draft conformance.
+**Status:** 634 test cases in `internal/groups/` are listed with their case IDs in
+[docs/FEATURES.md](docs/FEATURES.md). [docs/ROADMAP.md](docs/ROADMAP.md) contains
+one open DeltaV optional-feature design item and three blocked or excluded items:
+`19d.31c`, Apple principal property search, and WebDAV-Push. A green run is not a
+claim of complete RFC or frozen-draft conformance.
 
 ## Documentation map
 
 | Document | Contents |
 |----------|----------|
-| [docs/ROADMAP.md](docs/ROADMAP.md) | The test plan: implemented sections 0–18 plus section 19, the strict compliance audit backlog for missing tests and assertions that must be tightened |
-| [docs/FEATURES.md](docs/FEATURES.md) | Existing case inventory: every case in `internal/groups/`, mapped to its case ID; inclusion does not imply strict or complete standards coverage |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design of the tester: packages, discovery, execution model, fixture/test-data lifecycle, secrets handling |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | How to add a roadmap section or test case, run the suite, and open a PR |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Only open, blocked, or excluded future work, with the reason and next required design or specification step |
+| [docs/FEATURES.md](docs/FEATURES.md) | Current case inventory: every registered case in `internal/groups/`, mapped to its case ID; inclusion does not imply strict or complete standards coverage |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design of the tester: packages, discovery, execution model, fixture/test-data lifecycle, retries, reporting, and secrets handling |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to add or extend a test case, run the suite, and open a PR |
 
 ## RFC coverage
 
-These references define the audit scope, not a claim that every requirement is
-implemented. See [roadmap section 19](docs/ROADMAP.md#19-strict-compliance-audit-backlog)
-for the missing and insufficiently strict tests in each area.
+These references define the implemented inventory and open design scope, not a
+claim that every requirement is implemented. See [docs/FEATURES.md](docs/FEATURES.md)
+for current cases and [docs/ROADMAP.md](docs/ROADMAP.md) for remaining work.
 
 | RFC | Title | Relevance |
 |-----|-------|-----------|
@@ -39,7 +39,7 @@ for the missing and insufficiently strict tests in each area.
 | RFC 5789 | PATCH Method for HTTP | XML patch documents on resources |
 | RFC 5689 | Extended MKCOL | Collection creation with a request body |
 | RFC 3744 | WebDAV ACL | Principals, privileges, ACEs, ACL REPORT, need-privileges |
-| RFC 3253 | DeltaV | VERSION-CONTROL, CHECKOUT/CHECKIN, MKWORKSPACE (optional) |
+| RFC 3253 | DeltaV | VERSION-CONTROL, CHECKOUT/CHECKIN, MKWORKSPACE; optional workspace/UPDATE/MERGE design remains open |
 | RFC 4791 | CalDAV | MKCALENDAR, calendar-query / multiget / free-busy-query, calendar properties |
 | RFC 6638 | CalDAV Scheduling | Schedule in/outbox, iTIP over HTTP (calendar proxy is an Apple extension — see the drafts table below) |
 | RFC 6578 | Collection Synchronization | sync-collection REPORT, sync tokens |
@@ -56,28 +56,27 @@ for the missing and insufficiently strict tests in each area.
 | RFC 7616 | HTTP Digest Auth | Auth scheme matrix |
 | RFC 4331 / 5842 / 3648 / 4437 / 7953 | Optional extensions | Quota, bindings, ordered collections, redirect refs, VAVAILABILITY |
 
-Beyond the RFCs, roadmap section 17 covers the practical HTTP surface of real servers
-(web UI login/CSRF/sessions, compression, TLS/HTTP2, rate limiting, CORS,
-request-smuggling probes) — detection-gated, reported as `SKIP` when absent.
+Beyond the RFCs, [FEATURES section 17](docs/FEATURES.md#17-operational--practical-http-surface-beyond-the-rfcs--each-runs-only-if-detected)
+documents the practical HTTP surface of real servers (web UI login/CSRF/sessions,
+compression, TLS/HTTP2, rate limiting, CORS, request-smuggling probes). These
+probes are detection-gated and report `SKIP` when absent.
 
 ## Drafts and vendor extensions
 
-Implemented extensions and roadmap candidates are pinned to frozen documents.
-Multi-family implementation is preferred for new work, but frozen single-vendor
-Apple drafts remain in the audit backlog; limited support affects how often a
-group skips, not its conformance requirements. Implemented groups are gated on
-the advertised `DAV` token and report `SKIP` when absent. Active drafts without
-a pinned revision are excluded.
+Implemented extensions are pinned to frozen documents and gated on their
+advertised `DAV` token. Active drafts without a pinned revision are excluded.
+Apple principal property search remains blocked until a normative Apple document
+and revision are supplied.
 
-| Draft / extension | Document | Implementation / roadmap | Audit disposition |
-|---|---|---|---|
-| Apple CalDAV Sharing (Sept 2012) + notifications (Mar 2012), `CS:` namespace | [caldav-sharing.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-sharing.txt), [caldav-notifications.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-notifications.txt) | Partial — section 18a; gaps in 19h | Frozen Apple specs implemented by Apple CalendarServer and sabre/dav. Only draft-defined behavior is in scope; public links and per-object permissions remain excluded |
-| WebDAV resource sharing (2016, `DAV:` namespace) | [draft-pot-webdav-resource-sharing-04](https://datatracker.ietf.org/doc/html/draft-pot-webdav-resource-sharing-04) | Partial — section 18b; gaps in 19l | Frozen IETF draft; normative prose, non-normative DTD contradictions, invitation flow, privileges, and property semantics need stricter coverage |
-| Apple CalDAV Proxy (Nov 2012, `CS:` namespace) | [caldav-proxy.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-proxy.txt) | Partial — section 7; gaps in 19i | Frozen Apple spec implemented by Apple CalendarServer and sabre/dav; indirect groups and exact privileges remain |
-| Apple principal property search (`calendarserver-principal-property-search`, `CS:email-address-set`) | [RFC 3744](https://datatracker.ietf.org/doc/html/rfc3744) defines only the base REPORT; no frozen Apple specification is cited | Partial — section 13a; blocker in 19i | Base RFC REPORT tests are required. Apple-specific semantics must stay `SKIP (specification not pinned)` until a normative document and revision are supplied |
-| Apple private events (`calendarserver-private-events`, `X-CALENDARSERVER-ACCESS`) | [caldav-privateevents.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privateevents.txt) | Roadmap — 19j | Previously excluded as single-vendor; frozen positive and negative requirements are now tracked and will be feature-gated |
-| Apple private comments (`calendarserver-private-comments`, `X-CALENDARSERVER-PRIVATE-COMMENT`, `X-CALENDARSERVER-ATTENDEE-REF`) | [caldav-privatecomments.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privatecomments.txt) | Roadmap — 19k | Previously excluded as single-vendor; scheduling round-trip and forgery/precondition cases are now tracked |
-| WebDAV-Push (`webdav-push` DAV token) | [draft-bitfire-webdav-push](https://datatracker.ietf.org/doc/draft-bitfire-webdav-push) | Excluded | Active draft with no pinned revision. Pin a revision before adding SUBSCRIBE/UNSUBSCRIBE, VAPID registration, and `push-register`/`push` tests |
+| Draft / extension | Document | Current status |
+|---|---|---|
+| Apple CalDAV Sharing (Sept 2012) + notifications (Mar 2012), `CS:` namespace | [caldav-sharing.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-sharing.txt), [caldav-notifications.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-notifications.txt) | Implemented in 18a and 19h. Only behavior defined by the frozen Apple documents is in scope |
+| WebDAV resource sharing (2016, `DAV:` namespace) | [draft-pot-webdav-resource-sharing-04](https://datatracker.ietf.org/doc/html/draft-pot-webdav-resource-sharing-04) | Implemented in 18b and 19l, including discovery, invitations, mounts, notifications, access enforcement, property transfer, revocation, and cleanup |
+| Apple CalDAV Proxy (Nov 2012, `CS:` namespace) | [caldav-proxy.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-proxy.txt) | Implemented in 7 and 19i, including indirect groups and exact privilege matrices |
+| Apple principal property search (`calendarserver-principal-property-search`, `CS:email-address-set`) | [RFC 3744](https://datatracker.ietf.org/doc/html/rfc3744) defines only the base REPORT; no frozen Apple specification is cited | **Blocked:** base RFC profiles are implemented in 19i.5 and 19c.3; legacy 13a cases skip until a normative Apple document and revision are pinned |
+| Apple private events (`calendarserver-private-events`, `X-CALENDARSERVER-ACCESS`) | [caldav-privateevents.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privateevents.txt) | Implemented in 19j with feature-gated owner, non-owner, filtering, method, transition, property-protection, and scheduling behavior |
+| Apple private comments (`calendarserver-private-comments`, `X-CALENDARSERVER-PRIVATE-COMMENT`, `X-CALENDARSERVER-ATTENDEE-REF`) | [caldav-privatecomments.txt](https://github.com/apple/ccs-calendarserver/blob/master/doc/Extensions/caldav-privatecomments.txt) | Implemented in 19k for the frozen sched-04/RFC 2446/RFC 4791 profile |
+| WebDAV-Push (`webdav-push` DAV token) | [draft-bitfire-webdav-push](https://datatracker.ietf.org/doc/draft-bitfire-webdav-push) | **Excluded:** active draft with no pinned revision; pin one before adding SUBSCRIBE/UNSUBSCRIBE, VAPID, and `push-register`/`push` tests |
 
 ## How it works
 
@@ -87,12 +86,11 @@ a pinned revision are excluded.
    `Features` struct that gates every test group.
 2. **Feature-gated groups** — a group runs only if its feature is advertised
    (`DAV` token or predicate); otherwise its cases report `SKIP (not advertised)`.
-3. **Positive and negative cases** — the roadmap requires spec-mandated status codes,
-   properties, and preconditions where defined, actual-status recording where no
-   unique status is assigned, and state verification after negative requests.
-   Specification-defined partial success and RFC 7232's verified already-succeeded
-   exception are explicit. Section 19 identifies existing cases that still accept
-   broad status ranges or even 2xx for invalid requests and must be tightened.
+3. **Positive and negative cases** — [FEATURES](docs/FEATURES.md) records the
+   current status, property, precondition, payload, and state assertions for each
+   case. Specification-defined partial success and RFC 7232's verified
+   already-succeeded exception are explicit; actual status is recorded where the
+   specification assigns no unique status.
 4. **Fixtures** — every case gets a per-run namespaced fixture set under the
    discovered home sets, guarded by a client-side path allow-list, and torn down
    with verification (404 checks) even on failure.
@@ -123,8 +121,13 @@ go run ./cmd/caldavtest -list-tests
 go run ./cmd/caldavtest -server ... -only 0.1-options-dav-header,5.2-mkcalendar-creates
 ```
 
-All flags have env equivalents (`CALDAVTEST_SERVER`, `CALDAVTEST_USER`,
-`CALDAVTEST_PASS`, `CALDAVTEST_AUTH`):
+Server, credential, and files-home settings have these environment equivalents;
+other flags do not automatically have environment variables:
+
+`CALDAVTEST_SERVER`, `CALDAVTEST_USER`, `CALDAVTEST_PASS`,
+`CALDAVTEST_PASS_STDIN`, `CALDAVTEST_NETRC`, `CALDAVTEST_AUTH`,
+`CALDAVTEST_USER2`, `CALDAVTEST_PASS2`, `CALDAVTEST_USER3`,
+`CALDAVTEST_PASS3`, and `CALDAVTEST_FILES_HOME`.
 
 | Flag | Default | Meaning |
 |------|---------|---------|
@@ -133,11 +136,12 @@ All flags have env equivalents (`CALDAVTEST_SERVER`, `CALDAVTEST_USER`,
 | `-pass-stdin` | `false` | Read the password from the first line of stdin |
 | `-netrc` | `~/.netrc` if present | netrc file with `machine`/`login`/`password` entries |
 | `-user2` / `-pass2` | — | Optional second account for multi-user ACL/proxy tests |
+| `-user3` / `-pass3` | — | Optional third account for multi-sharee notification tests |
 | `-auth` | `auto` | `auto`, `basic`, or `digest` (RFC 7616) |
 | `-insecure` | `false` | Skip TLS verification (lab servers only) |
 | `-req-timeout` | `30s` | Per-request timeout |
 | `-timeout` | `30m` | Global run timeout |
-| `-parallel` | `1` | Parallel test cases (fixture names are collision-free) |
+| `-parallel` | `1` | Concurrent test cases (fixture names are collision-free) |
 | `-seed` | random | RNG seed for generated fixtures (recorded in reports) |
 | `-report` / `-out` | `console` / stdout | `console`, `junit`, or `json` |
 | `-log-file` | — | Sanitized run log file |
@@ -167,10 +171,10 @@ internal/
   testdata/             embedded golden payloads (valid/invalid ics, vcf, iTIP)
   fixtures/             per-run namespaced fixtures, path guard, verified cleanup
   harness/              group/case runner, feature gating, P/N kinds, assertions
-  groups/               roadmap sections as test groups (registration point)
+  groups/               registered test groups (registration point)
   report/               console/junit/json, log file, web UI, CLI progress bar
-docs/                   ROADMAP.md (test plan), FEATURES.md (implemented tests),
-                        ARCHITECTURE.md (design)
+docs/                   ROADMAP.md (open/blocked work), FEATURES.md (current
+                        inventory), ARCHITECTURE.md (design)
 ```
 
 ## Development

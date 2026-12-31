@@ -18,12 +18,13 @@ import (
 )
 
 const (
-	davNamespace     = "DAV:"
-	caldavNamespace  = "urn:ietf:params:xml:ns:caldav"
-	carddavNamespace = "urn:ietf:params:xml:ns:carddav"
-	calendarserverNS = "http://calendarserver.org/ns/"
-	xmlNamespace     = "http://www.w3.org/XML/1998/namespace"
-	testNamespace    = "urn:caldavtest:test"
+	davNamespace       = "DAV:"
+	caldavNamespace    = "urn:ietf:params:xml:ns:caldav"
+	carddavNamespace   = "urn:ietf:params:xml:ns:carddav"
+	calendarserverNS   = "http://calendarserver.org/ns/"
+	appleICALNamespace = "http://apple.com/ns/ical/"
+	xmlNamespace       = "http://www.w3.org/XML/1998/namespace"
+	testNamespace      = "urn:caldavtest:test"
 )
 
 func strictNoteStatus(t *harness.T, label string, resp *client.Response) {
@@ -305,11 +306,16 @@ func strictResponse(t *harness.T, ms *dav.Multistatus, path, label string) *dav.
 		t.Errorf("%s: missing multistatus", label)
 		return nil
 	}
-	r := ms.FindHrefSuffix("/" + strings.TrimPrefix(path, "/"))
-	if r == nil {
-		t.Errorf("%s: multistatus missing %s", label, path)
+	want := strictHrefPath("/" + strings.TrimPrefix(strings.TrimSpace(path), "/"))
+	for i := range ms.Responses {
+		r := &ms.Responses[i]
+		got := strictHrefPath(r.Href)
+		if got == want || want != "" && strings.HasSuffix(got, "/"+strings.TrimPrefix(want, "/")) {
+			return r
+		}
 	}
-	return r
+	t.Errorf("%s: multistatus missing %s", label, path)
+	return nil
 }
 
 func strictSetDeadProperty(ctx context.Context, t *harness.T, path, local, value string) bool {

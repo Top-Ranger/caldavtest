@@ -432,7 +432,7 @@ func registerOperational(r *harness.Runner) {
 					}
 					conn, err := tls.Dial("tcp", host, &tls.Config{
 						ServerName: u.Hostname(), MinVersion: tls.VersionTLS12,
-						NextProtos: []string{"h2", "http/1.1"},
+						NextProtos:         []string{"h2", "http/1.1"},
 						InsecureSkipVerify: t.Client.Insecure(),
 					})
 					if err != nil {

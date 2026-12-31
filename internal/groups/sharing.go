@@ -34,6 +34,9 @@ func davShareRequired(f *discovery.Features) bool {
 
 // twoUsersCS requires the CS sharing token plus a working second account.
 func twoUsersCS(f *discovery.Features) bool { return csShareRequired(f) && f.HasSecondUser }
+func threeUsersCS(f *discovery.Features) bool {
+	return twoUsersCS(f) && f.HasThirdUser
+}
 
 // twoUsersDAV requires the resource-sharing token plus a second account.
 func twoUsersDAV(f *discovery.Features) bool { return davShareRequired(f) && f.HasSecondUser }
@@ -1317,11 +1320,206 @@ func registerSharing(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "19h.2-notification-type-agreement", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingNotificationRun,
+			},
+			{
+				ID: "19h.3-notification-protection", Group: "sharing-cs", Kind: harness.Negative,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictNotificationProtectionRun,
+			},
+			{
+				ID: "19h.4-sharing-property-matrix", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingPropertyMatrixRun,
+			},
+			{
+				ID: "19h.4a-protected-property-matrix", Group: "sharing-cs", Kind: harness.Negative,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingProtectionRun,
+			},
+			{
+				ID: "19h.4b-copy-move-property-matrix", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingTransferRun,
+			},
+			{
+				ID: "19h.5a-sharee-notification-matrix", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return threeUsersCS(f) && calRequired(f) },
+				Run: strictShareeNotificationsRun,
+			},
+			{
+				ID: "19h.6-malformed-share-reply-matrix", Group: "sharing-cs", Kind: harness.Negative,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return threeUsersCS(f) && calRequired(f) },
+				Run: strictShareeInvalidRun,
+			},
+			{
+				ID: "19h.7-owner-unsharing-matrix", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return threeUsersCS(f) && calRequired(f) },
+				Run: strictShareeUnsharingRun,
+			},
+			{
+				ID: "19h.8-per-user-property-matrix", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingPerUserRun,
+			},
+			{
+				ID: "19h.8a-cross-user-isolation-matrix", Group: "sharing-cs", Kind: harness.Negative,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingIsolationRun,
+			},
+			{
+				ID: "19h.9-per-user-calendar-data", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingCalendarDataRun,
+			},
+			{
+				ID: "19h.9a-scheduling-restrictions", Group: "sharing-cs", Kind: harness.Negative,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingSchedulingRun,
+			},
+			{
+				ID: "19h.9b-attendee-changes", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingAttendeeRun,
+			},
+			{
+				ID: "19h.9c-shared-data-changes", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingDataRun,
+			},
+			{
+				ID: "19h.9d-readonly-shared-data", Group: "sharing-cs", Kind: harness.Negative,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingReadonlyRun,
+			},
+			{
+				ID: "19h.10-share-without-capability", Group: "sharing-cs", Kind: harness.Negative,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingCapabilityRun,
+			},
+			{
+				ID: "19h.11-per-user-notify-changes", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingNotifyRun,
+			},
+			{
+				ID: "19h.11a-self-change-suppression", Group: "sharing-cs", Kind: harness.Negative,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingSelfNotifyRun,
+			},
+			{
+				ID: "19h.12-resource-change-documents", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingResourceChangeRun,
+			},
+			{
+				ID: "19h.12a-system-quota-unknown", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictNotificationStatusRun,
+			},
+			{
+				ID: "19h.12b-recurrence-change-matrix", Group: "sharing-cs", Kind: harness.Positive,
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersCS(f) && calRequired(f) },
+				Run: strictSharingRecurrenceRun,
+			},
 		},
 	})
 	r.Register(harness.Group{
 		Name: "sharing-dav",
 		Cases: []harness.Case{
+			{
+				ID: "19l.1-sharing-capability-discovery", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingDiscoveryRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, or current principal not advertised",
+				Run:        strictResourceSharingDiscoveryRun,
+			},
+			{
+				ID: "19l.2-sharing-without-privilege", Group: "sharing-dav", Kind: harness.Negative,
+				Requires: []string{"resource-sharing", "calendar-access", "acl"}, RequiresFunc: strictResourceSharingEnforcementRequired,
+				SkipDetail: "resource-sharing, calendar access/home, ACL, second user, third user, or current principal not advertised",
+				Run:        strictResourceSharingEnforcementRun,
+			},
+			{
+				ID: "19l.3-multiple-sharee-mutations", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access", "acl"}, RequiresFunc: strictResourceSharingMutationRequired,
+				SkipDetail: "resource-sharing, calendar access/home, ACL, second user, third user, or current principal not advertised",
+				Run:        strictResourceSharingMutationRun,
+			},
+			{
+				ID: "19l.3a-instant-sharing-access", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingInstantRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, or current principal not advertised",
+				Run:        strictResourceSharingInstantRun,
+			},
+			{
+				ID: "19l.4-invalid-share-requests", Group: "sharing-dav", Kind: harness.Negative,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingInvalidRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, third user, or current principal not advertised",
+				Run:        strictResourceSharingInvalidRun,
+			},
+			{
+				ID: "19l.5-invitation-update-notifications", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingInviteRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, current principal, or a discoverable sharee notification collection not advertised",
+				Run:        strictResourceSharingInviteRun,
+			},
+			{
+				ID: "19l.6-accept-reply-owner-state", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingAcceptRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, current principal, or a discoverable sharee notification collection not advertised",
+				Run:        strictResourceSharingAcceptRun,
+			},
+			{
+				ID: "19l.6a-invalid-accept-replies", Group: "sharing-dav", Kind: harness.Negative,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingAcceptRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, current principal, or a discoverable sharee notification collection not advertised",
+				Run:        strictResourceSharingAcceptInvalidRun,
+			},
+			{
+				ID: "19l.7-decline-silent-invitation-delete", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingAcceptRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, current principal, or a discoverable sharee notification collection not advertised",
+				Run:        strictResourceSharingDeclineRun,
+			},
+			{
+				ID: "19l.8-shared-access-per-instance-properties", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingAccessRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, or current principal not advertised; invitation reply target or designated per-instance property profile unavailable",
+				Run:        strictResourceSharingAccessRun,
+			},
+			{
+				ID: "19l.8a-instance-sharing-roles", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access", "acl"}, RequiresFunc: strictResourceSharingRoleRequired,
+				SkipDetail: "resource-sharing, calendar access/home, ACL, second user, or current principal not advertised; direct cross-access prerequisites unavailable",
+				Run:        strictResourceSharingRoleRun,
+			},
+			{
+				ID: "19l.9-sharing-property-transfers", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingTransferRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, current principal, or an invitation reply target not advertised",
+				Run:        strictResourceSharingTransferRun,
+			},
+			{
+				ID: "19l.9a-protected-sharing-properties", Group: "sharing-dav", Kind: harness.Negative,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingProtectionRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, current principal, or an invitation reply target not advertised",
+				Run:        strictResourceSharingProtectionRun,
+			},
+			{
+				ID: "19l.10-sharee-mount-deletion", Group: "sharing-dav", Kind: harness.Positive,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingDeletionRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, current principal, or an invitation reply target not advertised",
+				Run:        strictResourceSharingDeletionRun,
+			},
+			{
+				ID: "19l.10a-revocation-access-denial", Group: "sharing-dav", Kind: harness.Negative,
+				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: strictResourceSharingRevocationRequired,
+				SkipDetail: "resource-sharing, calendar access/home, second user, current principal, an invitation reply target, or a no-direct-access precondition not advertised",
+				Run:        strictResourceSharingRevocationRun,
+			},
 			{
 				ID: "18.12-share-resource-read-mount-uri", Group: "sharing-dav", Kind: harness.Positive,
 				Requires: []string{"resource-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return twoUsersDAV(f) && calRequired(f) },

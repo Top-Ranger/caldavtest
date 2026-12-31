@@ -795,6 +795,53 @@ func registerACL(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: strictPrincipalSearchMatrixCaseID, Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool {
+					return aclRequired(f) && f.CurrentPrincipal != "" && len(f.PrincipalCollections) > 0
+				},
+				Run: strictPrincipalSearchMatrixRunCase,
+			},
+			{
+				ID: strictPrincipalMatchCaseID, Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool {
+					return aclRequired(f) && f.CurrentPrincipal != "" && len(f.PrincipalCollections) > 0
+				},
+				Run: strictPrincipalMatchRunCase,
+			},
+			{
+				ID: strictACEvaluationCaseID, Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool {
+					return aclRequired(f) && f.HasSecondUser && f.CurrentPrincipal != ""
+				},
+				Run: strictACEvaluationRunCase,
+			},
+			{
+				ID: strictACLRestrictionCaseID, Group: "acl", Kind: harness.Negative,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool {
+					return aclRequired(f) && f.CurrentPrincipal != ""
+				},
+				Run: strictACLRestrictionRunCase,
+			},
+			{
+				ID: strictPrivilegeDenialCaseID, Group: "acl", Kind: harness.Negative,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool {
+					return aclRequired(f) && f.HasSecondUser
+				},
+				Run: strictPrivilegeDenialRunCase,
+			},
+			{
+				ID: strictACLLifecycleCaseID, Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool {
+					return aclRequired(f) && f.HasSecondUser
+				},
+				Run: strictACLLifecycleRunCase,
+			},
+			{
+				ID: "19i.5-principal-property-search", Group: "acl", Kind: harness.Positive,
+				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && len(f.PrincipalCollections) > 0 },
+				Run: strictPrincipalSearchRunCase,
+			},
 		},
 	})
 }

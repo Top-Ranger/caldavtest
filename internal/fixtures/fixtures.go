@@ -219,6 +219,10 @@ func (r *Run) Request(ctx context.Context, method, path string, body []byte, hea
 	return r.do(ctx, client.Request{Method: method, Path: "/" + path, Body: body, Headers: headers})
 }
 
+func (r *Run) RequestNoRedirect(ctx context.Context, method, path string, body []byte, headers map[string]string) (*client.Response, error) {
+	return r.do(ctx, client.Request{Method: method, Path: "/" + path, Body: body, Headers: headers, NoRedirect: true})
+}
+
 func (r *Run) Track(path string) {
 	r.register(strings.TrimPrefix(path, "/"))
 }
@@ -278,12 +282,12 @@ func (r *Run) Cleanup(ctx context.Context) []error {
 	// that is already gone (409/412/404) is fine.
 	for path, toks := range locks {
 		for _, tok := range toks {
-			r.client.Do(ctx, client.Request{Method: "UNLOCK", Path: path,
-				Headers: map[string]string{"Lock-Token": "<" + tok + ">"}})
+			r.client.Do(ctx, client.Request{Method: "UNLOCK", Path: path, NoRedirect: true,
+				Headers: map[string]string{"Lock-Token": "<" + tok + ">", "Apply-To-Redirect-Ref": "T"}})
 		}
 	}
 	for i := len(paths) - 1; i >= 0; i-- {
-		resp, err := r.do(ctx, client.Request{Method: "DELETE", Path: "/" + paths[i]})
+		resp, err := r.do(ctx, client.Request{Method: "DELETE", Path: "/" + paths[i], NoRedirect: true, Headers: map[string]string{"Apply-To-Redirect-Ref": "T"}})
 		if err != nil {
 			errs = append(errs, fmt.Errorf("cleanup DELETE %s: %w", paths[i], err))
 			continue
@@ -296,10 +300,10 @@ func (r *Run) Cleanup(ctx context.Context) []error {
 		}
 		// Servers may answer 405 to GET on a missing collection, so accept
 		// either GET or PROPFIND returning 404 as proof of deletion.
-		check, err := r.do(ctx, client.Request{Method: "GET", Path: "/" + paths[i]})
+		check, err := r.do(ctx, client.Request{Method: "GET", Path: "/" + paths[i], NoRedirect: true, Headers: map[string]string{"Apply-To-Redirect-Ref": "T"}})
 		if err == nil && check.Status != 404 {
-			pf, perr := r.do(ctx, client.Request{Method: "PROPFIND", Path: "/" + paths[i],
-				Headers: map[string]string{"Depth": "0"}})
+			pf, perr := r.do(ctx, client.Request{Method: "PROPFIND", Path: "/" + paths[i], NoRedirect: true,
+				Headers: map[string]string{"Depth": "0", "Apply-To-Redirect-Ref": "T"}})
 			if perr == nil && pf.Status != 404 {
 				errs = append(errs, fmt.Errorf("cleanup verify %s: GET status %d, PROPFIND status %d, want 404", paths[i], check.Status, pf.Status))
 			}

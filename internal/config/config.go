@@ -25,9 +25,12 @@ type ClientConfig struct {
 	// Optional second account for multi-user tests (ACL grants, proxy).
 	User2     string
 	Password2 string
+	User3     string
+	Password3 string
 }
 
 func (c ClientConfig) HasSecondUser() bool { return c.User2 != "" && c.Password2 != "" }
+func (c ClientConfig) HasThirdUser() bool  { return c.User3 != "" && c.Password3 != "" }
 
 type DiscoveryConfig struct {
 	WellKnown bool
@@ -66,6 +69,8 @@ func Load(args []string) (*Config, error) {
 	fs.DurationVar(&cfg.Client.Timeout, "req-timeout", 30*time.Second, "per-request timeout")
 	fs.StringVar(&cfg.Client.User2, "user2", envOr("CALDAVTEST_USER2", ""), "second username for multi-user tests (optional)")
 	fs.StringVar(&cfg.Client.Password2, "pass2", envOr("CALDAVTEST_PASS2", ""), "second password for multi-user tests (optional)")
+	fs.StringVar(&cfg.Client.User3, "user3", envOr("CALDAVTEST_USER3", ""), "third username for multi-sharee tests (optional)")
+	fs.StringVar(&cfg.Client.Password3, "pass3", envOr("CALDAVTEST_PASS3", ""), "third password for multi-sharee tests (optional)")
 	fs.BoolVar(&cfg.Discovery.WellKnown, "well-known", true, "probe /.well-known endpoints")
 	fs.StringVar(&cfg.Discovery.FilesHome, "files-home", envOr("CALDAVTEST_FILES_HOME", ""), "path of a plain WebDAV area for generic WebDAV cases (default: auto-detected)")
 	fs.IntVar(&cfg.Parallel, "parallel", 1, "parallel test groups")

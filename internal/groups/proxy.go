@@ -1034,6 +1034,31 @@ func registerProxy(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: "19i.1-proxy-group-membership", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
+				Run: strictProxyMembershipRun,
+			},
+			{
+				ID: "19i.3-proxy-privilege-matrix", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: proxySchedRequired,
+				Run: strictProxyPrivilegeRun,
+			},
+			{
+				ID: "19i.3a-proxy-operational-denial", Group: "calendar-proxy", Kind: harness.Negative,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: proxySchedRequired,
+				Run: strictProxyDenialRun,
+			},
+			{
+				ID: "19i.4-proxy-membership-removal", Group: "calendar-proxy", Kind: harness.Positive,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: proxySchedRequired,
+				Run: strictProxyRemovalRun,
+			},
+			{
+				ID: "19i.4a-invalid-group-hrefs", Group: "calendar-proxy", Kind: harness.Negative,
+				Requires: []string{"calendar-proxy", "calendar-access"}, RequiresFunc: twoUsersProxy,
+				Run: strictProxyInvalidRun,
+			},
 		},
 	})
 }

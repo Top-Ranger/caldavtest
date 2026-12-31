@@ -389,6 +389,36 @@ func registerVersioning(r *harness.Runner) {
 					return nil
 				},
 			},
+			{
+				ID: strictVersionLifecycleCaseID, Group: "versioning", Kind: harness.Positive,
+				Requires: []string{"version-control", "checkout-in-place", "version-history"}, RequiresFunc: versioningRequired,
+				Run: strictVersionLifecycleRunCase,
+			},
+			{
+				ID: strictVersionWrongStateCaseID, Group: "versioning", Kind: harness.Negative,
+				Requires: []string{"version-control", "checkout-in-place", "version-history"}, RequiresFunc: versioningRequired,
+				Run: strictWrongStateRunCase,
+			},
+			{
+				ID: strictVersionGraphCaseID, Group: "versioning", Kind: harness.Positive,
+				Requires: []string{"version-control", "checkout-in-place", "version-history"}, RequiresFunc: versioningRequired,
+				Run: strictVersionGraphRunCase,
+			},
+			{
+				ID: strictWorkingCaseID, Group: "versioning", Kind: harness.Positive,
+				Requires: []string{"version-control", "working-resource", "version-history"}, RequiresFunc: versioningRequired,
+				Run: strictWorkingRunCase,
+			},
+			{
+				ID: strictAutoVersionCaseID, Group: "versioning", Kind: harness.Positive,
+				Requires: []string{"version-control", "version-history"}, RequiresFunc: versioningRequired,
+				Run: strictAutoVersionRunCase,
+			},
+			{
+				ID: strictForkRollbackCaseID, Group: "versioning", Kind: harness.Negative,
+				Requires: []string{"version-control", "checkout-in-place", "version-history"}, RequiresFunc: versioningRequired,
+				Run: strictForkRollbackRunCase,
+			},
 		},
 	})
 }

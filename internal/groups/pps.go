@@ -10,11 +10,9 @@ import (
 	"caldavtest/internal/harness"
 )
 
-// ppsRequired gates roadmap section 13a (Apple principal property search)
-// on the "calendarserver-principal-property-search" DAV token.
-func ppsRequired(f *discovery.Features) bool {
-	return f.DAVTokens["calendarserver-principal-property-search"]
-}
+const ppsSkipDetail = "SKIP (specification not pinned): no normative Apple PPS document and revision"
+
+func ppsRequired(*discovery.Features) bool { return false }
 
 // ppsPCRequired additionally requires a discovered principal collection to
 // run the RFC 3744 REPORTs against.
@@ -73,7 +71,7 @@ func registerPPS(r *harness.Runner) {
 		Cases: []harness.Case{
 			{
 				ID: "13a.1-email-address-set", Group: "principal-property-search", Kind: harness.Positive,
-				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsRequired,
+				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsRequired, SkipDetail: ppsSkipDetail,
 				Run: func(ctx context.Context, t *harness.T) error {
 					mail, err := ownEmailAddress(ctx, t)
 					if err != nil {
@@ -87,7 +85,7 @@ func registerPPS(r *harness.Runner) {
 			},
 			{
 				ID: "13a.2-pps-email-address-set", Group: "principal-property-search", Kind: harness.Positive,
-				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired,
+				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired, SkipDetail: ppsSkipDetail,
 				Run: func(ctx context.Context, t *harness.T) error {
 					mail, err := ownEmailAddress(ctx, t)
 					if err != nil {
@@ -118,7 +116,7 @@ func registerPPS(r *harness.Runner) {
 			},
 			{
 				ID: "13a.3-pps-displayname", Group: "principal-property-search", Kind: harness.Positive,
-				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired,
+				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired, SkipDetail: ppsSkipDetail,
 				Run: func(ctx context.Context, t *harness.T) error {
 					p := strings.TrimPrefix(ownPrincipal(t), "/")
 					ms, _, err := t.Fixtures.Propfind(ctx, p, "0", false, "<D:displayname/>")
@@ -158,7 +156,7 @@ func registerPPS(r *harness.Runner) {
 			},
 			{
 				ID: "13a.4-pps-malformed-400", Group: "principal-property-search", Kind: harness.Negative,
-				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired,
+				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired, SkipDetail: ppsSkipDetail,
 				Run: func(ctx context.Context, t *harness.T) error {
 					// no valid property-search/where clause: must be rejected
 					pc := strings.TrimPrefix(t.Feats.PrincipalCollections[0], "/")
@@ -184,7 +182,7 @@ func registerPPS(r *harness.Runner) {
 			},
 			{
 				ID: "13a.5-pps-unknown-email-empty", Group: "principal-property-search", Kind: harness.Negative,
-				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired,
+				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired, SkipDetail: ppsSkipDetail,
 				Run: func(ctx context.Context, t *harness.T) error {
 					// an unknown email is not an error: 207 with an empty result set
 					pc := strings.TrimPrefix(t.Feats.PrincipalCollections[0], "/")
@@ -214,7 +212,7 @@ func registerPPS(r *harness.Runner) {
 			},
 			{
 				ID: "13a.6-principal-search-property-set", Group: "principal-property-search", Kind: harness.Positive,
-				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired,
+				Requires: []string{"calendarserver-principal-property-search"}, RequiresFunc: ppsPCRequired, SkipDetail: ppsSkipDetail,
 				Run: func(ctx context.Context, t *harness.T) error {
 					// RFC 3744 §3.4: lists the searchable properties of the
 					// principal collection (200 with the property-set XML,

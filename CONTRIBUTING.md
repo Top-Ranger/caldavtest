@@ -2,15 +2,14 @@
 
 Guide for humans and AI coding assistants. Read [README.md](README.md) first,
 then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design,
-[docs/ROADMAP.md](docs/ROADMAP.md) for the test plan (sections 0–19), and
-[docs/FEATURES.md](docs/FEATURES.md) for the existing case inventory, each
-mapped to its case ID. Roadmap section 19 lists missing tests and existing
-cases that must be tightened; inclusion in FEATURES.md alone does not establish
-strict standards coverage.
+[docs/FEATURES.md](docs/FEATURES.md) for the current registered-case inventory,
+and [docs/ROADMAP.md](docs/ROADMAP.md) for the one open design item and three
+blocked or excluded entries. Inclusion in FEATURES.md alone does not establish
+strict or complete standards coverage.
 
 ## Rules of the road
 
-- All code is Go, stdlib only, no new dependencies without discussion.
+- All code is Go. Use the standard library except `golang.org/x/text/unicode/norm` for RFC 7616 NFC credentials; no new dependencies without discussion.
 - `go build ./...`, `go vet ./...`, `gofmt -l .`, and `go test ./...` must all
   pass before pushing.
 - No code comments; keep code self-explanatory, docs in Markdown.
@@ -19,52 +18,68 @@ strict standards coverage.
 - Work happens on a `vibe/<slug>-<suffix>` branch with a draft PR; see the
   GitHub workflow (PRs via `gh pr create --draft --body-file`).
 
-## Implementing a roadmap section
+## Documentation and evidence invariants
 
-Each roadmap section maps to one file in `internal/groups/` (e.g. `caldav.go`
-for section 5), registered from `groups.Register` in `groups.go`:
+- Treat registration in `internal/groups/` as the source of truth. Compare
+  `go run ./cmd/caldavtest -list-tests` with the final Case ID cells in
+  `docs/FEATURES.md` as multisets. Whole-document occurrence counts are not an
+  inventory check: one row can name multiple cases, and explanatory references
+  can repeat an ID.
+- FEATURES.md describes implemented behavior; ROADMAP.md contains only open,
+  blocked, or excluded work. Audit narrative as well as tables when classifying
+  remaining items, and record each blocker or exclusion and its next unblock step.
+- Keep current feature requirements in FEATURES.md. Keep run-specific timings,
+  request counters, and fault-profile outcomes in test or PR evidence instead.
+  When condensing documentation, preserve every case and behavior cell, escape
+  literal table pipes, and check section ordering, local anchors, and fences.
+- Distinguish exhaustive reference-matrix validation from representative HTTP
+  execution in reports. Profile-scoped helpers must call the same production
+  runner and must not reduce registered full-profile coverage. Tester self-tests
+  remain loopback-only; never contact an external conformance target or
+  dereference cross-origin hrefs in test fixtures.
+
+## Adding a test case
+
+Registered groups live in `internal/groups/` and are registered from
+`groups.Register` in `groups.go`. This example is the actual positive case
+`5.11-put-valid-event-201` from `internal/groups/caldav.go`:
 
 ```go
-func registerCalDAV(r *harness.Runner) {
-    r.Register(harness.Group{Name: "caldav-core", Cases: []harness.Case{
-        {
-            ID: "5.11-put-valid-event", Group: "caldav-core", Kind: harness.Positive,
-            Requires: []string{"calendar-access"},
-            RequiresFunc: func(f *discovery.Features) bool { return f.CalendarHome != "" },
-            Run: func(ctx context.Context, t *harness.T) error {
-                cal := t.Fixtures.HomePath(t.Feats.CalendarHome, "cal")
-                if err := t.Fixtures.MKCALENDAR(ctx, strings.TrimPrefix(cal, "/"), "t", "VEVENT"); err != nil {
-                    return err
-                }
-                obj := strings.TrimPrefix(cal+"/ev.ics", "/")
-                if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
-                    return err
-                }
-                resp, err := t.Fixtures.GET(ctx, obj)
-                if err != nil { return err }
-                t.ExpectStatus(resp.Status, 200)
-                t.ExpectBodyContains(resp.Body, "UID:valid-event-1@caldavtest.local")
-                return nil
-            },
-        },
-    }})
-}
+{
+    ID: "5.11-put-valid-event-201", Group: "caldav-core", Kind: harness.Positive,
+    Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+    Run: func(ctx context.Context, t *harness.T) error {
+        cal := mkCal(ctx, t, "cal-5-11", "VEVENT")
+        obj := cal + "/event.ics"
+        resp, err := t.Fixtures.Request(ctx, "PUT", obj, testdata.MustGet("ical/valid/event.ics"), map[string]string{"Content-Type": "text/calendar; charset=utf-8"})
+        if err != nil {
+            return err
+        }
+        t.ExpectStatusIn(resp.Status, 200, 201, 204)
+        t.Fixtures.Track(obj)
+        t.ExpectHeaderPresent(resp.Headers, "ETag")
+        return nil
+    },
+},
 ```
 
 Conventions for cases:
 
-- `ID` = roadmap number + short slug (e.g. `5.11-put-valid-event`), so failures
-  map back to [docs/ROADMAP.md](docs/ROADMAP.md).
+- `ID` = feature number + short slug (for example
+  `5.11-put-valid-event-201`), so failures map to [docs/FEATURES.md](docs/FEATURES.md).
+  Add or update the corresponding inventory row and keep ROADMAP.md limited to
+  work that remains open, blocked, or excluded.
 - Gate with `Requires` (DAV tokens) and/or `RequiresFunc` (any feature predicate:
   home sets, schedule URLs, jCal support, web UI presence).
 - Use `t.Fixtures` for everything the case creates (MKCOL/MKCALENDAR/PUT/GET/
-  DELETE/REPORT/Propfind/Request) so cleanup and the path guard apply
+  DELETE/REPORT/Propfind/Request/Track) so cleanup and the path guard apply
   automatically. Use `t.Client` only for requests that must not be guarded or
   tracked (e.g. unauthenticated 401 probes with `client.Request{NoAuth: true}`).
-- Assert with `t.ExpectStatus` / `t.ExpectStatusIn` / `t.ExpectHeader` /
-  `t.ExpectBodyContains` / `t.ExpectMultistatus` / `t.ExpectHref` /
-  `t.ExpectResourcetype`; assertions record failures instead of aborting.
-- For section 19 compliance cases, assert the exact status and named
+- Assert with helpers including `t.ExpectStatus`, `t.ExpectStatusIn`,
+  `t.ExpectHeaderPresent`, `t.ExpectBodyContains`, `t.ExpectMultistatus`,
+  `t.ExpectHref`, and `t.ExpectResourcetype`; assertions record failures instead
+  of aborting.
+- For strict compliance cases, assert the exact status and named
   DAV/CS/CALDAV/CARDDAV precondition where the specification defines them.
   Where rejection is required but no unique status is assigned, require non-2xx
   with the named XML error when one is specified and record the actual status;
@@ -74,8 +89,6 @@ Conventions for cases:
   already-succeeded 2xx exception and validator restriction explicitly; never
   accept a generic 2xx for a required rejection. Report SHOULD-level checks
   separately from MUST-level failures and feature-gate MAY/optional behavior.
-  Entries marked **Tighten** replace the older permissive case rather than
-  duplicating it.
 - PROPPATCH property-processing failures use 207 with failing propstat(s), commonly
   424 for dependent instructions; top-level 403 is for high-level rejection, not
   the default property-error shape. Compare payload semantics and decoded binary
@@ -83,11 +96,11 @@ Conventions for cases:
   cases use injected resolver/transport fixtures so the suite still needs only a
   live server and credentials.
 - Golden payloads live in `internal/testdata/data/...` and are loaded with
-  `testdata.MustGet("...")`; generated payloads via `ical.EventAt` /
-  `vcard.Card`. Add new golden files under `data/<format>/{valid,invalid}/` —
-  one RFC violation per invalid file.
-- Keep cases independent: each creates its own calendar/addressbook via
-  `t.Fixtures.HomePath(...)`; never assume another case's fixtures.
+  `testdata.MustGet("...")`; generated payloads use helpers such as
+  `ical.EventAt` and `vcard.Card`. The valid event fixture has UID
+  `valid-event-1@caldavtest.local`.
+- Keep cases independent: each creates and tracks its own fixtures, commonly via
+  helpers such as `mkCal`; never assume another case's fixtures.
 
 ## Testing the tester
 
@@ -96,16 +109,23 @@ Conventions for cases:
   (`httptest`); see `internal/groups/e2e_test.go` and
   `internal/discovery/discovery_test.go` for the pattern. Loopback only —
   never bind or dial non-loopback addresses in tests.
-- Run everything: `go test -count=1 ./...`.
+- After the final edit, run the complete gate before delivery:
+
+  ```sh
+  test -z "$(gofmt -l .)" && go build ./... && go vet ./... && go test -count=1 ./... && go test -race -count=1 ./... && git diff --check
+  ```
+
+  The gate can take several minutes. Treat a command timeout as incomplete
+  verification, not as a passed gate or a diagnosed assertion failure.
 
 ## Typical workflow
 
 ```sh
 git checkout -b vibe/<slug>-<suffix>
-# implement one roadmap section in internal/groups/<section>.go
-# add/extend golden payloads if needed
-go build ./... && go vet ./... && gofmt -l . && go test -count=1 ./...
-git add <changed files> && git commit -m "Implement roadmap section N (<name>)"
+# implement one open roadmap item or extend a current case
+# update FEATURES.md and ROADMAP.md to match the registered inventory
+# run the complete gate above after the final edit
+git add <changed files> && git commit -m "Implement <case or design item>"
 git push -u origin <branch>
 gh pr create --draft --head <branch> --title "..." --body-file /tmp/pr-body.md
 ```

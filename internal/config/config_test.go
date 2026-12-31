@@ -90,3 +90,17 @@ func TestParseNetrcMissingFile(t *testing.T) {
 		t.Fatal("expected error for missing netrc")
 	}
 }
+
+func TestLoadThirdUser(t *testing.T) {
+	cfg, err := Load([]string{"-server", "http://x", "-user", "u", "-user3", "third", "-pass3", "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Client.HasThirdUser() || cfg.Client.User3 != "third" || cfg.Client.Password3 != "secret" {
+		t.Fatalf("third-user config = %+v", cfg.Client)
+	}
+	cfg.Client.Password3 = ""
+	if cfg.Client.HasThirdUser() {
+		t.Fatal("third user without a password was accepted")
+	}
+}

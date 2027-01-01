@@ -9,8 +9,8 @@ requirement levels, not that every cited RFC or frozen draft is fully covered.
 
 - **Open:** two design items: DeltaV optional-feature semantics and persistent
   cleanup journaling for uncatchable termination.
-- **Blocked or excluded:** four entries: `19d.31c`, Apple principal property
-  search, WebDAV-Push, and server-deferred floating-time/`VTIMEZONE` filtering.
+- **Blocked or excluded:** three entries: `19d.31c`, Apple principal property
+  search and WebDAV-Push.
 
 ## Open
 
@@ -47,17 +47,6 @@ cases and update [FEATURES.md](FEATURES.md) only after that matrix and its
 fixture requirements are agreed.
 
 ## Blocked or excluded
-
-### Server-deferred floating-time/`VTIMEZONE` filtering
-
-The tester implementation is complete and registered as `19d.8` and `19d.26`;
-these cases run by default and are not skipped or reclassified as passing.
-Whitegopher deliberately defers the corresponding server behavior because its
-current `go-ical` dependency cannot provide the required timezone evaluation.
-Its blocker is https://github.com/emersion/go-ical/issues/10. Server CI may
-exclude only those two documented case IDs; mandatory sync-token and other
-conformance coverage must remain enabled. Remove the exclusion when the server
-implements the behavior.
 
 ### `19d.31c`: parameter-only selection
 

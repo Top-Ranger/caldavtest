@@ -1,7 +1,7 @@
 # CalDAV / CardDAV Test Roadmap
 
 The current registered-case inventory is in [FEATURES.md](FEATURES.md). This
-document lists only work that is not implemented. The suite currently has 635
+document lists only work that is not implemented. The suite currently has 640
 registered cases; a green run means those cases passed at their documented
 requirement levels, not that every cited RFC or frozen draft is fully covered.
 

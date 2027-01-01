@@ -6,17 +6,15 @@ The logo is derived from the Go gopher, originally designed by [Renée French](h
 
 A black-box conformance and interoperability test suite for **CalDAV** and **CardDAV**
 servers, written in Go. The suite needs only a running server and valid credentials;
-it never touches server internals. It creates and cleans up its test data, preserves
+it never touches server internals. It creates and tries to clean up its test data, preserves
 pre-existing hrefs, and reconciles newly discovered fixtures so repeated runs do not
 accumulate server-generated scheduling objects. Use dedicated test accounts as
 described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 **Status:** 635 test cases in `internal/groups/` are listed with their case IDs in
 [docs/FEATURES.md](docs/FEATURES.md). [docs/ROADMAP.md](docs/ROADMAP.md) contains
-two open design items and four blocked or excluded entries:
-`19d.31c`, Apple principal property search, WebDAV-Push, and server-deferred
-floating-time/`VTIMEZONE` filtering. A green run is not a claim of complete RFC or
-frozen-draft conformance.
+two open design items and three blocked or excluded entries:
+`19d.31c`, Apple principal property search and WebDAV-Push.
 
 ## Documentation map
 

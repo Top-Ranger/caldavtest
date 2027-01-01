@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"html/template"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -101,69 +101,30 @@ func (ui *WebUI) SetFeatures(feats *discovery.Features) {
 	ui.feats = feats
 }
 
-var configTemplate = template.Must(template.New("config").Parse(`<!DOCTYPE html>
-<html><head><meta charset="utf-8">
-<title>caldavtest — configuration</title>
-<style>
-body{font-family:sans-serif;margin:2em;max-width:640px}
-label{display:block;margin-top:0.8em;font-weight:bold}
-input,select{width:100%;padding:4px;margin-top:2px;box-sizing:border-box}
-input[type=checkbox]{width:auto}
-button{margin-top:1.2em;padding:8px 24px;font-size:1em}
-.attribution{color:#555;font-size:0.85em}
-h1{font-size:1.4em}
-</style></head><body>
-<img src="/logo.svg" alt="caldavtest logo" width="120">
-<p class="attribution">The logo is derived from the Go gopher, originally designed by <a href="https://reneefrench.blogspot.com/">Renée French</a> and licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
-<h1>caldavtest — configure run</h1>
-<form method="POST" action="/config">
-<label>Server URL <input name="server" value="{{.Server}}" placeholder="https://dav.example.com" required></label>
-<label>Username <input name="user" value="{{.User}}" required></label>
-<label>Password <input name="pass" type="password" value="{{.Pass}}"></label>
-<label>Auth scheme
-<select name="auth">
-<option value="auto"{{if eq .Auth "auto"}} selected{{end}}>auto</option>
-<option value="basic"{{if eq .Auth "basic"}} selected{{end}}>basic</option>
-<option value="digest"{{if eq .Auth "digest"}} selected{{end}}>digest</option>
-</select></label>
-<label><input type="checkbox" name="insecure" value="1"{{if .Insecure}} checked{{end}}> Skip TLS verification (insecure)</label>
-<label>Per-request timeout <input name="req-timeout" value="{{.ReqTimeout}}" placeholder="30s"></label>
-<label>Second username (optional) <input name="user2" value="{{.User2}}"></label>
-<label>Second password (optional) <input name="pass2" type="password" value="{{.Pass2}}"></label>
-<label><input type="checkbox" name="well-known" value="1"{{if .WellKnown}} checked{{end}}> Probe /.well-known endpoints</label>
-<label>Parallel <input name="parallel" type="number" value="{{.Parallel}}" min="1"></label>
-<label>Global timeout <input name="timeout" value="{{.Timeout}}" placeholder="30m"></label>
-<label>Per-case timeout (0 disables) <input name="case-timeout" value="{{.CaseTimeout}}" placeholder="5m"></label>
-<label>Seed (0 = random) <input name="seed" type="number" value="{{.Seed}}"></label>
-<label>Report format
-<select name="report">
-<option value="console"{{if eq .Report "console"}} selected{{end}}>console</option>
-<option value="junit"{{if eq .Report "junit"}} selected{{end}}>junit</option>
-<option value="json"{{if eq .Report "json"}} selected{{end}}>json</option>
-</select></label>
-<label>Report output file <input name="out" value="{{.Out}}"></label>
-<label>Log file <input name="log-file" value="{{.LogFile}}"></label>
-<button type="submit">Start tests</button>
-</form>
-</body></html>`))
-
 type configFormData struct {
+	Error       string
 	Server      string
 	User        string
 	Pass        string
+	Netrc       string
 	Auth        string
 	Insecure    bool
 	ReqTimeout  string
 	User2       string
 	Pass2       string
+	User3       string
+	Pass3       string
 	WellKnown   bool
-	Parallel    int
+	FilesHome   string
+	Parallel    string
 	Timeout     string
 	CaseTimeout string
-	Seed        int64
+	Seed        string
 	Report      string
 	Out         string
 	LogFile     string
+	Only        string
+	Except      string
 }
 
 func (ui *WebUI) defaultFormData() configFormData {
@@ -171,15 +132,17 @@ func (ui *WebUI) defaultFormData() configFormData {
 		Auth:        "auto",
 		ReqTimeout:  "30s",
 		WellKnown:   true,
-		Parallel:    1,
+		Parallel:    "1",
 		Timeout:     "30m",
 		CaseTimeout: "5m",
+		Seed:        "0",
 		Report:      "console",
 	}
 	if ui.cliCfg != nil {
 		d.Server = ui.cliCfg.Client.Server
 		d.User = ui.cliCfg.Client.User
 		d.Pass = ui.cliCfg.Client.Password
+		d.Netrc = ui.cliCfg.Client.Netrc
 		d.Auth = ui.cliCfg.Client.Auth
 		if d.Auth == "" {
 			d.Auth = "auto"
@@ -188,16 +151,94 @@ func (ui *WebUI) defaultFormData() configFormData {
 		d.ReqTimeout = ui.cliCfg.Client.Timeout.String()
 		d.User2 = ui.cliCfg.Client.User2
 		d.Pass2 = ui.cliCfg.Client.Password2
+		d.User3 = ui.cliCfg.Client.User3
+		d.Pass3 = ui.cliCfg.Client.Password3
 		d.WellKnown = ui.cliCfg.Discovery.WellKnown
-		d.Parallel = ui.cliCfg.Parallel
+		d.FilesHome = ui.cliCfg.Discovery.FilesHome
+		d.Parallel = strconv.Itoa(ui.cliCfg.Parallel)
 		d.Timeout = ui.cliCfg.Timeout.String()
 		d.CaseTimeout = ui.cliCfg.CaseTimeout.String()
-		d.Seed = ui.cliCfg.Seed
+		d.Seed = strconv.FormatInt(ui.cliCfg.Seed, 10)
 		d.Report = ui.cliCfg.Report
 		d.Out = ui.cliCfg.Out
 		d.LogFile = ui.cliCfg.LogFile
+		d.Only = ui.cliCfg.Only
+		d.Except = ui.cliCfg.Except
 	}
 	return d
+}
+
+func configFormFromValues(values map[string][]string) configFormData {
+	get := func(key string) string {
+		if len(values[key]) == 0 {
+			return ""
+		}
+		return values[key][0]
+	}
+	_, insecure := values["insecure"]
+	_, wellKnown := values["well-known"]
+	return configFormData{
+		Server:      get("server"),
+		User:        get("user"),
+		Pass:        get("pass"),
+		Netrc:       get("netrc"),
+		Auth:        get("auth"),
+		Insecure:    insecure,
+		ReqTimeout:  get("req-timeout"),
+		User2:       get("user2"),
+		Pass2:       get("pass2"),
+		User3:       get("user3"),
+		Pass3:       get("pass3"),
+		WellKnown:   wellKnown,
+		FilesHome:   get("files-home"),
+		Parallel:    get("parallel"),
+		Timeout:     get("timeout"),
+		CaseTimeout: get("case-timeout"),
+		Seed:        get("seed"),
+		Report:      get("report"),
+		Out:         get("out"),
+		LogFile:     get("log-file"),
+		Only:        get("only"),
+		Except:      get("except"),
+	}
+}
+
+func (d configFormData) args() []string {
+	args := []string{
+		"-server", d.Server,
+		"-user", d.User,
+		"-pass", d.Pass,
+		"-pass-stdin=false",
+		"-netrc", d.Netrc,
+		"-auth", d.Auth,
+		"-insecure=" + strconv.FormatBool(d.Insecure),
+		"-user2", d.User2,
+		"-pass2", d.Pass2,
+		"-user3", d.User3,
+		"-pass3", d.Pass3,
+		"-well-known=" + strconv.FormatBool(d.WellKnown),
+		"-files-home", d.FilesHome,
+		"-report", d.Report,
+		"-out", d.Out,
+		"-log-file", d.LogFile,
+		"-only", d.Only,
+		"-except", d.Except,
+	}
+	for _, option := range []struct {
+		name  string
+		value string
+	}{
+		{name: "req-timeout", value: d.ReqTimeout},
+		{name: "parallel", value: d.Parallel},
+		{name: "timeout", value: d.Timeout},
+		{name: "case-timeout", value: d.CaseTimeout},
+		{name: "seed", value: d.Seed},
+	} {
+		if option.value != "" {
+			args = append(args, "-"+option.name, option.value)
+		}
+	}
+	return args
 }
 
 func (ui *WebUI) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -206,11 +247,23 @@ func (ui *WebUI) handleIndex(w http.ResponseWriter, r *http.Request) {
 		configTemplate.Execute(w, ui.defaultFormData())
 		return
 	}
+	features := ""
+	if ui.feats != nil {
+		features = FormatFeatures(ui.feats)
+	}
 	indexTemplate.Execute(w, map[string]any{
-		"Results":  ui.results.Snapshot(),
-		"Features": ui.feats,
-		"Progress": ui.progress(),
+		"Results":       ui.results.Snapshot(),
+		"Features":      features,
+		"Progress":      ui.progress(),
+		"CleanupErrors": ui.results.CleanupErrors(),
 	})
+}
+
+func (ui *WebUI) renderConfigError(w http.ResponseWriter, data configFormData, err error) {
+	data.Error = err.Error()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusBadRequest)
+	configTemplate.Execute(w, data)
 }
 
 func (ui *WebUI) handleConfig(w http.ResponseWriter, r *http.Request) {
@@ -219,95 +272,21 @@ func (ui *WebUI) handleConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad form: "+err.Error(), http.StatusBadRequest)
+		ui.renderConfigError(w, ui.defaultFormData(), fmt.Errorf("bad form: %w", err))
 		return
 	}
-	f := r.PostForm
-	get := func(key string) string { return f.Get(key) }
-
-	cfg := &config.Config{}
-	cfg.Client.Server = get("server")
-	cfg.Client.User = get("user")
-	cfg.Client.Password = get("pass")
-	cfg.Client.Auth = get("auth")
+	data := configFormFromValues(r.PostForm)
+	cfg, err := config.LoadWithOutput(data.args(), io.Discard)
+	if err != nil {
+		ui.renderConfigError(w, data, err)
+		return
+	}
 	if cfg.Client.Auth == "" {
 		cfg.Client.Auth = "auto"
 	}
-	cfg.Client.Insecure = f.Has("insecure")
-	cfg.Client.User2 = get("user2")
-	cfg.Client.Password2 = get("pass2")
-
-	if v := get("req-timeout"); v != "" {
-		d, err := time.ParseDuration(v)
-		if err != nil {
-			http.Error(w, "invalid -req-timeout: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-		cfg.Client.Timeout = d
-	} else {
-		cfg.Client.Timeout = 30 * time.Second
-	}
-
-	cfg.Discovery.WellKnown = f.Has("well-known")
-
-	if v := get("parallel"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			http.Error(w, "invalid -parallel (must be >= 1)", http.StatusBadRequest)
-			return
-		}
-		cfg.Parallel = n
-	} else {
-		cfg.Parallel = 1
-	}
-
-	if v := get("timeout"); v != "" {
-		d, err := time.ParseDuration(v)
-		if err != nil {
-			http.Error(w, "invalid -timeout: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-		cfg.Timeout = d
-	} else {
-		cfg.Timeout = 30 * time.Minute
-	}
-
-	if v := get("case-timeout"); v != "" {
-		d, err := time.ParseDuration(v)
-		if err != nil || d < 0 {
-			http.Error(w, "invalid -case-timeout (must be >= 0): "+v, http.StatusBadRequest)
-			return
-		}
-		cfg.CaseTimeout = d
-	} else {
-		cfg.CaseTimeout = 5 * time.Minute
-	}
-
-	if v := get("seed"); v != "" {
-		n, err := strconv.ParseInt(v, 10, 64)
-		if err != nil {
-			http.Error(w, "invalid -seed: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-		cfg.Seed = n
-	}
-
-	cfg.Report = get("report")
 	if cfg.Report == "" {
 		cfg.Report = "console"
 	}
-	cfg.Out = get("out")
-	cfg.LogFile = get("log-file")
-
-	if cfg.Client.Server == "" {
-		http.Error(w, "server is required", http.StatusBadRequest)
-		return
-	}
-	if cfg.Client.User == "" {
-		http.Error(w, "username is required", http.StatusBadRequest)
-		return
-	}
-
 	cfg.WebUI = true
 	cfg.WebUIAddr = ui.addr
 
@@ -317,34 +296,8 @@ func (ui *WebUI) handleConfig(w http.ResponseWriter, r *http.Request) {
 	ui.configMode.Store(false)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="2"><title>caldavtest</title></head><body><p>Configuration submitted. Run starting… <a href="/">view results</a></p></body></html>`)
+	submittedTemplate.Execute(w, nil)
 }
-
-var indexTemplate = template.Must(template.New("index").Parse(`<!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta http-equiv="refresh" content="2">
-<title>caldavtest</title>
-<style>
-body{font-family:sans-serif;margin:2em}
-table{border-collapse:collapse}
-td,th{border:1px solid #ccc;padding:2px 8px}
-.PASS{color:green}.FAIL{color:red}.SKIP{color:#888}.ERROR{color:orange}
-.attribution{color:#555;font-size:0.85em}
-.bar{width:100%;height:24px;background:#eee;border:1px solid #ccc;margin:8px 0}
-.seg{height:100%;float:left}
-.seg.pass{background:#4caf7d}.seg.fail{background:#e05555}.seg.skip{background:#aaa}.seg.error{background:#f0a030}
-.bartext{font-family:monospace;font-size:0.9em;margin-bottom:1em}
-</style></head><body>
-<img src="/logo.svg" alt="caldavtest logo" width="120">
-<p class="attribution">The logo is derived from the Go gopher, originally designed by <a href="https://reneefrench.blogspot.com/">Renée French</a> and licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
-<h1>caldavtest results</h1>
-<div class="bar"><div class="seg pass" style="width:{{.Progress.PassPct}}%"></div><div class="seg fail" style="width:{{.Progress.FailPct}}%"></div><div class="seg error" style="width:{{.Progress.ErrPct}}%"></div><div class="seg skip" style="width:{{.Progress.SkipPct}}%"></div></div>
-<div class="bartext">{{.Progress.Percent}}% — {{.Progress.Done}}/{{.Progress.Total}} tests · {{.Progress.Pass}} passed, {{.Progress.Fail}} failed, {{.Progress.Skip}} skipped, {{.Progress.Error}} errors · elapsed {{.Progress.Elapsed}}</div>
-<p>features: <code>{{.Features}}</code></p>
-<table><tr><th>Status</th><th>Group</th><th>Case</th><th>Detail</th><th>Duration</th></tr>
-{{range .Results}}<tr><td class="{{.Status}}">{{.Status}}</td><td>{{.Case.Group}}</td><td>{{.Case.ID}}</td><td>{{.Detail}}</td><td>{{.Duration}}</td></tr>
-{{end}}</table>
-<p><a href="/results.json">results.json</a></p>
-</body></html>`))
 
 func (ui *WebUI) progress() Progress {
 	items := ui.results.Snapshot()
@@ -420,6 +373,9 @@ func (ui *WebUI) handleJSON(w http.ResponseWriter, r *http.Request) {
 }
 
 func FormatFeatures(f *discovery.Features) string {
+	if f == nil {
+		return "discovery pending"
+	}
 	return fmt.Sprintf("calendar=%v addressbook=%v acl=%v sync=%v scheduling=%v",
 		f.HasCalendar, f.HasAddressbook, f.HasACL, f.HasSync, f.ScheduleInboxURL != "")
 }

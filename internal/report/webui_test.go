@@ -175,9 +175,28 @@ func TestWebUIConfigModeShowsForm(t *testing.T) {
 		`name="server"`,
 		`name="user"`,
 		`name="pass"`,
+		`name="netrc"`,
 		`name="auth"`,
+		`name="insecure"`,
+		`name="req-timeout"`,
+		`name="user2"`,
+		`name="pass2"`,
+		`name="user3"`,
+		`name="pass3"`,
+		`name="well-known"`,
+		`name="files-home"`,
+		`name="parallel"`,
+		`name="timeout"`,
+		`name="case-timeout"`,
+		`name="seed"`,
+		`name="report"`,
+		`name="out"`,
+		`name="log-file"`,
+		`name="only"`,
+		`name="except"`,
 		`action="/config"`,
 		`Start tests`,
+		`name="viewport"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("config form missing %q", want)
@@ -193,7 +212,7 @@ func TestWebUIConfigPostSubmitsAndSwitchesMode(t *testing.T) {
 	srv := httptest.NewServer(ui.Handler())
 	t.Cleanup(srv.Close)
 
-	form := "server=http://dav.example.com&user=alice&pass=secret&auth=digest&parallel=4&timeout=10m&case-timeout=75s&req-timeout=15s&seed=42&report=junit&out=report.xml&log-file=run.log&well-known=1"
+	form := "server=http://dav.example.com&user=alice&pass=secret&netrc=/tmp/test.netrc&auth=digest&insecure=1&parallel=4&timeout=10m&case-timeout=75s&req-timeout=15s&seed=9223372036854775807&report=junit&out=report.xml&log-file=run.log&well-known=1&user2=bob&pass2=secret2&user3=carol&pass3=secret3&files-home=/dav/files/alice&only=a,b&except=b,c"
 	resp, err := http.Post(srv.URL+"/config", "application/x-www-form-urlencoded", strings.NewReader(form))
 	if err != nil {
 		t.Fatalf("POST /config: %v", err)
@@ -214,6 +233,12 @@ func TestWebUIConfigPostSubmitsAndSwitchesMode(t *testing.T) {
 		if cfg.Client.Password != "secret" {
 			t.Errorf("pass = %q", cfg.Client.Password)
 		}
+		if cfg.Client.Netrc != "/tmp/test.netrc" {
+			t.Errorf("netrc = %q", cfg.Client.Netrc)
+		}
+		if !cfg.Client.Insecure {
+			t.Error("insecure should be true")
+		}
 		if cfg.Client.Auth != "digest" {
 			t.Errorf("auth = %q", cfg.Client.Auth)
 		}
@@ -229,7 +254,7 @@ func TestWebUIConfigPostSubmitsAndSwitchesMode(t *testing.T) {
 		if cfg.Client.Timeout != 15*time.Second {
 			t.Errorf("req-timeout = %v", cfg.Client.Timeout)
 		}
-		if cfg.Seed != 42 {
+		if cfg.Seed != 9223372036854775807 {
 			t.Errorf("seed = %d", cfg.Seed)
 		}
 		if cfg.Report != "junit" {
@@ -243,6 +268,21 @@ func TestWebUIConfigPostSubmitsAndSwitchesMode(t *testing.T) {
 		}
 		if !cfg.Discovery.WellKnown {
 			t.Error("well-known should be true")
+		}
+		if cfg.Discovery.FilesHome != "/dav/files/alice" {
+			t.Errorf("files-home = %q", cfg.Discovery.FilesHome)
+		}
+		if cfg.Client.User2 != "bob" || cfg.Client.Password2 != "secret2" {
+			t.Errorf("second user = %q/%q", cfg.Client.User2, cfg.Client.Password2)
+		}
+		if cfg.Client.User3 != "carol" || cfg.Client.Password3 != "secret3" {
+			t.Errorf("third user = %q/%q", cfg.Client.User3, cfg.Client.Password3)
+		}
+		if cfg.Only != "a,b" || cfg.Except != "b,c" {
+			t.Errorf("selection = only %q, except %q", cfg.Only, cfg.Except)
+		}
+		if !cfg.WebUI || cfg.WebUIAddr != "127.0.0.1:0" {
+			t.Errorf("web UI config = %v %q", cfg.WebUI, cfg.WebUIAddr)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("config not received on channel")

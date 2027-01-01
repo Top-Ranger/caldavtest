@@ -163,7 +163,7 @@ other flags do not automatically have environment variables:
 | `-seed` | random | RNG seed for generated fixtures (recorded in reports) |
 | `-report` / `-out` | `console` / stdout | `console`, `junit`, or `json` |
 | `-log-file` | — | Sanitized run log file |
-| `-webui` / `-webui-addr` | off / `127.0.0.1:8080` | Live web UI, loopback only. When started without `-server`/`-user`, the web UI opens a configuration form first; all settings can be entered there and the run starts on submit |
+| `-webui` / `-webui-addr` | off / `127.0.0.1:8080` | Live web UI, loopback only. When started without `-server`/`-user`, the web UI opens a configuration form first; every test-run setting can be entered there and the run starts on submit. Launch controls and `-pass-stdin` remain CLI-only |
 | `-list-tests` | `false` | List all test/section IDs and exit (no server required) |
 | `-only` | — | Comma-separated test IDs to run (default: all) |
 | `-except` | — | Comma-separated test IDs to omit; applied after `-only` when both are set, so exclusion wins for IDs in both lists |
@@ -174,7 +174,8 @@ Exit codes: `0` all pass/skip, `1` case failures or global cleanup errors, `2` u
 A case watchdog expiry or a `WARNING: cleanup ... fixtures may be left behind` message means cleanup is not guaranteed: a case goroutine can unwind late, and failed or timed-out DELETE/verification requests can leave namespaced objects and server-generated scheduling messages. Do not reuse those dedicated accounts until their residue has been inspected and removed; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#deadline-and-leftover-behavior).
 During a run, stderr shows a live progress bar (counts of pass/fail/skip/error);
 with `-webui` the same progress is a stacked bar in the browser, together with the
-per-case results table and `/results.json`.
+per-case results table, cleanup errors, and `/results.json`. The responsive UI uses
+embedded styles and the local logo; it loads no JavaScript or third-party assets.
 
 ## Repository layout
 

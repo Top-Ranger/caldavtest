@@ -533,6 +533,34 @@ func TestStrictCardConversionReference(t *testing.T) {
 	}
 }
 
+func TestStrictCardConversionSemanticComparison(t *testing.T) {
+	const uid = "urn:caldavtest:conversion:semantic"
+	body := strictCardConversionBody("4.0", uid)
+	verify := func(candidate []byte) bool {
+		return strictCardConversionVerify(&harness.T{}, "test", candidate, "4.0", uid)
+	}
+	if !verify(body) {
+		t.Fatal("unchanged conversion was rejected")
+	}
+	withProdid := []byte(strings.Replace(string(body), "END:VCARD", "PRODID:-//server//EN\r\nEND:VCARD", 1))
+	if !verify(withProdid) {
+		t.Error("single nonempty added PRODID was rejected")
+	}
+	for _, candidate := range [][]byte{
+		[]byte(strings.Replace(string(body), "END:VCARD", "PRODID:-//one//EN\r\nPRODID:-//two//EN\r\nEND:VCARD", 1)),
+		[]byte(strings.Replace(string(body), "END:VCARD", "PRODID:\r\nEND:VCARD", 1)),
+		[]byte(strings.Replace(string(body), "END:VCARD", "REV:20260101T000000Z\r\nEND:VCARD", 1)),
+		[]byte(strings.Replace(string(body), "N:Conversion;Alias;;;\r\n", "", 1)),
+		[]byte(strings.Replace(string(body), "fn:Conversion Alias", "fn:Changed", 1)),
+		[]byte(strings.Replace(string(body), "END:VCARD", "TEL:tel:+1-555-0100\r\nEND:VCARD", 1)),
+		[]byte(strings.Replace(string(body), "END:VCARD", "FN:Duplicate\r\nEND:VCARD", 1)),
+	} {
+		if verify(candidate) {
+			t.Errorf("invalid conversion was accepted: %q", candidate)
+		}
+	}
+}
+
 func TestStrictCardConversionEndToEnd(t *testing.T) {
 	for _, probe := range []struct {
 		name        string
@@ -566,7 +594,7 @@ func TestStrictCardConversionEndToEnd(t *testing.T) {
 		{name: "GET metadata mismatch", fault: "get-metadata", want: harness.StatusFail, wantDetail: "media type version"},
 		{name: "REPORT ignores conversion", fault: "ignore-report-conversion", want: harness.StatusFail, wantDetail: "address-data version"},
 		{name: "REPORT metadata mismatch", fault: "report-metadata", want: harness.StatusFail, wantDetail: "address-data version"},
-		{name: "conversion drops property", fault: "drop-property", want: harness.StatusFail, wantDetail: "returned property count"},
+		{name: "conversion drops property", fault: "drop-property", want: harness.StatusFail, wantDetail: "missing property"},
 		{name: "conversion changes value", fault: "change-value", want: harness.StatusFail, wantDetail: "missing property"},
 		{name: "same-version refusal", fault: "same-version-refusal", want: harness.StatusFail, wantDetail: "want 200 or an explicit"},
 		{name: "wrong refusal precondition", fault: "wrong-refusal", want: harness.StatusFail, wantDetail: "want 200 or an explicit"},

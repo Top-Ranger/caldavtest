@@ -126,6 +126,51 @@ func TestRequiresIsCaseInsensitive(t *testing.T) {
 	}
 }
 
+func TestPlainHomeWorksDistinguishesGenericCollections(t *testing.T) {
+	for _, probe := range []struct {
+		name        string
+		mkcolStatus int
+		putStatus   int
+		getBody     string
+		wantPlain   bool
+		wantGeneric bool
+	}{
+		{name: "MKCOL refused", mkcolStatus: http.StatusBadRequest, putStatus: http.StatusCreated, getBody: "probe", wantPlain: false, wantGeneric: false},
+		{name: "generic collection only", mkcolStatus: http.StatusCreated, putStatus: http.StatusUnsupportedMediaType, getBody: "probe", wantPlain: false, wantGeneric: true},
+		{name: "GET representation differs", mkcolStatus: http.StatusCreated, putStatus: http.StatusCreated, getBody: "different", wantPlain: false, wantGeneric: true},
+		{name: "full plain home", mkcolStatus: http.StatusCreated, putStatus: http.StatusCreated, getBody: "probe", wantPlain: true, wantGeneric: true},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method {
+				case "PROPFIND":
+					w.WriteHeader(http.StatusMultiStatus)
+				case "MKCOL":
+					w.WriteHeader(probe.mkcolStatus)
+				case "PUT":
+					w.WriteHeader(probe.putStatus)
+				case "GET":
+					w.WriteHeader(http.StatusOK)
+					_, _ = w.Write([]byte(probe.getBody))
+				case "DELETE":
+					w.WriteHeader(http.StatusNoContent)
+				default:
+					w.WriteHeader(http.StatusMethodNotAllowed)
+				}
+			}))
+			defer server.Close()
+			cl, err := client.New(config.ClientConfig{Server: server.URL, User: "alice", Password: "x"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			plain, generic := plainHomeWorks(context.Background(), cl, "/home/")
+			if plain != probe.wantPlain || generic != probe.wantGeneric {
+				t.Fatalf("plainHomeWorks = (%t, %t), want (%t, %t)", plain, generic, probe.wantPlain, probe.wantGeneric)
+			}
+		})
+	}
+}
+
 func TestDiscoverMergesRepeatedDAVHeaderLines(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +178,7 @@ func TestDiscoverMergesRepeatedDAVHeaderLines(t *testing.T) {
 			w.Header().Add("DAV", "1, 2, 3")
 			w.Header().Add("DAV", "calendar-access, calendar-auto-schedule")
 			w.Header().Add("DAV", "addressbook")
+			w.Header().Add("DAV", "access-control")
 			w.Header().Add("Allow", "OPTIONS, GET")
 			w.Header().Add("Allow", "PROPFIND, REPORT")
 			w.WriteHeader(200)
@@ -152,6 +198,9 @@ func TestDiscoverMergesRepeatedDAVHeaderLines(t *testing.T) {
 	}
 	if !f.HasCalendar || !f.HasAddressbook || !f.Requires("calendar-auto-schedule") {
 		t.Errorf("tokens from repeated DAV header lines lost: %v", f.DAVTokens)
+	}
+	if !f.HasACL || !f.Requires("acl") || !f.Requires("access-control") {
+		t.Errorf("access-control token was not detected: %v", f.DAVTokens)
 	}
 	if !f.Allow["REPORT"] {
 		t.Errorf("methods from repeated Allow header lines lost: %v", f.Allow)

@@ -253,7 +253,7 @@ func strictAvailabilityPrivacyCheck(t *harness.T, label string, body []byte, opt
 
 func strictAvailabilityPrivacyReport(ctx context.Context, t *harness.T, calendar string, options strictAvailabilityPrivacyResponse) error {
 	label := "19g.10a REPORT " + options.query.name
-	response, err := t.Fixtures.RequestNoRedirect(ctx, "REPORT", calendar, dav.FreeBusyQueryBody(options.query.start, options.query.end), nil)
+	response, err := t.Fixtures.RequestNoRedirect(ctx, "REPORT", calendar, dav.FreeBusyQueryBody(options.query.start, options.query.end), map[string]string{"Depth": "1"})
 	if err != nil {
 		return err
 	}

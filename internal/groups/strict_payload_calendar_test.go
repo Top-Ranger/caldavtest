@@ -364,6 +364,21 @@ func TestStrictPayloadCalendarOutputClassification(t *testing.T) {
 	}
 }
 
+func TestStrictPayloadCalendarXMLLineNormalization(t *testing.T) {
+	fixture := strictPayloadNewCalendarFixture("xml-lf", "xml-lf@caldavtest.local", false)
+	xmlNormalized := []byte(strings.ReplaceAll(string(fixture.body), "\r\n", "\n"))
+	if strictPayloadVerifyCalendar(&harness.T{}, "test", xmlNormalized, fixture) {
+		t.Error("direct GET parser accepted bare-LF calendar data")
+	}
+	if !strictPayloadVerifyCalendarXML(&harness.T{}, "test", xmlNormalized, fixture) {
+		t.Error("XML-normalized REPORT calendar data was rejected")
+	}
+	mutated := bytes.Replace(xmlNormalized, []byte("DTSTART:20260601T100000Z"), []byte("DTSTART:20260601T110000Z"), 1)
+	if strictPayloadVerifyCalendarXML(&harness.T{}, "test", mutated, fixture) {
+		t.Error("XML normalization hid a changed DTSTART")
+	}
+}
+
 func runStrictPayloadCalendarFakeCase(t *testing.T, setups ...func(*strictPayloadCalendarFake)) (*strictPayloadCalendarFake, []harness.Result) {
 	t.Helper()
 	fake := &strictPayloadCalendarFake{strictCalendarDataFake: newStrictCalendarDataFake()}

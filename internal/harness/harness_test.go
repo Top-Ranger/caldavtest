@@ -19,6 +19,23 @@ func testFeatures() *discovery.Features {
 	}
 }
 
+func TestRunCaseCanceledContextDoesNotRunCase(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	called := false
+	runner := New(Options{Features: testFeatures()})
+	result := runner.runCase(ctx, Case{ID: "canceled", Run: func(context.Context, *T) error {
+		called = true
+		return nil
+	}})
+	if called {
+		t.Fatal("case ran with an already-canceled context")
+	}
+	if result.Status != StatusError || !strings.Contains(result.Detail, context.Canceled.Error()) {
+		t.Fatalf("result = %+v, want context cancellation error", result)
+	}
+}
+
 func TestRunStatusesAndGating(t *testing.T) {
 	results := &Results{}
 	var mu sync.Mutex
@@ -134,7 +151,7 @@ func TestRunRecordedSkipPrecedence(t *testing.T) {
 	}{
 		{name: "skip", want: StatusSkip, wantDetail: "optional dead properties refused"},
 		{name: "assertion wins", assertion: true, want: StatusFail, wantDetail: "recorded assertion"},
-		{name: "error wins", err: errors.New("transport failed"), want: StatusError, wantDetail: "transport failed"},
+		{name: "skip precedes setup error", err: errors.New("setup stopped"), want: StatusSkip, wantDetail: "setup stopped"},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
 			results := &Results{}

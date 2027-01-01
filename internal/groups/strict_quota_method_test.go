@@ -79,6 +79,22 @@ func TestStrictQuotaMethodAdaptiveProfiles(t *testing.T) {
 	}
 }
 
+func TestStrictQuotaMethodBaselineFailureDoesNotInventCleanupMutation(t *testing.T) {
+	fake := newStrictQuotaMethodFake("default")
+	fake.reportUsed = false
+	result := runStrictQuotaMethodFakeCase(t, fake, nil, true)
+	if result.Status != harness.StatusFail || !strings.Contains(result.Detail, "required DAV:quota-used-bytes") {
+		t.Fatalf("result = %s %q, want missing quota failure", result.Status, result.Detail)
+	}
+	if strings.Contains(result.Detail, "original baseline changed") {
+		t.Fatalf("early baseline failure produced a false cleanup mutation: %s", result.Detail)
+	}
+	_, nodes, baseline := strictQuotaMethodFakeSnapshot(fake)
+	if nodes != 0 || !baseline {
+		t.Errorf("residual nodes/baseline = %d/%t", nodes, baseline)
+	}
+}
+
 func TestStrictQuotaMethodTargetedFaults(t *testing.T) {
 	for _, profile := range []struct {
 		name     string

@@ -120,7 +120,7 @@ func registerPayload(r *harness.Runner) {
 						return err
 					}
 					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:expand start="20260601T000000Z" end="20260610T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260601T000000Z" end="20260610T000000Z"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -150,9 +150,7 @@ func registerPayload(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
-						if !ical.EqualUnordered([]byte(data), payload) {
-							t.Errorf("fixture %s did not round-trip via address-data", f)
-						}
+						strictBoundaryCompareXML(t, "fixture "+f+" address-data round-trip", payload, []byte(data), version)
 					}
 					return nil
 				},
@@ -164,7 +162,7 @@ func registerPayload(r *harness.Runner) {
 					ab := mkAB(ctx, t, "ab-10-9")
 					uid := "urn:uuid:6ba7b810-9dad-11d1-80b4-00c04fd430c8"
 					payload := []byte(strings.Replace(string(testdata.MustGet("vcard/invalid/bad-email.vcf")), "UID:bademail@caldavtest.local", "UID:"+uid, 1))
-					baseline := []byte(strings.Replace(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "UID:card-1@caldavtest.local", "UID:"+uid, 1))
+					baseline := []byte(strings.Replace(string(testdata.MustGet("vcard/valid/vcard40.vcf")), "UID;VALUE=text:card-1@caldavtest.local", "UID:"+uid, 1))
 					return strictLegacyCardProbe(ctx, t, ab, "invalid-email", "4.0", payload, baseline)
 				},
 			},
@@ -397,7 +395,7 @@ func registerPayload(r *harness.Runner) {
 						return err
 					}
 					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:expand start="20260601T000000Z" end="20260615T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260601T000000Z" end="20260615T000000Z"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}

@@ -674,7 +674,7 @@ func registerStrictRevision(r *harness.Runner) {
 			{
 				ID: "19e.18a-revision-processing", Group: "strict-revision", Kind: harness.Positive,
 				Requires: []string{"calendar-access"}, RequiresFunc: strictRevisionRequired,
-				Run: strictRevisionRun,
+				Run: strictSchedulingDeliveryCase("19e.18a", strictRevisionRun),
 			},
 		},
 	})

@@ -61,6 +61,7 @@ type strictHeaderRunState struct {
 	sentinelCreated bool
 	generated       []string
 	baseline        strictHeaderSnapshot
+	baselineReady   bool
 	baselinePaths   []string
 	baselineCols    []string
 	baselineBodies  map[string]bool
@@ -572,12 +573,14 @@ func strictHeaderCleanup(ctx context.Context, state *strictHeaderRunState) error
 		}
 	}
 	if state.sentinelCreated {
-		fixture := &strictHeaderFixture{paths: state.baselinePaths, collections: state.baselineCols, bodyPaths: state.baselineBodies}
-		current, err := strictHeaderCapture(ctx, state.t, fixture)
-		if err != nil {
-			errs = append(errs, err)
-		} else if differences := strictHeaderDiff(state.baseline, current); len(differences) != 0 {
-			errs = append(errs, fmt.Errorf("original baseline changed: %s", strings.Join(differences, "; ")))
+		if state.baselineReady {
+			fixture := &strictHeaderFixture{paths: state.baselinePaths, collections: state.baselineCols, bodyPaths: state.baselineBodies}
+			current, err := strictHeaderCapture(ctx, state.t, fixture)
+			if err != nil {
+				errs = append(errs, err)
+			} else if differences := strictHeaderDiff(state.baseline, current); len(differences) != 0 {
+				errs = append(errs, fmt.Errorf("original baseline changed: %s", strings.Join(differences, "; ")))
+			}
 		}
 		if err := strictHeaderDelete(ctx, state, state.sentinel); err != nil {
 			errs = append(errs, err)
@@ -621,6 +624,7 @@ func runStrictHeaderCopyMove(ctx context.Context, t *harness.T) (runErr error) {
 	if err != nil {
 		return err
 	}
+	state.baselineReady = true
 	probes := strictHeaderProbeList()
 	for _, probe := range probes {
 		state.generated = append(state.generated, state.root+"/"+probe.name)

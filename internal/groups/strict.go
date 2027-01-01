@@ -676,7 +676,10 @@ func strictCanonicalHref(href string) string {
 	for strings.Contains(href, "//") {
 		href = strings.ReplaceAll(href, "//", "/")
 	}
-	return prefix + strings.TrimSuffix(href, "/")
+	if href != "/" {
+		href = strings.TrimSuffix(href, "/")
+	}
+	return prefix + href
 }
 
 func strictHTTPURL(value string) (string, bool) {
@@ -1012,8 +1015,8 @@ func strictExpectNeedPrivileges(t *harness.T, label string, resp *client.Respons
 
 func strictExpectPrincipalSearchPropertySet(t *harness.T, label string, resp *client.Response) {
 	strictNoteStatus(t, label, resp)
-	if resp.Status < 200 || resp.Status >= 300 {
-		t.Errorf("%s: status %d, want a successful response", label, resp.Status)
+	if resp.Status != http.StatusOK {
+		t.Errorf("%s: status %d, want 200", label, resp.Status)
 		return
 	}
 	root, err := strictParseXML(resp.Body)

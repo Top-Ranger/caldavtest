@@ -91,6 +91,7 @@ func TestSameOriginRedirectMethodSemantics(t *testing.T) {
 		t.Run(http.StatusText(profile.status), func(t *testing.T) {
 			var method string
 			var body string
+			var contentType string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/start" {
 					w.Header().Set("Location", "/final")
@@ -100,6 +101,7 @@ func TestSameOriginRedirectMethodSemantics(t *testing.T) {
 				content, _ := io.ReadAll(r.Body)
 				method = r.Method
 				body = string(content)
+				contentType = r.Header.Get("Content-Type")
 				w.WriteHeader(http.StatusNoContent)
 			}))
 			defer server.Close()
@@ -113,6 +115,9 @@ func TestSameOriginRedirectMethodSemantics(t *testing.T) {
 			}
 			if response.Status != http.StatusNoContent || method != profile.wantMethod || body != profile.wantBody || len(response.Redirects) != 1 {
 				t.Errorf("response/method/body/redirects = %d/%s/%q/%d", response.Status, method, body, len(response.Redirects))
+			}
+			if profile.wantBody != "" && contentType != "application/xml; charset=utf-8" {
+				t.Errorf("redirected Content-Type = %q, want application/xml; charset=utf-8", contentType)
 			}
 		})
 	}

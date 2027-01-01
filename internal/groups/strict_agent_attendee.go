@@ -171,6 +171,11 @@ func registerStrictAgentAttendee(r *harness.Runner) {
 				ID: "19d.14c-attendee-schedule-agent", Group: "strict-attendee-agent", Kind: harness.Positive,
 				Requires: []string{"calendar-access"}, RequiresFunc: strictSchedulingObjectRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
+					deliveryCleanup, deliveryErr := strictSchedulingDeliverySetup(ctx, t, "19d.14c")
+					if deliveryErr != nil {
+						return deliveryErr
+					}
+					defer deliveryCleanup()
 					calendar, err := strictCreateDefaultCalendarFixture(ctx, t, "agent-attendee-matrix")
 					if err != nil {
 						return err

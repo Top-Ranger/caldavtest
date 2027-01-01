@@ -16,8 +16,8 @@ func strictAllowedChangeProbeName(path string) string {
 
 func TestStrictAllowedChangeMatrix(t *testing.T) {
 	probes := strictAllowedChangeProbes()
-	if len(probes) != 32 {
-		t.Fatalf("allowed-change probe count = %d, want 32", len(probes))
+	if len(probes) != 30 {
+		t.Fatalf("allowed-change probe count = %d, want 30", len(probes))
 	}
 	seen := map[string]bool{}
 	for _, probe := range probes {
@@ -28,6 +28,9 @@ func TestStrictAllowedChangeMatrix(t *testing.T) {
 		if probe.transform == nil || probe.verify == nil {
 			t.Errorf("probe %q lacks transform or verification", probe.name)
 		}
+	}
+	if !seen["dtstamp-modify"] || seen["dtstamp-add"] || seen["dtstamp-remove"] {
+		t.Errorf("DTSTAMP profiles = %v, want only dtstamp-modify", seen)
 	}
 }
 

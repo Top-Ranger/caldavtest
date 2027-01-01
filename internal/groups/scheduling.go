@@ -89,6 +89,12 @@ func strictScheduleTagHeader(t *harness.T, label string, resp *client.Response, 
 	return tag
 }
 
+func expectSchedulingSuccess(t *harness.T, label string, status int) {
+	if status < 200 || status >= 300 {
+		t.Errorf("%s: status %d, want 2xx", label, status)
+	}
+}
+
 func skipGeneralOutboxProfile(resp *client.Response) error {
 	switch resp.Status {
 	case 400, 403, 405, 501:
@@ -96,6 +102,13 @@ func skipGeneralOutboxProfile(resp *client.Response) error {
 	default:
 		return nil
 	}
+}
+
+func skipGeneralOutboxNegativeProfile(resp *client.Response) error {
+	if resp.Status == 400 {
+		return nil
+	}
+	return skipGeneralOutboxProfile(resp)
 }
 
 // schedPost POSTs an iTIP message to a scheduling collection. {SELF} in the
@@ -214,7 +227,7 @@ func registerScheduling(r *harness.Runner) {
 					if err := skipGeneralOutboxProfile(resp); err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 200, 204)
+					expectSchedulingSuccess(t, "scheduling POST", resp.Status)
 					return nil
 				},
 			},
@@ -261,7 +274,7 @@ func registerScheduling(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, cal+"/e.ics", "text/calendar; charset=utf-8", []byte(icalEvent("fb-6-6", "20260202T090000Z", "20260202T100000Z", "Busy"))); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260202T000000Z", "20260203T000000Z"), nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260202T000000Z", "20260203T000000Z"), map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -286,6 +299,9 @@ func registerScheduling(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
+					if err := skipGeneralOutboxNegativeProfile(resp); err != nil {
+						return err
+					}
 					strictExpectError(t, "invalid iTIP method/component combination", resp, 400, caldavNamespace, "valid-scheduling-message")
 					return nil
 				},
@@ -304,19 +320,13 @@ func registerScheduling(r *harness.Runner) {
 					if r == nil {
 						return nil
 					}
-					var prop *dav.Prop
-					for i := range r.Propstats {
-						if strings.Contains(r.Propstats[i].Status, "200") {
-							prop = &r.Propstats[i].Prop
-						}
-					}
-					if prop == nil {
-						// RFC 6638 §9.1: SHOULD be defined; when absent, opaque is assumed.
+					ps := strictPropstat(r, caldavNamespace, "schedule-calendar-transp", 200)
+					if ps == nil {
 						return nil
 					}
-					v := strings.ToLower(prop.InnerXML)
+					v := strings.ToLower(ps.Prop.InnerXML)
 					if !strings.Contains(v, "opaque") && !strings.Contains(v, "transparent") {
-						t.Errorf("schedule-calendar-transp not opaque/transparent: %.120s", prop.InnerXML)
+						t.Errorf("schedule-calendar-transp not opaque/transparent: %.120s", ps.Prop.InnerXML)
 					}
 					return nil
 				},
@@ -387,7 +397,7 @@ func registerScheduling(r *harness.Runner) {
 						if err := skipGeneralOutboxProfile(resp); err != nil {
 							return err
 						}
-						t.ExpectStatusIn(resp.Status, 200, 204)
+						expectSchedulingSuccess(t, "scheduling POST "+m.method, resp.Status)
 					}
 					return nil
 				},
@@ -404,6 +414,9 @@ func registerScheduling(r *harness.Runner) {
 						"Content-Type": "text/calendar; charset=utf-8",
 					})
 					if err != nil {
+						return err
+					}
+					if err := skipGeneralOutboxNegativeProfile(resp); err != nil {
 						return err
 					}
 					strictExpectError(t, "COUNTER with VFREEBUSY method/component mismatch", resp, 400, caldavNamespace, "valid-scheduling-message")

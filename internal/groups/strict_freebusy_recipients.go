@@ -293,7 +293,7 @@ func registerStrictFreeBusyRecipients(r *harness.Runner) {
 			{
 				ID: "19e.18b-freebusy-recipients", Group: "strict-freebusy-recipients", Kind: harness.Negative,
 				Requires: []string{"calendar-access"}, RequiresFunc: strictSchedulingMatrixRequired,
-				Run: strictFreeBusyRecipientsRun,
+				Run: strictSchedulingDeliveryCase("19e.18b", strictFreeBusyRecipientsRun),
 			},
 		},
 	})

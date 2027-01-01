@@ -383,6 +383,11 @@ func registerStrictAgent(r *harness.Runner) {
 				ID: "19d.14b-organizer-schedule-agent", Group: "strict-schedule-agent", Kind: harness.Positive,
 				Requires: []string{"calendar-access"}, RequiresFunc: strictSchedulingObjectRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
+					deliveryCleanup, deliveryErr := strictSchedulingDeliverySetup(ctx, t, "19d.14b")
+					if deliveryErr != nil {
+						return deliveryErr
+					}
+					defer deliveryCleanup()
 					calendar, organizer, err := strictCreateSecondUserSchedulingCalendar(ctx, t, "agent-organizer-matrix")
 					if err != nil {
 						return err

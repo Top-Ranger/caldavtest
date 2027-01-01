@@ -289,6 +289,7 @@ func strictQuotaMethodRunProfiles(ctx context.Context, t *harness.T, selected ma
 		return harness.NotApplicablef("19g.2 sentinel dead-property control was refused")
 	}
 	base.baseline = after.header
+	base.baselineReady = true
 	for _, name := range strictQuotaMethodProfiles() {
 		if selected != nil && !selected[name] {
 			continue

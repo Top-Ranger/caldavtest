@@ -313,7 +313,7 @@ func registerStrictFreeBusyConsistency(r *harness.Runner) {
 			{
 				ID: "19e.18c-freebusy-property-consistency", Group: "strict-freebusy-consistency", Kind: harness.Negative,
 				Requires: []string{"calendar-access"}, RequiresFunc: strictSchedulingMatrixRequired,
-				Run: strictFreeBusyConsistencyRun,
+				Run: strictSchedulingDeliveryCase("19e.18c", strictFreeBusyConsistencyRun),
 			},
 		},
 	})

@@ -6,12 +6,14 @@ The logo is derived from the Go gopher, originally designed by [Renée French](h
 
 A black-box conformance and interoperability test suite for **CalDAV** and **CardDAV**
 servers, written in Go. The suite needs only a running server and valid credentials;
-it never touches server internals, and it creates and cleans up all of its own test
-data, so runs are repeatable and non-destructive.
+it never touches server internals. It creates and cleans up its test data, preserves
+pre-existing hrefs, and reconciles newly discovered fixtures so repeated runs do not
+accumulate server-generated scheduling objects. Use dedicated test accounts as
+described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 **Status:** 635 test cases in `internal/groups/` are listed with their case IDs in
 [docs/FEATURES.md](docs/FEATURES.md). [docs/ROADMAP.md](docs/ROADMAP.md) contains
-one open DeltaV optional-feature design item and four blocked or excluded entries:
+two open design items and four blocked or excluded entries:
 `19d.31c`, Apple principal property search, WebDAV-Push, and server-deferred
 floating-time/`VTIMEZONE` filtering. A green run is not a claim of complete RFC or
 frozen-draft conformance.
@@ -94,7 +96,9 @@ and revision are supplied.
    specification assigns no unique status.
 4. **Fixtures** — every case gets a per-run namespaced fixture set under the
    discovered home sets, guarded by a client-side path allow-list, and torn down
-   with verification (404 checks) even on failure.
+   with verification (404 checks) even on failure. A final discovered-href pass also
+   removes new server-generated objects, including scheduling Inbox messages that a
+   failed case could not register explicitly.
 
 ## Usage
 
@@ -128,6 +132,14 @@ go run ./cmd/caldavtest -server ... -except 5.2-mkcalendar-creates
 go run ./cmd/caldavtest -server ... -only 0.1-options-dav-header,5.2-mkcalendar-creates -except 5.2-mkcalendar-creates
 ```
 
+Use dedicated test accounts and do not access them with other clients during a run.
+Final reconciliation treats every newly appearing href under a discovered test home
+as run-owned; it preserves the pre-run baseline but cannot attribute concurrent
+external writes. `SIGINT` and `SIGTERM` still clean up with a fresh context.
+`SIGKILL`, power loss, and host crashes cannot run userspace cleanup and have no
+persistent journal yet; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
+[docs/ROADMAP.md](docs/ROADMAP.md).
+
 Server, credential, and files-home settings have these environment equivalents;
 other flags do not automatically have environment variables:
 
@@ -148,7 +160,7 @@ other flags do not automatically have environment variables:
 | `-insecure` | `false` | Skip TLS verification (lab servers only) |
 | `-req-timeout` | `30s` | Per-request timeout |
 | `-timeout` | `30m` | Global run timeout |
-| `-parallel` | `1` | Concurrent test cases (fixture names are collision-free) |
+| `-parallel` | `1` | Concurrent test cases; use only for isolated cases because shared scheduling/account state can still interact |
 | `-seed` | random | RNG seed for generated fixtures (recorded in reports) |
 | `-report` / `-out` | `console` / stdout | `console`, `junit`, or `json` |
 | `-log-file` | — | Sanitized run log file |
@@ -157,9 +169,9 @@ other flags do not automatically have environment variables:
 | `-only` | — | Comma-separated test IDs to run (default: all) |
 | `-except` | — | Comma-separated test IDs to omit; applied after `-only` when both are set, so exclusion wins for IDs in both lists |
 | `-well-known` | `true` | Probe `/.well-known` endpoints during discovery |
-| `-files-home` | auto-detected | Path of a plain WebDAV area for the generic RFC 4918 cases (env `CALDAVTEST_FILES_HOME`). Discovery probes the calendar/address book homes and common file areas such as `/dav/file/<user>/`; when found it is preferred for plain-collection cases, otherwise they fall back to the calendar/address book home |
+| `-files-home` | auto-detected | Path of a plain WebDAV area for the generic RFC 4918 cases (env `CALDAVTEST_FILES_HOME`). Discovery probes the calendar/address book homes and common file areas such as `/dav/file/<user>/`; a verified plain home is preferred, a collection-only generic home preserves MKCOL coverage, and cases skip when generic MKCOL is refused |
 
-Exit codes: `0` all pass/skip, `1` failures, `2` usage/config error.
+Exit codes: `0` all pass/skip, `1` case failures or global cleanup errors, `2` usage/config error.
 During a run, stderr shows a live progress bar (counts of pass/fail/skip/error);
 with `-webui` the same progress is a stacked bar in the browser, together with the
 per-case results table and `/results.json`.
@@ -177,7 +189,7 @@ internal/
   dav/                  typed multistatus model + all request-body builders
   ical/ vcard/          payload builders + RFC 5545/5546/2426/6350 validators
   testdata/             embedded golden payloads (valid/invalid ics, vcf, iTIP)
-  fixtures/             per-run namespaced fixtures, path guard, verified cleanup
+  fixtures/             namespaced/discovered fixtures, path guard, verified cleanup
   harness/              group/case runner, feature gating, P/N kinds, assertions
   groups/               registered test groups (registration point)
   report/               console/junit/json, log file, web UI, CLI progress bar

@@ -15,6 +15,7 @@ import (
 	"caldavtest/internal/client"
 	"caldavtest/internal/config"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
 )
 
@@ -783,6 +784,48 @@ func runStrictSchedulingFakeCase(t *testing.T, id string, setups ...func(*strict
 	registerStrictLimits(runner)
 	runner.RunSelected(context.Background(), []string{id})
 	return fake, results.Snapshot()
+}
+
+func TestStrictDefaultCalendarPatchHarnessPrecedence(t *testing.T) {
+	run := func(response *client.Response, allowed ...strictDefaultCalendarPrecondition) (harness.Result, strictDefaultCalendarPatchOutcome) {
+		results := &harness.Results{}
+		runner := harness.New(harness.Options{Features: &discovery.Features{}, Results: results})
+		var outcome strictDefaultCalendarPatchOutcome
+		runner.Register(harness.Group{Name: "patch", Cases: []harness.Case{{ID: "patch", Group: "patch", Run: func(_ context.Context, t *harness.T) error {
+			outcome = strictDefaultCalendarPatch(t, "test patch", "/inbox/", response, allowed...)
+			if !outcome.Success {
+				return fixtures.ErrUnsupported
+			}
+			return nil
+		}}}})
+		runner.Run(context.Background())
+		items := results.Snapshot()
+		if len(items) != 1 {
+			t.Fatalf("results = %+v", items)
+		}
+		return items[0], outcome
+	}
+	multistatus := func(status string, extra string) *client.Response {
+		return &client.Response{Status: 207, Body: []byte(`<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href>/inbox/</D:href><D:propstat><D:prop><C:schedule-default-calendar-URL/></D:prop><D:status>` + status + `</D:status>` + extra + `</D:propstat>` + extra + `</D:response></D:multistatus>`)}
+	}
+	result, outcome := run(multistatus("HTTP/1.1 204 No Content", ""))
+	if result.Status != harness.StatusPass || !outcome.Success {
+		t.Errorf("204 restoration: result = %+v, outcome = %+v", result, outcome)
+	}
+	result, outcome = run(&client.Response{Status: 403})
+	if result.Status != harness.StatusSkip || outcome.Success {
+		t.Errorf("optional setup refusal: result = %+v, outcome = %+v", result, outcome)
+	}
+	result, _ = run(&client.Response{Status: 403, Body: []byte(`<D:error xmlns:D="DAV:"/>`)}, strictDefaultCalendarProtected)
+	if result.Status != harness.StatusFail || !strings.Contains(result.Detail, "rejection lacks an allowed") {
+		t.Errorf("negative precondition assertion was hidden: %+v", result)
+	}
+	failingPropstat := `<D:propstat><D:prop><C:other/></D:prop><D:status>HTTP/1.1 403 Forbidden</D:status></D:propstat>`
+	response := &client.Response{Status: 207, Body: []byte(`<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href>/inbox/</D:href><D:propstat><D:prop><C:schedule-default-calendar-URL/></D:prop><D:status>HTTP/1.1 204 No Content</D:status></D:propstat>` + failingPropstat + `</D:response></D:multistatus>`)}
+	result, outcome = run(response)
+	if result.Status != harness.StatusFail || !outcome.Success || !strings.Contains(result.Detail, "failing propstat 403") {
+		t.Errorf("independent propstat failure was hidden: result = %+v, outcome = %+v", result, outcome)
+	}
 }
 
 func TestStrictDefaultCalendarInvalidAndDeleteEndToEnd(t *testing.T) {

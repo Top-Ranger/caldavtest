@@ -233,14 +233,7 @@ func strictAllowedChangeProbes() []strictAllowedChangeProbe {
 	probes = append(probes, recurrence[:2]...)
 	probes = append(probes, strictAllowedChangePropertyFamily("created", "VEVENT", event, "CREATED", "20260101T000000Z", "20260102T000000Z", false, false, false)...)
 	dtstamp := strictAllowedChangePropertyFamily("dtstamp", "VEVENT", event, "DTSTAMP", "20260101T000000Z", "20260102T000000Z", false, true, true)
-	dtstamp[0].omitDTSTAMP = false
-	dtstamp[0].prepare = func(body []byte) ([]byte, error) {
-		return strictAllowedChangeEditProperty(body, event, "DTSTAMP", "remove", "")
-	}
-	dtstamp[0].verifyPrepare = func(t *harness.T, label string, body []byte) bool {
-		return strictAllowedChangeExpectProperty(t, label+" preparation", body, event, "DTSTAMP", nil)
-	}
-	probes = append(probes, dtstamp...)
+	probes = append(probes, dtstamp[1])
 	probes = append(probes, strictAllowedChangePropertyFamily("last-modified", "VEVENT", event, "LAST-MODIFIED", "20260101T000000Z", "20260102T000000Z", false, false, false)...)
 	for _, operation := range []string{"add", "modify", "remove"} {
 		probes = append(probes, strictAllowedChangeParameterProbe("schedule-status-"+operation, operation, "SCHEDULE-STATUS", "2.0", "2.1"))

@@ -48,6 +48,7 @@ type Features struct {
 	CalendarHome           string
 	AddressbookHome        string
 	PlainHome              string
+	GenericHome            string
 	CalendarCollections    []CollectionInfo
 	AddressbookCollections []CollectionInfo
 	SupportsJCal           bool
@@ -65,7 +66,14 @@ type Features struct {
 
 func (f *Features) Requires(tokens ...string) bool {
 	for _, t := range tokens {
-		if !f.DAVTokens[strings.ToLower(t)] {
+		token := strings.ToLower(t)
+		if token == "acl" {
+			if !f.HasACL && !f.DAVTokens["access-control"] {
+				return false
+			}
+			continue
+		}
+		if !f.DAVTokens[token] {
 			return false
 		}
 	}
@@ -77,6 +85,9 @@ func (f *Features) HomeSetPaths() []string {
 	out = append(out, f.AddressbookHomeSet...)
 	if f.PlainHome != "" {
 		out = append(out, f.PlainHome)
+	}
+	if f.GenericHome != "" {
+		out = append(out, f.GenericHome)
 	}
 	out = append(out, f.PrincipalCollections...)
 	if f.CurrentPrincipal != "" {
@@ -157,7 +168,7 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 	}
 	f.HasCalendar = f.DAVTokens["calendar-access"]
 	f.HasAddressbook = f.DAVTokens["addressbook"]
-	f.HasACL = f.DAVTokens["acl"]
+	f.HasACL = f.DAVTokens["access-control"]
 	f.HasVersioning = f.DAVTokens["version-control"]
 	f.HasCheckout = f.DAVTokens["checkout"]
 	f.HasCheckin = f.DAVTokens["checkin"]
@@ -218,7 +229,7 @@ func Discover(ctx context.Context, cl *client.Client, cfg config.DiscoveryConfig
 			f.HasWebUI = true
 		}
 	}
-	f.PlainHome = probePlainHome(ctx, cl, f, cfg.FilesHome)
+	f.PlainHome, f.GenericHome = probePlainHome(ctx, cl, f, cfg.FilesHome)
 	if f.CalendarHome != "" {
 		if resp, err := cl.Do(ctx, client.Request{Method: "GET", Path: f.CalendarHome, Headers: map[string]string{"Accept": "application/calendar+json"}}); err == nil {
 			if strings.Contains(resp.Headers.Get("Content-Type"), "calendar+json") {
@@ -265,19 +276,24 @@ func plainHomeCandidates(f *Features, user, explicit string) []string {
 	return out
 }
 
-func probePlainHome(ctx context.Context, cl *client.Client, f *Features, explicit string) string {
+func probePlainHome(ctx context.Context, cl *client.Client, f *Features, explicit string) (string, string) {
+	genericHome := ""
 	for _, home := range plainHomeCandidates(f, cl.User(), explicit) {
-		if plainHomeWorks(ctx, cl, home) {
-			return home
+		plain, generic := plainHomeWorks(ctx, cl, home)
+		if plain {
+			return home, home
+		}
+		if generic && genericHome == "" {
+			genericHome = home
 		}
 	}
-	return ""
+	return "", genericHome
 }
 
-func plainHomeWorks(ctx context.Context, cl *client.Client, home string) bool {
+func plainHomeWorks(ctx context.Context, cl *client.Client, home string) (bool, bool) {
 	resp, err := cl.Do(ctx, client.Request{Method: "PROPFIND", Path: home, Body: dav.PropfindBody(false, "<D:resourcetype/>"), Headers: map[string]string{"Depth": "0"}})
 	if err != nil || resp.Status != 207 {
-		return false
+		return false, false
 	}
 	col := strings.TrimSuffix(home, "/") + "/caldavtest-probe-plain"
 	defer func() {
@@ -286,14 +302,15 @@ func plainHomeWorks(ctx context.Context, cl *client.Client, home string) bool {
 	}()
 	resp, err = cl.Do(ctx, client.Request{Method: "MKCOL", Path: col + "/"})
 	if err != nil || resp.Status != 201 {
-		return false
+		return false, false
 	}
 	resp, err = cl.Do(ctx, client.Request{Method: "PUT", Path: col + "/f.txt", Body: []byte("probe"), Headers: map[string]string{"Content-Type": "text/plain; charset=utf-8"}})
 	if err != nil || (resp.Status != 201 && resp.Status != 204) {
-		return false
+		return false, true
 	}
 	resp, err = cl.Do(ctx, client.Request{Method: "GET", Path: col + "/f.txt"})
-	return err == nil && resp.Status == 200 && string(resp.Body) == "probe"
+	plain := err == nil && resp.Status == 200 && string(resp.Body) == "probe"
+	return plain, true
 }
 
 // locationToPath converts a redirect Location header into a request path:

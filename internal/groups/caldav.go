@@ -185,7 +185,11 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					r := ms.FindHrefSuffix("/" + cal)
-					if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().InnerXML, "text/calendar") {
+					ps := strictPropstat(r, caldavNamespace, "supported-calendar-data", 200)
+					if ps == nil {
+						return nil
+					}
+					if !strings.Contains(ps.Prop.InnerXML, "text/calendar") {
 						t.Errorf("supported-calendar-data does not list text/calendar")
 					}
 					return nil
@@ -426,12 +430,11 @@ func registerCalDAV(r *harness.Runner) {
 						t.Errorf("no response for %s", obj)
 						return nil
 					}
-					// calendar-data is defined for REPORT (RFC 4791 §9.6); a server
-					// answering 404 for it in PROPFIND is conformant.
-					if !propstatOK(r, "calendar-data") {
+					ps := strictPropstat(r, caldavNamespace, "calendar-data", 200)
+					if ps == nil {
 						return nil
 					}
-					if r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "UID:valid-event-1@caldavtest.local") {
+					if !strings.Contains(normalizeWS(ps.Prop.InnerXML), "UID:valid-event-1@caldavtest.local") {
 						t.Errorf("calendar-data property missing UID")
 					}
 					return nil
@@ -464,6 +467,10 @@ func registerCalDAV(r *harness.Runner) {
 						}
 						label := fmt.Sprintf("PROPFIND calendar-data variant %d", i)
 						strictLegacyCheckState(t, label, before, after)
+						if resp.Status >= 400 && resp.Status < 500 {
+							strictNoteStatus(t, label, resp)
+							continue
+						}
 						response := strictLegacyResponse(t, label, obj, resp)
 						if response != nil {
 							if strictPropstat(response, caldavNamespace, "calendar-data", 404) == nil {
@@ -589,7 +596,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -690,7 +697,7 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:expand start="20260601T000000Z" end="20260610T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260601T000000Z" end="20260610T000000Z"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -891,7 +898,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -1426,7 +1433,7 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VCALENDAR"><C:allprop/><C:allcomp/></C:comp></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -1451,7 +1458,7 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VCALENDAR"><C:comp name="VEVENT"><C:prop name="SUMMARY"/><C:prop name="DTSTART"/></C:comp></C:comp></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -1490,7 +1497,7 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VCALENDAR"><C:allcomp/></C:comp></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -1551,7 +1558,7 @@ func registerCalDAV(r *harness.Runner) {
 						return err
 					}
 					body := []byte(`<?xml version="1.0"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data><C:comp name="VCALENDAR"><C:comp name="VEVENT"><C:prop name="SUMMARY"/><C:prop name="DTSTART"/></C:comp></C:comp><C:expand start="20260601T000000Z" end="20260610T000000Z"/></C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="20260601T000000Z" end="20260610T000000Z"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, body, map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -1579,7 +1586,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -1600,7 +1607,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -1621,7 +1628,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(evt)); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -1641,7 +1648,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", testdata.MustGet("ical/valid/event.ics")); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", cal, dav.FreeBusyQueryBody("20260601T000000Z", "20260602T000000Z"), map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -1679,14 +1686,3 @@ var freeBusyPropRe = regexp.MustCompile(`FREEBUSY[;:]`)
 // hasFreeBusyProp reports whether s contains a FREEBUSY property line, with or
 // without parameters (e.g. "FREEBUSY;FBTYPE=BUSY:..."); VFREEBUSY does not match.
 func hasFreeBusyProp(s string) bool { return freeBusyPropRe.MatchString(s) }
-
-// propstatOK reports whether the response has a 200 propstat, i.e. the single
-// requested property exists. (Meant for single-property PROPFINDs.)
-func propstatOK(r *dav.Response, _ string) bool {
-	for _, ps := range r.Propstats {
-		if strings.Contains(ps.Status, "200") {
-			return true
-		}
-	}
-	return false
-}

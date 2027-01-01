@@ -412,7 +412,7 @@ func strictEntryPointRun(ctx context.Context, t *harness.T) error {
 		if err != nil {
 			return err
 		}
-		outcome := strictDefaultCalendarPatch(t, "19d.12 establish attendee default calendar", inbox, resp, strictDefaultCalendarValidURL, strictDefaultCalendarNeeded, strictDefaultCalendarProtected)
+		outcome := strictDefaultCalendarPatch(t, "19d.12 establish attendee default calendar", inbox, resp)
 		if !outcome.Success {
 			return fmt.Errorf("attendee default calendar fixture was rejected: %w", fixtures.ErrUnsupported)
 		}

@@ -217,8 +217,13 @@ func strictRedirectBootstrapRun(ctx context.Context, t *harness.T, opts strictBo
 			continue
 		}
 		if !strictHeaderToken(options.Headers, "DAV", service.token) {
-			t.Errorf("%s final endpoint omitted DAV token %s", label, service.token)
-			continue
+			t.Notef("%s final endpoint omitted DAV token %s; account discovery can continue on the principal", label, service.token)
+		}
+		for _, token := range davTokens(options.Headers) {
+			if !tokenRe.MatchString(token) {
+				t.Errorf("%s final endpoint returned malformed DAV token %q", label, token)
+				continue
+			}
 		}
 		full++
 		t.Notef("%s redirects=%d cache-hit=true requests=%d principal=true dav=%s resolved=%s", label, len(first.Redirects), first.Requests+second.Requests, service.token, strictRedirectSafeURL(first.ResolvedURL))

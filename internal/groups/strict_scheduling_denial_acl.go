@@ -127,7 +127,7 @@ func strictSchedulingDenialDiscover(ctx context.Context, t *harness.T, cl *clien
 	return endpoint, endpoint.address, nil
 }
 
-func strictSchedulingDenialReadResource(ctx context.Context, t *harness.T, cl *client.Client, path, label string) (*strictACEvaluationResource, error) {
+func strictSchedulingDenialReadResourceMode(ctx context.Context, t *harness.T, cl *client.Client, path, label string, requireDescriptions, allowEmptyClauses bool) (*strictACEvaluationResource, error) {
 	body := dav.PropfindBody(false,
 		"<D:supported-privilege-set/>", "<D:acl/>", "<D:acl-restrictions/>",
 		"<D:owner/>", "<D:group/>", "<D:resourcetype/>", "<D:inherited-acl-set/>")
@@ -144,7 +144,7 @@ func strictSchedulingDenialReadResource(ctx context.Context, t *harness.T, cl *c
 	if err != nil {
 		return nil, err
 	}
-	resource.tree, err = strictACEvaluationParseTree(supported)
+	resource.tree, err = strictACEvaluationParseTreeMode(supported, requireDescriptions)
 	if err != nil {
 		return nil, strictACEvaluationFail(t, label+" supported-privilege-set", err)
 	}
@@ -153,7 +153,7 @@ func strictSchedulingDenialReadResource(ctx context.Context, t *harness.T, cl *c
 		return nil, err
 	}
 	resource.acl = acl
-	resource.aces, err = strictACEvaluationParseACL(acl, cl, path, resource.tree)
+	resource.aces, err = strictACEvaluationParseACLMode(acl, cl, path, resource.tree, allowEmptyClauses)
 	if err != nil {
 		return nil, strictACEvaluationFail(t, label+" acl", err)
 	}
@@ -190,6 +190,10 @@ func strictSchedulingDenialReadResource(ctx context.Context, t *harness.T, cl *c
 	}
 	resource.principalResource = strictXMLFirst(resourceType, davNamespace, "principal") != nil
 	return resource, nil
+}
+
+func strictSchedulingDenialReadResource(ctx context.Context, t *harness.T, cl *client.Client, path, label string) (*strictACEvaluationResource, error) {
+	return strictSchedulingDenialReadResourceMode(ctx, t, cl, path, label, true, false)
 }
 
 func strictSchedulingDenialReadCurrent(ctx context.Context, t *harness.T, cl *client.Client, resource *strictACEvaluationResource, label string) error {

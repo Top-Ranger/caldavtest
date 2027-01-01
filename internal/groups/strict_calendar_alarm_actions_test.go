@@ -242,6 +242,14 @@ func TestStrictAlarmActionSemanticEquality(t *testing.T) {
 	if equal, err := strictAlarmActionEqual(audio, reordered); err != nil || !equal {
 		t.Fatalf("folded/reordered audio equal = %v, err = %v", equal, err)
 	}
+	reorderedParameters := bytes.Replace(audio, []byte("ATTACH;FMTTYPE=audio/basic;ENCODING=BASE64;VALUE=BINARY:"), []byte("ATTACH;VALUE=BINARY;FMTTYPE=audio/basic;ENCODING=BASE64:"), 1)
+	if equal, err := strictAlarmActionEqual(audio, reorderedParameters); err != nil || !equal {
+		t.Fatalf("reordered ATTACH parameters equal = %v, err = %v", equal, err)
+	}
+	changedParameter := bytes.Replace(audio, []byte("FMTTYPE=audio/basic"), []byte("FMTTYPE=audio/other"), 1)
+	if equal, err := strictAlarmActionEqual(audio, changedParameter); err != nil || equal {
+		t.Fatalf("changed ATTACH parameter equal = %v, err = %v, want false", equal, err)
+	}
 	rewritten := strictAlarmActionReferenceRewriteBinary(audio)
 	if equal, err := strictAlarmActionEqual(audio, rewritten); err != nil || equal {
 		t.Fatalf("rewritten binary equal = %v, err = %v, want false", equal, err)

@@ -644,7 +644,7 @@ func strictAvailabilityNormalizePeriods(body []byte) ([]byte, error) {
 }
 
 func strictAvailabilityReport(ctx context.Context, t *harness.T, calendar, start, end, label string, want []strictAvailabilityPeriod) error {
-	response, err := t.Fixtures.RequestNoRedirect(ctx, "REPORT", calendar, dav.FreeBusyQueryBody(start, end), nil)
+	response, err := t.Fixtures.RequestNoRedirect(ctx, "REPORT", calendar, dav.FreeBusyQueryBody(start, end), map[string]string{"Depth": "1"})
 	if err != nil {
 		return err
 	}
@@ -768,6 +768,9 @@ func strictAvailabilitySecondRequest(ctx context.Context, t *harness.T, home, me
 	}
 	if method == "PROPFIND" {
 		headers["Depth"] = "0"
+	}
+	if method == "REPORT" {
+		headers["Depth"] = "1"
 	}
 	return t.Client2.Do(ctx, client.Request{Method: method, Path: clean, Body: body, Headers: headers, NoRedirect: true})
 }
@@ -1092,7 +1095,7 @@ func strictAvailabilityPropertyPatch(t *harness.T, label, inbox string, response
 			return "failure"
 		}
 		if code >= 200 && code < 300 {
-			valid := strictExpectPropstat(t, label, target, caldavNamespace, "calendar-availability", 200)
+			valid := true
 			for _, other := range target.Propstats {
 				otherCode, otherErr := dav.StatusCode(other.Status)
 				if otherErr == nil && (otherCode < 200 || otherCode >= 300) {

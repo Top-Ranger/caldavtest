@@ -48,6 +48,13 @@ func WriteLogFile(path string, results *harness.Results, feats *discovery.Featur
 		}
 		w("%s (%s)", line, r.Duration.Round(time.Millisecond))
 	}
+	if cleanupErrors := results.CleanupErrors(); len(cleanupErrors) != 0 {
+		w("")
+		w("## cleanup errors")
+		for _, cleanupErr := range cleanupErrors {
+			w("%s", cleanupErr)
+		}
+	}
 	w("")
 	w("## http exchanges (sanitized)")
 	for i, ex := range exchanges {

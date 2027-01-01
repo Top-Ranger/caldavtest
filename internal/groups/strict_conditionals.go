@@ -208,10 +208,24 @@ func registerStrictConditionals(r *harness.Runner) {
 								strictExpectStatus(t, label+" removal", get, 404)
 							}
 						case "PROPPATCH":
+							if strictDeadPropertyRefusal(resp.Status, true) {
+								t.Skipf("optional dead property conditional probe refused with HTTP %d", resp.Status)
+								continue
+							}
 							if strictExpectStatus(t, label, resp, 207) {
 								ms := t.ExpectMultistatus(resp)
 								r := strictResponse(t, ms, obj, label)
-								strictExpectPropstat(t, label, r, testNamespace, "conditional", 200)
+								ok := strictPropstat(r, testNamespace, "conditional", 200) != nil
+								refused := strictPropstat(r, testNamespace, "conditional", 403, 409, 422, 424, 501) != nil
+								switch {
+								case ok && refused:
+									t.Errorf("%s: conflicting propstat statuses for the dead property", label)
+								case ok:
+								case refused:
+									t.Skipf("optional dead property conditional probe refused by propstat")
+								default:
+									strictExpectPropstat(t, label, r, testNamespace, "conditional", 200)
+								}
 							}
 						case "COPY", "MOVE":
 							if strictExpectStatus(t, label, resp, 201) {

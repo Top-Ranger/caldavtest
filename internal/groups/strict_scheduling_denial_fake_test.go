@@ -567,19 +567,36 @@ func (f *strictSchedulingDenialFake) serveACL(w http.ResponseWriter, r *http.Req
 	faultProbe := false
 	for _, ace := range direct {
 		for _, privilege := range ace.privileges {
-			if privilege == strictSchedulingDenialKey("schedule-query-freebusy") {
+			if privilege == strictSchedulingDenialKey("schedule-query-freebusy") || privilege == strictSchedulingDenialKey("schedule-deliver") {
 				faultProbe = true
 			}
 		}
 	}
 	mutate := func() {
-		var preserved []strictSchedulingDenialFakeACE
-		for _, ace := range resource.aces {
-			if ace.protected || ace.inherited {
-				preserved = append(preserved, ace)
+		if f.fault == "merge-acl" {
+			for _, incoming := range direct {
+				replaced := false
+				for index, existing := range resource.aces {
+					if existing.protected || existing.inherited || existing.grant != incoming.grant || existing.principal != incoming.principal || existing.all != incoming.all || existing.authenticated != incoming.authenticated || existing.owner != incoming.owner {
+						continue
+					}
+					resource.aces[index] = incoming
+					replaced = true
+					break
+				}
+				if !replaced {
+					resource.aces = append(resource.aces, incoming)
+				}
 			}
+		} else {
+			var preserved []strictSchedulingDenialFakeACE
+			for _, ace := range resource.aces {
+				if ace.protected || ace.inherited {
+					preserved = append(preserved, ace)
+				}
+			}
+			resource.aces = append(preserved, direct...)
 		}
-		resource.aces = append(preserved, direct...)
 		if f.fault == "unrelated-leak" && faultProbe {
 			principal := direct[len(direct)-1].principal
 			resource.aces = append(resource.aces, strictSchedulingDenialFakeMakeACE(principal, true, false, strictSchedulingDenialKey("schedule-deliver-invite")))
@@ -699,7 +716,20 @@ func strictSchedulingDenialFakeClean(t *testing.T, fake *strictSchedulingDenialF
 			t.Errorf("generated resource leaked: %s", path)
 		}
 		if baseline, ok := fake.baselineACL[path]; ok && strictSchedulingDenialFakeBaselineACL(resource) != baseline {
-			t.Errorf("original ACL changed: %s", path)
+			normalized := false
+			if fake.fault == "merge-acl" && resource.kind == "inbox" && len(resource.aces) == 2 {
+				other := "bob"
+				if resource.owner == "bob" {
+					other = "alice"
+				}
+				owner := resource.aces[0]
+				grantee := resource.aces[1]
+				current := strictSchedulingDenialFakeCurrent(resource, other)
+				normalized = owner.principal == "/principals/"+resource.owner && owner.protected && owner.grant && grantee.principal == "/principals/"+other && grantee.grant && len(grantee.privileges) == 0 && len(current) == 0
+			}
+			if !normalized {
+				t.Errorf("original ACL changed: %s", path)
+			}
 		}
 		if baseline, ok := fake.baselineBodies[path]; ok && string(resource.body) != string(baseline) {
 			t.Errorf("original body changed: %s", path)

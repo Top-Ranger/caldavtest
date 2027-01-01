@@ -46,12 +46,21 @@ func davBase(t *harness.T) string {
 	return "/"
 }
 
-func davCol(t *harness.T, name string) string {
+func davPath(t *harness.T, name string) string {
 	base := davBase(t)
 	if t.Feats.PlainHome != "" {
 		base = t.Feats.PlainHome
+	} else if t.Feats.GenericHome != "" {
+		base = t.Feats.GenericHome
 	}
 	return strings.TrimPrefix(t.Fixtures.HomePath(base, name), "/")
+}
+
+func davCol(t *harness.T, name string) string {
+	if t.Feats.PlainHome == "" && t.Feats.GenericHome == "" {
+		panic(fmt.Errorf("davCol %s: no verified generic WebDAV home: %w", name, fixtures.ErrUnsupported))
+	}
+	return davPath(t, name)
 }
 
 func expectReportOnOrdinaryCollection(ctx context.Context, t *harness.T, collection string, resp *client.Response, report string) {
@@ -260,21 +269,19 @@ func registerWebDAV(r *harness.Runner) {
 					if err := putText(ctx, t, obj, "data"); err != nil {
 						return err
 					}
-					dead := `<X:color xmlns:X="urn:caldavtest:test">blue</X:color>`
-					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", obj, dav.PropPatchSetBody(dead), nil)
-					if err != nil {
-						return err
+					if !strictSetDeadProperty(ctx, t, obj, "color", "blue") {
+						return nil
 					}
-					t.ExpectStatus(resp.Status, 207)
 					getBody := propfindProps(`<X:color xmlns:X="urn:caldavtest:test"/>`)
-					resp, err = t.Fixtures.Request(ctx, "PROPFIND", obj, getBody, map[string]string{"Depth": "0"})
+					resp, err := t.Fixtures.Request(ctx, "PROPFIND", obj, getBody, map[string]string{"Depth": "0"})
 					if err != nil {
 						return err
 					}
 					ms := t.ExpectMultistatus(resp)
 					if ms != nil {
 						r := ms.FindHrefSuffix("/" + obj)
-						if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().InnerXML, "blue") {
+						ps := strictPropstat(r, testNamespace, "color", 200)
+						if ps == nil || !strings.Contains(ps.Prop.InnerXML, "blue") {
 							t.Errorf("dead property did not round-trip (want value blue)")
 						}
 					}
@@ -422,7 +429,7 @@ func registerWebDAV(r *harness.Runner) {
 				ID: "1.8-mkcol-with-body", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-1-8")
-					body := []byte(`<?xml version="1.0"?><mkcol xmlns="DAV:"><set><prop><displayname>ext-mkcol</displayname></prop></set></mkcol>`)
+					body := []byte(`<?xml version="1.0"?><mkcol xmlns="DAV:"><set><prop><resourcetype><collection/></resourcetype><displayname>ext-mkcol</displayname></prop></set></mkcol>`)
 					resp, err := t.Fixtures.Request(ctx, "MKCOL", col, body, nil)
 					if err != nil {
 						return err
@@ -443,7 +450,7 @@ func registerWebDAV(r *harness.Runner) {
 				ID: "1.9-extended-mkcol-sets-props", Group: "webdav-core", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
 					col := davCol(t, "col-1-9")
-					body := []byte(`<?xml version="1.0"?><mkcol xmlns="DAV:"><set><prop><displayname>ext-mkcol-1-9</displayname></prop></set></mkcol>`)
+					body := []byte(`<?xml version="1.0"?><mkcol xmlns="DAV:"><set><prop><resourcetype><collection/></resourcetype><displayname>ext-mkcol-1-9</displayname></prop></set></mkcol>`)
 					resp, err := t.Fixtures.Request(ctx, "MKCOL", col, body, nil)
 					if err != nil {
 						return err
@@ -452,17 +459,25 @@ func registerWebDAV(r *harness.Runner) {
 						return err
 					}
 					if resp.Status == 415 {
+						return fmt.Errorf("extended MKCOL body type is unsupported: %w", fixtures.ErrUnsupported)
+					}
+					if resp.Status != 201 {
+						t.Errorf("status: got %d, want 201", resp.Status)
 						return nil
 					}
-					t.ExpectStatus(resp.Status, 201)
 					t.Fixtures.Track(col)
-					ms, _, err := t.Fixtures.Propfind(ctx, col, "0", false, "<D:displayname/>")
+					ms, _, err := t.Fixtures.Propfind(ctx, col, "0", false, "<D:displayname/><D:resourcetype/>")
 					if err != nil {
 						return err
 					}
 					r := ms.FindHrefSuffix("/" + col)
-					if r == nil || r.Prop() == nil || strings.TrimSpace(r.Prop().Displayname) != "ext-mkcol-1-9" {
+					displayname := strictPropstat(r, davNamespace, "displayname", 200)
+					if displayname == nil || strings.TrimSpace(displayname.Prop.Displayname) != "ext-mkcol-1-9" {
 						t.Errorf("displayname not set by extended MKCOL")
+					}
+					resourcetype := strictPropstat(r, davNamespace, "resourcetype", 200)
+					if resourcetype == nil || !resourcetype.Prop.HasResourcetype("collection") {
+						t.Errorf("collection resourcetype not set by extended MKCOL")
 					}
 					return nil
 				},

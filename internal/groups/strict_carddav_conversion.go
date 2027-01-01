@@ -104,7 +104,8 @@ func strictCardConversionDataMediaType(t *harness.T, label string, data *strictX
 	return valid
 }
 
-func strictCardConversionVerify(t *harness.T, label string, body []byte, target, uid string) {
+func strictCardConversionVerify(t *harness.T, label string, body []byte, target, uid string) bool {
+	valid := true
 	begins := 0
 	ends := 0
 	for _, line := range ical.Unfold(string(body)) {
@@ -117,8 +118,39 @@ func strictCardConversionVerify(t *harness.T, label string, body []byte, target,
 	}
 	if begins != 1 || ends != 1 {
 		t.Errorf("%s: VCARD BEGIN/END counts = %d/%d, want 1/1", label, begins, ends)
+		valid = false
 	}
-	strictExtensionExpectProperties(t, label, body, strictCardConversionProperties(target, uid), true)
+	want := strictCardConversionProperties(target, uid)
+	if !strictExtensionExpectProperties(t, label, body, want, false) {
+		valid = false
+	}
+	selectedCounts := make([]int, len(want))
+	addedProdid := false
+	for _, property := range strictExtensionContentProperties(body) {
+		selected := false
+		for i, expected := range want {
+			if strictExtensionSameIdentity(property, expected) {
+				selected = true
+				selectedCounts[i]++
+			}
+		}
+		if selected {
+			continue
+		}
+		if property.Group == "" && property.Name == "PRODID" && property.Value != "" && !addedProdid {
+			addedProdid = true
+			continue
+		}
+		t.Errorf("%s: unselected property %s was returned: %q", label, property.Name, property.Raw)
+		valid = false
+	}
+	for i, expected := range want {
+		if wantCount := strictExtensionIdentityCount(want, expected); selectedCounts[i] != wantCount {
+			t.Errorf("%s: selected property %s count = %d, want %d", label, expected.Name, selectedCounts[i], wantCount)
+			valid = false
+		}
+	}
+	return valid
 }
 
 func strictCardConversionRefusal(t *harness.T, label string, resp *client.Response, response *strictXMLNode, source, target string) bool {

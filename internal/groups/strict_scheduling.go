@@ -149,10 +149,16 @@ func strictDefaultCalendarPatch(t *harness.T, label, inbox string, resp *client.
 			outcome.Success = true
 			return outcome
 		}
+		if len(allowed) == 0 {
+			return outcome
+		}
 		strictExpectFailedPropstat(t, label, response, caldavNamespace, strictDefaultCalendarProperty, 403)
 		strictExpectNo200Propstats(t, label, response)
 	} else if resp.Status < 400 || resp.Status >= 500 {
 		t.Errorf("%s: status %d, want 207 property result or high-level 4xx rejection", label, resp.Status)
+		return outcome
+	}
+	if len(allowed) == 0 {
 		return outcome
 	}
 	for _, candidate := range allowed {

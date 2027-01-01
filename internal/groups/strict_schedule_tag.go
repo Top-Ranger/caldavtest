@@ -527,6 +527,11 @@ func registerStrictScheduleTag(r *harness.Runner) {
 				ID: "19d.16b-schedule-tag-merge-automatic-update", Group: "strict-schedule-tag", Kind: harness.Positive,
 				Requires: []string{"calendar-access"}, RequiresFunc: strictSchedulingObjectRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
+					deliveryCleanup, deliveryErr := strictSchedulingDeliverySetup(ctx, t, "19d.16b")
+					if deliveryErr != nil {
+						return deliveryErr
+					}
+					defer deliveryCleanup()
 					if err := strictScheduleTagRunOrganizer(ctx, t); err != nil {
 						return err
 					}

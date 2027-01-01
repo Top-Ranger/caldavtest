@@ -121,7 +121,8 @@ calendar home while avoiding invalid provisioning on servers that reject MKCOL i
 
 Cleanup releases tracked locks, deletes tracked hrefs in reverse order, accepts
 2xx/404 deletion results, and verifies absence with GET 404 and PROPFIND fallback.
-It returns teardown details instead of silently ignoring leaks.
+It returns teardown details, including transport failures from either verification
+request, instead of silently ignoring leaks.
 
 ### Discovered final reconciliation
 

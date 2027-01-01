@@ -137,6 +137,7 @@ func TestWebUIResultsJSONHasProgress(t *testing.T) {
 		} `json:"progress"`
 		Results       []resultJSON `json:"results"`
 		CleanupErrors []string     `json:"cleanupErrors"`
+		Finished      bool         `json:"finished"`
 	}
 	if err := json.Unmarshal([]byte(body), &doc); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
@@ -152,6 +153,9 @@ func TestWebUIResultsJSONHasProgress(t *testing.T) {
 	}
 	if len(doc.CleanupErrors) != 1 || doc.CleanupErrors[0] != "cleanup boom" {
 		t.Errorf("cleanup errors = %v, want cleanup boom", doc.CleanupErrors)
+	}
+	if doc.Finished {
+		t.Error("finished = true during an active run")
 	}
 }
 
@@ -318,5 +322,69 @@ func TestWebUIConfigPostValidatesRequired(t *testing.T) {
 	case <-ch:
 		t.Fatal("config should not be sent when validation fails")
 	default:
+	}
+}
+
+func TestWebUIIndexUpdatesInPlaceWithFiltersAndHiddenDetails(t *testing.T) {
+	results := &harness.Results{}
+	_, srv := newTestUI(t, results)
+	runDemoGroup(t, results)
+
+	status, _, body := get(t, srv.URL+"/")
+	if status != http.StatusOK {
+		t.Fatalf("GET / status = %d", status)
+	}
+	if strings.Contains(body, `http-equiv="refresh"`) {
+		t.Fatal("results page must not reload itself")
+	}
+	for _, want := range []string{
+		`id="results-app" data-finished="false"`,
+		`id="status-filter"`,
+		`<option value="FAIL">Failed</option>`,
+		`data-status="FAIL"`,
+		`<details class="case-detail"><summary>View details</summary><div class="detail-text">`,
+		`boom c`,
+		`fetch("/results.json"`,
+		`if (!finished)`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("results page missing %q", want)
+		}
+	}
+	if strings.Contains(body, `<details class="case-detail" open`) {
+		t.Error("case details should be collapsed initially")
+	}
+}
+
+func TestWebUIRunFinishedState(t *testing.T) {
+	ui, srv := newTestUI(t, &harness.Results{})
+	ui.SetRunFinished()
+
+	status, header, body := get(t, srv.URL+"/results.json")
+	if status != http.StatusOK {
+		t.Fatalf("GET /results.json status = %d", status)
+	}
+	if cache := header.Get("Cache-Control"); cache != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", cache)
+	}
+	var doc struct {
+		Finished     bool   `json:"finished"`
+		FeaturesText string `json:"featuresText"`
+	}
+	if err := json.Unmarshal([]byte(body), &doc); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if !doc.Finished {
+		t.Error("finished = false after SetRunFinished")
+	}
+	if !strings.Contains(doc.FeaturesText, "calendar=true") {
+		t.Errorf("featuresText = %q", doc.FeaturesText)
+	}
+
+	_, _, index := get(t, srv.URL+"/")
+	for _, want := range []string{`data-finished="true"`, `class="live finished" id="run-state">Finished</span>`} {
+		if !strings.Contains(index, want) {
+			t.Errorf("finished results page missing %q", want)
+		}
 	}
 }

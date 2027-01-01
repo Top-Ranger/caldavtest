@@ -296,6 +296,7 @@ func run() (retCode int) {
 	}
 
 	if ui != nil {
+		ui.SetRunFinished()
 		sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		fmt.Println("run finished; web UI stays up until Ctrl+C")

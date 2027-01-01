@@ -263,16 +263,13 @@ func (ui *WebUI) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	feats := ui.features()
-	features := ""
-	if feats != nil {
-		features = FormatFeatures(feats)
-	}
 	indexTemplate.Execute(w, map[string]any{
-		"Results":       ui.results.Snapshot(),
-		"Features":      features,
-		"Progress":      ui.progress(),
-		"CleanupErrors": ui.results.CleanupErrors(),
-		"Finished":      ui.runFinished.Load(),
+		"Results":        ui.results.Snapshot(),
+		"Features":       FormatFeatures(feats),
+		"FeatureDetails": formatFeatureDetails(feats),
+		"Progress":       ui.progress(),
+		"CleanupErrors":  ui.results.CleanupErrors(),
+		"Finished":       ui.runFinished.Load(),
 	})
 }
 
@@ -389,6 +386,17 @@ func (ui *WebUI) handleJSON(w http.ResponseWriter, r *http.Request) {
 		payload["cleanupErrors"] = cleanupErrors
 	}
 	json.NewEncoder(w).Encode(payload)
+}
+
+func formatFeatureDetails(f *discovery.Features) string {
+	if f == nil {
+		return "discovery pending"
+	}
+	details, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return "feature details unavailable"
+	}
+	return string(details)
 }
 
 func FormatFeatures(f *discovery.Features) string {

@@ -85,6 +85,46 @@ func TestWebUIIndexShowsStackedProgressBar(t *testing.T) {
 	}
 }
 
+func TestWebUIIndexShowsCollapsibleFeatureDetails(t *testing.T) {
+	results := &harness.Results{}
+	ui, srv := newTestUI(t, results)
+	ui.SetFeatures(&discovery.Features{
+		DAVTokens:        map[string]bool{"calendar-access": true},
+		HasCalendar:      true,
+		CurrentPrincipal: `<script>alert("principal")</script>`,
+	})
+
+	status, _, body := get(t, srv.URL+"/")
+	if status != http.StatusOK {
+		t.Fatalf("GET / status = %d", status)
+	}
+	for _, want := range []string{
+		`<details class="features"><summary><span>Discovered features</span>`,
+		`<code id="features">calendar=true`,
+		`<pre class="features-details" id="features-details">{`,
+		`DAVTokens`,
+		`calendar-access`,
+		`HasCalendar`,
+		`setText("features-details", data.features ? JSON.stringify(data.features, null, 2) : "discovery pending");`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("results page missing %q", want)
+		}
+	}
+	if strings.Contains(body, `<details class="features" open`) {
+		t.Error("feature details should be collapsed initially")
+	}
+	if strings.Contains(body, `<script>alert("principal")</script>`) {
+		t.Error("feature details must escape HTML from discovery data")
+	}
+}
+
+func TestFormatFeatureDetailsPending(t *testing.T) {
+	if got := formatFeatureDetails(nil); got != "discovery pending" {
+		t.Fatalf("formatFeatureDetails(nil) = %q", got)
+	}
+}
+
 func TestWebUIIndexShowsLogoAndAttribution(t *testing.T) {
 	results := &harness.Results{}
 	_, srv := newTestUI(t, results)

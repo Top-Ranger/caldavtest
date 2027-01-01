@@ -136,6 +136,7 @@ const webUIScript = `
     setWidth("skip-bar", progress.SkipPct);
     setText("progress-text", progress.Percent + "% — " + progress.Done + "/" + progress.Total + " tests · " + progress.Pass + " passed, " + progress.Fail + " failed, " + progress.Skip + " skipped, " + progress.Error + " errors · elapsed " + progress.Elapsed);
     setText("features", data.featuresText);
+    setText("features-details", data.features ? JSON.stringify(data.features, null, 2) : "discovery pending");
     syncRows(data.results);
     syncCleanup(data.cleanupErrors || []);
     finished = data.finished === true;

@@ -73,8 +73,10 @@ button:focus-visible,.button:focus-visible,a:focus-visible,summary:focus-visible
 .seg{height:100%}
 .seg.pass{background:#22a06b}.seg.fail{background:#d94b59}.seg.skip{background:#94a3b8}.seg.error{background:#e99a2d}
 .bartext{margin:0;color:#526277;font-size:.8rem;font-variant-numeric:tabular-nums}
-.features{display:flex;align-items:baseline;gap:12px;margin-top:16px;padding-top:15px;border-top:1px solid var(--line);color:var(--muted);font-size:.75rem}
-.features code{color:#42536a;overflow-wrap:anywhere}
+.features{margin-top:16px;padding-top:15px;border-top:1px solid var(--line);color:var(--muted);font-size:.75rem}
+.features summary{cursor:pointer;color:#526277;font-weight:650}
+.features code{margin-left:8px;color:#42536a;font-weight:400;overflow-wrap:anywhere}
+.features-details{max-height:24rem;overflow:auto;margin:12px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:#f8fafc;color:#42536a;font-size:.72rem;line-height:1.55;white-space:pre;tab-size:2}
 .cleanup{margin-bottom:16px;padding:18px 20px;border-color:#f2c5cb;background:var(--fail-soft)}
 .cleanup h2{color:#8f2633}.cleanup ul{margin:10px 0 0;padding-left:20px;color:#8f2633;font-size:.82rem;white-space:pre-wrap}
 .table-card{overflow:hidden}
@@ -92,7 +94,7 @@ tbody tr:hover{background:#fbfdfd}
 .empty strong{display:block;margin-bottom:5px;color:#34445a}
 .results-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:18px}
 .results-footer .attribution{margin:0}
-@media(max-width:760px){.shell{width:min(100% - 22px,1080px);padding-top:18px}.masthead{margin-bottom:26px}.brand-tag{display:none}.loopback{font-size:.68rem}.grid,.grid-three,.account-grid{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}.metric:first-child{grid-column:1/-1}.form-section{padding:19px}.actions{align-items:stretch;flex-direction:column;padding:18px}button{width:100%}.features{align-items:flex-start;flex-direction:column;gap:5px}.results-footer{align-items:flex-start;flex-direction:column}.table-heading{align-items:flex-start;flex-direction:column;gap:4px}h1{font-size:2.25rem}}
+@media(max-width:760px){.shell{width:min(100% - 22px,1080px);padding-top:18px}.masthead{margin-bottom:26px}.brand-tag{display:none}.loopback{font-size:.68rem}.grid,.grid-three,.account-grid{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}.metric:first-child{grid-column:1/-1}.form-section{padding:19px}.actions{align-items:stretch;flex-direction:column;padding:18px}button{width:100%}.features code{display:block;margin:5px 0 0 18px}.results-footer{align-items:flex-start;flex-direction:column}.table-heading{align-items:flex-start;flex-direction:column;gap:4px}h1{font-size:2.25rem}}
 .metric .metric-number{display:inline;color:inherit;font:inherit;letter-spacing:inherit;text-transform:none}
 .table-controls{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 .table-controls label{color:var(--muted);font-size:.75rem;font-weight:700}
@@ -175,7 +177,7 @@ var indexTemplate = newWebUITemplate("index", `<!DOCTYPE html>
 <section class="card progress-card"><div class="progress-heading"><h2>Run progress</h2><span class="live{{if .Finished}} finished{{end}}" id="run-state">{{if .Finished}}Finished{{else}}Live{{end}}</span></div>
 <div class="bar" role="img" aria-label="Test result progress"><div class="seg pass" id="pass-bar" style="width:{{.Progress.PassPct}}%"></div><div class="seg fail" id="fail-bar" style="width:{{.Progress.FailPct}}%"></div><div class="seg error" id="error-bar" style="width:{{.Progress.ErrPct}}%"></div><div class="seg skip" id="skip-bar" style="width:{{.Progress.SkipPct}}%"></div></div>
 <p class="bartext" id="progress-text">{{.Progress.Percent}}% — {{.Progress.Done}}/{{.Progress.Total}} tests · {{.Progress.Pass}} passed, {{.Progress.Fail}} failed, {{.Progress.Skip}} skipped, {{.Progress.Error}} errors · elapsed {{.Progress.Elapsed}}</p>
-<div class="features"><span>Discovered features</span><code id="features">{{.Features}}</code></div></section>
+<details class="features"><summary><span>Discovered features</span><code id="features">{{.Features}}</code></summary><pre class="features-details" id="features-details">{{.FeatureDetails}}</pre></details></section>
 <section class="card cleanup" id="cleanup-errors"{{if not .CleanupErrors}} hidden{{end}}><h2>Cleanup errors</h2><ul id="cleanup-list">{{range .CleanupErrors}}<li>{{.}}</li>{{end}}</ul></section>
 <section class="card table-card"><div class="table-heading"><h2>Case results</h2><div class="table-controls"><label for="status-filter">Status</label><select id="status-filter"><option value="">All statuses</option><option value="PASS">Passed</option><option value="FAIL">Failed</option><option value="SKIP">Skipped</option><option value="ERROR">Errors</option></select><span id="result-count">{{.Progress.Done}} recorded</span></div></div>
 <div class="table-scroll" id="results-table"{{if not .Results}} hidden{{end}}><table><thead><tr><th>Status</th><th>Group</th><th>Case</th><th>Detail</th><th>Duration</th></tr></thead><tbody id="result-rows">{{range .Results}}<tr class="result-row {{.Status}}" data-case-id="{{.Case.ID}}" data-status="{{.Status}}"><td><span class="status {{.Status}}">{{.Status}}</span></td><td class="group">{{.Case.Group}}</td><td class="case-id">{{.Case.ID}}</td><td class="detail">{{if .Detail}}<details class="case-detail"><summary>View details</summary><div class="detail-text">{{.Detail}}</div></details>{{else}}<span class="no-detail">—</span>{{end}}</td><td class="duration">{{.Duration}}</td></tr>{{end}}</tbody></table></div>

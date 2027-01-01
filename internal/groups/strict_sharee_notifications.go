@@ -492,7 +492,7 @@ func strictShareeProfileRun(ctx context.Context, t *harness.T, recipients []*str
 		if flow.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictShareeCleanup(cleanupCtx, t, flow); err != nil {
 			t.Errorf("19h.5a deferred cleanup: %v", err)

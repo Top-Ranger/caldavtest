@@ -160,6 +160,7 @@ other flags do not automatically have environment variables:
 | `-insecure` | `false` | Skip TLS verification (lab servers only) |
 | `-req-timeout` | `30s` | Per-request timeout |
 | `-timeout` | `30m` | Global run timeout |
+| `-case-timeout` | `5m` | Per-case watchdog; `0` disables it. Expiry reports `ERROR`, cancels the case context, and warns that late unwinding may leave fixtures |
 | `-parallel` | `1` | Concurrent test cases; use only for isolated cases because shared scheduling/account state can still interact |
 | `-seed` | random | RNG seed for generated fixtures (recorded in reports) |
 | `-report` / `-out` | `console` / stdout | `console`, `junit`, or `json` |
@@ -172,6 +173,7 @@ other flags do not automatically have environment variables:
 | `-files-home` | auto-detected | Path of a plain WebDAV area for the generic RFC 4918 cases (env `CALDAVTEST_FILES_HOME`). Discovery probes the calendar/address book homes and common file areas such as `/dav/file/<user>/`; a verified plain home is preferred, a collection-only generic home preserves MKCOL coverage, and cases skip when generic MKCOL is refused |
 
 Exit codes: `0` all pass/skip, `1` case failures or global cleanup errors, `2` usage/config error.
+A case watchdog expiry or a `WARNING: cleanup ... fixtures may be left behind` message means cleanup is not guaranteed: a case goroutine can unwind late, and failed or timed-out DELETE/verification requests can leave namespaced objects and server-generated scheduling messages. Do not reuse those dedicated accounts until their residue has been inspected and removed; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#deadline-and-leftover-behavior).
 During a run, stderr shows a live progress bar (counts of pass/fail/skip/error);
 with `-webui` the same progress is a stacked bar in the browser, together with the
 per-case results table and `/results.json`.

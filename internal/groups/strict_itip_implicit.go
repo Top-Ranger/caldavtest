@@ -153,7 +153,7 @@ func strictITIPImplicitOperation(ctx context.Context, t *harness.T, state *stric
 
 func strictITIPRunImplicitProbe(ctx context.Context, t *harness.T, state *strictITIPRunState, calendar, sourceCollection, component, method, operation string, overwrite bool, pair strictITIPStoredPair) error {
 	preserve := map[string]bool{strictDefaultCalendarHref(calendar): true, strictDefaultCalendarHref(sourceCollection): true}
-	defer strictITIPResetObjects(t, state, preserve)
+	defer strictITIPResetObjects(ctx, t, state, preserve)
 	state.serial++
 	name := fmt.Sprintf("%s-%04d.ics", t.Fixtures.Path("strict-itip-object"), state.serial)
 	target := fixtures.JoinPath(calendar, name)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
@@ -525,11 +526,18 @@ func strictCreateSecondUserSchedulingCalendar(ctx context.Context, t *harness.T,
 }
 
 func strictCleanupSecondUserSchedulingCalendar(ctx context.Context, t *harness.T, path string) {
-	resp, err := t.Client2.Do(ctx, client.Request{Method: "DELETE", Path: path})
-	if err != nil {
-		t.Errorf("second-user scheduling calendar cleanup: %v", err)
-	} else if resp.Status != 204 && resp.Status != 404 {
-		t.Errorf("second-user scheduling calendar cleanup returned HTTP %d", resp.Status)
+	errs := harness.RunCleanup(ctx, "second-user scheduling calendar cleanup "+path, 20*time.Second, func(cleanupCtx context.Context) []error {
+		resp, err := t.Client2.Do(cleanupCtx, client.Request{Method: "DELETE", Path: path})
+		if err != nil {
+			return []error{fmt.Errorf("second-user scheduling calendar cleanup: %w", err)}
+		}
+		if resp.Status != 204 && resp.Status != 404 {
+			return []error{fmt.Errorf("second-user scheduling calendar cleanup returned HTTP %d", resp.Status)}
+		}
+		return nil
+	})
+	for _, err := range errs {
+		t.Errorf("%v", err)
 	}
 }
 

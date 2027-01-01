@@ -133,6 +133,7 @@ h1{font-size:1.4em}
 <label><input type="checkbox" name="well-known" value="1"{{if .WellKnown}} checked{{end}}> Probe /.well-known endpoints</label>
 <label>Parallel <input name="parallel" type="number" value="{{.Parallel}}" min="1"></label>
 <label>Global timeout <input name="timeout" value="{{.Timeout}}" placeholder="30m"></label>
+<label>Per-case timeout (0 disables) <input name="case-timeout" value="{{.CaseTimeout}}" placeholder="5m"></label>
 <label>Seed (0 = random) <input name="seed" type="number" value="{{.Seed}}"></label>
 <label>Report format
 <select name="report">
@@ -147,31 +148,33 @@ h1{font-size:1.4em}
 </body></html>`))
 
 type configFormData struct {
-	Server     string
-	User       string
-	Pass       string
-	Auth       string
-	Insecure   bool
-	ReqTimeout string
-	User2      string
-	Pass2      string
-	WellKnown  bool
-	Parallel   int
-	Timeout    string
-	Seed       int64
-	Report     string
-	Out        string
-	LogFile    string
+	Server      string
+	User        string
+	Pass        string
+	Auth        string
+	Insecure    bool
+	ReqTimeout  string
+	User2       string
+	Pass2       string
+	WellKnown   bool
+	Parallel    int
+	Timeout     string
+	CaseTimeout string
+	Seed        int64
+	Report      string
+	Out         string
+	LogFile     string
 }
 
 func (ui *WebUI) defaultFormData() configFormData {
 	d := configFormData{
-		Auth:       "auto",
-		ReqTimeout: "30s",
-		WellKnown:  true,
-		Parallel:   1,
-		Timeout:    "30m",
-		Report:     "console",
+		Auth:        "auto",
+		ReqTimeout:  "30s",
+		WellKnown:   true,
+		Parallel:    1,
+		Timeout:     "30m",
+		CaseTimeout: "5m",
+		Report:      "console",
 	}
 	if ui.cliCfg != nil {
 		d.Server = ui.cliCfg.Client.Server
@@ -188,6 +191,7 @@ func (ui *WebUI) defaultFormData() configFormData {
 		d.WellKnown = ui.cliCfg.Discovery.WellKnown
 		d.Parallel = ui.cliCfg.Parallel
 		d.Timeout = ui.cliCfg.Timeout.String()
+		d.CaseTimeout = ui.cliCfg.CaseTimeout.String()
 		d.Seed = ui.cliCfg.Seed
 		d.Report = ui.cliCfg.Report
 		d.Out = ui.cliCfg.Out
@@ -266,6 +270,17 @@ func (ui *WebUI) handleConfig(w http.ResponseWriter, r *http.Request) {
 		cfg.Timeout = d
 	} else {
 		cfg.Timeout = 30 * time.Minute
+	}
+
+	if v := get("case-timeout"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 0 {
+			http.Error(w, "invalid -case-timeout (must be >= 0): "+v, http.StatusBadRequest)
+			return
+		}
+		cfg.CaseTimeout = d
+	} else {
+		cfg.CaseTimeout = 5 * time.Minute
 	}
 
 	if v := get("seed"); v != "" {

@@ -623,7 +623,7 @@ func strictSharingReadonlyProfileRun(ctx context.Context, t *harness.T, sharing 
 		if fixture.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 30*time.Second)
 		defer cancel()
 		if err := strictSharingSchedulingCleanupRun(cleanupCtx, t, cleanup); err != nil {
 			t.Errorf("19h.9d %s deferred cleanup: %v", profile.name, err)

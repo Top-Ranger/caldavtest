@@ -422,7 +422,7 @@ func strictResourceSharingInvalidRunProfile(ctx context.Context, t *harness.T, p
 		if fixture.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictResourceSharingInvalidCleanup(cleanupCtx, t, fixture, "19l.4 "+profile.name+" deferred cleanup"); err != nil {
 			t.Notef("19l.4 %s deferred cleanup: %v", profile.name, err)

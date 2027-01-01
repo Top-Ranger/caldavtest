@@ -460,7 +460,7 @@ func strictSharingRecurrenceRun(ctx context.Context, t *harness.T) error {
 		if fixture.cleaned || fixture.flow == nil {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 45*time.Second)
 		defer cancel()
 		if err := strictSharingNotifyCleanupStages(cleanupCtx, t, base, stages); err != nil {
 			t.Errorf("19h.12b deferred cleanup: %v", err)

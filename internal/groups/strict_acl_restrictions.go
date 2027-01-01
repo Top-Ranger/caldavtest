@@ -376,7 +376,7 @@ func strictACLRestrictionRunCase(ctx context.Context, t *harness.T) (result erro
 		if state.cleaned || state.cleanupAttempted {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictACLRestrictionCleanup(cleanupCtx, t, state, "19c.6 deferred cleanup"); err != nil {
 			t.Errorf("19c.6 deferred cleanup: %v", err)

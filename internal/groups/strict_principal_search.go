@@ -187,7 +187,7 @@ func strictPrincipalSearchRunCase(ctx context.Context, t *harness.T) error {
 		return err
 	}
 	state := &strictPrincipalSearchState{run: &strictPrincipalSearchRun{}, principal: principal, own: strictHrefPath(principal)}
-	defer strictPrincipalSearchRestoreDeferred(t, state.run)
+	defer strictPrincipalSearchRestoreDeferred(ctx, t, state.run)
 	seenCollections := map[string]bool{}
 	for _, href := range t.Feats.PrincipalCollections {
 		path, err := strictPrincipalSearchResolve(t.Client, href)

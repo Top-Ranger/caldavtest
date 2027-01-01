@@ -913,7 +913,7 @@ func strictAvailabilityITIPProfile(ctx context.Context, t *harness.T) (bool, err
 	}
 	tracked := []string{calendar, object}
 	defer func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		for index := len(tracked) - 1; index >= 0; index-- {
 			candidate := tracked[index]
@@ -1167,7 +1167,7 @@ func strictAvailabilityPropertyRun(ctx context.Context, t *harness.T) error {
 		if !dirty {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictAvailabilityRestoreProperty(cleanupCtx, t, inbox, original, present); err != nil {
 			t.Errorf("19g.9 deferred property restoration: %v", err)

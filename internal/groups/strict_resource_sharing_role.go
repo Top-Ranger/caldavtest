@@ -252,7 +252,7 @@ func strictResourceSharingRoleRunProfile(ctx context.Context, t *harness.T, prof
 		if fixture.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictResourceSharingAccessCleanup(cleanupCtx, t, fixture, "19l.8a "+profile.name+" deferred cleanup"); err != nil {
 			if returnErr == nil || errors.Is(returnErr, fixtures.ErrUnsupported) {

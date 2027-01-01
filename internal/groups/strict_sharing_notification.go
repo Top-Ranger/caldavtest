@@ -669,7 +669,7 @@ func strictSharingNotificationFlowRun(ctx context.Context, t *harness.T, env *st
 		if flow.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictSharingFlowCleanup(cleanupCtx, t, flow); err != nil {
 			t.Errorf("19h.2 deferred cleanup: %v", err)

@@ -612,7 +612,7 @@ func strictPrivilegeDenialRunProfiles(ctx context.Context, t *harness.T, profile
 		if state.cleaned || state.cleanupAttempted {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 30*time.Second)
 		defer cancel()
 		if err := strictPrivilegeCleanup(cleanupCtx, t, state, "19c.10 deferred cleanup"); err != nil {
 			t.Errorf("19c.10 deferred cleanup: %v", err)

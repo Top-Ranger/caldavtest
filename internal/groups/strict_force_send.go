@@ -265,7 +265,7 @@ func strictForceSendUser2DepthOne(ctx context.Context, t *harness.T, path string
 	return strictParseXML(resp.Body)
 }
 
-func strictForceSendUser2State(ctx context.Context, t *harness.T) (map[string][]byte, error) {
+func strictForceSendUser2Hrefs(ctx context.Context, t *harness.T) (map[string]string, error) {
 	home, err := user2CalendarHome(ctx, t)
 	if err != nil {
 		return nil, err
@@ -290,7 +290,7 @@ func strictForceSendUser2State(ctx context.Context, t *harness.T) (map[string][]
 			collections[canonical] = strictDefaultCalendarRequestPath(href)
 		}
 	}
-	state := map[string][]byte{}
+	members := map[string]string{}
 	for canonical, collection := range collections {
 		root, err := strictForceSendUser2DepthOne(ctx, t, collection)
 		if err != nil {
@@ -306,15 +306,27 @@ func strictForceSendUser2State(ctx context.Context, t *harness.T) (map[string][]
 			if resourcetype != nil && strictXMLFirst(resourcetype, davNamespace, "collection") != nil {
 				continue
 			}
-			resp, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: strictDefaultCalendarRequestPath(href)})
-			if err != nil {
-				return nil, err
-			}
-			if resp.Status != 200 {
-				return nil, fmt.Errorf("second-user GET %s returned HTTP %d", href, resp.Status)
-			}
-			state[member] = resp.Body
+			members[member] = strictDefaultCalendarRequestPath(href)
 		}
+	}
+	return members, nil
+}
+
+func strictForceSendUser2State(ctx context.Context, t *harness.T) (map[string][]byte, error) {
+	members, err := strictForceSendUser2Hrefs(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	state := map[string][]byte{}
+	for member, requestPath := range members {
+		resp, err := t.Client2.Do(ctx, client.Request{Method: "GET", Path: requestPath})
+		if err != nil {
+			return nil, err
+		}
+		if resp.Status != 200 {
+			return nil, fmt.Errorf("second-user GET %s returned HTTP %d", requestPath, resp.Status)
+		}
+		state[member] = resp.Body
 	}
 	return state, nil
 }
@@ -367,13 +379,20 @@ func strictForceSendRunReply(ctx context.Context, t *harness.T, fixture *strictR
 	var added []string
 	track := func(href string) { added = append(added, href) }
 	defer func() {
-		for _, href := range added {
-			resp, err := t.Client2.Do(ctx, client.Request{Method: "DELETE", Path: strictDefaultCalendarRequestPath(href)})
-			if err != nil {
-				t.Errorf("second-user reply cleanup %s: %v", href, err)
-			} else if resp.Status != 204 && resp.Status != 404 {
-				t.Errorf("second-user reply cleanup %s returned HTTP %d", href, resp.Status)
+		errs := harness.RunCleanup(ctx, "second-user reply cleanup", 20*time.Second, func(cleanupCtx context.Context) []error {
+			var errs []error
+			for _, href := range added {
+				resp, err := t.Client2.Do(cleanupCtx, client.Request{Method: "DELETE", Path: strictDefaultCalendarRequestPath(href)})
+				if err != nil {
+					errs = append(errs, fmt.Errorf("second-user reply cleanup %s: %w", href, err))
+				} else if resp.Status != 204 && resp.Status != 404 {
+					errs = append(errs, fmt.Errorf("second-user reply cleanup %s returned HTTP %d", href, resp.Status))
+				}
 			}
+			return errs
+		})
+		for _, err := range errs {
+			t.Errorf("%v", err)
 		}
 	}()
 

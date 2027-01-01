@@ -507,7 +507,7 @@ func strictResourceSharingAcceptInvalidRunProfile(ctx context.Context, t *harnes
 		if fixture.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictResourceSharingAcceptInvalidCleanup(cleanupCtx, t, fixture, "19l.6a "+profile.name+" deferred cleanup"); err != nil {
 			if returnErr == nil || errors.Is(returnErr, fixtures.ErrUnsupported) {

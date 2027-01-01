@@ -387,7 +387,7 @@ func strictDASLRejectRunCase(ctx context.Context, t *harness.T) (runErr error) {
 	if original == nil {
 		return fmt.Errorf("19f.8b original home is unavailable")
 	}
-	cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 	defer cancel()
 	sentinel := t.Fixtures.HomePath(home, "strict-dasl-reject-sentinel.txt")
 	sentinelCreated := false

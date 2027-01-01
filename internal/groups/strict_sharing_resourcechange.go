@@ -1187,7 +1187,7 @@ func strictSharingResourceChangeRun(ctx context.Context, t *harness.T) error {
 		if fixture.cleaned || fixture.flow == nil {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 30*time.Second)
 		defer cancel()
 		if err := strictSharingNotifyCleanupStages(cleanupCtx, t, fixture.strictSharingNotifyFixture, stages); err != nil {
 			t.Errorf("19h.12 deferred cleanup: %v", err)

@@ -454,7 +454,7 @@ func strictSharingTransferRun(ctx context.Context, t *harness.T) error {
 		if cleanup.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 30*time.Second)
 		defer cancel()
 		if err := cleanup.cleanupResources(cleanupCtx, t); err != nil {
 			t.Errorf("19h.4b deferred cleanup: %v", err)

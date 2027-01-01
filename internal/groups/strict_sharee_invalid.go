@@ -105,11 +105,11 @@ func strictShareeAssertInvalidUnchanged(ctx context.Context, t *harness.T, flow 
 	return nil
 }
 
-func strictShareeInvalidCleanup(t *harness.T, flow *strictShareeProfileFlow) {
+func strictShareeInvalidCleanup(ctx context.Context, t *harness.T, flow *strictShareeProfileFlow) {
 	if flow.cleaned {
 		return
 	}
-	cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 	defer cancel()
 	if err := strictShareeCleanup(cleanupCtx, t, flow); err != nil {
 		t.Errorf("19h.6 deferred cleanup: %v", err)
@@ -132,7 +132,7 @@ func strictShareeInvalidFlowNew(ctx context.Context, t *harness.T, recipients []
 	ready := false
 	defer func() {
 		if !ready {
-			strictShareeInvalidCleanup(t, flow)
+			strictShareeInvalidCleanup(ctx, t, flow)
 		}
 	}()
 	ownerResources, err := strictSharingNotificationResources(ctx, t.Client, ownerNotifications)
@@ -165,7 +165,7 @@ func strictShareeInvalidShareRun(ctx context.Context, t *harness.T, recipients [
 	if err != nil {
 		return err
 	}
-	defer strictShareeInvalidCleanup(t, flow)
+	defer strictShareeInvalidCleanup(ctx, t, flow)
 	second, third := flow.recipients[0], flow.recipients[1]
 	bob, charlie := xmlEsc(second.address), xmlEsc(third.address)
 	for _, request := range []struct {
@@ -225,7 +225,7 @@ func strictShareeMixedRun(ctx context.Context, t *harness.T, recipients []*stric
 	if err != nil {
 		return err
 	}
-	defer strictShareeInvalidCleanup(t, flow)
+	defer strictShareeInvalidCleanup(ctx, t, flow)
 	second, third := flow.recipients[0], flow.recipients[1]
 	before, err := strictShareeCaptureInvalidState(ctx, t, flow)
 	if err != nil {
@@ -295,7 +295,7 @@ func strictShareeInvalidReplyRun(ctx context.Context, t *harness.T, recipients [
 	if err != nil {
 		return err
 	}
-	defer strictShareeInvalidCleanup(t, flow)
+	defer strictShareeInvalidCleanup(ctx, t, flow)
 	second, third := flow.recipients[0], flow.recipients[1]
 	instruction := []strictShareeInstruction{{recipient: second, mode: "read-write"}}
 	changes := []strictShareeChange{{recipient: second, kind: "add"}}

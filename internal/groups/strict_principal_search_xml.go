@@ -438,7 +438,7 @@ func strictPrincipalSearchProbeFixture(ctx context.Context, t *harness.T, cl *cl
 	fixture := &strictPrincipalSearchFixture{property: property, principal: principal, client: cl, baseline: baseline, match: token}
 	accepted, after, err := strictPrincipalSearchWriteProperty(ctx, t, cl, principal, property, strictPrincipalSearchValueProperty(property, xmlEsc(token)), nil, false, label+" writability probe")
 	if err != nil {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 10*time.Second)
 		defer cancel()
 		if restoreErr := strictPrincipalSearchRestoreFixture(cleanupCtx, t, fixture, label+" probe error restoration"); restoreErr != nil {
 			t.Errorf("%s probe error restoration: %v", label, restoreErr)
@@ -649,11 +649,11 @@ func strictPrincipalSearchValidateReturns(t *harness.T, result strictPrincipalSe
 	return nil
 }
 
-func strictPrincipalSearchRestoreDeferred(t *harness.T, run *strictPrincipalSearchRun) {
+func strictPrincipalSearchRestoreDeferred(ctx context.Context, t *harness.T, run *strictPrincipalSearchRun) {
 	if run.cleaned {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 	defer cancel()
 	if err := strictPrincipalSearchRestoreAll(ctx, t, run, "19i.5 deferred fixture restoration"); err != nil {
 		t.Errorf("19i.5 deferred fixture restoration: %v", err)

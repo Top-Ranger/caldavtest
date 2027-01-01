@@ -27,8 +27,8 @@ type strictITIPRunState struct {
 	serial             int
 }
 
-func strictITIPResetObjects(t *harness.T, state *strictITIPRunState, preserve map[string]bool) {
-	strictEntryPointResetObjects(t, state.firstTracker, state.secondTracker, preserve, "19e.17")
+func strictITIPResetObjects(ctx context.Context, t *harness.T, state *strictITIPRunState, preserve map[string]bool) {
+	strictEntryPointResetObjects(ctx, t, state.firstTracker, state.secondTracker, preserve, "19e.17")
 }
 
 func strictITIPPost(ctx context.Context, t *harness.T, endpoints *strictEntryPointEndpoints, body []byte) (*client.Response, error) {
@@ -59,7 +59,7 @@ func strictITIPAllowAdditions(t *harness.T, label string, diff strictEntryPointS
 }
 
 func strictITIPGeneralControl(ctx context.Context, t *harness.T, state *strictITIPRunState, label string, body []byte) (bool, error) {
-	defer strictITIPResetObjects(t, state, nil)
+	defer strictITIPResetObjects(ctx, t, state, nil)
 	resp, _, diff, err := strictEntryPointCaptureAround(ctx, t, state.endpoints, func() (*client.Response, error) {
 		return strictITIPPost(ctx, t, state.endpoints, body)
 	})
@@ -96,7 +96,7 @@ func strictITIPGeneralControl(ctx context.Context, t *harness.T, state *strictIT
 }
 
 func strictITIPGeneralRejection(ctx context.Context, t *harness.T, state *strictITIPRunState, label string, body []byte) error {
-	defer strictITIPResetObjects(t, state, nil)
+	defer strictITIPResetObjects(ctx, t, state, nil)
 	resp, _, diff, err := strictEntryPointCaptureAround(ctx, t, state.endpoints, func() (*client.Response, error) {
 		return strictITIPPost(ctx, t, state.endpoints, body)
 	})
@@ -232,7 +232,7 @@ func strictITIPFreeBusyControlDiff(t *harness.T, label string, diff strictEntryP
 }
 
 func strictITIPFreeBusyControl(ctx context.Context, t *harness.T, state *strictITIPRunState, label, uid, organizer, attendee string, body []byte) (bool, error) {
-	defer strictITIPResetObjects(t, state, nil)
+	defer strictITIPResetObjects(ctx, t, state, nil)
 	resp, _, diff, err := strictEntryPointCaptureAround(ctx, t, state.endpoints, func() (*client.Response, error) {
 		return strictITIPPost(ctx, t, state.endpoints, body)
 	})
@@ -258,7 +258,7 @@ func strictITIPFreeBusyControl(ctx context.Context, t *harness.T, state *strictI
 }
 
 func strictITIPFreeBusyRejection(ctx context.Context, t *harness.T, state *strictITIPRunState, label string, body []byte) error {
-	defer strictITIPResetObjects(t, state, nil)
+	defer strictITIPResetObjects(ctx, t, state, nil)
 	resp, _, diff, err := strictEntryPointCaptureAround(ctx, t, state.endpoints, func() (*client.Response, error) {
 		return strictITIPPost(ctx, t, state.endpoints, body)
 	})
@@ -364,7 +364,7 @@ func strictITIPRun(ctx context.Context, t *harness.T) error {
 		return err
 	}
 	defer func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 45*time.Second)
 		defer cancel()
 		cleanup := func() {
 			strictEntryPointCleanup(cleanupCtx, t, t.Client2, state.secondTracker, "19e.17 second user")

@@ -423,7 +423,7 @@ func strictProxyMembershipRun(ctx context.Context, t *harness.T) error {
 		if fixture.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 15*time.Second)
 		defer cancel()
 		if err := strictProxyMembershipCleanup(cleanupCtx, t, fixture, "19i.1 deferred cleanup"); err != nil {
 			t.Errorf("19i.1 deferred cleanup: %v", err)

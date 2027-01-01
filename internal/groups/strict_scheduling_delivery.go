@@ -320,13 +320,18 @@ func (c *strictSchedulingDeliveryACL) apply(ctx context.Context, t *harness.T, l
 	return nil
 }
 
-func strictSchedulingDeliveryRestoreAll(t *harness.T, label string, controllers []*strictSchedulingDeliveryACL) {
-	cleanupCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	for index := len(controllers) - 1; index >= 0; index-- {
-		if err := controllers[index].restore(cleanupCtx, t, label+" delivery ACL cleanup"); err != nil {
-			t.Errorf("%s delivery ACL cleanup: %v", label, err)
+func strictSchedulingDeliveryRestoreAll(ctx context.Context, t *harness.T, label string, controllers []*strictSchedulingDeliveryACL) {
+	errs := harness.RunCleanup(ctx, label+" delivery ACL cleanup", 60*time.Second, func(cleanupCtx context.Context) []error {
+		var errs []error
+		for index := len(controllers) - 1; index >= 0; index-- {
+			if err := controllers[index].restore(cleanupCtx, t, label+" delivery ACL cleanup"); err != nil {
+				errs = append(errs, fmt.Errorf("%s delivery ACL cleanup: %w", label, err))
+			}
 		}
+		return errs
+	})
+	for _, err := range errs {
+		t.Errorf("%v", err)
 	}
 }
 
@@ -350,7 +355,7 @@ func strictSchedulingDeliverySetup(ctx context.Context, t *harness.T, label stri
 	setupComplete := false
 	defer func() {
 		if !setupComplete {
-			strictSchedulingDeliveryRestoreAll(t, label+" failed setup", controllers)
+			strictSchedulingDeliveryRestoreAll(ctx, t, label+" failed setup", controllers)
 		}
 	}()
 	for _, pair := range []struct {
@@ -375,7 +380,7 @@ func strictSchedulingDeliverySetup(ctx context.Context, t *harness.T, label stri
 	}
 	setupComplete = true
 	return func() {
-		strictSchedulingDeliveryRestoreAll(t, label, controllers)
+		strictSchedulingDeliveryRestoreAll(ctx, t, label, controllers)
 	}, nil
 }
 

@@ -351,7 +351,7 @@ func strictResourceSharingInstantRun(ctx context.Context, t *harness.T) error {
 		if fixture.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictResourceSharingInstantCleanup(cleanupCtx, t, fixture, "19l.3a deferred cleanup"); err != nil {
 			t.Notef("19l.3a deferred cleanup: %v", err)

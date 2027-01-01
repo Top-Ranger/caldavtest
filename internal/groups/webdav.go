@@ -125,13 +125,18 @@ func runCopyMoveDestination(ctx context.Context, t *harness.T, col string, probe
 		dstURL := t.Client.Root() + "/" + dst + probe.query
 		if probe.query != "" {
 			defer func(rawurl string) {
-				resp, err := t.Client.Do(context.Background(), client.Request{Method: "DELETE", Path: rawurl})
-				if err != nil {
-					t.Errorf("cleanup DELETE %s: %v", rawurl, err)
-					return
-				}
-				if (resp.Status < 200 || resp.Status >= 300) && resp.Status != 404 {
-					t.Errorf("cleanup DELETE %s: status %d", rawurl, resp.Status)
+				errs := harness.RunCleanup(ctx, "copy/move query Destination cleanup "+rawurl, 15*time.Second, func(cleanupCtx context.Context) []error {
+					resp, err := t.Client.Do(cleanupCtx, client.Request{Method: "DELETE", Path: rawurl})
+					if err != nil {
+						return []error{fmt.Errorf("cleanup DELETE %s: %w", rawurl, err)}
+					}
+					if (resp.Status < 200 || resp.Status >= 300) && resp.Status != 404 {
+						return []error{fmt.Errorf("cleanup DELETE %s: status %d", rawurl, resp.Status)}
+					}
+					return nil
+				})
+				for _, err := range errs {
+					t.Errorf("%v", err)
 				}
 			}(dstURL)
 		}

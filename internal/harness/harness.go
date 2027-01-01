@@ -53,23 +53,52 @@ type T struct {
 	Client3    *client.Client
 	Feats      *discovery.Features
 	Fixtures   *fixtures.Run
+	mu         sync.Mutex
 	failures   []string
 	notes      []string
 	skipDetail string
 }
 
 func (t *T) Errorf(format string, args ...any) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	t.failures = append(t.failures, fmt.Sprintf(format, args...))
 }
 
 func (t *T) Notef(format string, args ...any) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	t.notes = append(t.notes, fmt.Sprintf(format, args...))
 }
 
 func (t *T) Skipf(format string, args ...any) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	if t.skipDetail == "" {
 		t.skipDetail = fmt.Sprintf(format, args...)
 	}
+}
+
+func (t *T) failureDetails() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]string, len(t.failures))
+	copy(out, t.failures)
+	return out
+}
+
+func (t *T) noteDetails() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]string, len(t.notes))
+	copy(out, t.notes)
+	return out
+}
+
+func (t *T) skipReason() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.skipDetail
 }
 
 func (t *T) ExpectStatus(got, want int) {
@@ -281,6 +310,7 @@ type Options struct {
 	Features        *discovery.Features
 	Parallel        int
 	Timeout         time.Duration
+	CaseTimeout     time.Duration
 	Results         *Results
 	OnResult        func(Result)
 	Seed            int64
@@ -350,9 +380,7 @@ func (r *Runner) Run(ctx context.Context) *Results {
 	if len(r.opts.FixtureTargets) != 0 {
 		discovered := fixtures.NewDiscoveredCleanup(ctx, r.opts.FixtureTargets)
 		defer func() {
-			cleanupCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			defer cancel()
-			for _, err := range discovered.Cleanup(cleanupCtx) {
+			for _, err := range RunCleanup(ctx, "discovered fixture reconciliation", 2*time.Minute, discovered.Cleanup) {
 				results.AddCleanupError(err)
 			}
 		}()
@@ -393,15 +421,23 @@ func (r *Runner) Run(ctx context.Context) *Results {
 			wg.Add(1)
 			go func(c Case) {
 				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
-				res := r.runCase(ctx, c)
-				results.add(res)
+				select {
+				case sem <- struct{}{}:
+					defer func() { <-sem }()
+					results.add(r.runCase(ctx, c))
+				case <-ctx.Done():
+					results.add(Result{Case: c, Status: StatusError, Detail: fmt.Sprintf("case canceled before start: %v", ctx.Err())})
+				}
 			}(c)
 		}
 	}
 	wg.Wait()
 	return results
+}
+
+type caseOutcome struct {
+	err       error
+	recovered any
 }
 
 func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
@@ -427,10 +463,11 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 	}()
 	t := &T{Client: r.opts.Client, Client2: r.opts.Client2, Client3: r.opts.Client3, Feats: r.opts.Features}
 	defer func() {
-		if len(t.notes) == 0 {
+		noteDetails := t.noteDetails()
+		if len(noteDetails) == 0 {
 			return
 		}
-		notes := "notes: " + strings.Join(t.notes, "; ")
+		notes := "notes: " + strings.Join(noteDetails, "; ")
 		if res.Detail == "" {
 			res.Detail = notes
 		} else {
@@ -441,9 +478,8 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 		fx := fixtures.NewRun(r.opts.Client, r.opts.Seed, r.opts.FixturePrefixes)
 		t.Fixtures = fx
 		defer func() {
-			cleanCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			defer cancel()
-			if cerrs := fx.Cleanup(cleanCtx); len(cerrs) > 0 {
+			cerrs := RunCleanup(ctx, "case "+c.ID+" fixture cleanup", 15*time.Second, fx.Cleanup)
+			if len(cerrs) > 0 {
 				if res.Status == StatusPass {
 					res.Status = StatusError
 				}
@@ -451,18 +487,68 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 			}
 		}()
 	}
-	runErr := c.Run(ctx, t)
-	if len(t.failures) > 0 {
+	caseCtx := ctx
+	cancel := func() {}
+	if r.opts.CaseTimeout > 0 {
+		caseCtx, cancel = context.WithTimeout(ctx, r.opts.CaseTimeout)
+	}
+	defer cancel()
+	done := make(chan caseOutcome, 1)
+	go func() {
+		outcome := caseOutcome{}
+		defer func() {
+			outcome.recovered = recover()
+			done <- outcome
+		}()
+		outcome.err = c.Run(caseCtx, t)
+	}()
+	var outcome caseOutcome
+	timedOut := false
+	select {
+	case outcome = <-done:
+		if caseCtx.Err() != nil {
+			timedOut = true
+			outcome.err = caseCtx.Err()
+		}
+	case <-caseCtx.Done():
+		timedOut = true
+		outcome.err = caseCtx.Err()
+	}
+	if timedOut {
+		res.Status = StatusError
+		if ctx.Err() != nil {
+			res.Detail = fmt.Sprintf("case canceled before completion: %v; case goroutine may still be unwinding and fixtures may be left behind", outcome.err)
+		} else {
+			res.Detail = fmt.Sprintf("case exceeded per-case timeout %s: %v; case goroutine may still be unwinding and fixtures may be left behind", r.opts.CaseTimeout, outcome.err)
+		}
+		if failures := t.failureDetails(); len(failures) > 0 {
+			res.Detail += fmt.Sprintf("; %d assertion(s) before timeout: %v", len(failures), failures)
+		}
+		return res
+	}
+	if outcome.recovered != nil {
+		if err, ok := outcome.recovered.(error); ok && errors.Is(err, fixtures.ErrUnsupported) {
+			res.Status = StatusSkip
+			res.Detail = "server refuses fixture: " + err.Error()
+		} else {
+			res.Status = StatusError
+			res.Detail = fmt.Sprintf("panic: %v", outcome.recovered)
+		}
+		return res
+	}
+	runErr := outcome.err
+	failures := t.failureDetails()
+	if len(failures) > 0 {
 		res.Status = StatusFail
-		res.Detail = fmt.Sprintf("%d assertion(s) failed: %v", len(t.failures), t.failures)
+		res.Detail = fmt.Sprintf("%d assertion(s) failed: %v", len(failures), failures)
 		if runErr != nil {
 			res.Detail += fmt.Sprintf("; case error: %v", runErr)
 		}
 		return res
 	}
-	if t.skipDetail != "" {
+	if skipDetail := t.skipReason(); skipDetail != "" {
 		res.Status = StatusSkip
-		res.Detail = t.skipDetail
+		res.Detail = skipDetail
 		if runErr != nil {
 			res.Detail += fmt.Sprintf("; case error: %v", runErr)
 		}

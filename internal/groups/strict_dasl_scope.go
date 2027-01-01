@@ -271,7 +271,7 @@ func strictDASLScopeRunCase(ctx context.Context, t *harness.T) (runErr error) {
 	if original == nil {
 		return fmt.Errorf("19f.6 original home is unavailable")
 	}
-	cleanupCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	cleanupCtx, cancel := harness.CleanupContext(ctx, 15*time.Second)
 	defer cancel()
 	sentinel := t.Fixtures.HomePath(home, "strict-dasl-scope-sentinel.txt")
 	sentinelBody := "strict-dasl-scope-sentinel"

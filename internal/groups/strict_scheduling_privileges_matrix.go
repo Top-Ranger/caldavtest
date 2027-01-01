@@ -959,7 +959,7 @@ func strictSchedulingPrivilegeInitializeMatrix(ctx context.Context, t *harness.T
 	complete := false
 	defer func() {
 		if !complete {
-			cleanupCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			cleanupCtx, cancel := harness.CleanupContext(ctx, 60*time.Second)
 			defer cancel()
 			state.cleanup(cleanupCtx, t)
 		}
@@ -986,7 +986,7 @@ func strictSchedulingPrivilegeRunMatrix(ctx context.Context, t *harness.T) error
 		return err
 	}
 	defer func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 60*time.Second)
 		defer cancel()
 		state.cleanup(cleanupCtx, t)
 	}()

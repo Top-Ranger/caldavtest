@@ -548,7 +548,7 @@ func strictResourceSharingAcceptRunProfile(ctx context.Context, t *harness.T, pr
 		if fixture.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictResourceSharingAcceptCleanup(cleanupCtx, t, fixture, "19l.6 "+profile.name+" deferred cleanup"); err != nil {
 			if returnErr == nil || errors.Is(returnErr, fixtures.ErrUnsupported) {

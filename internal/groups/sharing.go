@@ -644,6 +644,22 @@ func davFindMount(ctx context.Context, t *harness.T, origPath string) (string, e
 	return mount, nil
 }
 
+func csUnknownPrincipal(t *harness.T) string {
+	principal := strings.TrimSuffix(t.Feats.CurrentPrincipal, "/")
+	parent := principal
+	if index := strings.LastIndex(parent, "/"); index >= 0 {
+		parent = parent[:index+1]
+	}
+	if parent == "" {
+		parent = "/"
+	}
+	unknown := parent + t.Fixtures.Path("unknown-sharee") + "/"
+	if strings.HasPrefix(unknown, "/") {
+		return strings.TrimSuffix(t.Client.Root(), "/") + unknown
+	}
+	return unknown
+}
+
 // csShareBody builds a CS:share POST body inviting href with the given mode
 // ("read-write" or "read").
 func csShareBody(shareeHref, commonName, mode string) []byte {
@@ -1194,15 +1210,18 @@ func registerSharing(r *harness.Runner) {
 			},
 			{
 				ID: "18.9-cs-share-unknown-sharee", Group: "sharing-cs", Kind: harness.Negative,
-				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool { return csShareRequired(f) && calRequired(f) },
+				Requires: []string{"calendarserver-sharing", "calendar-access"}, RequiresFunc: func(f *discovery.Features) bool {
+					return csShareRequired(f) && calRequired(f) && f.CurrentPrincipal != ""
+				},
 				Run: func(ctx context.Context, t *harness.T) error {
 					cal := mkCal(ctx, t, "cal-18-9", "VEVENT")
-					resp, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody("mailto:no-such-user@example.invalid", "Ghost", "read-write"), nil)
+					unknown := csUnknownPrincipal(t)
+					resp, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(unknown, "Ghost", "read-write"), nil)
 					if err != nil {
 						return err
 					}
 					strictNon2xx(t, "CS:share with unknown sharee", resp)
-					_, _, found, err := csInviteUserState(ctx, t, cal, "mailto:no-such-user@example.invalid")
+					_, _, found, err := csInviteUserState(ctx, t, cal, unknown)
 					if err != nil {
 						return err
 					}

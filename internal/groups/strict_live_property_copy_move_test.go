@@ -92,6 +92,7 @@ func TestStrictLivePropertyCopyMoveCompliantVariants(t *testing.T) {
 		{name: "lock fixture refused", fault: "lock-refused", detail: "lock-specific COPY/MOVE coverage is reduced", want: strictLivePropertyCopyMoveWant(266, 7, 15, 112, 45, 15, 3, 2, 10, 0, 57)},
 		{name: "destination lock refused", fault: "destination-lock-refused", detail: "lock-specific COPY/MOVE coverage is reduced", want: strictLivePropertyCopyMoveWant(276, 7, 15, 112, 45, 15, 3, 2, 10, 10, 57)},
 		{name: "optional properties absent", fault: "optional-properties-absent", detail: "destination capability comparison is reduced", want: full},
+		{name: "dead property fixture refused", fault: "proppatch-dead-refused", detail: "dead status 403", want: full},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fake := newStrictLivePropertyCopyMoveFake(test.fault)
@@ -150,7 +151,6 @@ func TestStrictLivePropertyCopyMoveFailures(t *testing.T) {
 		{name: "MOVE source remains", fault: "move-source-remains", detail: "remains after resource-move MOVE", want: full},
 		{name: "COPY destination mutates source", fault: "copy-source-mutated", detail: "source changed after destination mutation", want: full},
 		{name: "released lock remains", fault: "destination-lock-stale", detail: "retained released token", want: strictLivePropertyCopyMoveWant(305, 7, 15, 112, 59, 15, 3, 2, 10, 25, 57)},
-		{name: "dead property fixture refused", fault: "proppatch-dead-refused", detail: "dead property status 403", want: full},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fake := newStrictLivePropertyCopyMoveFake(test.fault)
@@ -162,6 +162,32 @@ func TestStrictLivePropertyCopyMoveFailures(t *testing.T) {
 				t.Errorf("detail = %q, want substring %q", result.Detail, test.detail)
 			}
 			strictLivePropertyCopyMoveCheckSnapshot(t, fake, test.want, 0, 0)
+		})
+	}
+}
+
+func TestStrictLiveCheckSupportedLockRequiresEntryOnlyAfterLock(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		locked bool
+		want   harness.Status
+	}{
+		{name: "unlocked empty capability", locked: false, want: harness.StatusPass},
+		{name: "successful lock missing capability", locked: true, want: harness.StatusFail},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			runner := harness.New(harness.Options{Features: &discovery.Features{DAVTokens: map[string]bool{}}})
+			runner.Register(harness.Group{Name: "supportedlock", Cases: []harness.Case{{ID: "supportedlock", Group: "supportedlock", Run: func(ctx context.Context, t *harness.T) error {
+				properties := strictLiveProperties{Values: map[string]strictLivePropertyValue{
+					strictLivePropertyKey(davNamespace, "supportedlock"): {Status: 200, Canonical: "<supportedlock/>"},
+				}}
+				strictLiveCheckSupportedLock(t, "probe", properties, test.locked)
+				return nil
+			}}}})
+			results := runner.Run(context.Background()).Snapshot()
+			if len(results) != 1 || results[0].Status != test.want {
+				t.Fatalf("results = %+v, want status %s", results, test.want)
+			}
 		})
 	}
 }

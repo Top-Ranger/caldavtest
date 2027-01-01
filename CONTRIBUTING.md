@@ -3,7 +3,7 @@
 Guide for humans and AI coding assistants. Read [README.md](README.md) first,
 then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design,
 [docs/FEATURES.md](docs/FEATURES.md) for the current registered-case inventory,
-and [docs/ROADMAP.md](docs/ROADMAP.md) for the one open design item and four
+and [docs/ROADMAP.md](docs/ROADMAP.md) for the two open design items and four
 blocked or excluded entries. Inclusion in FEATURES.md alone does not establish
 strict or complete standards coverage.
 

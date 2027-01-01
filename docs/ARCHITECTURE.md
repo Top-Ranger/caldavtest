@@ -10,7 +10,9 @@ internals, databases, or configuration files.
 2. **Feature-gated**: advertised capabilities and discovered principal/collection
    properties decide which cases run; inapplicable cases report `SKIP`.
 3. **Non-destructive and repeatable**: each run creates namespaced fixtures, tracks
-   them for cleanup, and verifies removal even after failures.
+   them for cleanup, preserves the discovered pre-run baseline, and verifies removal
+   even after failures. Discovered final reconciliation requires dedicated test
+   accounts as described below.
 4. **Deterministic and debuggable**: seeded randomness, recorded seeds, sanitized
    exchanges, and machine-readable reports.
 
@@ -25,7 +27,7 @@ internal/discovery      Feature detection -> Features struct gating all groups
 internal/dav            WebDAV XML model, multistatus parsing, request-body builders
 internal/ical           iCalendar/iTIP builders, parsing, and validation helpers
 internal/vcard          vCard builders, parsing, and validation helpers
-internal/fixtures       Namespaced fixture registry, path guard, verified cleanup
+internal/fixtures       Namespaced and discovered fixture registries, path guard, verified cleanup
 internal/harness        Group registry, gating, case runner, assertions, results
 internal/groups         Registered test cases; groups.Register(runner)
 internal/report         Console/JUnit/JSON reporters, sanitized logs, loopback web UI
@@ -46,16 +48,24 @@ NFC credential handling.
   ```
 
 - The runner schedules **cases** through a semaphore. The default is one concurrent
-  case; `-parallel N` permits N concurrent cases. Fixture names are collision-free.
+  case; `-parallel N` permits N concurrent cases. Fixture names are collision-free,
+  but parallel cases can still observe each other's scheduling messages and shared
+  account state. Use parallelism only for independently isolated cases; the full
+  stateful and scheduling matrix runs sequentially.
 - The global run context applies to the run, and `-req-timeout` applies to each
-  request. Fixture cleanup uses a fresh 15-second background context so cancellation
-  of the run does not skip teardown.
+  request. Per-case fixture cleanup uses a fresh 15-second background context,
+  discovered final reconciliation uses a fresh two-minute context, scheduling
+  baseline restoration uses a fresh 30-second context, and scheduling ACL
+  provisioning restoration uses a fresh 60-second context. Cancellation of the run
+  does not skip teardown.
 - Assertion failures are recorded on `harness.T` and take precedence over a returned
   case error. `harness.ErrNotApplicable` and `fixtures.ErrUnsupported` produce
   `SKIP`; other case errors and recovered panics produce `ERROR`.
-- Results are `PASS`, `FAIL`, `SKIP`, or `ERROR`. Any failure or error makes the run
-  unsuccessful. Cleanup details are added to the case result, and a nominal `PASS`
-  can become `ERROR` when teardown fails.
+- Results are `PASS`, `FAIL`, `SKIP`, or `ERROR`. Recorded assertion failures take
+  precedence over a returned error, followed by a recorded skip, then
+  `ErrNotApplicable`/`ErrUnsupported`, then other errors. Any failure, error, or
+  global cleanup error makes the run unsuccessful. Case cleanup details are added
+  to the case result, and a nominal `PASS` can become `ERROR` when teardown fails.
 
 ## Feature discovery (`internal/discovery`)
 
@@ -67,7 +77,9 @@ NFC credential handling.
 3. Collection PROPFINDs discover resource types, supported components and payload
    formats, scheduling properties, sync support, limits, and related features.
 4. The resulting `Features` struct gates groups and supplies discovered URLs to
-   fixtures and cases.
+   fixtures and cases. Plain-home probing distinguishes `PlainHome`, which passed a
+   generic-collection plus text-file round-trip, from `GenericHome`, which passed
+   generic MKCOL even if text-file storage was unavailable.
 
 ## Test data and fixtures
 
@@ -98,10 +110,45 @@ a created href; the allowed-prefix guard rejects unintended paths. Direct client
 is reserved for probes that intentionally need different authentication, redirect,
 or tracking behavior.
 
+Generic-collection provisioning uses `PlainHome` first and `GenericHome` second.
+When neither probe verified generic MKCOL, `davCol` reports `SKIP` instead of
+attempting to provision a generic collection in a CalDAV- or CardDAV-only home.
+Path-only security probes use `davPath` and still execute without provisioning.
+This preserves coverage on servers that permit generic collections inside a
+calendar home while avoiding invalid provisioning on servers that reject MKCOL itself.
+
 Cleanup releases tracked locks, deletes tracked hrefs in reverse order, accepts
 2xx/404 deletion results, and verifies absence with GET 404 and PROPFIND fallback.
-It returns teardown details instead of silently ignoring leaks. There is no namespace
-adoption or reuse mode: runs create and clean their own namespaced fixtures.
+It returns teardown details instead of silently ignoring leaks.
+
+### Discovered final reconciliation
+
+Tracked cleanup alone cannot remove every object generated by a scheduling server:
+a later read or snapshot can fail before a helper registers the generated Inbox
+href. The CLI therefore also constructs a run-scoped discovered registry for each
+validated user. Its targets are the discovered calendar/address-book homes, plain
+and generic WebDAV homes, and scheduling Inbox/Outbox; principal collections are not targets.
+
+Before cases run, the registry records hrefs from every successfully listed target
+root and its immediate collections. After all cases finish, it rescans those same
+roots, finds newly appearing same-origin hrefs inside the configured prefixes,
+deletes them deepest-first, and verifies absence. This covers direct second-user
+writes, server-generated Inbox messages, and newly created collections even when a
+case failed. Pre-existing hrefs are never adopted or deleted, and an unreadable
+baseline root is not adopted.
+
+**Use dedicated test accounts and do not run other clients against them during a
+run.** Black-box href comparison cannot distinguish a test-created object from an
+external object created concurrently under the same root; final reconciliation
+treats every new href in a configured target as run-owned. This is why the registry
+is not safe for shared production accounts.
+
+`SIGINT`, `SIGTERM`, case failure, and global-context cancellation still execute the
+deferred reconciliation with a fresh context. `SIGKILL`, power loss, and a host
+crash cannot execute userspace defers. There is currently no persistent journal or
+stale-object adoption, so objects left by those events and residues that predate a
+run are preserved and require explicit dedicated-account cleanup. Normal repeated
+runs do not accumulate newly generated scheduling objects.
 
 ## Secrets and sanitization
 
@@ -117,14 +164,20 @@ The web UI is loopback-only, and non-loopback listen addresses are refused.
 
 ## Reporting
 
-- JSON reports contain `results` and `features` data for tooling.
-- JUnit reports contain per-case `testcases` for CI.
-- Console output prints results, discovered features, and a summary.
-- Log files contain the seed, user, features, results, and sanitized HTTP exchanges.
-- The loopback web UI exposes live progress and results without providing a public
-  listener.
+- JSON reports contain `results` and `features` data for tooling, plus a top-level
+  `cleanupErrors` array when global cleanup fails.
+- JUnit reports contain per-case `testcases` for CI. Each global cleanup error is a
+  separate `fixtures` / `discovered-cleanup` error testcase and increases the suite
+  test count; it is not added to the registered case inventory.
+- Console output prints results, discovered features, a summary, and global cleanup
+  errors.
+- Log files contain the seed, user, features, results, a cleanup-error section when
+  needed, and sanitized HTTP exchanges.
+- The loopback web UI exposes live progress, results, and global cleanup errors
+  without providing a public listener.
 
-Reports do not embed credentials or a universal fixture manifest.
+Global cleanup errors also produce an unsuccessful exit status. Reports do not embed
+credentials or a universal fixture manifest.
 
 ## Client retries and failure handling
 

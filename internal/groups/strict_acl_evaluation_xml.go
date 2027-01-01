@@ -120,7 +120,7 @@ func strictACEvaluationPrivilegeWrapper(node *strictXMLNode) (strictACEvaluation
 	return strictACEvaluationKey{space: privilege.Name.Space, local: privilege.Name.Local}, nil
 }
 
-func strictACEvaluationParseTree(property *strictXMLNode) (*strictACEvaluationTree, error) {
+func strictACEvaluationParseTreeMode(property *strictXMLNode, requireDescriptions bool) (*strictACEvaluationTree, error) {
 	if property == nil || property.Name.Space != davNamespace || property.Name.Local != "supported-privilege-set" {
 		return nil, fmt.Errorf("invalid DAV:supported-privilege-set root")
 	}
@@ -148,7 +148,7 @@ func strictACEvaluationParseTree(property *strictXMLNode) (*strictACEvaluationTr
 				return fmt.Errorf("supported privilege {%s} has duplicate abstract markers", strictACEvaluationKeyString(name))
 			}
 			descriptions := strictXMLChildren(child, davNamespace, "description")
-			if len(descriptions) != 1 || strictXMLAttr(descriptions[0], "http://www.w3.org/XML/1998/namespace", "lang") == "" {
+			if requireDescriptions && (len(descriptions) != 1 || strictXMLAttr(descriptions[0], "http://www.w3.org/XML/1998/namespace", "lang") == "") {
 				return fmt.Errorf("supported privilege {%s} requires one described xml:lang description", strictACEvaluationKeyString(name))
 			}
 			entry := &strictACEvaluationPrivilege{name: name, abstract: len(strictXMLChildren(child, davNamespace, "abstract")) == 1}
@@ -231,6 +231,10 @@ func strictACEvaluationParseTree(property *strictXMLNode) (*strictACEvaluationTr
 	return tree, nil
 }
 
+func strictACEvaluationParseTree(property *strictXMLNode) (*strictACEvaluationTree, error) {
+	return strictACEvaluationParseTreeMode(property, true)
+}
+
 func strictACEvaluationCopyXML(node *strictXMLNode) *strictXMLNode {
 	if node == nil {
 		return nil
@@ -272,7 +276,7 @@ func strictACEvaluationCanonical(node *strictXMLNode, cl *client.Client, resourc
 	return strictPrivateEventsPublicCanonical(copy), nil
 }
 
-func strictACEvaluationParseACL(property *strictXMLNode, cl *client.Client, resource string, tree *strictACEvaluationTree) ([]strictACEvaluationACE, error) {
+func strictACEvaluationParseACLMode(property *strictXMLNode, cl *client.Client, resource string, tree *strictACEvaluationTree, allowEmptyClauses bool) ([]strictACEvaluationACE, error) {
 	if property == nil || property.Name.Space != davNamespace || property.Name.Local != "acl" {
 		return nil, fmt.Errorf("invalid DAV:acl root")
 	}
@@ -336,7 +340,7 @@ func strictACEvaluationParseACL(property *strictXMLNode, cl *client.Client, reso
 			}
 			ace.privileges = append(ace.privileges, name)
 		}
-		if len(ace.privileges) == 0 || len(strictXMLChildren(clause, davNamespace, "privilege")) != len(clause.Children) {
+		if !allowEmptyClauses && len(ace.privileges) == 0 || len(strictXMLChildren(clause, davNamespace, "privilege")) != len(clause.Children) {
 			return nil, fmt.Errorf("DAV:grant or DAV:deny requires only privilege wrappers")
 		}
 		canonical, err := strictACEvaluationCanonical(node, cl, resource, false)
@@ -355,6 +359,10 @@ func strictACEvaluationParseACL(property *strictXMLNode, cl *client.Client, reso
 		return nil, fmt.Errorf("DAV:acl contains unexpected child elements")
 	}
 	return aces, nil
+}
+
+func strictACEvaluationParseACL(property *strictXMLNode, cl *client.Client, resource string, tree *strictACEvaluationTree) ([]strictACEvaluationACE, error) {
+	return strictACEvaluationParseACLMode(property, cl, resource, tree, false)
 }
 
 func strictACEvaluationExpand(ace strictACEvaluationACE, tree *strictACEvaluationTree) map[strictACEvaluationKey]bool {

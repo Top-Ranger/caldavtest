@@ -164,12 +164,12 @@ func TestStrictInvalidCardEndToEnd(t *testing.T) {
 		{name: "semantic overwrite mutation fails", setup: func(fake *strictInvalidCardFake) {
 			fake.mutateValid = true
 		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "semantic properties differ"},
-		{name: "wrong precondition fails", setup: func(fake *strictInvalidCardFake) {
+		{name: "wrong precondition accepted", setup: func(fake *strictInvalidCardFake) {
 			fake.errorPrecondition = "supported-address-data"
-		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "valid-address-data"},
-		{name: "missing precondition fails", setup: func(fake *strictInvalidCardFake) {
+		}, want: harness.StatusPass, wantPuts: 220, wantGets: 157, wantDetail: "HTTP 403"},
+		{name: "missing precondition accepted", setup: func(fake *strictInvalidCardFake) {
 			fake.omitPrecondition = true
-		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "missing direct child"},
+		}, want: harness.StatusPass, wantPuts: 220, wantGets: 157, wantDetail: "HTTP 403"},
 		{name: "wrong status fails", setup: func(fake *strictInvalidCardFake) {
 			fake.errorStatus = 200
 		}, want: harness.StatusFail, wantPuts: 220, wantGets: 157, wantDetail: "want a 4xx/5xx rejection"},

@@ -7,11 +7,29 @@ requirement levels, not that every cited RFC or frozen draft is fully covered.
 
 ## Status
 
-- **Open:** one DeltaV optional-feature design item.
+- **Open:** two design items: DeltaV optional-feature semantics and persistent
+  cleanup journaling for uncatchable termination.
 - **Blocked or excluded:** four entries: `19d.31c`, Apple principal property
   search, WebDAV-Push, and server-deferred floating-time/`VTIMEZONE` filtering.
 
 ## Open
+
+### Persistent cleanup journal for `SIGKILL` and host crashes
+
+Run-scoped discovered reconciliation removes new server-generated objects after
+normal returns, case failures, global-context cancellation, `SIGINT`, and `SIGTERM`.
+It deliberately preserves the pre-run baseline and does not adopt stale objects.
+Consequently, `SIGKILL`, power loss, or a host crash can still leave newly created
+objects because no userspace defer runs, and a later run cannot distinguish those
+objects from pre-existing user data.
+
+The next design step is a local, permission-restricted persistent journal that
+records target roots and baseline hrefs before writes, attributes newly discovered
+hrefs during the run, and recovers only journal-owned residue on the next invocation.
+The design must avoid storing credentials, must not delete concurrent external
+writes, and must define behavior for stale or concurrently active journals. Until
+then, use dedicated accounts and explicitly clean residue after uncatchable
+termination; do not claim crash-proof cleanup.
 
 ### DeltaV optional-feature semantics
 

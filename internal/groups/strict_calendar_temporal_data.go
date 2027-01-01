@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"fmt"
+	"math/big"
 	"strings"
 
 	"caldavtest/internal/fixtures"
@@ -245,6 +246,71 @@ func strictTemporalValidControls(components []string, uid func(string) string) (
 	return controls, nil
 }
 
+func strictTemporalDurationSeconds(value string) (*big.Int, error) {
+	upper := strings.ToUpper(strings.TrimSpace(value))
+	matches := strictAvailabilityDurationPattern.FindStringSubmatch(upper)
+	if matches == nil {
+		return nil, fmt.Errorf("invalid duration %q", value)
+	}
+	units := map[int]int64{2: 7 * 24 * 60 * 60, 3: 24 * 60 * 60, 4: 60 * 60, 5: 60, 6: 1, 7: 60 * 60, 8: 60, 9: 1}
+	seconds := new(big.Int)
+	present := false
+	for index, unit := range units {
+		if matches[index] == "" {
+			continue
+		}
+		present = true
+		number, ok := new(big.Int).SetString(matches[index], 10)
+		if !ok {
+			return nil, fmt.Errorf("invalid duration component %q", matches[index])
+		}
+		number.Mul(number, big.NewInt(unit))
+		seconds.Add(seconds, number)
+	}
+	if !present || strings.HasSuffix(upper, "T") {
+		return nil, fmt.Errorf("empty duration %q", value)
+	}
+	if matches[1] == "-" {
+		seconds.Neg(seconds)
+	}
+	if seconds.Sign() <= 0 {
+		return nil, fmt.Errorf("DURATION is not positive %q", value)
+	}
+	return seconds, nil
+}
+
+func strictTemporalCanonicalDurations(body []byte) ([]byte, error) {
+	lines := ical.Unfold(string(body))
+	for index, line := range lines {
+		parts := strictICalSplitUnquoted(line, ':')
+		if len(parts) < 2 {
+			continue
+		}
+		name := strictICalSplitUnquoted(parts[0], ';')[0]
+		if !strings.EqualFold(strings.TrimSpace(name), "DURATION") {
+			continue
+		}
+		seconds, err := strictTemporalDurationSeconds(strings.Join(parts[1:], ":"))
+		if err != nil {
+			return nil, err
+		}
+		lines[index] = parts[0] + ":" + seconds.String()
+	}
+	return []byte(strings.Join(lines, "\r\n")), nil
+}
+
+func strictTemporalSemanticEqual(expected, actual []byte) (bool, error) {
+	canonicalExpected, err := strictTemporalCanonicalDurations(expected)
+	if err != nil {
+		return false, fmt.Errorf("expected DURATION: %w", err)
+	}
+	canonicalActual, err := strictTemporalCanonicalDurations(actual)
+	if err != nil {
+		return false, fmt.Errorf("stored DURATION: %w", err)
+	}
+	return ical.EqualUnordered(canonicalExpected, canonicalActual), nil
+}
+
 func strictTemporalValidControl(ctx context.Context, t *harness.T, calendar, label string, control strictTemporalControl) error {
 	path := fixtures.JoinPath(calendar, control.name+".ics")
 	resp, err := strictPutCalendarData(ctx, t, path, control.body, "text/calendar; charset=utf-8")
@@ -261,7 +327,10 @@ func strictTemporalValidControl(ctx context.Context, t *harness.T, calendar, lab
 	if !strictExpectStatus(t, label+" "+control.name+" GET", stored, 200) {
 		return fmt.Errorf("%s %s GET returned HTTP %d", label, control.name, stored.Status)
 	}
-	if !ical.EqualUnordered(control.body, stored.Body) {
+	equal, err := strictTemporalSemanticEqual(control.body, stored.Body)
+	if err != nil {
+		t.Errorf("%s %s: %v", label, control.name, err)
+	} else if !equal {
 		t.Errorf("%s %s: valid control changed semantically", label, control.name)
 	}
 	return nil
@@ -289,7 +358,10 @@ func strictTemporalDueEquality(ctx context.Context, t *harness.T, calendar strin
 		if !strictExpectStatus(t, label+" accepted GET", stored, 200) {
 			return fmt.Errorf("%s accepted GET returned HTTP %d", label, stored.Status)
 		}
-		if !ical.EqualUnordered(control.body, stored.Body) {
+		equal, err := strictTemporalSemanticEqual(control.body, stored.Body)
+		if err != nil {
+			t.Errorf("%s: %v", label, err)
+		} else if !equal {
 			t.Errorf("%s: accepted object changed semantically", label)
 		}
 	case 403, 409:

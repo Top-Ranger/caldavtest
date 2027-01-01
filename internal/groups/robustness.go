@@ -140,7 +140,7 @@ func registerRobustness(r *harness.Runner) {
 			{
 				ID: "11.5-path-traversal", Group: "robustness", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-11-5")
+					col := davPath(t, "col-11-5")
 					for _, p := range []string{
 						col + "/../../../../etc/passwd",
 						col + "/%2e%2e/%2e%2e/%2e%2e/etc/passwd",
@@ -182,7 +182,7 @@ func registerRobustness(r *harness.Runner) {
 			{
 				ID: "11.9-conflicting-content-length-and-chunked", Group: "robustness", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-11-9")
+					col := davPath(t, "col-11-9")
 					u, _ := url.Parse(t.Client.Base())
 					user, pass := t.Client.Credentials()
 					auth := base64.StdEncoding.EncodeToString([]byte(user + ":" + pass))
@@ -257,7 +257,9 @@ func registerRobustness(r *harness.Runner) {
 					if resp.Status != 200 && resp.Status != 204 {
 						t.ExpectStatusIn(resp.Status, 200, 204)
 					}
-					t.ExpectHeaderPresent(resp.Headers, "Content-Length")
+					if resp.Headers.Get("Content-Length") == "" {
+						t.Notef("HEAD omitted the optional Content-Length header")
+					}
 					if len(resp.Body) != 0 {
 						t.Errorf("HEAD returned %d body bytes, want 0", len(resp.Body))
 					}

@@ -473,6 +473,11 @@ func registerStrictForceSend(r *harness.Runner) {
 				ID: "19d.15-force-send-status", Group: "strict-force-send", Kind: harness.Positive,
 				Requires: []string{"calendar-access"}, RequiresFunc: strictSchedulingObjectRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
+					deliveryCleanup, deliveryErr := strictSchedulingDeliverySetup(ctx, t, "19d.15")
+					if deliveryErr != nil {
+						return deliveryErr
+					}
+					defer deliveryCleanup()
 					fixture, err := strictCreateRecurrenceFixture(ctx, t, "force-send")
 					if err != nil {
 						return err

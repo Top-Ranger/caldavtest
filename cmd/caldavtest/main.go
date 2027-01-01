@@ -77,6 +77,14 @@ func (b *schedulingBaseline) Cleanup(ctx context.Context) []error {
 	return append(errs, b.fixtures.Cleanup(ctx)...)
 }
 
+func newFixtureTarget(cl *client.Client, features *discovery.Features) fixtures.Target {
+	prefixes := make([]string, 0, len(features.CalendarHomeSet)+len(features.AddressbookHomeSet)+6)
+	prefixes = append(prefixes, features.CalendarHomeSet...)
+	prefixes = append(prefixes, features.AddressbookHomeSet...)
+	prefixes = append(prefixes, features.CalendarHome, features.AddressbookHome, features.PlainHome, features.GenericHome, features.ScheduleInboxURL, features.ScheduleOutboxURL)
+	return fixtures.Target{Client: cl, Prefixes: prefixes}
+}
+
 func splitTestIDs(value string) []string {
 	if value == "" {
 		return nil
@@ -141,7 +149,8 @@ func run() (retCode int) {
 		return 2
 	}
 
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	feats, err := discovery.Discover(ctx, cl, cfg.Discovery)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "discovery:", err)
@@ -152,6 +161,7 @@ func run() (retCode int) {
 		ui.SetResultsMode()
 	}
 
+	fixtureTargets := []fixtures.Target{newFixtureTarget(cl, feats)}
 	var cl2 *client.Client
 	if cfg.Client.HasSecondUser() {
 		c2cfg := cfg.Client
@@ -191,16 +201,25 @@ func run() (retCode int) {
 	}
 
 	var baselines []*schedulingBaseline
-	defer func() {
+	cleanupBaselines := func() []error {
 		cleanCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
+		var errs []error
 		for index := len(baselines) - 1; index >= 0; index-- {
-			if errs := baselines[index].Cleanup(cleanCtx); len(errs) != 0 {
-				fmt.Fprintln(os.Stderr, "scheduling baseline cleanup:", errs)
-				if retCode == 0 {
-					retCode = 2
-				}
+			for _, err := range baselines[index].Cleanup(cleanCtx) {
+				errs = append(errs, fmt.Errorf("scheduling baseline cleanup: %w", err))
 			}
+		}
+		baselines = nil
+		return errs
+	}
+	defer func() {
+		errs := cleanupBaselines()
+		for _, err := range errs {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		if len(errs) != 0 && retCode == 0 {
+			retCode = 2
 		}
 	}()
 	addBaseline := func(cl *client.Client, features *discovery.Features) {
@@ -223,6 +242,7 @@ func run() (retCode int) {
 			fmt.Fprintln(os.Stderr, "scheduling baseline discovery for", additional.User()+":", err)
 			continue
 		}
+		fixtureTargets = append(fixtureTargets, newFixtureTarget(additional, features))
 		addBaseline(additional, features)
 	}
 
@@ -239,6 +259,7 @@ func run() (retCode int) {
 		Seed:            cfg.Seed,
 		Except:          splitTestIDs(cfg.Except),
 		FixturePrefixes: feats.HomeSetPaths(),
+		FixtureTargets:  fixtureTargets,
 	})
 
 	if ui != nil {
@@ -251,6 +272,9 @@ func run() (retCode int) {
 		runner.RunSelected(ctx, splitTestIDs(cfg.Only))
 	} else {
 		runner.Run(ctx)
+	}
+	for _, err := range cleanupBaselines() {
+		results.AddCleanupError(err)
 	}
 	bar.Finish()
 

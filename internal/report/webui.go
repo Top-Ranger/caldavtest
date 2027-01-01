@@ -392,12 +392,16 @@ func toResultJSON(items []harness.Result) []resultJSON {
 
 func (ui *WebUI) handleJSON(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{
+	payload := map[string]any{
 		"results":  toResultJSON(ui.results.Snapshot()),
 		"features": ui.feats,
 		"progress": ui.progress(),
 		"time":     time.Now().UTC(),
-	})
+	}
+	if cleanupErrors := ui.results.CleanupErrors(); len(cleanupErrors) != 0 {
+		payload["cleanupErrors"] = cleanupErrors
+	}
+	json.NewEncoder(w).Encode(payload)
 }
 
 func FormatFeatures(f *discovery.Features) string {

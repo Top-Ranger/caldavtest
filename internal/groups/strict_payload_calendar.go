@@ -124,8 +124,13 @@ func strictPayloadCalendarFixtures(uid func(string) string) []strictPayloadCalen
 	}
 }
 
-func strictPayloadLogicalLines(body []byte) ([][]byte, error) {
+func strictPayloadLogicalLinesMode(body []byte, xmlNormalized bool) ([][]byte, error) {
 	physical := bytes.Split(body, []byte("\r\n"))
+	if xmlNormalized {
+		normalized := bytes.ReplaceAll(body, []byte("\r\n"), []byte("\n"))
+		normalized = bytes.ReplaceAll(normalized, []byte("\r"), []byte("\n"))
+		physical = bytes.Split(normalized, []byte("\n"))
+	}
 	var lines [][]byte
 	for i, line := range physical {
 		if len(line) == 0 && i == len(physical)-1 {
@@ -149,8 +154,16 @@ func strictPayloadLogicalLines(body []byte) ([][]byte, error) {
 	return lines, nil
 }
 
-func strictPayloadParseProperties(body []byte) ([]strictPayloadProperty, error) {
-	lines, err := strictPayloadLogicalLines(body)
+func strictPayloadLogicalLines(body []byte) ([][]byte, error) {
+	return strictPayloadLogicalLinesMode(body, false)
+}
+
+func strictPayloadLogicalLinesXML(body []byte) ([][]byte, error) {
+	return strictPayloadLogicalLinesMode(body, true)
+}
+
+func strictPayloadParsePropertiesMode(body []byte, xmlNormalized bool) ([]strictPayloadProperty, error) {
+	lines, err := strictPayloadLogicalLinesMode(body, xmlNormalized)
 	if err != nil {
 		return nil, err
 	}
@@ -212,6 +225,14 @@ func strictPayloadParseProperties(body []byte) ([]strictPayloadProperty, error) 
 	return properties, nil
 }
 
+func strictPayloadParseProperties(body []byte) ([]strictPayloadProperty, error) {
+	return strictPayloadParsePropertiesMode(body, false)
+}
+
+func strictPayloadParsePropertiesXML(body []byte) ([]strictPayloadProperty, error) {
+	return strictPayloadParsePropertiesMode(body, true)
+}
+
 func strictPayloadNamed(properties []strictPayloadProperty, component, name string) []strictPayloadProperty {
 	var selected []strictPayloadProperty
 	for _, property := range properties {
@@ -267,8 +288,8 @@ func strictPayloadBinary(property strictPayloadProperty) ([]byte, error) {
 	return decoded, nil
 }
 
-func strictPayloadVerifyCalendar(t *harness.T, label string, body []byte, fixture strictPayloadCalendarFixture) bool {
-	properties, err := strictPayloadParseProperties(body)
+func strictPayloadVerifyCalendarMode(t *harness.T, label string, body []byte, fixture strictPayloadCalendarFixture, xmlNormalized bool) bool {
+	properties, err := strictPayloadParsePropertiesMode(body, xmlNormalized)
 	if err != nil {
 		t.Errorf("%s: %v", label, err)
 		return false
@@ -328,6 +349,14 @@ func strictPayloadVerifyCalendar(t *harness.T, label string, body []byte, fixtur
 	return valid
 }
 
+func strictPayloadVerifyCalendar(t *harness.T, label string, body []byte, fixture strictPayloadCalendarFixture) bool {
+	return strictPayloadVerifyCalendarMode(t, label, body, fixture, false)
+}
+
+func strictPayloadVerifyCalendarXML(t *harness.T, label string, body []byte, fixture strictPayloadCalendarFixture) bool {
+	return strictPayloadVerifyCalendarMode(t, label, body, fixture, true)
+}
+
 func strictPayloadCalendarOutputIssues(body []byte) (int, int) {
 	longLines := 0
 	invalidUTF8 := 0
@@ -385,7 +414,7 @@ func strictPayloadCalendarVerifyReports(ctx context.Context, t *harness.T, calen
 		if err != nil {
 			return err
 		}
-		strictPayloadVerifyCalendar(t, label+" semantic data", body, fixture)
+		strictPayloadVerifyCalendarXML(t, label+" semantic data", body, fixture)
 	}
 	return nil
 }

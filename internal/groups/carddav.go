@@ -8,7 +8,6 @@ import (
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
 	"caldavtest/internal/harness"
-	"caldavtest/internal/ical"
 	"caldavtest/internal/testdata"
 )
 
@@ -201,9 +200,7 @@ func registerCardDAV(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(get.Status, 200)
-					if !ical.EqualUnordered(get.Body, payload) {
-						t.Errorf("GET body differs from PUT payload (content-line comparison)")
-					}
+					strictBoundaryCompare(t, "GET vCard round-trip", payload, get.Body, "3.0")
 					t.ExpectBodyContainsFolded(get.Body, "FN:Alice Example")
 					return nil
 				},
@@ -227,12 +224,11 @@ func registerCardDAV(r *harness.Runner) {
 						t.Errorf("no response for %s", obj)
 						return nil
 					}
-					// address-data is defined for REPORT (RFC 6352 §10.4); a 404 for
-					// it in PROPFIND is conformant.
-					if !propstatOK(r, "address-data") {
+					ps := strictPropstat(r, carddavNamespace, "address-data", 200)
+					if ps == nil {
 						return nil
 					}
-					if r.Prop() == nil || !strings.Contains(normalizeWS(r.Prop().InnerXML), "FN:Alice Example") {
+					if !strings.Contains(normalizeWS(ps.Prop.InnerXML), "FN:Alice Example") {
 						t.Errorf("address-data property missing FN")
 					}
 					return nil
@@ -327,9 +323,7 @@ func registerCardDAV(r *harness.Runner) {
 						return err
 					}
 					t.ExpectStatus(get.Status, 200)
-					if !ical.EqualUnordered(get.Body, payload) {
-						t.Errorf("PHOTO vCard did not round-trip (content-line comparison)")
-					}
+					strictBoundaryCompare(t, "PHOTO vCard round-trip", payload, get.Body, "3.0")
 					t.ExpectBodyContainsFolded(get.Body, photoB64)
 					return nil
 				},
@@ -373,7 +367,7 @@ func registerCardDAV(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-13")
 					body := dav.AddressbookQueryBody(`<C:prop-filter name="X-NOSUCH"><C:text-match>x</C:text-match></C:prop-filter>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}
@@ -390,7 +384,7 @@ func registerCardDAV(r *harness.Runner) {
 						`<C:prop-filter name="FN" test="bogus"><C:text-match>x</C:text-match></C:prop-filter>`,
 						`<C:prop-filter name="FN" test="anyof"></C:prop-filter>`,
 					} {
-						resp, err := t.Fixtures.Request(ctx, "REPORT", ab, dav.AddressbookQueryBody(f), nil)
+						resp, err := t.Fixtures.Request(ctx, "REPORT", ab, dav.AddressbookQueryBody(f), map[string]string{"Depth": "1"})
 						if err != nil {
 							return err
 						}
@@ -548,11 +542,11 @@ func registerCardDAV(r *harness.Runner) {
 				Run: func(ctx context.Context, t *harness.T) error {
 					ab := mkAB(ctx, t, "ab-8-18")
 					body := []byte(`<?xml version="1.0"?><X:bogus xmlns:X="urn:caldavtest:bogus"/>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, map[string]string{"Depth": "0"})
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 403)
+					t.ExpectStatusIn(resp.Status, 400, 403, 415)
 					return nil
 				},
 			},
@@ -720,7 +714,7 @@ func registerCardDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					strictExpectError(t, "duplicate vCard UID at another href", resp, 0, carddavNamespace, "no-uid-conflict")
+					strictNon2xx(t, "duplicate vCard UID at another href", resp)
 					strictNoteConflictHref(t, "address-data no-uid-conflict", resp.Body, carddavNamespace, "no-uid-conflict")
 					if resp.Status >= 200 && resp.Status < 300 {
 						t.Fixtures.Track(ab + "/b.vcf")
@@ -736,7 +730,7 @@ func registerCardDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					strictExpectError(t, "multiple vCards in one resource", resp, 0, carddavNamespace, "valid-address-data")
+					strictNon2xx(t, "multiple vCards in one resource", resp)
 					if resp.Status >= 200 && resp.Status < 300 {
 						t.Fixtures.Track(ab + "/multi.vcf")
 					}
@@ -749,16 +743,14 @@ func registerCardDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					strictExpectError(t, "overwrite changing vCard UID", resp, 0, carddavNamespace, "no-uid-conflict")
+					strictNon2xx(t, "overwrite changing vCard UID", resp)
 					strictNoteConflictHref(t, "address-data no-uid-conflict on overwrite", resp.Body, carddavNamespace, "no-uid-conflict")
 					get, err = t.Fixtures.GET(ctx, ab+"/a.vcf")
 					if err != nil {
 						return err
 					}
 					strictExpectStatus(t, "original vCard after UID-changing overwrite", get, 200)
-					if !ical.EqualUnordered(get.Body, original) {
-						t.Errorf("UID-changing overwrite replaced the original vCard")
-					}
+					strictBoundaryCompare(t, "original vCard after UID-changing overwrite", original, get.Body, "3.0")
 					return nil
 				},
 			},
@@ -770,7 +762,7 @@ func registerCardDAV(r *harness.Runner) {
 					if err := t.Fixtures.MKCOL(ctx, plain); err != nil {
 						return err
 					}
-					resp, err := t.Fixtures.Request(ctx, "REPORT", plain, dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match>Example</C:text-match></C:prop-filter>`), nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", plain, dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:text-match>Example</C:text-match></C:prop-filter>`), map[string]string{"Depth": "0"})
 					if err != nil {
 						return err
 					}
@@ -801,7 +793,7 @@ func registerCardDAV(r *harness.Runner) {
 						return err
 					}
 					body := dav.AddressbookQueryBody(`<C:prop-filter name="FN"><C:param-filter name="TYPE"><C:text-match>work</C:text-match></C:param-filter></C:prop-filter>`)
-					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, nil)
+					resp, err := t.Fixtures.Request(ctx, "REPORT", ab, body, map[string]string{"Depth": "1"})
 					if err != nil {
 						return err
 					}

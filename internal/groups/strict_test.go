@@ -3,13 +3,16 @@ package groups
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/config"
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
+	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
 )
 
@@ -136,6 +139,184 @@ func runStrictHelper(t *testing.T, fn func(*harness.T)) harness.Result {
 		t.Fatalf("got %d results, want 1", len(items))
 	}
 	return items[0]
+}
+
+func TestStrictOptionsStatusAssertions(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusInternalServerError} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(status)
+			}))
+			server.Config.DisableGeneralOptionsHandler = true
+			server.Start()
+			defer server.Close()
+			cl, err := client.New(config.ClientConfig{Server: server.URL, User: "alice", Password: "secret"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			results := &harness.Results{}
+			runner := harness.New(harness.Options{Client: cl, Features: &discovery.Features{}, Results: results})
+			registerCore(runner)
+			runner.RunSelected(context.Background(), []string{"0.2-options-missing-path-404", "0.15-options-asterisk"})
+			items := results.Snapshot()
+			if len(items) != 2 {
+				t.Fatalf("results = %+v", items)
+			}
+			want := harness.StatusPass
+			if status >= 500 {
+				want = harness.StatusFail
+			}
+			for _, item := range items {
+				if item.Status != want {
+					t.Errorf("%s: result = %+v, want %s", item.Case.ID, item, want)
+				}
+			}
+		})
+	}
+}
+
+func TestExtendedMKCOLPositiveRefusalAndCleanup(t *testing.T) {
+	for _, probe := range []struct {
+		name   string
+		status int
+		want   harness.Status
+	}{
+		{name: "unsupported media type", status: http.StatusUnsupportedMediaType, want: harness.StatusSkip},
+		{name: "refused fixture", status: http.StatusForbidden, want: harness.StatusSkip},
+		{name: "invalid rejection", status: http.StatusBadRequest, want: harness.StatusFail},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				if r.Method != "MKCOL" {
+					t.Errorf("unexpected %s after MKCOL status %d", r.Method, probe.status)
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				w.WriteHeader(probe.status)
+			}))
+			defer server.Close()
+			cl, err := client.New(config.ClientConfig{Server: server.URL, User: "alice", Password: "secret"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			results := &harness.Results{}
+			runner := harness.New(harness.Options{Client: cl, Features: &discovery.Features{DavBase: "/", PlainHome: "/", CalendarHomeSet: []string{"/"}}, FixturePrefixes: []string{"/"}, Results: results})
+			registerWebDAV(runner)
+			runner.RunSelected(context.Background(), []string{"1.9-extended-mkcol-sets-props"})
+			items := results.Snapshot()
+			if len(items) != 1 || items[0].Status != probe.want {
+				t.Fatalf("results = %+v, want %s", items, probe.want)
+			}
+			if requests.Load() != 1 {
+				t.Fatalf("requests = %d, want only MKCOL", requests.Load())
+			}
+		})
+	}
+
+	t.Run("created collection", func(t *testing.T) {
+		var deleted atomic.Bool
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method {
+			case "MKCOL":
+				w.WriteHeader(http.StatusCreated)
+			case "PROPFIND":
+				w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+				w.WriteHeader(http.StatusMultiStatus)
+				_, _ = w.Write([]byte(`<D:multistatus xmlns:D="DAV:"><D:response><D:href>` + r.URL.Path + `</D:href><D:propstat><D:prop><D:displayname>ext-mkcol-1-9</D:displayname><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`))
+			case "DELETE":
+				deleted.Store(true)
+				w.WriteHeader(http.StatusNoContent)
+			case "GET":
+				w.WriteHeader(http.StatusNotFound)
+			default:
+				w.WriteHeader(http.StatusMethodNotAllowed)
+			}
+		}))
+		defer server.Close()
+		cl, err := client.New(config.ClientConfig{Server: server.URL, User: "alice", Password: "secret"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		results := &harness.Results{}
+		runner := harness.New(harness.Options{Client: cl, Features: &discovery.Features{DavBase: "/", PlainHome: "/", CalendarHomeSet: []string{"/"}}, FixturePrefixes: []string{"/"}, Results: results})
+		registerWebDAV(runner)
+		runner.RunSelected(context.Background(), []string{"1.9-extended-mkcol-sets-props"})
+		items := results.Snapshot()
+		if len(items) != 1 || items[0].Status != harness.StatusPass {
+			t.Fatalf("results = %+v, want PASS", items)
+		}
+		if !deleted.Load() {
+			t.Fatal("created collection was not cleaned up")
+		}
+	})
+}
+
+func TestDavColUsesVerifiedGenericHome(t *testing.T) {
+	fx := fixtures.NewRun(nil, 42, []string{"/"})
+	ht := &harness.T{Feats: &discovery.Features{GenericHome: "/generic/"}, Fixtures: fx}
+	if got := davCol(ht, "collection"); !strings.HasPrefix(got, "generic/") {
+		t.Fatalf("GenericHome path = %q", got)
+	}
+	ht.Feats.PlainHome = "/plain/"
+	if got := davCol(ht, "collection"); !strings.HasPrefix(got, "plain/") {
+		t.Fatalf("PlainHome path = %q", got)
+	}
+
+	results := &harness.Results{}
+	runner := harness.New(harness.Options{Features: &discovery.Features{}, Results: results})
+	runner.Register(harness.Group{Name: "generic", Cases: []harness.Case{{ID: "no-home", Run: func(_ context.Context, t *harness.T) error {
+		davCol(t, "collection")
+		return nil
+	}}}})
+	runner.Run(context.Background())
+	items := results.Snapshot()
+	if len(items) != 1 || items[0].Status != harness.StatusSkip {
+		t.Fatalf("results = %+v, want SKIP", items)
+	}
+}
+
+func TestDavPathDoesNotRequireGenericHome(t *testing.T) {
+	fx := fixtures.NewRun(nil, 42, []string{"/"})
+	ht := &harness.T{Feats: &discovery.Features{CalendarHome: "/calendar/"}, Fixtures: fx}
+	if got := davPath(ht, "collection"); !strings.HasPrefix(got, "calendar/") {
+		t.Fatalf("path-only fallback = %q", got)
+	}
+}
+
+func TestACLPrincipalReportsUseDepthZero(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "REPORT" {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		requests.Add(1)
+		if got := r.Header.Get("Depth"); got != "0" {
+			t.Errorf("Depth = %q, want 0", got)
+		}
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(http.StatusMultiStatus)
+		_, _ = w.Write([]byte(`<D:multistatus xmlns:D="DAV:"></D:multistatus>`))
+	}))
+	defer server.Close()
+	cl, err := client.New(config.ClientConfig{Server: server.URL, User: "alice", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := &harness.Results{}
+	features := &discovery.Features{DAVTokens: map[string]bool{"access-control": true}, HasACL: true, CurrentPrincipal: "/principal/"}
+	runner := harness.New(harness.Options{Client: cl, Features: features, FixturePrefixes: []string{"/"}, Results: results})
+	registerACL(runner)
+	runner.RunSelected(context.Background(), []string{"3.6-acl-principal-prop-set-report", "3.12-acl-report-expand"})
+	items := results.Snapshot()
+	if len(items) != 2 || items[0].Status != harness.StatusPass || items[1].Status != harness.StatusPass {
+		t.Fatalf("results = %+v, want two PASS results", items)
+	}
+	if requests.Load() != 2 {
+		t.Fatalf("REPORT requests = %d, want 2", requests.Load())
+	}
 }
 
 func TestStrictCheckLock(t *testing.T) {
@@ -332,6 +513,16 @@ func TestStrictHrefPath(t *testing.T) {
 	if relative != absolute || relative != "/dav/cal one" {
 		t.Fatalf("href paths differ: relative %q, absolute %q", relative, absolute)
 	}
+	if got := strictHrefPath("/"); got != "/" {
+		t.Fatalf("root href path = %q, want /", got)
+	}
+	root, err := strictParseXML([]byte(`<D:multistatus xmlns:D="DAV:"><D:response><D:href>/</D:href></D:response></D:multistatus>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strictXMLResponse(root, "/"); got == nil {
+		t.Fatal("root response was not matched")
+	}
 	if strictHTTPURLCanonical("https://one.test/principal", "https://two.test/principal") {
 		t.Fatal("principal comparison discarded the origin")
 	}
@@ -375,6 +566,11 @@ func TestStrictExpectPrincipalSearchPropertySet(t *testing.T) {
 		strictExpectPrincipalSearchPropertySet(ht, "property set", &client.Response{Status: 200, Body: valid})
 	}); got.Status != harness.StatusPass {
 		t.Fatalf("valid property set failed: %s", got.Detail)
+	}
+	if got := runStrictHelper(t, func(ht *harness.T) {
+		strictExpectPrincipalSearchPropertySet(ht, "property set", &client.Response{Status: http.StatusMultiStatus, Body: valid})
+	}); got.Status != harness.StatusFail || !strings.Contains(got.Detail, "want 200") {
+		t.Fatalf("207 property set result = %+v, want FAIL with status assertion", got)
 	}
 	missingLang := []byte(`<D:principal-search-property-set xmlns:D="DAV:"><D:principal-search-property><D:prop><D:displayname/></D:prop><D:description>Name</D:description></D:principal-search-property></D:principal-search-property-set>`)
 	if got := runStrictHelper(t, func(ht *harness.T) {

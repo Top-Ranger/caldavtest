@@ -200,10 +200,11 @@ type Result struct {
 }
 
 type Results struct {
-	Items    []Result
-	mu       sync.Mutex
-	total    int
-	onResult func(Result)
+	Items         []Result
+	mu            sync.Mutex
+	total         int
+	onResult      func(Result)
+	cleanupErrors []string
 }
 
 func (r *Results) add(res Result) {
@@ -242,7 +243,29 @@ func (r *Results) Snapshot() []Result {
 	return out
 }
 
+func (r *Results) AddCleanupError(err error) {
+	if err == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cleanupErrors = append(r.cleanupErrors, err.Error())
+}
+
+func (r *Results) CleanupErrors() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]string, len(r.cleanupErrors))
+	copy(out, r.cleanupErrors)
+	return out
+}
+
 func (r *Results) HasFailures() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.cleanupErrors) != 0 {
+		return true
+	}
 	for _, it := range r.Items {
 		if it.Status == StatusFail || it.Status == StatusError {
 			return true
@@ -263,6 +286,7 @@ type Options struct {
 	Seed            int64
 	Except          []string
 	FixturePrefixes []string
+	FixtureTargets  []fixtures.Target
 }
 
 type Runner struct {
@@ -323,6 +347,16 @@ func (r *Runner) Run(ctx context.Context) *Results {
 		results = &Results{}
 	}
 	results.SetOnResult(r.opts.OnResult)
+	if len(r.opts.FixtureTargets) != 0 {
+		discovered := fixtures.NewDiscoveredCleanup(ctx, r.opts.FixtureTargets)
+		defer func() {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			for _, err := range discovered.Cleanup(cleanupCtx) {
+				results.AddCleanupError(err)
+			}
+		}()
+	}
 	excluded := make(map[string]bool, len(r.opts.Except))
 	for _, id := range r.opts.Except {
 		excluded[id] = true
@@ -373,6 +407,12 @@ func (r *Runner) Run(ctx context.Context) *Results {
 func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 	res.Case = c
 	start := time.Now()
+	if err := ctx.Err(); err != nil {
+		res.Status = StatusError
+		res.Detail = err.Error()
+		res.Duration = time.Since(start)
+		return res
+	}
 	defer func() {
 		if rec := recover(); rec != nil {
 			if e, ok := rec.(error); ok && errors.Is(e, fixtures.ErrUnsupported) {
@@ -420,6 +460,14 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 		}
 		return res
 	}
+	if t.skipDetail != "" {
+		res.Status = StatusSkip
+		res.Detail = t.skipDetail
+		if runErr != nil {
+			res.Detail += fmt.Sprintf("; case error: %v", runErr)
+		}
+		return res
+	}
 	if runErr != nil {
 		if errors.Is(runErr, ErrNotApplicable) {
 			res.Status = StatusSkip
@@ -433,11 +481,6 @@ func (r *Runner) runCase(ctx context.Context, c Case) (res Result) {
 		}
 		res.Status = StatusError
 		res.Detail = runErr.Error()
-		return res
-	}
-	if t.skipDetail != "" {
-		res.Status = StatusSkip
-		res.Detail = t.skipDetail
 		return res
 	}
 	res.Status = StatusPass

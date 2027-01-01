@@ -418,7 +418,7 @@ func runStrictDigestWriteFakeCaseID(t *testing.T, fake *strictDigestWriteFake, i
 	if err != nil {
 		t.Fatal(err)
 	}
-	features := &discovery.Features{CalendarHome: "/cal/", HasCalendar: true}
+	features := &discovery.Features{CalendarHome: "/cal/", GenericHome: "/cal/", HasCalendar: true}
 	results := &harness.Results{}
 	runner := harness.New(harness.Options{
 		Client: clientValue, Features: features, Results: results, Seed: 37,

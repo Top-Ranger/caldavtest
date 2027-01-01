@@ -34,6 +34,7 @@ type strictQuotaMethodFake struct {
 	total           int64
 	extraUsed       int64
 	reportAvailable bool
+	reportUsed      bool
 	crossOrigin     string
 	mu              sync.Mutex
 	requests        []strictQuotaMethodFakeRequest
@@ -45,6 +46,7 @@ func newStrictQuotaMethodFake(fault string) *strictQuotaMethodFake {
 		fault:           fault,
 		total:           262144,
 		reportAvailable: true,
+		reportUsed:      true,
 		crossOrigin:     "http://127.0.0.1:1",
 	}
 }
@@ -87,13 +89,17 @@ func strictQuotaMethodFakeQuota(w http.ResponseWriter, f *strictQuotaMethodFake,
 	if available < 0 {
 		available = 0
 	}
+	usedProp := `<D:propstat><D:prop><D:quota-used-bytes/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat>`
+	if f.reportUsed {
+		usedProp = `<D:propstat><D:prop><D:quota-used-bytes>` + strconv.FormatInt(used, 10) + `</D:quota-used-bytes></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>`
+	}
 	availableProp := `<D:propstat><D:prop><D:quota-available-bytes/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat>`
 	if f.reportAvailable {
 		availableProp = `<D:propstat><D:prop><D:quota-available-bytes>` + strconv.FormatInt(available, 10) + `</D:quota-available-bytes></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>`
 	}
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	w.WriteHeader(http.StatusMultiStatus)
-	_, _ = fmt.Fprint(w, `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>`+strictLiveEscape(path)+`</D:href><D:propstat><D:prop><D:quota-used-bytes>`+strconv.FormatInt(used, 10)+`</D:quota-used-bytes></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>`+availableProp+`</D:response></D:multistatus>`)
+	_, _ = fmt.Fprint(w, `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>`+strictLiveEscape(path)+`</D:href>`+usedProp+availableProp+`</D:response></D:multistatus>`)
 }
 
 func strictQuotaMethodFakeAdded(w http.ResponseWriter, f *strictQuotaMethodFake, path string) {

@@ -336,6 +336,12 @@ func (f *strictAlreadySucceededFake) ServeHTTP(w http.ResponseWriter, r *http.Re
 			w.WriteHeader(404)
 			return
 		}
+		if f.fault == "marker-refused" && strings.HasSuffix(path, "/sentinel.txt") {
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(207)
+			_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:" xmlns:X="`+testNamespace+`"><D:response><D:href>`+strictLiveEscape(path)+`</D:href><D:propstat><D:prop><X:marker/></D:prop><D:status>HTTP/1.1 403 Forbidden</D:status></D:propstat></D:response></D:multistatus>`)
+			return
+		}
 		root, err := strictParseXML(payload)
 		if err != nil {
 			w.WriteHeader(400)

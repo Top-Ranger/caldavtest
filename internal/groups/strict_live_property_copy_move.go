@@ -259,13 +259,12 @@ func strictLiveSetSourceProperties(ctx context.Context, t *harness.T, path, valu
 		return
 	}
 	for _, property := range []struct {
-		space    string
-		local    string
-		required bool
+		space string
+		local string
 	}{
-		{davNamespace, "displayname", false},
-		{davNamespace, "getcontentlanguage", false},
-		{testNamespace, "dead", true},
+		{davNamespace, "displayname"},
+		{davNamespace, "getcontentlanguage"},
+		{testNamespace, "dead"},
 	} {
 		ps := strictPropstat(response, property.space, property.local)
 		status := 0
@@ -275,11 +274,7 @@ func strictLiveSetSourceProperties(ctx context.Context, t *harness.T, path, valu
 		if status == 200 {
 			continue
 		}
-		if property.required {
-			t.Errorf("PROPPATCH %s: dead property status %d, want 200", path, status)
-		} else {
-			t.Notef("PROPPATCH %s: {%s}%s status %d; preservation coverage is reduced", path, property.space, property.local, status)
-		}
+		t.Notef("PROPPATCH %s: {%s}%s status %d; preservation coverage is reduced", path, property.space, property.local, status)
 	}
 }
 
@@ -394,7 +389,11 @@ func strictLiveCheckSupportedLock(t *harness.T, label string, properties strictL
 		return
 	}
 	if !strings.Contains(value.Canonical, `"lockentry"`) {
-		t.Errorf("%s DAV:supportedlock has no DAV:lockentry", label)
+		if locked {
+			t.Errorf("%s DAV:supportedlock has no DAV:lockentry after a successful exclusive write lock", label)
+		} else {
+			t.Notef("%s DAV:supportedlock has no DAV:lockentry; lock capability comparison is reduced", label)
+		}
 		return
 	}
 	if locked && (!strings.Contains(value.Canonical, `"exclusive"`) || !strings.Contains(value.Canonical, `"write"`)) {

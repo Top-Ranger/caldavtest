@@ -18,7 +18,7 @@ import (
 
 func strictACLLifecycleFeatures() *discovery.Features {
 	return &discovery.Features{
-		DAVTokens: map[string]bool{"acl": true, "2": true}, HasACL: true, HasSecondUser: true,
+		DAVTokens: map[string]bool{"access-control": true, "2": true}, HasACL: true, HasSecondUser: true,
 		CurrentPrincipal: "/principals/alice/", PlainHome: "/home/",
 	}
 }
@@ -335,7 +335,8 @@ func TestStrictACLLifecycleRegistrationGating(t *testing.T) {
 			features := strictACLLifecycleFeatures()
 			switch gate {
 			case "acl-token":
-				delete(features.DAVTokens, "acl")
+				delete(features.DAVTokens, "access-control")
+				features.HasACL = false
 			case "acl-feature":
 				features.HasACL = false
 			case "second-user":

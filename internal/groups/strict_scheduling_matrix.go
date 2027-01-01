@@ -1190,7 +1190,7 @@ func registerStrictSchedulingMatrix(r *harness.Runner) {
 			{
 				ID: "19e.16-scheduling-method-matrix", Group: "strict-scheduling-matrix", Kind: harness.Positive,
 				Requires: []string{"calendar-access"}, RequiresFunc: strictSchedulingMatrixRequired,
-				Run: strictSchedulingMatrixRun,
+				Run: strictSchedulingDeliveryCase("19e.16", strictSchedulingMatrixRun),
 			},
 		},
 	})

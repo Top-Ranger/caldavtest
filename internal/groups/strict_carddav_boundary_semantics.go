@@ -1,6 +1,7 @@
 package groups
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -182,6 +183,16 @@ func strictBoundaryLanguage(value string) (string, error) {
 }
 
 func strictBoundaryURI(value string) (string, error) {
+	var decoded strings.Builder
+	for i := 0; i < len(value); i++ {
+		if value[i] == '\\' && i+1 < len(value) && (value[i+1] == '\\' || value[i+1] == ',' || value[i+1] == ';') {
+			i++
+			decoded.WriteByte(value[i])
+			continue
+		}
+		decoded.WriteByte(value[i])
+	}
+	value = decoded.String()
 	parsed, err := url.Parse(value)
 	if err != nil || parsed.Scheme == "" {
 		return "", fmt.Errorf("invalid absolute URI %q", value)
@@ -399,6 +410,7 @@ func strictBoundaryParseV3Temporal(value, expected string) (strictBoundaryTempor
 }
 
 func strictBoundaryParseTemporal(value, version, expected string) (string, error) {
+	value = strings.ReplaceAll(value, `\,`, `,`)
 	if version == "3.0" {
 		temporal, err := strictBoundaryParseV3Temporal(value, expected)
 		if err != nil {
@@ -658,7 +670,24 @@ func strictBoundaryCanonicalValue(name, version string, parameters map[string][]
 		}
 		canonical, err := strictBoundaryURI(value)
 		return "uri", canonical, err
-	case "URL", "FBURL", "CALADRURI", "CALURI", "LOGO", "IMPP", "MEMBER", "SOURCE", "PHOTO", "SOUND":
+	case "PHOTO":
+		if version == "3.0" && valueType != "uri" {
+			if valueType != "" && valueType != "binary" {
+				return "", "", fmt.Errorf("invalid PHOTO value type %q", valueType)
+			}
+			encodings := parameters["ENCODING"]
+			if len(encodings) != 1 || !strings.EqualFold(encodings[0], "b") {
+				return "", "", fmt.Errorf("inline vCard 3 PHOTO requires ENCODING=b")
+			}
+			decoded, err := base64.StdEncoding.DecodeString(value)
+			if err != nil {
+				return "", "", fmt.Errorf("invalid PHOTO base64: %w", err)
+			}
+			return "binary", base64.StdEncoding.EncodeToString(decoded), nil
+		}
+		canonical, err := strictBoundaryURI(value)
+		return "uri", canonical, err
+	case "URL", "FBURL", "CALADRURI", "CALURI", "LOGO", "IMPP", "MEMBER", "SOURCE", "SOUND":
 		canonical, err := strictBoundaryURI(value)
 		return "uri", canonical, err
 	case "KEY", "RELATED":
@@ -765,9 +794,9 @@ func strictBoundaryActualCount(properties []strictBoundaryProperty, name string)
 	return count
 }
 
-func strictBoundaryParseDocument(body []byte, version string) (strictBoundaryDocument, error) {
+func strictBoundaryParseDocumentMode(body []byte, version string, xmlNormalized bool) (strictBoundaryDocument, error) {
 	var document strictBoundaryDocument
-	lines, err := strictPayloadLogicalLines(body)
+	lines, err := strictPayloadLogicalLinesMode(body, xmlNormalized)
 	if err != nil {
 		return document, err
 	}
@@ -818,6 +847,10 @@ func strictBoundaryParseDocument(body []byte, version string) (strictBoundaryDoc
 	return document, nil
 }
 
+func strictBoundaryParseDocument(body []byte, version string) (strictBoundaryDocument, error) {
+	return strictBoundaryParseDocumentMode(body, version, false)
+}
+
 func strictBoundaryCanonicalProperties(document strictBoundaryDocument) []string {
 	properties := make([]string, 0, len(document.properties))
 	for _, property := range document.properties {
@@ -856,23 +889,45 @@ func strictBoundaryPropertyDiff(want, got []string) ([]string, []string) {
 	return missing, extra
 }
 
-func strictBoundaryCompare(t *harness.T, label string, expectedBody, actualBody []byte, version string) bool {
+func strictBoundaryStoredCanonicalProperties(expected, actual strictBoundaryDocument) []string {
+	properties := make([]string, 0, len(actual.properties))
+	added := map[string]bool{}
+	for _, property := range actual.properties {
+		if (property.base == "REV" || property.base == "PRODID") && strictBoundaryActualCount(expected.properties, property.base) == 0 && !added[property.base] {
+			added[property.base] = true
+			continue
+		}
+		properties = append(properties, property.canonical)
+	}
+	sort.Strings(properties)
+	return properties
+}
+
+func strictBoundaryCompareMode(t *harness.T, label string, expectedBody, actualBody []byte, version string, xmlNormalized bool) bool {
 	expected, err := strictBoundaryParseDocument(expectedBody, version)
 	if err != nil {
 		t.Errorf("%s: invalid expected fixture: %v", label, err)
 		return false
 	}
-	actual, err := strictBoundaryParseDocument(actualBody, version)
+	actual, err := strictBoundaryParseDocumentMode(actualBody, version, xmlNormalized)
 	if err != nil {
 		t.Errorf("%s: invalid returned vCard: %v", label, err)
 		return false
 	}
 	want := strictBoundaryCanonicalProperties(expected)
-	got := strictBoundaryCanonicalProperties(actual)
+	got := strictBoundaryStoredCanonicalProperties(expected, actual)
 	if reflect.DeepEqual(want, got) {
 		return true
 	}
 	missing, extra := strictBoundaryPropertyDiff(want, got)
 	t.Errorf("%s: semantic properties differ; missing=%v extra=%v", label, missing, extra)
 	return false
+}
+
+func strictBoundaryCompare(t *harness.T, label string, expectedBody, actualBody []byte, version string) bool {
+	return strictBoundaryCompareMode(t, label, expectedBody, actualBody, version, false)
+}
+
+func strictBoundaryCompareXML(t *harness.T, label string, expectedBody, actualBody []byte, version string) bool {
+	return strictBoundaryCompareMode(t, label, expectedBody, actualBody, version, true)
 }

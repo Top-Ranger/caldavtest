@@ -94,7 +94,7 @@ func strictAvailabilityInvalidPrivateDocument(uid string) []byte {
 }
 
 func strictAvailabilityInvalidReport(ctx context.Context, t *harness.T, calendar, label string) error {
-	response, err := t.Fixtures.RequestNoRedirect(ctx, "REPORT", calendar, dav.FreeBusyQueryBody("20260202T000000Z", "20260203T000000Z"), nil)
+	response, err := t.Fixtures.RequestNoRedirect(ctx, "REPORT", calendar, dav.FreeBusyQueryBody("20260202T000000Z", "20260203T000000Z"), map[string]string{"Depth": "1"})
 	if err != nil {
 		return err
 	}

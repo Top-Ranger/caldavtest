@@ -1,7 +1,10 @@
 package fixtures
 
 import (
+	"context"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -66,6 +69,21 @@ func TestUntrackRemovesOnlyMatchingPaths(t *testing.T) {
 	r.Untrack("one")
 	if got := strings.Join(r.Created(), ","); got != "two" {
 		t.Fatalf("created paths = %q, want two", got)
+	}
+}
+
+func TestMKCOLRefusalIsUnsupported(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer server.Close()
+	cl, err := client.New(config.ClientConfig{Server: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := NewRun(cl, 42, []string{"/"})
+	if err := run.MKCOL(context.Background(), "collection"); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("MKCOL error = %v, want ErrUnsupported", err)
 	}
 }
 

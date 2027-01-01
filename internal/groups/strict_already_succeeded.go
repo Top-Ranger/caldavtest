@@ -25,6 +25,7 @@ type strictAlreadyProbe struct {
 }
 
 type strictAlreadyState struct {
+	captured       bool
 	GETStatus      int
 	Body           string
 	ETag           string
@@ -94,6 +95,7 @@ func strictAlreadyCapture(ctx context.Context, t *harness.T, root, path string) 
 	}
 	state.Members = append([]string(nil), members...)
 	sort.Strings(state.Members)
+	state.captured = true
 	return state, nil
 }
 
@@ -357,11 +359,13 @@ func strictAlreadyCleanup(ctx context.Context, state *strictAlreadyRunState) err
 		}
 	}
 	if state.sentinelCreated {
-		current, err := strictAlreadyCapture(ctx, state.t, state.root, state.sentinel)
-		if err != nil {
-			errs = append(errs, err)
-		} else if differences := strictAlreadyDiff(state.baseline, current); len(differences) != 0 {
-			errs = append(errs, fmt.Errorf("original baseline changed: %s", strings.Join(differences, "; ")))
+		if state.baseline.captured {
+			current, err := strictAlreadyCapture(ctx, state.t, state.root, state.sentinel)
+			if err != nil {
+				errs = append(errs, err)
+			} else if differences := strictAlreadyDiff(state.baseline, current); len(differences) != 0 {
+				errs = append(errs, fmt.Errorf("original baseline changed: %s", strings.Join(differences, "; ")))
+			}
 		}
 		if err := strictAlreadyDelete(ctx, state.t, state.sentinel); err != nil {
 			errs = append(errs, err)

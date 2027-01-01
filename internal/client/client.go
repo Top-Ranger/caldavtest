@@ -165,6 +165,9 @@ func NewWithTransport(cfg config.ClientConfig, tr *http.Transport) (*Client, err
 					req.Body, _ = previous.GetBody()
 					req.ContentLength = previous.ContentLength
 					req.GetBody = previous.GetBody
+					if contentType := previous.Header.Get("Content-Type"); contentType != "" {
+						req.Header.Set("Content-Type", contentType)
+					}
 				}
 			}
 			return nil

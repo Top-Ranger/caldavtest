@@ -59,7 +59,8 @@ func (c console) Write(results *harness.Results, feats *discovery.Features, cfg 
 	defer closeFn()
 	fmt.Fprintf(w, "server: %s  features: %s\n\n", cfg.Client.Server, FormatFeatures(feats))
 	counts := map[harness.Status]int{}
-	for _, r := range results.Items {
+	items := results.Snapshot()
+	for _, r := range items {
 		counts[r.Status]++
 		line := fmt.Sprintf("%-4s %-8s %s", r.Status, r.Case.Group, r.Case.ID)
 		if r.Detail != "" {
@@ -68,8 +69,11 @@ func (c console) Write(results *harness.Results, feats *discovery.Features, cfg 
 		fmt.Fprintln(w, line)
 	}
 	fmt.Fprintf(w, "total=%d pass=%d fail=%d skip=%d error=%d\n",
-		len(results.Items), counts[harness.StatusPass], counts[harness.StatusFail],
+		len(items), counts[harness.StatusPass], counts[harness.StatusFail],
 		counts[harness.StatusSkip], counts[harness.StatusError])
+	for _, cleanupErr := range results.CleanupErrors() {
+		fmt.Fprintf(w, "cleanup error: %s\n", cleanupErr)
+	}
 	return nil
 }
 
@@ -83,10 +87,14 @@ func (j jsonReporter) Write(results *harness.Results, feats *discovery.Features,
 	defer closeFn()
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
-	return enc.Encode(map[string]any{
-		"results":  toResultJSON(results.Items),
+	payload := map[string]any{
+		"results":  toResultJSON(results.Snapshot()),
 		"features": feats,
-	})
+	}
+	if cleanupErrors := results.CleanupErrors(); len(cleanupErrors) != 0 {
+		payload["cleanupErrors"] = cleanupErrors
+	}
+	return enc.Encode(payload)
 }
 
 type junit struct{ out string }
@@ -104,8 +112,10 @@ func (j junit) Write(results *harness.Results, feats *discovery.Features, cfg *c
 	}
 	defer closeFn()
 	fmt.Fprintln(w, `<?xml version="1.0" encoding="UTF-8"?>`)
-	fmt.Fprintf(w, "<testsuites tests=\"%d\">\n", len(results.Items))
-	for _, r := range results.Items {
+	items := results.Snapshot()
+	cleanupErrors := results.CleanupErrors()
+	fmt.Fprintf(w, "<testsuites tests=\"%d\">\n", len(items)+len(cleanupErrors))
+	for _, r := range items {
 		fmt.Fprintf(w, "  <testcase classname=\"%s\" name=\"%s\">", xmlEscapeString(r.Case.Group), xmlEscapeString(r.Case.ID))
 		switch r.Status {
 		case harness.StatusFail:
@@ -115,6 +125,11 @@ func (j junit) Write(results *harness.Results, feats *discovery.Features, cfg *c
 		case harness.StatusSkip:
 			fmt.Fprintf(w, "<skipped>%s</skipped>", xmlEscapeString(r.Detail))
 		}
+		fmt.Fprintln(w, "</testcase>")
+	}
+	for _, cleanupErr := range cleanupErrors {
+		fmt.Fprintf(w, "  <testcase classname=\"fixtures\" name=\"discovered-cleanup\">\n")
+		fmt.Fprintf(w, "<error>%s</error>\n", xmlEscapeString(cleanupErr))
 		fmt.Fprintln(w, "</testcase>")
 	}
 	fmt.Fprintln(w, "</testsuites>")

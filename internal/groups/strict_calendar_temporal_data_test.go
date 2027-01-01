@@ -1,6 +1,7 @@
 package groups
 
 import (
+	"bytes"
 	"context"
 	"net/http/httptest"
 	"regexp"
@@ -266,6 +267,40 @@ func TestStrictTemporalDueEqualityReference(t *testing.T) {
 		if got := strictTemporalDurationViolation(probe.value); got != probe.want {
 			t.Errorf("duration %q violation = %q, want %q", probe.value, got, probe.want)
 		}
+	}
+}
+
+func TestStrictTemporalSemanticDurationEquality(t *testing.T) {
+	body := func(duration string) []byte {
+		return []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//caldavtest//EN\r\nBEGIN:VEVENT\r\nUID:duration@caldavtest.local\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260601T100000Z\r\nDURATION:" + duration + "\r\nSUMMARY:Duration\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+	}
+	for _, probe := range []struct {
+		expected string
+		actual   string
+	}{
+		{expected: "P1D", actual: "+P1D"},
+		{expected: "P1D", actual: "PT24H"},
+		{expected: "P1W", actual: "P7D"},
+		{expected: "PT1H", actual: "PT60M"},
+		{expected: "P1DT2H", actual: "PT26H"},
+		{expected: "P100000000000000000000D", actual: "PT2400000000000000000000H"},
+	} {
+		equal, err := strictTemporalSemanticEqual(body(probe.expected), body(probe.actual))
+		if err != nil || !equal {
+			t.Errorf("DURATION %q versus %q: equal = %v, err = %v", probe.expected, probe.actual, equal, err)
+		}
+	}
+	if equal, err := strictTemporalSemanticEqual(body("P1D"), body("P2D")); err != nil || equal {
+		t.Errorf("different durations: equal = %v, err = %v", equal, err)
+	}
+	for _, value := range []string{"-P1D", "PT0S", "P", "PT", "P1DT", "P1W2D", "PT1H2"} {
+		if _, err := strictTemporalSemanticEqual(body("P1D"), body(value)); err == nil {
+			t.Errorf("invalid stored DURATION %q was accepted", value)
+		}
+	}
+	mutated := bytes.Replace(body("P1D"), []byte("SUMMARY:Duration"), []byte("SUMMARY:Changed"), 1)
+	if equal, err := strictTemporalSemanticEqual(body("P1D"), mutated); err != nil || equal {
+		t.Errorf("non-DURATION mutation: equal = %v, err = %v", equal, err)
 	}
 }
 

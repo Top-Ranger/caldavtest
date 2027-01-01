@@ -56,8 +56,8 @@ func strictPartialCardSelections() []strictPartialCardSelection {
 	}
 }
 
-func strictPartialCardVerify(t *harness.T, label string, body []byte, want []strictExtensionExpectedProperty, novalue bool) bool {
-	valid := strictExtensionExpectProperties(t, label, body, want, true)
+func strictPartialCardVerify(t *harness.T, label string, body []byte, want []strictExtensionExpectedProperty, novalue bool, version, uid string) bool {
+	valid := strictExtensionExpectProperties(t, label, body, want, false)
 	begins := strictExtensionComponentCount(body, "VCARD")
 	ends := 0
 	for _, line := range ical.Unfold(string(body)) {
@@ -69,12 +69,52 @@ func strictPartialCardVerify(t *harness.T, label string, body []byte, want []str
 		t.Errorf("%s: VCARD BEGIN/END count = %d/%d, want 1/1", label, begins, ends)
 		valid = false
 	}
-	if novalue {
-		for _, property := range strictExtensionContentProperties(body) {
-			if !strings.HasSuffix(property.Raw, ":") {
+	actual := strictExtensionContentProperties(body)
+	selectedCounts := make([]int, len(want))
+	metadataCounts := map[string]int{}
+	for _, property := range actual {
+		selected := -1
+		for i, expected := range want {
+			if strictExtensionSameIdentity(property, expected) {
+				selectedCounts[i]++
+				if selected == -1 {
+					selected = i
+				}
+			}
+		}
+		if selected >= 0 {
+			if novalue && want[selected].Value == "" && !strings.HasSuffix(property.Raw, ":") {
 				t.Errorf("%s: novalue property %s does not end at its trailing colon: %q", label, property.Name, property.Raw)
 				valid = false
 			}
+			continue
+		}
+		if property.Group == "" && (property.Name == "VERSION" || property.Name == "UID") {
+			metadataCounts[property.Name]++
+			wantValue := version
+			if property.Name == "UID" {
+				wantValue = uid
+			}
+			if property.Value != wantValue {
+				t.Errorf("%s: metadata %s value = %q, want %q", label, property.Name, property.Value, wantValue)
+				valid = false
+			}
+			continue
+		}
+		t.Errorf("%s: unselected property %s was returned: %q", label, property.Name, property.Raw)
+		valid = false
+	}
+	for i, expected := range want {
+		expectedCount := strictExtensionIdentityCount(want, expected)
+		if selectedCounts[i] != expectedCount {
+			t.Errorf("%s: selected property %s count = %d, want %d", label, expected.Name, selectedCounts[i], expectedCount)
+			valid = false
+		}
+	}
+	for name, count := range metadataCounts {
+		if count != 1 {
+			t.Errorf("%s: metadata %s count = %d, want 1", label, name, count)
+			valid = false
 		}
 	}
 	return valid
@@ -100,7 +140,7 @@ func strictRunPartialCardDAV(ctx context.Context, t *harness.T) error {
 		if err != nil {
 			return err
 		}
-		strictPartialCardVerify(t, "CardDAV "+version+" partial selection storage GET", stored, strictNonstandardCardFullProperties(version, uid), false)
+		strictPartialCardVerify(t, "CardDAV "+version+" partial selection storage GET", stored, strictNonstandardCardFullProperties(version, uid), false, version, uid)
 		for _, report := range []string{"addressbook-query", "addressbook-multiget"} {
 			depth := "1"
 			if report == "addressbook-multiget" {
@@ -112,7 +152,7 @@ func strictRunPartialCardDAV(ctx context.Context, t *harness.T) error {
 				if err != nil {
 					return err
 				}
-				strictPartialCardVerify(t, label, body, selection.want(version, uid), selection.novalue)
+				strictPartialCardVerify(t, label, body, selection.want(version, uid), selection.novalue, version, uid)
 			}
 		}
 	}

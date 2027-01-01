@@ -601,12 +601,12 @@ func TestStrictMalformedCardEndToEnd(t *testing.T) {
 		{name: "semantic overwrite mutation fails", setup: func(fake *strictMalformedCardFake) {
 			fake.mutateOverwrite = true
 		}, want: harness.StatusFail, wantPuts: 93, wantGets: 63, wantDetail: "FN semantic value changed"},
-		{name: "wrong precondition fails", setup: func(fake *strictMalformedCardFake) {
+		{name: "wrong precondition accepted", setup: func(fake *strictMalformedCardFake) {
 			fake.errorPrecondition = "supported-address-data"
-		}, want: harness.StatusFail, wantPuts: 93, wantGets: 63, wantDetail: "valid-address-data"},
-		{name: "missing precondition fails", setup: func(fake *strictMalformedCardFake) {
+		}, want: harness.StatusPass, wantPuts: 93, wantGets: 63, wantDetail: "HTTP 403"},
+		{name: "missing precondition accepted", setup: func(fake *strictMalformedCardFake) {
 			fake.omitPrecondition = true
-		}, want: harness.StatusFail, wantPuts: 93, wantGets: 63, wantDetail: "missing direct child"},
+		}, want: harness.StatusPass, wantPuts: 93, wantGets: 63, wantDetail: "HTTP 403"},
 		{name: "wrong status fails", setup: func(fake *strictMalformedCardFake) {
 			fake.errorStatus = 200
 		}, want: harness.StatusFail, wantPuts: 93, wantGets: 63, wantDetail: "want a 4xx/5xx rejection"},

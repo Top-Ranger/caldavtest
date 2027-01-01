@@ -144,6 +144,17 @@ func strictExtensionSameIdentity(property strictExtensionContentProperty, want s
 	return true
 }
 
+func strictExtensionIdentityCount(want []strictExtensionExpectedProperty, expected strictExtensionExpectedProperty) int {
+	count := 0
+	for _, candidate := range want {
+		property := strictExtensionContentProperty{Components: candidate.Path, Name: strings.ToUpper(candidate.Name), Group: strings.ToUpper(candidate.Group)}
+		if strictExtensionSameIdentity(property, expected) {
+			count++
+		}
+	}
+	return count
+}
+
 func strictExtensionPropertyMatches(property strictExtensionContentProperty, want strictExtensionExpectedProperty) bool {
 	if !strictExtensionSameIdentity(property, want) || property.Value != want.Value {
 		return false

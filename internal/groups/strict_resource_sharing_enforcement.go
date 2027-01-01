@@ -83,7 +83,8 @@ func strictResourceSharingEnforcementPrincipalPath(ctx context.Context, cl *clie
 	if err != nil {
 		return "", err
 	}
-	response := strictXMLResponse(root, "/")
+	rootPath := strictCurrentPrincipalRootPath(cl)
+	response := strictXMLResponse(root, rootPath)
 	if response == nil {
 		return "", fmt.Errorf("principal discovery omitted the root response")
 	}
@@ -98,7 +99,7 @@ func strictResourceSharingEnforcementPrincipalPath(ctx context.Context, cl *clie
 	if len(hrefs) != 1 || strings.TrimSpace(strictXMLText(hrefs[0])) == "" {
 		return "", fmt.Errorf("current-user-principal contains %d hrefs, want one nonempty href", len(hrefs))
 	}
-	return strictSharingResolvePath(cl, "/", strictXMLText(hrefs[0]))
+	return strictSharingResolvePath(cl, rootPath, strictXMLText(hrefs[0]))
 }
 
 func strictResourceSharingEnforcementHomePath(ctx context.Context, cl *client.Client, principal string) (string, error) {

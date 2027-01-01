@@ -122,6 +122,50 @@ func TestStrictPartialCardSelectionReference(t *testing.T) {
 	}
 }
 
+func TestStrictPartialCardSemanticComparison(t *testing.T) {
+	const version = "4.0"
+	const uid = "urn:caldavtest:partial:semantic"
+	fn := []strictExtensionExpectedProperty{strictPartialCardStandardProperty("FN", "Extension Selection")}
+	verify := func(body string, want []strictExtensionExpectedProperty, novalue bool) bool {
+		return strictPartialCardVerify(&harness.T{}, "test", []byte(body), want, novalue, version, uid)
+	}
+	metadataOnly := "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:" + uid + "\r\nFN:Extension Selection\r\nEND:VCARD\r\n"
+	if !verify(metadataOnly, fn, false) {
+		t.Error("selected FN with correct VERSION and UID metadata was rejected")
+	}
+	for _, body := range []string{
+		strings.Replace(metadataOnly, "VERSION:4.0", "VERSION:3.0", 1),
+		strings.Replace(metadataOnly, "UID:"+uid, "UID:urn:caldavtest:partial:wrong", 1),
+		strings.Replace(metadataOnly, "END:VCARD", "UID:"+uid+"\r\nEND:VCARD", 1),
+		strings.Replace(metadataOnly, "END:VCARD", "N:Selection;Extension;;;\r\nEND:VCARD", 1),
+		strings.Replace(metadataOnly, "END:VCARD", "TEL:tel:+1-555-0100\r\nEND:VCARD", 1),
+		strings.Replace(metadataOnly, "END:VCARD", "X-CALDAVTEST-UNSELECTED:value\r\nEND:VCARD", 1),
+	} {
+		if verify(body, fn, false) {
+			t.Errorf("invalid partial response was accepted: %q", body)
+		}
+	}
+	novalueWant := strictNonstandardCardTelProperties(version, "")
+	for index := range novalueWant {
+		novalueWant[index].Value = ""
+	}
+	novalueWant = append(novalueWant, fn...)
+	novalueBody := "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:" + uid + "\r\nFN:Extension Selection\r\nTEL;TYPE=VOICE:\r\n" + strictExtensionGroupOne + ".TEL;TYPE=WORK:\r\n" + strictExtensionGroupTwo + ".TEL;TYPE=HOME:\r\nEND:VCARD\r\n"
+	if !verify(novalueBody, novalueWant, true) {
+		t.Error("valid selected novalue properties were rejected")
+	}
+	if verify(strings.Replace(novalueBody, "FN:Extension Selection", "FN:", 1), novalueWant, true) {
+		t.Error("novalue hid a missing value for a selected property that requires one")
+	}
+	if verify(strings.Replace(novalueBody, "TEL;TYPE=VOICE:", "TEL;TYPE=VOICE:tel:+1-555-0100", 1), novalueWant, true) {
+		t.Error("novalue response leaked a selected value")
+	}
+	fullBody := strictNonstandardCardBody(version, uid)
+	if !strictPartialCardVerify(&harness.T{}, "test", fullBody, strictNonstandardCardFullProperties(version, uid), false, version, uid) {
+		t.Error("full response with grouped properties was rejected")
+	}
+}
+
 func TestStrictPartialCardDAVEndToEnd(t *testing.T) {
 	for _, probe := range []struct {
 		name       string
@@ -143,18 +187,18 @@ func TestStrictPartialCardDAVEndToEnd(t *testing.T) {
 		{name: "version four only", setup: func(fake *strictNonstandardCardFake) {
 			fake.versions = map[string]bool{"4.0": true}
 		}, want: harness.StatusPass, puts: 1, gets: 1, reports: 16},
-		{name: "full response over-return", fault: "full-over-return", want: harness.StatusFail, wantDetail: "property count", puts: 2, gets: 2, reports: 32},
-		{name: "empty selection returns partial data", fault: "empty-selection-partial", want: harness.StatusFail, wantDetail: "property count", puts: 2, gets: 2, reports: 32},
-		{name: "allprop returns partial data", fault: "allprop-partial", want: harness.StatusFail, wantDetail: "property count", puts: 2, gets: 2, reports: 32},
-		{name: "partial response over-return", fault: "over-return", want: harness.StatusFail, wantDetail: "property count", puts: 2, gets: 2, reports: 32},
-		{name: "partial response under-return", fault: "partial-under-return", want: harness.StatusFail, wantDetail: "property count", puts: 2, gets: 2, reports: 32},
-		{name: "only first selector honored", fault: "first-selector-only", want: harness.StatusFail, wantDetail: "property count", puts: 2, gets: 2, reports: 32},
-		{name: "duplicate selector duplicates output", fault: "duplicate-selection", want: harness.StatusFail, wantDetail: "property count", puts: 2, gets: 2, reports: 32},
-		{name: "standard names matched case sensitively", fault: "case-sensitive-names", want: harness.StatusFail, wantDetail: "property count", puts: 2, gets: 2, reports: 32},
+		{name: "full response over-return", fault: "full-over-return", want: harness.StatusFail, wantDetail: "unselected property X-CALDAVTEST-UNREQUESTED", puts: 2, gets: 2, reports: 32},
+		{name: "empty selection returns partial data", fault: "empty-selection-partial", want: harness.StatusFail, wantDetail: "missing property", puts: 2, gets: 2, reports: 32},
+		{name: "allprop returns partial data", fault: "allprop-partial", want: harness.StatusFail, wantDetail: "missing property", puts: 2, gets: 2, reports: 32},
+		{name: "partial response over-return", fault: "over-return", want: harness.StatusFail, wantDetail: "unselected property", puts: 2, gets: 2, reports: 32},
+		{name: "partial response under-return", fault: "partial-under-return", want: harness.StatusFail, wantDetail: "missing property", puts: 2, gets: 2, reports: 32},
+		{name: "only first selector honored", fault: "first-selector-only", want: harness.StatusFail, wantDetail: "missing property", puts: 2, gets: 2, reports: 32},
+		{name: "duplicate selector duplicates output", fault: "duplicate-selection", want: harness.StatusFail, wantDetail: "selected property FN count = 2, want 1", puts: 2, gets: 2, reports: 32},
+		{name: "standard names matched case sensitively", fault: "case-sensitive-names", want: harness.StatusFail, wantDetail: "missing property", puts: 2, gets: 2, reports: 32},
 		{name: "standard novalue leaks value", fault: "novalue-leak", want: harness.StatusFail, wantDetail: "missing property", puts: 2, gets: 2, reports: 32},
 		{name: "standard novalue drops parameters", fault: "novalue-drop-parameters", want: harness.StatusFail, wantDetail: "missing property", puts: 2, gets: 2, reports: 32},
-		{name: "standard novalue omits trailing colon", fault: "novalue-no-colon", want: harness.StatusFail, wantDetail: "property count", puts: 2, gets: 2, reports: 32},
-		{name: "dropped extension", fault: "drop-extension", want: harness.StatusFail, wantDetail: "property count", puts: 2, gets: 2, reports: 32},
+		{name: "standard novalue omits trailing colon", fault: "novalue-no-colon", want: harness.StatusFail, wantDetail: "missing property", puts: 2, gets: 2, reports: 32},
+		{name: "dropped extension", fault: "drop-extension", want: harness.StatusFail, wantDetail: "missing property", puts: 2, gets: 2, reports: 32},
 		{name: "dropped parameter", fault: "drop-parameter", want: harness.StatusFail, wantDetail: "missing property", puts: 2, gets: 2, reports: 32},
 		{name: "rejected storage", fault: "reject-storage", want: harness.StatusFail, wantDetail: "PUT returned HTTP 403", puts: 1, gets: 0, reports: 0},
 	} {

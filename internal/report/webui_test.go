@@ -3,6 +3,7 @@ package report
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -119,6 +120,7 @@ func TestWebUIResultsJSONHasProgress(t *testing.T) {
 	results := &harness.Results{}
 	_, srv := newTestUI(t, results)
 	runDemoGroup(t, results)
+	results.AddCleanupError(errors.New("cleanup boom"))
 
 	status, _, body := get(t, srv.URL+"/results.json")
 	if status != 200 {
@@ -133,7 +135,8 @@ func TestWebUIResultsJSONHasProgress(t *testing.T) {
 			Fail    int `json:"Fail"`
 			Skip    int `json:"Skip"`
 		} `json:"progress"`
-		Results []resultJSON `json:"results"`
+		Results       []resultJSON `json:"results"`
+		CleanupErrors []string     `json:"cleanupErrors"`
 	}
 	if err := json.Unmarshal([]byte(body), &doc); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
@@ -146,6 +149,9 @@ func TestWebUIResultsJSONHasProgress(t *testing.T) {
 	}
 	if len(doc.Results) != 4 {
 		t.Errorf("results len = %d, want 4", len(doc.Results))
+	}
+	if len(doc.CleanupErrors) != 1 || doc.CleanupErrors[0] != "cleanup boom" {
+		t.Errorf("cleanup errors = %v, want cleanup boom", doc.CleanupErrors)
 	}
 }
 

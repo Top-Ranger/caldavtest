@@ -148,6 +148,36 @@ func TestStrictAvailabilityComplexityNotEstablished(t *testing.T) {
 	strictAvailabilityExpectClean(t, fake)
 }
 
+func TestStrictAvailabilityPropertyPatchStatusPrecedence(t *testing.T) {
+	run := func(body string) (harness.Result, string) {
+		results := &harness.Results{}
+		runner := harness.New(harness.Options{Features: &discovery.Features{}, Results: results})
+		outcome := ""
+		runner.Register(harness.Group{Name: "availability", Cases: []harness.Case{{ID: "availability", Group: "availability", Run: func(_ context.Context, t *harness.T) error {
+			outcome = strictAvailabilityPropertyPatch(t, "test restore", "/inbox/alice/", &client.Response{Status: http.StatusMultiStatus, Body: []byte(body)})
+			return nil
+		}}}})
+		runner.Run(context.Background())
+		items := results.Snapshot()
+		if len(items) != 1 {
+			t.Fatalf("results = %+v", items)
+		}
+		return items[0], outcome
+	}
+	body := func(extra string) string {
+		return `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href>/inbox/alice/</D:href><D:propstat><D:prop><C:calendar-availability/></D:prop><D:status>HTTP/1.1 204 No Content</D:status></D:propstat>` + extra + `</D:response></D:multistatus>`
+	}
+	result, outcome := run(body(""))
+	if result.Status != harness.StatusPass || outcome != "success" {
+		t.Errorf("204 restoration: result = %+v, outcome = %q", result, outcome)
+	}
+	extra := `<D:propstat><D:prop><C:other/></D:prop><D:status>HTTP/1.1 403 Forbidden</D:status></D:propstat>`
+	result, outcome = run(body(extra))
+	if result.Status != harness.StatusFail || outcome != "failure" || !strings.Contains(result.Detail, "failing propstat 403") {
+		t.Errorf("independent propstat failure was hidden: result = %+v, outcome = %q", result, outcome)
+	}
+}
+
 func TestStrictAvailabilityDuration(t *testing.T) {
 	for _, test := range []struct {
 		value string

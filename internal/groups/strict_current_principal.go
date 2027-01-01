@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"caldavtest/internal/client"
@@ -68,7 +69,26 @@ func strictCurrentPrincipalReduced(err error) bool {
 		return true
 	}
 	var status *strictCurrentPrincipalHTTPStatus
-	return errors.As(err, &status) && (status.status == http.StatusUnauthorized || status.status == http.StatusForbidden || status.status == http.StatusNotFound)
+	return errors.As(err, &status) && (status.status == http.StatusUnauthorized || status.status == http.StatusForbidden || status.status == http.StatusNotFound || status.status == http.StatusMethodNotAllowed)
+}
+
+func strictCurrentPrincipalRootPath(cl *client.Client) string {
+	base, err := url.Parse(cl.Base())
+	if err != nil {
+		return "/"
+	}
+	path := strings.TrimSuffix(base.EscapedPath(), "/")
+	if path == "" {
+		return "/"
+	}
+	return path + "/"
+}
+
+func strictCurrentPrincipalResponsePath(response *client.Response, fallback string) string {
+	if response != nil && response.URL != nil {
+		return response.URL.EscapedPath()
+	}
+	return fallback
 }
 
 func strictCurrentPrincipalRead(ctx context.Context, cl *client.Client, path, label string) (string, error) {
@@ -82,7 +102,7 @@ func strictCurrentPrincipalRead(ctx context.Context, cl *client.Client, path, la
 	if response.Status != http.StatusMultiStatus {
 		return "", &strictCurrentPrincipalHTTPStatus{status: response.Status}
 	}
-	target, err := strictCardAdditionalReportResponse(cl, response, path)
+	target, err := strictCardAdditionalReportResponse(cl, response, strictCurrentPrincipalResponsePath(response, path))
 	if err != nil {
 		return "", err
 	}
@@ -140,7 +160,7 @@ func strictCurrentPrincipalVerify(ctx context.Context, t *harness.T, cl *client.
 }
 
 func strictCurrentPrincipalDiscover(ctx context.Context, t *harness.T, cl *client.Client, label string) (strictCurrentPrincipalBaseline, error) {
-	href, err := strictCurrentPrincipalRead(ctx, cl, "/", label+" root")
+	href, err := strictCurrentPrincipalRead(ctx, cl, strictCurrentPrincipalRootPath(cl), label+" root")
 	if err != nil {
 		return strictCurrentPrincipalBaseline{}, err
 	}
@@ -159,7 +179,7 @@ func strictCurrentPrincipalDiscover(ctx context.Context, t *harness.T, cl *clien
 	if aliasResponse.Status != http.StatusMultiStatus {
 		return strictCurrentPrincipalBaseline{}, &strictCurrentPrincipalHTTPStatus{status: aliasResponse.Status}
 	}
-	target, err := strictCardAdditionalReportResponse(cl, aliasResponse, principalPath)
+	target, err := strictCardAdditionalReportResponse(cl, aliasResponse, strictCurrentPrincipalResponsePath(aliasResponse, principalPath))
 	if err != nil {
 		return strictCurrentPrincipalBaseline{}, err
 	}
@@ -207,7 +227,7 @@ func strictCurrentPrincipalVerifyUnauthenticated(ctx context.Context, t *harness
 		t.Errorf("%s: HTTP %d, want 401 or 207 with DAV:unauthenticated", label, response.Status)
 		return false, fmt.Errorf("%s returned HTTP %d", label, response.Status)
 	}
-	target, err := strictCardAdditionalReportResponse(cl, response, path)
+	target, err := strictCardAdditionalReportResponse(cl, response, strictCurrentPrincipalResponsePath(response, path))
 	if err != nil {
 		t.Errorf("%s: %v", label, err)
 		return false, err
@@ -233,7 +253,7 @@ func strictCurrentPrincipalPatchResponse(ctx context.Context, t *harness.T, cl *
 		t.Errorf("%s: HTTP %d, want 207 property failure or high-level 4xx rejection", label, response.Status)
 		return fmt.Errorf("%s returned HTTP %d", label, response.Status)
 	}
-	target, err := strictCardAdditionalReportResponse(cl, response, path)
+	target, err := strictCardAdditionalReportResponse(cl, response, strictCurrentPrincipalResponsePath(response, path))
 	if err != nil {
 		t.Errorf("%s: %v", label, err)
 		return err
@@ -307,7 +327,7 @@ func strictCurrentPrincipalCreateCollection(ctx context.Context, t *harness.T, p
 	if err != nil {
 		return err
 	}
-	if response.Status == http.StatusForbidden || response.Status == http.StatusMethodNotAllowed || response.Status == http.StatusConflict || response.Status == http.StatusNotImplemented {
+	if response.Status == http.StatusBadRequest || response.Status == http.StatusForbidden || response.Status == http.StatusMethodNotAllowed || response.Status == http.StatusConflict || response.Status == http.StatusNotImplemented {
 		return fmt.Errorf("MKCOL %s returned HTTP %d: %w", path, response.Status, fixtures.ErrUnsupported)
 	}
 	if response.Status != http.StatusCreated {
@@ -323,7 +343,7 @@ func strictCurrentPrincipalCreateFile(ctx context.Context, t *harness.T, path st
 	if err != nil {
 		return err
 	}
-	if response.Status == http.StatusForbidden || response.Status == http.StatusMethodNotAllowed || response.Status == http.StatusConflict || response.Status == http.StatusNotImplemented {
+	if response.Status == http.StatusBadRequest || response.Status == http.StatusForbidden || response.Status == http.StatusMethodNotAllowed || response.Status == http.StatusConflict || response.Status == http.StatusNotImplemented {
 		return fmt.Errorf("PUT %s returned HTTP %d: %w", path, response.Status, fixtures.ErrUnsupported)
 	}
 	if response.Status != http.StatusCreated && response.Status != http.StatusNoContent {

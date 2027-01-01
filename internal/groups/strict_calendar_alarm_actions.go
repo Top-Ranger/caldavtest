@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"sort"
 	"strings"
 
 	"caldavtest/internal/fixtures"
@@ -55,20 +56,28 @@ func strictAlarmActionCanonicalBinary(body []byte) ([]byte, error) {
 			continue
 		}
 		parameters := map[string]string{}
+		ordered := make([]string, 0, len(nameAndParameters)-1)
 		for _, parameter := range nameAndParameters[1:] {
+			ordered = append(ordered, strings.TrimSpace(parameter))
 			name, value, found := strings.Cut(parameter, "=")
 			if found {
 				parameters[strings.ToUpper(strings.TrimSpace(name))] = strings.Trim(strings.TrimSpace(value), `"`)
 			}
 		}
-		if !strings.EqualFold(parameters["ENCODING"], "BASE64") || !strings.EqualFold(parameters["VALUE"], "BINARY") {
-			continue
+		sort.Strings(ordered)
+		prefix := nameAndParameters[0]
+		if len(ordered) != 0 {
+			prefix += ";" + strings.Join(ordered, ";")
 		}
-		decoded, err := base64.StdEncoding.DecodeString(strings.Join(parts[1:], ":"))
-		if err != nil {
-			return nil, err
+		value := strings.Join(parts[1:], ":")
+		if strings.EqualFold(parameters["ENCODING"], "BASE64") && strings.EqualFold(parameters["VALUE"], "BINARY") {
+			decoded, err := base64.StdEncoding.DecodeString(value)
+			if err != nil {
+				return nil, err
+			}
+			value = base64.StdEncoding.EncodeToString(decoded)
 		}
-		lines[i] = parts[0] + ":" + base64.StdEncoding.EncodeToString(decoded)
+		lines[i] = prefix + ":" + value
 	}
 	return []byte(strings.Join(lines, "\r\n")), nil
 }

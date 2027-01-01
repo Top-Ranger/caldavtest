@@ -17,7 +17,7 @@ import (
 
 func strictPrivilegeDenialFeatures() *discovery.Features {
 	return &discovery.Features{
-		DAVTokens: map[string]bool{"acl": true}, HasACL: true, HasSecondUser: true,
+		DAVTokens: map[string]bool{"access-control": true}, HasACL: true, HasSecondUser: true,
 		CurrentPrincipal: "/principals/alice/", PlainHome: "/home/",
 	}
 }
@@ -308,7 +308,8 @@ func TestStrictPrivilegeDenialRegistrationGating(t *testing.T) {
 			features := strictPrivilegeDenialFeatures()
 			switch gate {
 			case "acl-token":
-				delete(features.DAVTokens, "acl")
+				delete(features.DAVTokens, "access-control")
+				features.HasACL = false
 			case "acl-feature":
 				features.HasACL = false
 			case "second-user":

@@ -112,7 +112,7 @@ func registerStrictSchedulingEntryPoints(r *harness.Runner) {
 			{
 				ID: strictEntryPointCaseID, Group: "strict-scheduling-entry-points", Kind: harness.Negative,
 				Requires: []string{"calendar-access"}, RequiresFunc: strictEntryPointRequired,
-				Run: strictEntryPointRun,
+				Run: strictSchedulingDeliveryCase("19d.12", strictEntryPointRun),
 			},
 		},
 	})

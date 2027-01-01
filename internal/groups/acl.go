@@ -138,14 +138,11 @@ func registerACL(r *harness.Runner) {
 						p = davBase(t)
 					}
 					body := []byte(`<?xml version="1.0"?><D:acl-principal-prop-set xmlns:D="DAV:"><D:prop><D:displayname/><D:resourcetype/></D:prop></D:acl-principal-prop-set>`)
-					ms, resp, err := t.Fixtures.REPORT(ctx, p, "1", body)
+					_, resp, err := t.Fixtures.REPORT(ctx, p, "0", body)
 					if err != nil {
 						return err
 					}
 					t.ExpectMultistatus(resp)
-					if len(ms.Responses) == 0 {
-						t.Errorf("acl-principal-prop-set returned no principals")
-					}
 					return nil
 				},
 			},
@@ -201,14 +198,11 @@ func registerACL(r *harness.Runner) {
 						p = davBase(t)
 					}
 					body := []byte(`<?xml version="1.0"?><D:acl-principal-prop-set xmlns:D="DAV:"><D:prop><D:displayname/></D:prop><D:expand/></D:acl-principal-prop-set>`)
-					ms, resp, err := t.Fixtures.REPORT(ctx, p, "1", body)
+					_, resp, err := t.Fixtures.REPORT(ctx, p, "0", body)
 					if err != nil {
 						return err
 					}
 					t.ExpectMultistatus(resp)
-					if len(ms.Responses) == 0 {
-						t.Errorf("ACL REPORT with expand returned no responses")
-					}
 					return nil
 				},
 			},

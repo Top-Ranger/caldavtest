@@ -44,7 +44,7 @@ func registerITIP(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(st, 200, 204)
+					expectSchedulingSuccess(t, "iTIP scheduling POST", st)
 					return nil
 				},
 			},
@@ -79,7 +79,7 @@ func registerITIP(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(st, 200, 204)
+					expectSchedulingSuccess(t, "iTIP scheduling POST", st)
 					return nil
 				},
 			},
@@ -112,7 +112,7 @@ func registerITIP(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
-						t.ExpectStatusIn(st, 200, 204)
+						expectSchedulingSuccess(t, "iTIP scheduling POST", st)
 					}
 					return nil
 				},
@@ -172,7 +172,7 @@ func registerITIP(r *harness.Runner) {
 						if err != nil {
 							return err
 						}
-						t.ExpectStatusIn(st, 200, 204)
+						expectSchedulingSuccess(t, "iTIP scheduling POST", st)
 					}
 					return nil
 				},
@@ -208,7 +208,7 @@ func registerITIP(r *harness.Runner) {
 					if err := skipGeneralOutboxProfile(resp); err != nil {
 						return err
 					}
-					strictExpectStatus(t, "optional REPLY/VFREEBUSY outbox profile", resp, 200, 204)
+					expectSchedulingSuccess(t, "optional REPLY/VFREEBUSY outbox profile", resp.Status)
 					return nil
 				},
 			},

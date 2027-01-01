@@ -81,8 +81,8 @@ func strictPayloadCardFixtures(version string, uid func(string) string) []strict
 	return fixtures
 }
 
-func strictPayloadParseCardProperties(body []byte) ([]strictPayloadProperty, error) {
-	lines, err := strictPayloadLogicalLines(body)
+func strictPayloadParseCardPropertiesMode(body []byte, xmlNormalized bool) ([]strictPayloadProperty, error) {
+	lines, err := strictPayloadLogicalLinesMode(body, xmlNormalized)
 	if err != nil {
 		return nil, err
 	}
@@ -118,6 +118,14 @@ func strictPayloadParseCardProperties(body []byte) ([]strictPayloadProperty, err
 		properties = append(properties, property)
 	}
 	return properties, nil
+}
+
+func strictPayloadParseCardProperties(body []byte) ([]strictPayloadProperty, error) {
+	return strictPayloadParseCardPropertiesMode(body, false)
+}
+
+func strictPayloadParseCardPropertiesXML(body []byte) ([]strictPayloadProperty, error) {
+	return strictPayloadParseCardPropertiesMode(body, true)
 }
 
 func strictPayloadCardUnescape(value, version string, compound bool) (string, error) {
@@ -210,8 +218,8 @@ func strictPayloadCardBinary(property strictPayloadProperty, version string) ([]
 	return decoded, nil
 }
 
-func strictPayloadCardVerify(t *harness.T, label string, body []byte, fixture strictPayloadCardFixture) bool {
-	properties, err := strictPayloadParseCardProperties(body)
+func strictPayloadCardVerifyMode(t *harness.T, label string, body []byte, fixture strictPayloadCardFixture, xmlNormalized bool) bool {
+	properties, err := strictPayloadParseCardPropertiesMode(body, xmlNormalized)
 	if err != nil {
 		t.Errorf("%s: %v", label, err)
 		return false
@@ -268,6 +276,14 @@ func strictPayloadCardVerify(t *harness.T, label string, body []byte, fixture st
 		valid = false
 	}
 	return valid
+}
+
+func strictPayloadCardVerify(t *harness.T, label string, body []byte, fixture strictPayloadCardFixture) bool {
+	return strictPayloadCardVerifyMode(t, label, body, fixture, false)
+}
+
+func strictPayloadCardVerifyXML(t *harness.T, label string, body []byte, fixture strictPayloadCardFixture) bool {
+	return strictPayloadCardVerifyMode(t, label, body, fixture, true)
 }
 
 func strictPayloadCardOutputIssues(body []byte, version string) (int, int, int) {
@@ -355,7 +371,7 @@ func strictPayloadCardVerifyReports(ctx context.Context, t *harness.T, addressbo
 		if err != nil {
 			return false, err
 		}
-		if !strictPayloadCardVerify(t, label+" semantic data", body, fixture) {
+		if !strictPayloadCardVerifyXML(t, label+" semantic data", body, fixture) {
 			valid = false
 		}
 	}

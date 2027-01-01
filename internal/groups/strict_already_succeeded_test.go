@@ -164,6 +164,35 @@ func TestStrictAlreadySucceededSkip(t *testing.T) {
 	}
 }
 
+func TestStrictAlreadySucceededRefusedMarkerSkipsBaselineComparison(t *testing.T) {
+	fake := newStrictAlreadySucceededFake("marker-refused")
+	result := runStrictAlreadySucceededCase(t, fake)
+	if result.Status != harness.StatusSkip {
+		t.Fatalf("status = %s, want SKIP: %s", result.Status, result.Detail)
+	}
+	if strings.Contains(result.Detail, "original baseline changed") {
+		t.Fatalf("detail contains a baseline comparison without a captured baseline: %s", result.Detail)
+	}
+	snapshot := fake.snapshot()
+	if snapshot.nodes != 0 {
+		t.Errorf("residual nodes = %d, want 0", snapshot.nodes)
+	}
+	if !snapshot.baseline {
+		t.Errorf("unrelated baseline changed")
+	}
+	deleted := false
+	fake.mu.Lock()
+	for _, request := range fake.requests {
+		if request.method == "DELETE" && strings.HasSuffix(request.path, "/sentinel.txt") {
+			deleted = true
+		}
+	}
+	fake.mu.Unlock()
+	if !deleted {
+		t.Errorf("sentinel DELETE was not attempted")
+	}
+}
+
 func TestStrictAlreadySucceededFailures(t *testing.T) {
 	for _, test := range []struct {
 		fault  string

@@ -147,7 +147,7 @@ func (r *Run) MKCOL(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	if resp.Status == 403 || resp.Status == 405 || resp.Status == 501 {
+	if resp.Status == 400 || resp.Status == 403 || resp.Status == 405 || resp.Status == 501 {
 		return fmt.Errorf("fixtures: MKCOL %s: status %d: %w", path, resp.Status, ErrUnsupported)
 	}
 	if resp.Status != 201 {

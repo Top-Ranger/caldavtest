@@ -2,7 +2,6 @@ package groups
 
 import (
 	"context"
-	"fmt"
 	"math/big"
 	"net/url"
 	"strings"
@@ -10,7 +9,6 @@ import (
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
 	"caldavtest/internal/discovery"
-	"caldavtest/internal/fixtures"
 	"caldavtest/internal/harness"
 )
 
@@ -398,27 +396,17 @@ func registerExtensions(r *harness.Runner) {
 			},
 			{
 				ID: "12.9-vaailability-property", Group: "extensions", Kind: harness.Positive,
-				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
+				Requires: []string{"calendar-access"}, RequiresFunc: strictAvailabilityPropertyRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					calPath := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, "cal-12-9"), "/")
-					mk, err := t.Fixtures.Request(ctx, "MKCALENDAR", calPath, dav.MkcalendarBody("x", "VAVAILABILITY", "VEVENT"), nil)
-					if err != nil {
-						return err
-					}
-					if mk.Status != 201 {
-						// Server does not support VAVAILABILITY collections.
-						return fmt.Errorf("MKCALENDAR with VAVAILABILITY: status %d: %w", mk.Status, fixtures.ErrUnsupported)
-					}
-					t.Fixtures.Track(calPath)
-					cal := calPath
-					ms, resp, err := t.Fixtures.Propfind(ctx, cal, "0", false, `<C:calendar-availability xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
+					inbox := strings.TrimPrefix(t.Feats.ScheduleInboxURL, "/")
+					ms, resp, err := t.Fixtures.Propfind(ctx, inbox, "0", false, `<C:calendar-availability xmlns:C="urn:ietf:params:xml:ns:caldav"/>`)
 					if err != nil {
 						return err
 					}
 					t.ExpectMultistatus(resp)
-					r := ms.FindHrefSuffix("/" + cal)
-					if r == nil || r.Prop() == nil {
-						t.Errorf("calendar-availability not returned for %s", cal)
+					r := ms.FindHrefSuffix("/" + inbox)
+					if strictPropstat(r, caldavNamespace, "calendar-availability", 200) == nil {
+						t.Errorf("calendar-availability not returned for scheduling Inbox %s", inbox)
 					}
 					return nil
 				},

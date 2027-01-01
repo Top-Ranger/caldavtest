@@ -150,6 +150,7 @@ func strictSchedulingPrivilegeResponse(t *harness.T, cl *client.Client, response
 	}
 	var target *strictXMLNode
 	seen := map[string]bool{}
+	requestPath := strictCurrentPrincipalResponsePath(response, path)
 	for _, node := range strictXMLChildren(root, davNamespace, "response") {
 		href := strictXMLText(strictXMLFirst(node, davNamespace, "href"))
 		if href == "" {
@@ -164,12 +165,12 @@ func strictSchedulingPrivilegeResponse(t *harness.T, cl *client.Client, response
 			return nil, fmt.Errorf("%s returned duplicate response href %s", label, key)
 		}
 		seen[key] = true
-		if key == strictPrincipalMatchPath(path) {
+		if key == strictPrincipalMatchPath(requestPath) {
 			target = node
 		}
 	}
 	if target == nil || len(seen) != 1 {
-		return nil, fmt.Errorf("%s returned %d responses and target presence %v, want only %s", label, len(seen), target != nil, path)
+		return nil, fmt.Errorf("%s returned %d responses and target presence %v, want only %s", label, len(seen), target != nil, requestPath)
 	}
 	return target, nil
 }

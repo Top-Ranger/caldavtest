@@ -1,6 +1,7 @@
 package groups
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -9,8 +10,169 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"caldavtest/internal/client"
+	"caldavtest/internal/config"
 	"caldavtest/internal/harness"
 )
+
+func TestStrictCurrentPrincipalRootPathIncludesDeploymentBase(t *testing.T) {
+	cl, err := client.New(config.ClientConfig{Server: "https://example.test/davical/caldav.php/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strictCurrentPrincipalRootPath(cl); got != "/davical/caldav.php/" {
+		t.Fatalf("root path = %q, want /davical/caldav.php/", got)
+	}
+	if strictCurrentPrincipalReduced(&strictCurrentPrincipalHTTPStatus{status: http.StatusMethodNotAllowed}) != true {
+		t.Fatal("root PROPFIND refusal was not treated as reduced coverage")
+	}
+}
+
+func TestStrictCurrentPrincipalReadMatchesActualRequestURL(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.EscapedPath() != "/davical/caldav.php/" {
+			t.Errorf("request path = %q", r.URL.EscapedPath())
+		}
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(http.StatusMultiStatus)
+		_, _ = w.Write([]byte(`<D:multistatus xmlns:D="DAV:"><D:response><D:href>/davical/caldav.php/</D:href><D:propstat><D:prop><D:current-user-principal><D:href>/principals/alice/</D:href></D:current-user-principal></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`))
+	}))
+	defer server.Close()
+	cl, err := client.New(config.ClientConfig{Server: server.URL + "/davical/caldav.php/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	href, err := strictCurrentPrincipalRead(context.Background(), cl, "/", "base-path test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strictCanonicalHref(server.URL + "/principals/alice/"); href != want {
+		t.Fatalf("principal href = %q, want %q", href, want)
+	}
+}
+
+func TestStrictACLAndSharingResponsesMatchDeploymentBase(t *testing.T) {
+	const base = "/html/dav.php/"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.EscapedPath() != base {
+			t.Errorf("request path = %q", r.URL.EscapedPath())
+		}
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(http.StatusMultiStatus)
+		_, _ = w.Write([]byte(`<D:multistatus xmlns:D="DAV:"><D:response><D:href>` + base + `</D:href><D:propstat><D:prop><D:current-user-principal><D:href>principals/bob/</D:href></D:current-user-principal></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`))
+	}))
+	defer server.Close()
+	cl, err := client.New(config.ClientConfig{Server: server.URL + base})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := cl.Do(context.Background(), client.Request{Method: "PROPFIND", Path: "/", Body: []byte(`<D:propfind xmlns:D="DAV:"><D:prop><D:current-user-principal/></D:prop></D:propfind>`), Headers: map[string]string{"Depth": "0"}, NoRedirect: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target, err := strictACEvaluationResponse(&harness.T{}, cl, response, "/", "base-path test"); err != nil || target == nil {
+		t.Fatalf("ACL response = %+v, %v", target, err)
+	}
+	if target, err := strictSchedulingPrivilegeResponse(&harness.T{}, cl, response, "/", "base-path test"); err != nil || target == nil {
+		t.Fatalf("scheduling response = %+v, %v", target, err)
+	}
+	principal, err := strictResourceSharingEnforcementPrincipalPath(context.Background(), cl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if principal != base+"principals/bob/" {
+		t.Fatalf("principal = %q, want %q", principal, base+"principals/bob/")
+	}
+}
+
+func TestStrictCurrentPrincipalAliasMatchesActualRequestURL(t *testing.T) {
+	const base = "/davical/caldav.php/"
+	const principal = base + "principals/alice/"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(http.StatusMultiStatus)
+		switch r.URL.EscapedPath() {
+		case base:
+			_, _ = w.Write([]byte(`<D:multistatus xmlns:D="DAV:"><D:response><D:href>` + base + `</D:href><D:propstat><D:prop><D:current-user-principal><D:href>` + principal + `</D:href></D:current-user-principal></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`))
+		case principal, strings.TrimSuffix(principal, "/"):
+			responsePath := r.URL.EscapedPath()
+			_, _ = w.Write([]byte(`<D:multistatus xmlns:D="DAV:"><D:response><D:href>` + responsePath + `</D:href><D:propstat><D:prop><D:principal-URL><D:href>` + principal + `</D:href></D:principal-URL><D:alternate-URI-set><D:href>` + principal + `</D:href></D:alternate-URI-set></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`))
+		default:
+			t.Errorf("request path = %q", r.URL.EscapedPath())
+		}
+	}))
+	defer server.Close()
+	cl, err := client.New(config.ClientConfig{Server: server.URL + base})
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline, err := strictCurrentPrincipalDiscover(context.Background(), &harness.T{}, cl, "base-path test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strictCanonicalHref(server.URL + principal); baseline.href != want {
+		t.Fatalf("principal href = %q, want %q", baseline.href, want)
+	}
+}
+
+func TestStrictCurrentPrincipalUnauthenticatedMatchesActualRequestURL(t *testing.T) {
+	const base = "/davical/caldav.php/"
+	const resource = base + "resource.txt"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.EscapedPath() != resource {
+			t.Errorf("request path = %q", r.URL.EscapedPath())
+		}
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(http.StatusMultiStatus)
+		_, _ = w.Write([]byte(`<D:multistatus xmlns:D="DAV:"><D:response><D:href>` + resource + `</D:href><D:propstat><D:prop><D:current-user-principal><D:unauthenticated/></D:current-user-principal></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`))
+	}))
+	defer server.Close()
+	cl, err := client.New(config.ClientConfig{Server: server.URL + base, User: "alice", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	verified := false
+	result := runStrictHelper(t, func(t *harness.T) {
+		var err error
+		verified, err = strictCurrentPrincipalVerifyUnauthenticated(context.Background(), t, cl, "/resource.txt", "base-path test")
+		if err != nil {
+			t.Errorf("unauthenticated read-back: %v", err)
+		}
+	})
+	if result.Status != harness.StatusPass || !verified {
+		t.Fatalf("result = %+v, verified = %v", result, verified)
+	}
+}
+
+func TestStrictCurrentPrincipalPatchMatchesActualRequestURL(t *testing.T) {
+	const base = "/davical/caldav.php/"
+	const resource = base + "resource.txt"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.EscapedPath() != resource {
+			t.Errorf("request path = %q", r.URL.EscapedPath())
+		}
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(http.StatusMultiStatus)
+		_, _ = w.Write([]byte(`<D:multistatus xmlns:D="DAV:"><D:response><D:href>` + resource + `</D:href><D:propstat><D:prop><D:current-user-principal><D:href>/principals/bob/</D:href></D:current-user-principal></D:prop><D:status>HTTP/1.1 403 Forbidden</D:status><D:error><D:cannot-modify-protected-property/></D:error></D:propstat></D:response></D:multistatus>`))
+	}))
+	defer server.Close()
+	cl, err := client.New(config.ClientConfig{Server: server.URL + base, User: "alice", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := cl.Do(context.Background(), client.Request{Method: "PROPPATCH", Path: "/resource.txt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := runStrictHelper(t, func(t *harness.T) {
+		if err := strictCurrentPrincipalPatchResponse(context.Background(), t, cl, "/resource.txt", "base-path test", response); err != nil {
+			t.Errorf("protected PROPPATCH: %v", err)
+		}
+	})
+	if result.Status != harness.StatusPass {
+		t.Fatalf("result = %+v", result)
+	}
+}
 
 func TestStrictCurrentPrincipalReferenceProfiles(t *testing.T) {
 	want := []strictCurrentPrincipalProfile{

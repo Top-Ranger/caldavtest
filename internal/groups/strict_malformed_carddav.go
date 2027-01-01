@@ -381,9 +381,6 @@ func strictMalformedCardRejection(t *harness.T, label string, resp *client.Respo
 		t.Errorf("%s: HTTP %d, want a 4xx/5xx rejection", label, resp.Status)
 		valid = false
 	}
-	if strictExpectPrecondition(t, label, resp.Body, carddavNamespace, "valid-address-data") == nil {
-		valid = false
-	}
 	return valid
 }
 

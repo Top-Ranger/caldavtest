@@ -547,7 +547,7 @@ func registerStrictFreeBusyInvalid(r *harness.Runner) {
 			{
 				ID: "19e.17b-freebusy-invalid-post", Group: "strict-freebusy-invalid", Kind: harness.Negative,
 				Requires: []string{"calendar-access"}, RequiresFunc: strictSchedulingMatrixRequired,
-				Run: strictFreeBusyInvalidRun,
+				Run: strictSchedulingDeliveryCase("19e.17b", strictFreeBusyInvalidRun),
 			},
 		},
 	})

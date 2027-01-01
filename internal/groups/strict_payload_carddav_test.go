@@ -521,6 +521,21 @@ func TestStrictPayloadCardOutputClassification(t *testing.T) {
 	}
 }
 
+func TestStrictPayloadCardXMLLineNormalization(t *testing.T) {
+	fixture := strictPayloadNewCardFixture("xml-lf", "4.0", "urn:caldavtest:payload:xml-lf", false)
+	xmlNormalized := []byte(strings.ReplaceAll(string(fixture.body), "\r\n", "\n"))
+	if strictPayloadCardVerify(&harness.T{}, "test", xmlNormalized, fixture) {
+		t.Error("direct GET parser accepted bare-LF vCard data")
+	}
+	if !strictPayloadCardVerifyXML(&harness.T{}, "test", xmlNormalized, fixture) {
+		t.Error("XML-normalized REPORT vCard data was rejected")
+	}
+	mutated := bytes.Replace(xmlNormalized, []byte("UID:"+fixture.uid), []byte("UID:urn:caldavtest:payload:changed"), 1)
+	if strictPayloadCardVerifyXML(&harness.T{}, "test", mutated, fixture) {
+		t.Error("XML normalization hid a changed UID")
+	}
+}
+
 func runStrictPayloadCardFakeCase(t *testing.T, setups ...func(*strictPayloadCardFake)) (*strictPayloadCardFake, []harness.Result) {
 	t.Helper()
 	fake := &strictPayloadCardFake{strictNonstandardCardFake: newStrictNonstandardCardFake()}

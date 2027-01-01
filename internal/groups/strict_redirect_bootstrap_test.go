@@ -108,6 +108,9 @@ func (f *strictRedirectBootstrapFake) ServeHTTP(w http.ResponseWriter, r *http.R
 			case "wrong-dav":
 				w.Header().Set("DAV", "1")
 				w.WriteHeader(http.StatusOK)
+			case "malformed-dav":
+				w.Header().Set("DAV", "1, bad token")
+				w.WriteHeader(http.StatusOK)
 			case "options-status":
 				w.WriteHeader(http.StatusInternalServerError)
 			default:
@@ -194,7 +197,8 @@ func TestStrictRedirectBootstrapEndToEnd(t *testing.T) {
 		{name: "no redirect", fault: "no-redirect", want: harness.StatusFail, wantDetail: "remained at the well-known URI", wantRequests: 1},
 		{name: "missing location", fault: "missing-location", want: harness.StatusFail, wantDetail: "omitted a valid Location", wantRequests: 1},
 		{name: "unsupported status", fault: "unsupported-status", want: harness.StatusFail, wantDetail: "unsupported redirect HTTP 300", wantRequests: 1},
-		{name: "wrong dav", fault: "wrong-dav", want: harness.StatusFail, wantDetail: "omitted DAV token calendar-access", wantRequests: 5},
+		{name: "missing final service dav token", fault: "wrong-dav", want: harness.StatusPass, wantDetail: "omitted DAV token calendar-access", wantRequests: 5},
+		{name: "malformed dav", fault: "malformed-dav", want: harness.StatusFail, wantDetail: "malformed DAV token", wantRequests: 5},
 		{name: "options status", fault: "options-status", want: harness.StatusFail, wantDetail: "final OPTIONS returned HTTP 500", wantRequests: 5},
 		{name: "cache redirect", fault: "cache-redirect", want: harness.StatusFail, wantDetail: "account cache did not reuse the final service identity and URL", wantRequests: 5},
 		{name: "missing principal", fault: "missing-principal", want: harness.StatusError, wantDetail: "bootstrap response has no current-user-principal", wantRequests: 3},

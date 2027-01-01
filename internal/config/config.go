@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -59,7 +60,12 @@ func (c *Config) HasRequired() bool {
 }
 
 func Load(args []string) (*Config, error) {
+	return LoadWithOutput(args, os.Stderr)
+}
+
+func LoadWithOutput(args []string, output io.Writer) (*Config, error) {
 	fs := flag.NewFlagSet("caldavtest", flag.ContinueOnError)
+	fs.SetOutput(output)
 	cfg := &Config{}
 	fs.StringVar(&cfg.Client.Server, "server", envOr("CALDAVTEST_SERVER", ""), "server base URL")
 	fs.StringVar(&cfg.Client.User, "user", envOr("CALDAVTEST_USER", ""), "username")

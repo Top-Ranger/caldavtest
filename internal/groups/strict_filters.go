@@ -172,7 +172,7 @@ func strictRunFloatingQuery(ctx context.Context, t *harness.T, fixture *strictFl
 		if !ok {
 			return fmt.Errorf("%s: unknown expected object %q", label, name)
 		}
-		want = append(want, "/"+path)
+		want = append(want, strictFilterHrefPath(path))
 	}
 	_, err := strictCalendarQueryResponses(ctx, t, fixture.Calendar, label, strictFloatingQueryBody(start, end, timezone, cdata), want)
 	return err
@@ -299,10 +299,14 @@ func strictCreateFreeBusyFixture(ctx context.Context, t *harness.T) (*strictFilt
 	return strictCreateFilterFixture(ctx, t, "strict-filter-freebusy", "VFREEBUSY", filterObjects)
 }
 
+func strictFilterHrefPath(path string) string {
+	return "/" + strings.TrimLeft(path, "/")
+}
+
 func strictFilterObjectPaths(fixture *strictFilterMatrixFixture, names ...string) []string {
 	paths := make([]string, 0, len(names))
 	for _, name := range names {
-		paths = append(paths, "/"+fixture.Objects[name])
+		paths = append(paths, strictFilterHrefPath(fixture.Objects[name]))
 	}
 	return paths
 }
@@ -401,7 +405,7 @@ func strictRunFilterMatrix(ctx context.Context, t *harness.T) error {
 		{name: "freebusy-mixed", period: strictFreeBusyPeriod{Value: "20260602T120000Z/20260602T130000Z", FBType: "BUSY-TENTATIVE"}},
 		{name: "freebusy-list", period: strictFreeBusyPeriod{Value: "20260602T140000Z/20260602T150000Z", FBType: "BUSY"}},
 	} {
-		path := strictHrefPath("/" + freeBusy.Objects[expected.name])
+		path := strictHrefPath(strictFilterHrefPath(freeBusy.Objects[expected.name]))
 		response := responses[path]
 		if response == nil {
 			t.Errorf("limit-freebusy-set: missing response for %s", expected.name)

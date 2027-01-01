@@ -7,6 +7,16 @@ import (
 	"caldavtest/internal/harness"
 )
 
+func TestStrictOptionalComponentFixtureIsSingleComponent(t *testing.T) {
+	body := string(strictOptionalComponentBody())
+	if strings.Contains(body, "BEGIN:VEVENT") {
+		t.Fatal("component filter fixture improperly contains a VEVENT")
+	}
+	if !strings.Contains(body, "BEGIN:"+strictOptionalComponent) {
+		t.Fatal("component filter fixture lacks its X-component")
+	}
+}
+
 func TestStrictOptionalNonstandardFiltersEndToEnd(t *testing.T) {
 	rejectAll := func(fake *strictFiltersFake) {
 		fake.rejectOptional = map[string]bool{"component": true, "property": true, "parameter": true}

@@ -101,13 +101,17 @@ func strictShareeThirdDiscovery(ctx context.Context, t *harness.T) (*strictShare
 	if t.Client3 == nil {
 		return nil, sharingUnsupported("third user is unavailable")
 	}
-	root, err := strictSharingPropfindRoot(ctx, t.Client3, "/", dav.PropfindBody(false, "<D:current-user-principal/>"), "0")
+	basePath, err := strictSharingBasePath(t.Client3)
 	if err != nil {
 		return nil, err
 	}
-	response := strictXMLResponse(root, "/")
+	root, err := strictSharingPropfindRoot(ctx, t.Client3, basePath, dav.PropfindBody(false, "<D:current-user-principal/>"), "0")
+	if err != nil {
+		return nil, err
+	}
+	response := strictXMLResponse(root, basePath)
 	if response == nil {
-		return nil, fmt.Errorf("third-user principal discovery omitted the root")
+		return nil, fmt.Errorf("third-user principal discovery omitted %s", basePath)
 	}
 	principal, err := strictSharingSingleHref(strictXMLProperty(response, davNamespace, "current-user-principal", 200))
 	if err != nil {

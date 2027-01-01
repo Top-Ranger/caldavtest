@@ -25,6 +25,11 @@ var strictCalDAVReports = []strictReportName{
 	{space: caldavNamespace, local: "free-busy-query"},
 }
 
+var strictCalDAVObjectReports = []strictReportName{
+	{space: caldavNamespace, local: "calendar-query"},
+	{space: caldavNamespace, local: "calendar-multiget"},
+}
+
 var strictCardDAVReports = []strictReportName{
 	{space: carddavNamespace, local: "addressbook-query"},
 	{space: carddavNamespace, local: "addressbook-multiget"},
@@ -176,6 +181,16 @@ func strictValidPrincipalAddress(value string) bool {
 	return strings.HasPrefix(value, "/")
 }
 
+func strictReportPropertyPresent(response *strictXMLNode, space, local string) bool {
+	for _, propstat := range strictXMLChildren(response, davNamespace, "propstat") {
+		prop := strictXMLFirst(propstat, davNamespace, "prop")
+		if strictXMLFirst(prop, space, local) != nil {
+			return true
+		}
+	}
+	return false
+}
+
 func strictCheckPrincipalAddress(ctx context.Context, t *harness.T) error {
 	principal := t.Feats.CurrentPrincipal
 	response, err := strictReportPropfind(ctx, t, principal, false, `<C:principal-address xmlns:C="urn:ietf:params:xml:ns:carddav"/>`)
@@ -184,18 +199,18 @@ func strictCheckPrincipalAddress(ctx context.Context, t *harness.T) error {
 	}
 	property := strictXMLProperty(response, carddavNamespace, "principal-address", 200)
 	if property == nil {
-		if strictXMLProperty(response, carddavNamespace, "principal-address", 404) != nil {
-			t.Notef("principal-address: not provided (RFC 6352 7.1.2 defines it as an additional principal property)")
-			return nil
+		if !strictReportPropertyPresent(response, carddavNamespace, "principal-address") || strictXMLProperty(response, carddavNamespace, "principal-address", 404) != nil {
+			t.Notef("principal-address: not provided; optional property validation was skipped (RFC 6352 §7.1.2)")
+		} else {
+			t.Errorf("principal-address: present without a successful value on %s", principal)
 		}
-		t.Errorf("principal-address: missing successful property on %s", principal)
-		return nil
-	}
-	hrefs := strictXMLChildren(property, davNamespace, "href")
-	if len(hrefs) != 1 {
-		t.Errorf("principal-address: got %d hrefs, want exactly one", len(hrefs))
-	} else if href := strictXMLText(hrefs[0]); !strictValidPrincipalAddress(href) {
-		t.Errorf("principal-address: invalid resource URI %q", href)
+	} else {
+		hrefs := strictXMLChildren(property, davNamespace, "href")
+		if len(hrefs) != 1 {
+			t.Errorf("principal-address: got %d hrefs, want exactly one", len(hrefs))
+		} else if href := strictXMLText(hrefs[0]); !strictValidPrincipalAddress(href) {
+			t.Errorf("principal-address: invalid resource URI %q", href)
+		}
 	}
 	allprop, err := strictReportPropfind(ctx, t, principal, true)
 	if err != nil {
@@ -224,14 +239,15 @@ func registerStrictReports(r *harness.Runner) {
 						return err
 					}
 					for _, target := range []struct {
-						path  string
-						links []string
+						path    string
+						links   []string
+						reports []strictReportName
 					}{
-						{path: collection, links: []string{"/" + collection, "/" + object}},
-						{path: object, links: []string{"/" + collection}},
+						{path: collection, links: []string{"/" + collection, "/" + object}, reports: strictCalDAVReports},
+						{path: object, links: []string{"/" + collection}, reports: strictCalDAVObjectReports},
 					} {
 						label := "CalDAV reports on " + target.path
-						if err := strictExpectSupportedReports(ctx, t, label, target.path, strictCalDAVReports); err != nil {
+						if err := strictExpectSupportedReports(ctx, t, label, target.path, target.reports); err != nil {
 							return err
 						}
 						set, err := strictSetReportLinks(ctx, t, target.path, target.links)

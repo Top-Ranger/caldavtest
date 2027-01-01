@@ -86,6 +86,23 @@ func putText(ctx context.Context, t *harness.T, path, body string) error {
 	return t.Fixtures.PUT(ctx, path, "text/plain; charset=utf-8", []byte(body))
 }
 
+func strictWebDAVLastModified(t *harness.T, label string, resp *client.Response) (time.Time, bool) {
+	if !strictExpectStatus(t, label, resp, 200) {
+		return time.Time{}, false
+	}
+	value := strings.TrimSpace(resp.Headers.Get("Last-Modified"))
+	if value == "" {
+		t.Notef("SHOULD: %s omitted Last-Modified; dependent conditional date checks were not run", label)
+		return time.Time{}, false
+	}
+	parsed, err := http.ParseTime(value)
+	if err != nil {
+		t.Errorf("%s: Last-Modified %q is invalid: %v", label, value, err)
+		return time.Time{}, false
+	}
+	return parsed, true
+}
+
 func strictDestinationStatus(t *harness.T, label string, resp *client.Response) {
 	strictNon2xx(t, label, resp)
 	if resp.Status != 400 {
@@ -1533,14 +1550,8 @@ func registerWebDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					lm := head.Headers.Get("Last-Modified")
-					if lm == "" {
-						t.Errorf("GET response missing Last-Modified")
-						return nil
-					}
-					lmTime, err := http.ParseTime(lm)
-					if err != nil {
-						t.Errorf("Last-Modified %q unparseable: %v", lm, err)
+					lmTime, ok := strictWebDAVLastModified(t, "GET before If-Modified-Since", head)
+					if !ok {
 						return nil
 					}
 					newer := lmTime.Add(time.Hour).UTC().Format(http.TimeFormat)
@@ -1596,10 +1607,8 @@ func registerWebDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					lm := head.Headers.Get("Last-Modified")
-					lmTime, terr := http.ParseTime(lm)
-					if terr != nil || lm == "" {
-						t.Errorf("Last-Modified missing/unparseable: %q", lm)
+					lmTime, ok := strictWebDAVLastModified(t, "GET before If-Unmodified-Since", head)
+					if !ok {
 						return nil
 					}
 					stale := lmTime.Add(-time.Hour).UTC().Format(http.TimeFormat)

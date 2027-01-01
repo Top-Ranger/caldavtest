@@ -43,18 +43,20 @@ func strictOptionalEvent(uid, summaryLine, extraProperty string) []byte {
 	return []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//caldavtest//EN\r\nBEGIN:VEVENT\r\nUID:" + uid + "\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260601T100000Z\r\nDTEND:20260601T110000Z\r\n" + summaryLine + "\r\n" + extra + "END:VEVENT\r\nEND:VCALENDAR\r\n")
 }
 
+func strictOptionalComponentBody() []byte {
+	return []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//caldavtest//EN\r\nBEGIN:" + strictOptionalComponent + "\r\n" + strictOptionalComponentProperty + ":Present\r\nEND:" + strictOptionalComponent + "\r\nEND:VCALENDAR\r\n")
+}
+
 func strictOptionalFilterProfiles(t *harness.T) []strictOptionalFilterProfile {
 	uid := func(kind string) string {
 		return fmt.Sprintf("strict-optional-%s-%x@caldavtest.local", kind, t.Fixtures.RNG().Uint64())
 	}
-	component := "BEGIN:" + strictOptionalComponent + "\r\n" + strictOptionalComponentProperty + ":Present\r\nEND:" + strictOptionalComponent + "\r\n"
-	componentBody := strings.Replace(string(strictOptionalEvent(uid("component"), "SUMMARY:Component", "")), "END:VCALENDAR\r\n", component+"END:VCALENDAR\r\n", 1)
 	return []strictOptionalFilterProfile{
 		{
 			kind: "component", element: "comp-filter", name: strictOptionalComponent, suffix: "strict-optional-component",
 			filter:        `<C:comp-filter name="VCALENDAR"><C:comp-filter name="` + strictOptionalComponent + `"/></C:comp-filter>`,
 			controlFilter: `<C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter>`,
-			extensionBody: []byte(componentBody), controlBody: strictOptionalEvent(uid("component-control"), "SUMMARY:Control", ""),
+			extensionBody: strictOptionalComponentBody(), controlBody: strictOptionalEvent(uid("component-control"), "SUMMARY:Control", ""),
 			preserved: func(body []byte) bool {
 				for _, property := range strictICalProperties(body, strictOptionalComponentProperty) {
 					if strings.EqualFold(property.Component, strictOptionalComponent) {
@@ -98,7 +100,11 @@ func strictOptionalFilterProfiles(t *harness.T) []strictOptionalFilterProfile {
 
 func strictCreateOptionalFilterFixture(ctx context.Context, t *harness.T, profile strictOptionalFilterProfile) (*strictOptionalFilterFixture, error) {
 	calendar := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, profile.suffix), "/")
-	if err := t.Fixtures.MKCALENDAR(ctx, calendar, profile.suffix, "VEVENT"); err != nil {
+	components := []string{"VEVENT"}
+	if profile.kind == "component" {
+		components = append(components, strictOptionalComponent)
+	}
+	if err := t.Fixtures.MKCALENDAR(ctx, calendar, profile.suffix, components...); err != nil {
 		return nil, err
 	}
 	fixture := &strictOptionalFilterFixture{
@@ -175,7 +181,11 @@ func strictRunOptionalFilterProfile(ctx context.Context, t *harness.T, profile s
 		return err
 	}
 	label := "optional " + profile.kind + " filter"
-	if _, err := strictCalendarQueryResponses(ctx, t, fixture.calendar, label+" standard control", dav.CalendarQueryBody(profile.controlFilter), []string{"/" + fixture.extension, "/" + fixture.control}); err != nil {
+	controlWant := []string{"/" + fixture.extension, "/" + fixture.control}
+	if profile.kind == "component" {
+		controlWant = []string{"/" + fixture.control}
+	}
+	if _, err := strictCalendarQueryResponses(ctx, t, fixture.calendar, label+" standard control", dav.CalendarQueryBody(profile.controlFilter), controlWant); err != nil {
 		return err
 	}
 	resp, err := t.Fixtures.Request(ctx, "REPORT", fixture.calendar, dav.CalendarQueryBody(profile.filter), map[string]string{"Depth": "1"})

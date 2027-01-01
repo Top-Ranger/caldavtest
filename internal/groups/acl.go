@@ -14,6 +14,24 @@ import (
 
 func aclRequired(f *discovery.Features) bool { return f.HasACL }
 
+func strictACLPropertyResponse(t *harness.T, principal string, body []byte) {
+	root, err := strictParseXML(body)
+	if err != nil {
+		t.Errorf("ACL PROPFIND returned malformed XML: %v", err)
+		return
+	}
+	response := strictXMLResponse(root, principal)
+	if response == nil {
+		t.Errorf("principal %s not in PROPFIND response", principal)
+		return
+	}
+	for _, want := range []string{"supported-privilege-set", "current-user-privilege-set", "principal-collection-set"} {
+		if strictXMLProperty(response, davNamespace, want, 200) == nil {
+			t.Errorf("ACL PROPFIND missing successful DAV:%s on %s", want, principal)
+		}
+	}
+}
+
 // twoUsersRequired gates multi-user tests on a working second account
 // (-user2/-pass2), mirroring the server-feature guards.
 func twoUsersRequired(f *discovery.Features) bool { return f.HasSecondUser }
@@ -51,27 +69,14 @@ func registerACL(r *harness.Runner) {
 					if p == "" {
 						p = davBase(t)
 					}
-					ms, resp, err := t.Fixtures.Propfind(ctx, p, "0", false,
+					_, resp, err := t.Fixtures.Propfind(ctx, p, "0", false,
 						"<D:supported-privilege-set/>", "<D:current-user-privilege-set/>", "<D:acl/>",
 						"<D:acl-restrictions/>", "<D:owner/>", "<D:principal-collection-set/>")
 					if err != nil {
 						return err
 					}
 					t.ExpectMultistatus(resp)
-					r := ms.FindHrefSuffix(p)
-					if r == nil {
-						r = ms.FindHrefSuffix("/" + p)
-					}
-					if r == nil || r.Prop() == nil {
-						t.Errorf("principal %s not in PROPFIND response", p)
-						return nil
-					}
-					inner := r.Prop().InnerXML
-					for _, want := range []string{"supported-privilege-set", "current-user-privilege-set", "principal-collection-set"} {
-						if !strings.Contains(inner, want) {
-							t.Errorf("ACL PROPFIND missing %s: %.160s", want, inner)
-						}
-					}
+					strictACLPropertyResponse(t, p, resp.Body)
 					return nil
 				},
 			},

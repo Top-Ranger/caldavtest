@@ -132,7 +132,7 @@ func strictLegacyEmptyMultistatus(t *harness.T, label string, resp *client.Respo
 		return
 	}
 	if len(ms.Responses) != 0 {
-		t.Errorf("%s: empty multiget returned %d DAV:response elements, want 0", label, len(ms.Responses))
+		t.Errorf("%s: empty report returned %d DAV:response elements, want 0", label, len(ms.Responses))
 	}
 }
 

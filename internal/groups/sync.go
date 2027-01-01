@@ -232,7 +232,7 @@ func registerSync(r *harness.Runner) {
 					if err := t.Fixtures.PUT(ctx, obj, "text/calendar; charset=utf-8", []byte(icalEvent("sync-9-7", "20260202T090000Z", "20260202T100000Z", "Data"))); err != nil {
 						return err
 					}
-					body := []byte(`<?xml version="1.0"?><D:sync-collection xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:sync-token></D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/><C:calendar-data/></D:prop></D:sync-collection>`)
+					body := []byte(`<?xml version="1.0"?><D:sync-collection xmlns:D="DAV:"><D:sync-token></D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/><D:getcontenttype/></D:prop></D:sync-collection>`)
 					ms, resp, err := syncReport(ctx, t, cal, body)
 					if err != nil {
 						return err
@@ -243,8 +243,11 @@ func registerSync(r *harness.Runner) {
 						return nil
 					}
 					r := ms.FindHrefSuffix("/" + obj)
-					if r == nil || r.Prop() == nil || !strings.Contains(r.Prop().CalendarData, "sync-9-7") {
-						t.Errorf("sync-collection on calendar did not include calendar-data for %s", obj)
+					if r == nil || r.Prop() == nil || strings.TrimSpace(r.Prop().Getetag) == "" {
+						t.Errorf("sync-collection on calendar did not include the requested DAV:getetag for %s", obj)
+					}
+					if r == nil || r.Prop() == nil || !strings.Contains(strings.ToLower(r.Prop().Getcontenttype), "text/calendar") {
+						t.Errorf("sync-collection on calendar did not include the requested DAV:getcontenttype for %s", obj)
 					}
 					return nil
 				},

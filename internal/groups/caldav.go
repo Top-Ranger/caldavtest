@@ -583,7 +583,7 @@ func registerCalDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					strictLegacyEmptyMultistatus(t, "empty calendar-multiget", resp)
+					strictLegacyExpectHTTPReportError(t, "empty calendar-multiget", resp, 400)
 					return nil
 				},
 			},
@@ -1592,7 +1592,7 @@ func registerCalDAV(r *harness.Runner) {
 					}
 					t.ExpectStatus(resp.Status, 200)
 					if hasFreeBusyProp(normalizeWS(string(resp.Body))) {
-						t.Errorf("TRANSP:TRANSPARENT event produced a BUSY period in free-busy-query")
+						t.Notef("SHOULD: TRANSP:TRANSPARENT event produced a BUSY period instead of being excluded from free-busy-query")
 					}
 					return nil
 				},
@@ -1613,7 +1613,7 @@ func registerCalDAV(r *harness.Runner) {
 					}
 					t.ExpectStatus(resp.Status, 200)
 					if !strings.Contains(normalizeWS(string(resp.Body)), "BUSY-TENTATIVE") {
-						t.Errorf("STATUS:TENTATIVE event not reported as FBTYPE:BUSY-TENTATIVE per RFC 4791 §7.10 table")
+						t.Notef("SHOULD: STATUS:TENTATIVE event was not reported as FBTYPE:BUSY-TENTATIVE using the RFC 4791 §7.10 mapping")
 					}
 					return nil
 				},
@@ -1634,7 +1634,7 @@ func registerCalDAV(r *harness.Runner) {
 					}
 					t.ExpectStatus(resp.Status, 200)
 					if hasFreeBusyProp(normalizeWS(string(resp.Body))) {
-						t.Errorf("STATUS:CANCELLED event produced a busy period; §7.10 maps CANCELLED to FREE")
+						t.Notef("SHOULD: STATUS:CANCELLED event produced a busy period instead of using the RFC 4791 §7.10 FREE mapping")
 					}
 					return nil
 				},

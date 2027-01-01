@@ -420,7 +420,7 @@ func (f *strictLegacyFake) serveReport(w http.ResponseWriter, r *http.Request, r
 				strictLegacyFakeMultistatus(w, response)
 				return
 			}
-			strictLegacyFakeMultistatus(w, "")
+			w.WriteHeader(400)
 			return
 		}
 		href := strictLegacyFakePath(strictXMLText(hrefs[0]))

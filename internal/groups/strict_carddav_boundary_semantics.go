@@ -860,6 +860,41 @@ func strictBoundaryCanonicalProperties(document strictBoundaryDocument) []string
 	return properties
 }
 
+func strictBoundaryComparisonCanonicalProperty(property strictBoundaryProperty, version string) string {
+	if version != "3.0" || property.base != "N" && property.base != "ADR" {
+		return property.canonical
+	}
+	var fields [][]string
+	if json.Unmarshal([]byte(property.value), &fields) != nil {
+		return property.canonical
+	}
+	for len(fields) > 1 {
+		last := fields[len(fields)-1]
+		empty := len(last) != 0
+		for _, value := range last {
+			empty = empty && value == ""
+		}
+		if !empty {
+			break
+		}
+		fields = fields[:len(fields)-1]
+	}
+	encoded, err := json.Marshal(fields)
+	if err != nil {
+		return property.canonical
+	}
+	return property.name + "|" + strictBoundaryParametersCanonical(property.params) + "|" + property.kind + "|" + string(encoded)
+}
+
+func strictBoundaryComparisonCanonicalProperties(document strictBoundaryDocument) []string {
+	properties := make([]string, 0, len(document.properties))
+	for _, property := range document.properties {
+		properties = append(properties, strictBoundaryComparisonCanonicalProperty(property, document.version))
+	}
+	sort.Strings(properties)
+	return properties
+}
+
 func strictBoundaryPropertyDiff(want, got []string) ([]string, []string) {
 	wantCounts := map[string]int{}
 	gotCounts := map[string]int{}
@@ -897,7 +932,7 @@ func strictBoundaryStoredCanonicalProperties(expected, actual strictBoundaryDocu
 			added[property.base] = true
 			continue
 		}
-		properties = append(properties, property.canonical)
+		properties = append(properties, strictBoundaryComparisonCanonicalProperty(property, actual.version))
 	}
 	sort.Strings(properties)
 	return properties
@@ -914,7 +949,7 @@ func strictBoundaryCompareMode(t *harness.T, label string, expectedBody, actualB
 		t.Errorf("%s: invalid returned vCard: %v", label, err)
 		return false
 	}
-	want := strictBoundaryCanonicalProperties(expected)
+	want := strictBoundaryComparisonCanonicalProperties(expected)
 	got := strictBoundaryStoredCanonicalProperties(expected, actual)
 	if reflect.DeepEqual(want, got) {
 		return true

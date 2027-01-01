@@ -756,13 +756,17 @@ func strictPrivateCommentMappingMutate(ctx context.Context, t *harness.T, fixtur
 }
 
 func strictPrivateCommentMappingThirdDiscovery(ctx context.Context, t *harness.T) (string, string, error) {
-	root, err := strictSharingPropfindRoot(ctx, t.Client3, "/", dav.PropfindBody(false, "<D:current-user-principal/>"), "0")
+	basePath, err := strictSharingBasePath(t.Client3)
 	if err != nil {
 		return "", "", err
 	}
-	response := strictXMLResponse(root, "/")
+	root, err := strictSharingPropfindRoot(ctx, t.Client3, basePath, dav.PropfindBody(false, "<D:current-user-principal/>"), "0")
+	if err != nil {
+		return "", "", err
+	}
+	response := strictXMLResponse(root, basePath)
 	if response == nil {
-		return "", "", fmt.Errorf("third-user principal discovery omitted the root")
+		return "", "", fmt.Errorf("third-user principal discovery omitted %s", basePath)
 	}
 	principal, err := strictSharingSingleHref(strictXMLProperty(response, davNamespace, "current-user-principal", 200))
 	if err != nil {

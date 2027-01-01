@@ -7,6 +7,16 @@ import (
 	"caldavtest/internal/harness"
 )
 
+func TestStrictOptionalComponentFixtureIsSingleComponent(t *testing.T) {
+	body := string(strictOptionalComponentBody())
+	if strings.Contains(body, "BEGIN:VEVENT") {
+		t.Fatal("component filter fixture improperly contains a VEVENT")
+	}
+	if !strings.Contains(body, "BEGIN:"+strictOptionalComponent) {
+		t.Fatal("component filter fixture lacks its X-component")
+	}
+}
+
 func TestStrictOptionalNonstandardFiltersEndToEnd(t *testing.T) {
 	rejectAll := func(fake *strictFiltersFake) {
 		fake.rejectOptional = map[string]bool{"component": true, "property": true, "parameter": true}
@@ -23,6 +33,9 @@ func TestStrictOptionalNonstandardFiltersEndToEnd(t *testing.T) {
 			fake.absoluteHrefs = true
 			fake.cdata = true
 		}, want: harness.StatusPass, wantReports: 6, wantNote: "supports the optional"},
+		{name: "explicit X-component initialization is not required", setup: func(fake *strictFiltersFake) {
+			fake.optionalMode = "reject-component-set"
+		}, want: harness.StatusPass, wantReports: 6},
 		{name: "rejected filters", setup: rejectAll, want: harness.StatusPass, wantReports: 6},
 		{name: "rejected filters with 409", setup: func(fake *strictFiltersFake) {
 			rejectAll(fake)

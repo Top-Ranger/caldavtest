@@ -523,6 +523,24 @@ func TestStrictHrefPath(t *testing.T) {
 	if got := strictXMLResponse(root, "/"); got == nil {
 		t.Fatal("root response was not matched")
 	}
+	cl, err := client.New(config.ClientConfig{Server: "https://example.test/dav/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	basePath, err := strictSharingBasePath(cl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if basePath != "/dav/" {
+		t.Fatalf("base path = %q, want /dav/", basePath)
+	}
+	root, err = strictParseXML([]byte(`<D:multistatus xmlns:D="DAV:"><D:response><D:href>/dav/</D:href></D:response></D:multistatus>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strictXMLResponse(root, basePath); got == nil {
+		t.Fatal("base-qualified root response was not matched")
+	}
 	if strictHTTPURLCanonical("https://one.test/principal", "https://two.test/principal") {
 		t.Fatal("principal comparison discarded the origin")
 	}

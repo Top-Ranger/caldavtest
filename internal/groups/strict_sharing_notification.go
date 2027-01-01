@@ -52,6 +52,20 @@ type strictSharingNotificationFlow struct {
 	cleaned        bool
 }
 
+func strictSharingBasePath(cl *client.Client) (string, error) {
+	if cl == nil {
+		return "", fmt.Errorf("client is unavailable")
+	}
+	path, err := strictSharingResolvePath(cl, "/", cl.Base())
+	if err != nil {
+		return "", err
+	}
+	if !strings.HasSuffix(path, "/") {
+		path += "/"
+	}
+	return path, nil
+}
+
 func strictSharingResolvePath(cl *client.Client, base, href string) (string, error) {
 	if cl == nil {
 		return "", fmt.Errorf("client is unavailable")

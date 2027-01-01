@@ -517,6 +517,10 @@ func (f *strictFiltersFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		payload, _ := io.ReadAll(r.Body)
+		if f.optionalMode == "reject-component-set" && strings.Contains(string(payload), strictOptionalComponent) {
+			w.WriteHeader(409)
+			return
+		}
 		if f.rejectFreeBusy && strings.Contains(string(payload), "VFREEBUSY") {
 			w.WriteHeader(403)
 			return

@@ -179,6 +179,21 @@ func TestMkcalendarBodyWellFormed(t *testing.T) {
 	}
 }
 
+func TestMkcalendarBodyWithoutComponentsOmitsComponentSet(t *testing.T) {
+	body := MkcalendarBody("unrestricted")
+	var v any
+	if err := xmlUnmarshal(body, &v); err != nil {
+		t.Fatalf("MkcalendarBody not well-formed XML: %v\n%s", err, body)
+	}
+	s := string(body)
+	if strings.Contains(s, "supported-calendar-component-set") {
+		t.Fatalf("unrestricted MkcalendarBody contains a component restriction: %s", s)
+	}
+	if !strings.Contains(s, "<D:displayname>unrestricted</D:displayname>") || !strings.Contains(s, "<C:calendar/>") {
+		t.Fatalf("unrestricted MkcalendarBody lost required calendar properties: %s", s)
+	}
+}
+
 func TestMkcolAddressbookBodyWellFormed(t *testing.T) {
 	var v any
 	if err := xmlUnmarshal(MkcolAddressbookBody("desc"), &v); err != nil {

@@ -87,3 +87,35 @@ func TestStrictBoundaryStoredSemanticComparison(t *testing.T) {
 		t.Error("XML-normalized REPORT data was rejected")
 	}
 }
+
+func TestStrictBoundaryV3TrailingStructuredFields(t *testing.T) {
+	card := func(n, adr string) []byte {
+		lines := []string{"BEGIN:VCARD", "VERSION:3.0", "UID:urn:caldavtest:structured", "FN:Alice Example", "N:" + n}
+		if adr != "" {
+			lines = append(lines, "ADR:"+adr)
+		}
+		lines = append(lines, "END:VCARD")
+		return []byte(strings.Join(lines, "\r\n") + "\r\n")
+	}
+	for _, test := range []struct {
+		name     string
+		expected []byte
+		actual   []byte
+		want     bool
+	}{
+		{name: "short N equals trailing empty N", expected: card("Example;Alice;;;", ""), actual: card("Example;Alice", ""), want: true},
+		{name: "short ADR equals trailing empty ADR", expected: card("Example;Alice;;;", ";;Street;Town;Region;12345"), actual: card("Example;Alice", ";;Street;Town;Region;12345;"), want: true},
+		{name: "interior empty field remains significant", expected: card("Example;Alice;;;", ""), actual: card("Example;;Alice;;", ""), want: false},
+		{name: "nonempty added ADR field remains significant", expected: card("Example;Alice;;;", ";;Street;Town;Region;12345"), actual: card("Example;Alice;;;", ";;Street;Town;Region;12345;Country"), want: false},
+		{name: "excess N fields remain invalid", expected: card("Example;Alice;;;", ""), actual: card("Example;Alice;;;Extra", ""), want: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := strictBoundaryCompare(&harness.T{}, "test", test.expected, test.actual, "3.0"); got != test.want {
+				t.Fatalf("comparison = %t, want %t", got, test.want)
+			}
+		})
+	}
+	if _, err := strictBoundaryParseDocument(card("Too;Few;;", ""), "4.0"); err == nil {
+		t.Fatal("vCard 4 short N was accepted")
+	}
+}

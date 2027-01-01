@@ -779,7 +779,7 @@ func registerCardDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectStatusIn(resp.Status, 400, 207)
+					t.ExpectStatus(resp.Status, 400)
 					return nil
 				},
 			},

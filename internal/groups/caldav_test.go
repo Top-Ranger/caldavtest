@@ -13,7 +13,7 @@ import (
 )
 
 func TestCalDAVFreeBusyCollectionCasesUseDepthOne(t *testing.T) {
-	depths := make(chan string, 3)
+	depths := make(chan string, 4)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case "MKCALENDAR":
@@ -52,10 +52,10 @@ func TestCalDAVFreeBusyCollectionCasesUseDepthOne(t *testing.T) {
 		FixturePrefixes: features.HomeSetPaths(),
 	})
 	registerCalDAV(runner)
-	runner.RunSelected(context.Background(), []string{"5.30g-free-busy-fbtype", "5.62-free-busy-transparent-no-busy", "5.64-free-busy-cancelled-no-busy"})
+	runner.RunSelected(context.Background(), []string{"5.30g-free-busy-fbtype", "5.62-free-busy-transparent-no-busy", "5.63-free-busy-tentative-busy-tentative", "5.64-free-busy-cancelled-no-busy"})
 	items := results.Snapshot()
-	if len(items) != 3 {
-		t.Fatalf("results = %+v, want three", items)
+	if len(items) != 4 {
+		t.Fatalf("results = %+v, want four", items)
 	}
 	for _, item := range items {
 		if item.Status != harness.StatusPass {
@@ -70,7 +70,7 @@ func TestCalDAVFreeBusyCollectionCasesUseDepthOne(t *testing.T) {
 			t.Errorf("REPORT Depth = %q, want 1", depth)
 		}
 	}
-	if count != 3 {
-		t.Fatalf("REPORT count = %d, want 3", count)
+	if count != 4 {
+		t.Fatalf("REPORT count = %d, want 4", count)
 	}
 }

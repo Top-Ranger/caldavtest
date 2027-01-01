@@ -70,3 +70,47 @@ func TestCardDAVQueryCasesUseDepthOne(t *testing.T) {
 		t.Fatalf("REPORT count = %d, want 3", count)
 	}
 }
+
+func TestCardDAVEmptyMultigetRequires400(t *testing.T) {
+	for _, test := range []struct {
+		status     int
+		wantStatus harness.Status
+	}{
+		{status: 400, wantStatus: harness.StatusPass},
+		{status: 207, wantStatus: harness.StatusFail},
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method {
+			case "MKCOL":
+				w.WriteHeader(http.StatusCreated)
+			case "REPORT":
+				w.WriteHeader(test.status)
+				if test.status == 207 {
+					_, _ = w.Write([]byte(`<D:multistatus xmlns:D="DAV:"/>`))
+				}
+			case "DELETE":
+				w.WriteHeader(http.StatusNoContent)
+			case "GET":
+				w.WriteHeader(http.StatusNotFound)
+			default:
+				w.WriteHeader(http.StatusMethodNotAllowed)
+			}
+		}))
+		cl, err := client.New(config.ClientConfig{Server: server.URL, User: "alice", Password: "secret"})
+		if err != nil {
+			server.Close()
+			t.Fatal(err)
+		}
+		features := &discovery.Features{
+			HasAddressbook: true, AddressbookHome: "/addressbooks/alice/",
+			AddressbookHomeSet: []string{"/addressbooks/alice/"}, DAVTokens: map[string]bool{"addressbook": true},
+		}
+		runner := harness.New(harness.Options{Client: cl, Features: features, Results: &harness.Results{}, FixturePrefixes: features.HomeSetPaths()})
+		registerCardDAV(runner)
+		items := runner.RunSelected(context.Background(), []string{"8.27-multiget-empty-hrefs-400"}).Snapshot()
+		server.Close()
+		if len(items) != 1 || items[0].Status != test.wantStatus {
+			t.Errorf("REPORT status %d: results = %+v, want %s", test.status, items, test.wantStatus)
+		}
+	}
+}

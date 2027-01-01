@@ -278,15 +278,19 @@ func PropfindBody(allprop bool, props ...string) []byte {
 }
 
 func MkcalendarBody(displayname string, components ...string) []byte {
-	comps := ""
-	for _, c := range components {
-		comps += `<C:comp name="` + c + `"/>`
+	componentSet := ""
+	if len(components) > 0 {
+		comps := ""
+		for _, c := range components {
+			comps += `<C:comp name="` + c + `"/>`
+		}
+		componentSet = `<C:supported-calendar-component-set>` + comps + `</C:supported-calendar-component-set>`
 	}
 	return []byte(`<?xml version="1.0" encoding="utf-8"?>` +
 		`<C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` +
 		`<D:set><D:prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype>` +
 		`<D:displayname>` + xmlEscape(displayname) + `</D:displayname>` +
-		`<C:supported-calendar-component-set>` + comps + `</C:supported-calendar-component-set>` +
+		componentSet +
 		`</D:prop></D:set></C:mkcalendar>`)
 }
 

@@ -258,6 +258,11 @@ func (f *strictNonstandardCalendarFake) ServeHTTP(w http.ResponseWriter, r *http
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	switch r.Method {
 	case "MKCALENDAR":
+		payload, _ := io.ReadAll(r.Body)
+		if f.fault == "reject-component-set" && strings.Contains(string(payload), "supported-calendar-component-set") {
+			w.WriteHeader(409)
+			return
+		}
 		f.calendars[path] = true
 		w.WriteHeader(201)
 	case "PUT":
@@ -299,10 +304,23 @@ func (f *strictNonstandardCalendarFake) ServeHTTP(w http.ResponseWriter, r *http
 			return
 		}
 		data := strictXMLDescendant(root, caldavNamespace, "calendar-data")
-		for objectPath, body := range f.objects {
-			if !strings.HasPrefix(objectPath, path+"/") {
-				continue
+		objectPath := ""
+		if root.Name.Local == "calendar-multiget" {
+			objectPath = strictHrefPath(strictXMLText(strictXMLFirst(root, davNamespace, "href")))
+		} else {
+			filter := strictXMLFirst(root, caldavNamespace, "filter")
+			outer := strictXMLFirst(filter, caldavNamespace, "comp-filter")
+			prodidFilter := strictXMLFirst(outer, caldavNamespace, "prop-filter")
+			prodid := strictXMLText(strictXMLFirst(prodidFilter, caldavNamespace, "text-match"))
+			for candidate, body := range f.objects {
+				if strings.HasPrefix(candidate, path+"/") && strings.Contains(string(body), "PRODID:"+prodid+"\r\n") {
+					objectPath = candidate
+					break
+				}
 			}
+		}
+		body, ok := f.objects[objectPath]
+		if ok && strings.HasPrefix(objectPath, path+"/") {
 			selected := strictFakeCalendarResponseBody(body, data, f.whitespace, f.whitespace, f.fault == "over-return", f.fault == "novalue-leak")
 			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 			w.WriteHeader(207)
@@ -348,6 +366,21 @@ func runStrictNonstandardCalendarFakeCase(t *testing.T, fault string, whitespace
 	return fake, results.Snapshot()
 }
 
+func TestStrictNonstandardCalendarFixturesAreSingleComponent(t *testing.T) {
+	for _, test := range []struct {
+		component string
+		body      []byte
+	}{
+		{component: "VEVENT", body: strictNonstandardCalendarBody("single-component@caldavtest.local")},
+		{component: strictExtensionComponent, body: strictNonstandardComponentBody()},
+	} {
+		root := strictFakeCalendarParse(test.body)
+		if root == nil || len(root.Children) != 1 || root.Children[0].Name != test.component {
+			t.Errorf("%s fixture has invalid component hierarchy: %+v", test.component, root)
+		}
+	}
+}
+
 func TestStrictNonstandardCalendarEndToEnd(t *testing.T) {
 	for _, probe := range []struct {
 		name        string
@@ -356,13 +389,14 @@ func TestStrictNonstandardCalendarEndToEnd(t *testing.T) {
 		want        harness.Status
 		wantReports int
 	}{
-		{name: "compliant", want: harness.StatusPass, wantReports: 12},
-		{name: "folded reordered whitespace responses", whitespace: true, want: harness.StatusPass, wantReports: 12},
+		{name: "compliant", want: harness.StatusPass, wantReports: 18},
+		{name: "explicit component set is not required", fault: "reject-component-set", want: harness.StatusPass, wantReports: 18},
+		{name: "folded reordered whitespace responses", whitespace: true, want: harness.StatusPass, wantReports: 18},
 		{name: "rejected storage", fault: "reject-storage", want: harness.StatusFail},
-		{name: "dropped extension", fault: "drop-extension", want: harness.StatusFail, wantReports: 12},
-		{name: "dropped parameter", fault: "drop-parameter", want: harness.StatusFail, wantReports: 12},
-		{name: "partial selection over-return", fault: "over-return", want: harness.StatusFail, wantReports: 12},
-		{name: "novalue value leakage", fault: "novalue-leak", want: harness.StatusFail, wantReports: 12},
+		{name: "dropped extension", fault: "drop-extension", want: harness.StatusFail, wantReports: 18},
+		{name: "dropped parameter", fault: "drop-parameter", want: harness.StatusFail, wantReports: 18},
+		{name: "partial selection over-return", fault: "over-return", want: harness.StatusFail, wantReports: 18},
+		{name: "novalue value leakage", fault: "novalue-leak", want: harness.StatusFail, wantReports: 18},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
 			fake, items := runStrictNonstandardCalendarFakeCase(t, probe.fault, probe.whitespace)

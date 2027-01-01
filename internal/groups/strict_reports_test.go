@@ -26,6 +26,8 @@ type strictReportsFake struct {
 	omitReport              string
 	skipExpansion           bool
 	includePrincipalAllprop bool
+	omitPrincipalAddress    bool
+	principalAddressStatus  int
 	expandReports           int
 	expandedHrefCounts      []int
 }
@@ -99,12 +101,16 @@ func (f *strictReportsFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if path == "/principals/alice" {
 			w.WriteHeader(207)
 			_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:" xmlns:A="urn:ietf:params:xml:ns:carddav"><D:response><D:href> /principals/alice/ </D:href><D:propstat><D:prop>`)
-			if strings.Contains(string(payload), "principal-address") || f.includePrincipalAllprop && strings.Contains(string(payload), "allprop") {
+			if !f.omitPrincipalAddress && (strings.Contains(string(payload), "principal-address") || f.includePrincipalAllprop && strings.Contains(string(payload), "allprop")) {
 				_, _ = fmt.Fprintf(w, `<A:principal-address><D:href> %s </D:href></A:principal-address>`, f.principalHref)
 			} else {
 				_, _ = fmt.Fprint(w, `<D:displayname>Alice</D:displayname>`)
 			}
-			_, _ = fmt.Fprint(w, `</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`)
+			status := f.principalAddressStatus
+			if status == 0 {
+				status = 200
+			}
+			_, _ = fmt.Fprintf(w, `</D:prop><D:status>HTTP/1.1 %d %s</D:status></D:propstat></D:response></D:multistatus>`, status, http.StatusText(status))
 			return
 		}
 		kind, collection := f.collections[path]
@@ -120,6 +126,9 @@ func (f *strictReportsFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(string(payload), "supported-report-set") {
 			_, _ = fmt.Fprint(w, `<D:supported-report-set><D:supported-report><D:report>`)
 			reports := strictCalDAVReports
+			if kind == "calendar-object" {
+				reports = strictCalDAVObjectReports
+			}
 			if strings.HasPrefix(kind, "addressbook") {
 				reports = strictCardDAVReports
 			}
@@ -244,6 +253,7 @@ func TestStrictCalDAVReportDiscoveryEndToEnd(t *testing.T) {
 	}{
 		{name: "compliant", want: harness.StatusPass},
 		{name: "missing required report", omitReport: "calendar-query", want: harness.StatusFail},
+		{name: "missing collection free busy report", omitReport: "free-busy-query", want: harness.StatusFail},
 		{name: "hrefs not expanded", skipExpansion: true, want: harness.StatusFail},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
@@ -287,6 +297,21 @@ func TestStrictCardDAVReportDiscoveryEndToEnd(t *testing.T) {
 		note  string
 	}{
 		{name: "compliant", want: harness.StatusPass},
+		{
+			name: "optional principal address absent",
+			setup: func(fake *strictReportsFake) {
+				fake.omitPrincipalAddress = true
+			},
+			want: harness.StatusPass,
+			note: "optional property validation was skipped",
+		},
+		{
+			name: "present principal address with failed propstat",
+			setup: func(fake *strictReportsFake) {
+				fake.principalAddressStatus = 500
+			},
+			want: harness.StatusFail,
+		},
 		{
 			name: "missing required report",
 			setup: func(fake *strictReportsFake) {

@@ -404,8 +404,81 @@ func sharingMountHref(t *harness.T, label, home, href string) (string, bool) {
 	return target.String(), true
 }
 
-// csInviteAcceptShare shares cal with user2 at the given mode, has user2
-// accept, and returns the mounted collection href identified by CS:shared-as.
+func csExistingShareMount(ctx context.Context, t *harness.T, cal, home string, baseline map[string]bool) (string, error) {
+	homePath, err := strictSharingResolvePath(t.Client2, "/", home)
+	if err != nil {
+		return "", err
+	}
+	ownerPath, err := strictSharingResolvePath(t.Client, "/", "/"+cal)
+	if err != nil {
+		return "", err
+	}
+	resp, err := t.Client2.Do(ctx, client.Request{
+		Method: "PROPFIND", Path: homePath,
+		Body:    dav.PropfindBody(false, "<D:resourcetype/>", `<CS:shared-url xmlns:CS="`+csNS+`"/>`),
+		Headers: map[string]string{"Depth": "1"},
+	})
+	if err != nil {
+		return "", err
+	}
+	if resp.Status != 207 {
+		return "", fmt.Errorf("sharee home PROPFIND for instant share returned HTTP %d", resp.Status)
+	}
+	root, err := strictParseXML(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	var matches, weakMatches []string
+	for _, response := range strictXMLChildren(root, davNamespace, "response") {
+		resourcetype := strictXMLProperty(response, davNamespace, "resourcetype", 200)
+		if strictXMLFirst(resourcetype, caldavNamespace, "calendar") == nil {
+			continue
+		}
+		href := strings.TrimSpace(strictXMLText(strictXMLFirst(response, davNamespace, "href")))
+		if href == "" {
+			return "", fmt.Errorf("sharee home returned an empty href")
+		}
+		candidatePath, err := strictSharingResolvePath(t.Client2, homePath, href)
+		if err != nil {
+			return "", err
+		}
+		urlMatch := false
+		sharedURL := strictXMLProperty(response, calendarserverNS, "shared-url", 200)
+		hrefs := strictXMLChildren(sharedURL, davNamespace, "href")
+		if len(hrefs) == 1 {
+			resolved, err := strictSharingResolvePath(t.Client2, candidatePath, strictXMLText(hrefs[0]))
+			if err != nil {
+				return "", err
+			}
+			urlMatch = strictSharingClientOriginsEqual(t) && strictHrefPath(resolved) == strictHrefPath(ownerPath)
+		}
+		sharedMarker := strictXMLFirst(resourcetype, calendarserverNS, "shared") != nil
+		weakMatch := baseline != nil && sharedMarker && !baseline[candidatePath]
+		if !urlMatch && !weakMatch {
+			continue
+		}
+		mount, ok := sharingMountHref(t, "instant share mount", home, href)
+		if !ok {
+			return "", nil
+		}
+		if urlMatch {
+			matches = append(matches, mount)
+		} else {
+			weakMatches = append(weakMatches, mount)
+		}
+	}
+	if len(matches) == 0 {
+		matches = weakMatches
+	}
+	if len(matches) != 1 {
+		t.Errorf("instant share for %s has %d matching mounts, want one", cal, len(matches))
+		return "", nil
+	}
+	return matches[0], nil
+}
+
+// csInviteAcceptShare shares cal with user2 at the given mode, accepts the
+// invitation when required, and returns the mounted collection href.
 func csInviteAcceptShare(ctx context.Context, t *harness.T, cal, mode string) (string, error) {
 	sharee, err := user2Mailto(ctx, t)
 	if err != nil {
@@ -414,8 +487,38 @@ func csInviteAcceptShare(ctx context.Context, t *harness.T, cal, mode string) (s
 	if sharee == "" {
 		return "", sharingUnsupported("second user has no calendar user address")
 	}
+	baselineHome, baselineHomeErr := user2CalendarHome(ctx, t)
+	var baseline map[string]bool
+	var baselineErr error
+	if baselineHomeErr == nil && baselineHome != "" {
+		baseline, baselineErr = strictSharingHomeBaseline(ctx, t, baselineHome)
+	}
 	if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", mode), nil); err != nil {
 		return "", err
+	}
+	status, access, found, err := csInviteUserState(ctx, t, cal, sharee)
+	if err != nil {
+		return "", err
+	}
+	if found && status == "invite-accepted" {
+		if access != mode {
+			t.Errorf("instant share access = %q, want %q", access, mode)
+		}
+		t.Notef("server accepted the share immediately; invite-reply POST was not applicable")
+		home2, err := user2CalendarHome(ctx, t)
+		if err != nil {
+			return "", err
+		}
+		if home2 == "" {
+			return "", sharingUnsupported("second user has no calendar home")
+		}
+		if baselineHomeErr != nil {
+			t.Notef("instant share pre-share home discovery was unavailable: %v", baselineHomeErr)
+		}
+		if baselineErr != nil {
+			t.Notef("instant share pre-share baseline was unavailable; only CS:shared-url matching can be used: %v", baselineErr)
+		}
+		return csExistingShareMount(ctx, t, cal, home2, baseline)
 	}
 	notifHref, err := inviteNotificationHref(ctx, t, cal)
 	if err != nil {
@@ -732,6 +835,15 @@ func csInviteUserState(ctx context.Context, t *harness.T, cal, sharee string) (s
 	return status, access, found, nil
 }
 
+func csInviteStatusUpdated(status string) bool {
+	switch status {
+	case "invite-noresponse", "invite-declined", "invite-invalid":
+		return true
+	default:
+		return false
+	}
+}
+
 // registerSharing wires roadmap section 18 (sharing drafts). Cases are
 // added one roadmap test at a time; sharee-side cases skip without -user2.
 func registerSharing(r *harness.Runner) {
@@ -937,6 +1049,13 @@ func registerSharing(r *harness.Runner) {
 					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
 						return err
 					}
+					inviteStatus, _, inviteFound, err := csInviteUserState(ctx, t, cal, sharee)
+					if err != nil {
+						return err
+					}
+					if inviteFound && inviteStatus == "invite-accepted" {
+						return harness.NotApplicablef("server accepted the share immediately, so no invite-reply notification exists")
+					}
 					// The CS:invite-reply notification only lands in the
 					// owner's notification collection after the sharee
 					// replies, so the sharee must accept the invite first.
@@ -1017,68 +1136,12 @@ func registerSharing(r *harness.Runner) {
 						return sharingUnsupported("second user has no calendar user address or principal")
 					}
 					cal := mkCal(ctx, t, "cal-18-6", "VEVENT")
-					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
-						return err
-					}
-					notifHref, err := inviteNotificationHref(ctx, t, cal)
+					sharedAs, err := csInviteAcceptShare(ctx, t, cal, "read-write")
 					if err != nil {
 						return err
 					}
-					if notifHref == "" {
-						t.Errorf("user2 notification collection has no required CS:invite-notification for %s", cal)
-						return nil
-					}
-					notifBody, err := inviteNotificationBody(ctx, t, notifHref)
-					if err != nil {
-						return err
-					}
-					home2, err := user2CalendarHome(ctx, t)
-					if err != nil {
-						return err
-					}
-					if home2 == "" {
-						return sharingUnsupported("second user has no calendar home")
-					}
-					resp, err := t.Client2.Do(ctx, client.Request{
-						Method: "POST",
-						Path:   home2,
-						Body:   csInviteReplyBody(sharee, inviteUID(notifBody), "/"+cal, "accept"),
-					})
-					if err != nil {
-						return err
-					}
-					sharedAs := csSharedAsHref(t, resp)
 					if sharedAs == "" {
 						return nil
-					}
-					validatedSharedAs, ok := sharingMountHref(t, "CS:shared-as", home2, sharedAs)
-					if !ok {
-						return nil
-					}
-					sharedAs = validatedSharedAs
-					pf, err := t.Client2.Do(ctx, client.Request{
-						Method:  "PROPFIND",
-						Path:    home2,
-						Body:    dav.PropfindBody(false, "<D:resourcetype/>"),
-						Headers: map[string]string{"Depth": "1"},
-					})
-					if err != nil {
-						return err
-					}
-					strictExpectStatus(t, "sharee home after accept", pf, 207)
-					root, err := strictParseXML(pf.Body)
-					if err != nil {
-						t.Errorf("sharee home returned malformed XML: %v", err)
-						return nil
-					}
-					mount := strictXMLResponse(root, sharedAs)
-					if mount == nil {
-						t.Errorf("CS:shared-as href %s is absent from the sharee home", sharedAs)
-						return nil
-					}
-					resourcetype := strictXMLProperty(mount, davNamespace, "resourcetype", 200)
-					if strictXMLFirst(resourcetype, caldavNamespace, "calendar") == nil {
-						t.Errorf("CS:shared-as href %s is not a calendar collection", sharedAs)
 					}
 					transpResp, err := t.Client2.Do(ctx, client.Request{
 						Method:  "PROPFIND",
@@ -1120,6 +1183,13 @@ func registerSharing(r *harness.Runner) {
 					cal := mkCal(ctx, t, "cal-18-7", "VEVENT")
 					if _, err := t.Fixtures.Request(ctx, "POST", cal, csShareBody(sharee, "Sharee", "read-write"), nil); err != nil {
 						return err
+					}
+					inviteStatus, _, inviteFound, err := csInviteUserState(ctx, t, cal, sharee)
+					if err != nil {
+						return err
+					}
+					if inviteFound && inviteStatus == "invite-accepted" {
+						return harness.NotApplicablef("server accepted the share immediately, so decline reply is not applicable")
 					}
 					notifHref, err := inviteNotificationHref(ctx, t, cal)
 					if err != nil {
@@ -1324,12 +1394,12 @@ func registerSharing(r *harness.Runner) {
 						t.Errorf("share disappeared from owner's CS:invite after sharee deleted the mount")
 					} else {
 						t.Notef("owner invite status after sharee mount DELETE: %s", status)
-						if status != "invite-declined" {
-							t.Errorf("owner invite status after mount DELETE = %q, want invite-declined", status)
+						if status != "" && !csInviteStatusUpdated(status) {
+							t.Errorf("owner invite status after mount DELETE = %q, want a changed recognized status", status)
 						}
-					}
-					if access != "read-write" {
-						t.Errorf("owner invite access after mount DELETE = %q, want read-write", access)
+						if access != "read-write" {
+							t.Errorf("owner invite access after mount DELETE = %q, want read-write", access)
+						}
 					}
 					get, err := t.Fixtures.GET(ctx, obj)
 					if err != nil {

@@ -231,7 +231,11 @@ func strictPrivateEventsPublicSecondRequest(ctx context.Context, t *harness.T, m
 }
 
 func strictPrivateEventsPublicSecondPrincipal(ctx context.Context, t *harness.T, label string) (string, error) {
-	response, err := strictPrivateEventsPublicSecondRequest(ctx, t, "PROPFIND", "/", dav.PropfindBody(false, "<D:current-user-principal/>"), map[string]string{"Depth": "0"})
+	basePath, err := strictSharingBasePath(t.Client2)
+	if err != nil {
+		return "", err
+	}
+	response, err := strictPrivateEventsPublicSecondRequest(ctx, t, "PROPFIND", basePath, dav.PropfindBody(false, "<D:current-user-principal/>"), map[string]string{"Depth": "0"})
 	if err != nil {
 		return "", err
 	}
@@ -248,10 +252,10 @@ func strictPrivateEventsPublicSecondPrincipal(ctx context.Context, t *harness.T,
 		t.Errorf("%s second-principal discovery returned malformed XML: %v", label, err)
 		return "", err
 	}
-	responseNode := strictXMLResponse(root, "/")
+	responseNode := strictXMLResponse(root, basePath)
 	if responseNode == nil {
-		t.Errorf("%s second-principal discovery omitted the root response", label)
-		return "", fmt.Errorf("second-principal discovery omitted the root response")
+		t.Errorf("%s second-principal discovery omitted %s", label, basePath)
+		return "", fmt.Errorf("second-principal discovery omitted %s", basePath)
 	}
 	property, err := strictPrivateEventsPublicProperty(t, responseNode, davNamespace, "current-user-principal", label+" second-user principal")
 	if err != nil {

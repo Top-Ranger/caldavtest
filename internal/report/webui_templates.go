@@ -92,16 +92,24 @@ tbody tr:hover{background:#fbfdfd}
 .empty strong{display:block;margin-bottom:5px;color:#34445a}
 .results-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:18px}
 .results-footer .attribution{margin:0}
-.success-card{max-width:620px;margin:8vh auto;padding:40px;text-align:center}
-.success-icon{display:grid;place-items:center;width:58px;height:58px;margin:0 auto 20px;border-radius:50%;background:var(--pass-soft);color:var(--pass);font-size:1.7rem;font-weight:800}
-.success-card h1{font-size:2rem}.success-card p{color:var(--muted)}.success-card .button{margin-top:12px}
 @media(max-width:760px){.shell{width:min(100% - 22px,1080px);padding-top:18px}.masthead{margin-bottom:26px}.brand-tag{display:none}.loopback{font-size:.68rem}.grid,.grid-three,.account-grid{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}.metric:first-child{grid-column:1/-1}.form-section{padding:19px}.actions{align-items:stretch;flex-direction:column;padding:18px}button{width:100%}.features{align-items:flex-start;flex-direction:column;gap:5px}.results-footer{align-items:flex-start;flex-direction:column}.table-heading{align-items:flex-start;flex-direction:column;gap:4px}h1{font-size:2.25rem}}
+.metric .metric-number{display:inline;color:inherit;font:inherit;letter-spacing:inherit;text-transform:none}
+.table-controls{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.table-controls label{color:var(--muted);font-size:.75rem;font-weight:700}
+.table-controls select{width:auto;min-height:38px;padding:7px 34px 7px 10px}
+.live.finished{color:var(--muted)}.live.finished::before{background:#94a3b8;box-shadow:0 0 0 4px rgba(100,116,139,.12)}
+.live.error{color:var(--fail)}.live.error::before{background:var(--fail);box-shadow:0 0 0 4px rgba(196,61,75,.12)}
+.case-detail summary{cursor:pointer;color:var(--brand-dark);font-weight:750}
+.case-detail .detail-text{margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.no-detail{color:var(--muted)}[hidden]{display:none!important}
+@media(max-width:760px){.table-controls{width:100%;justify-content:flex-start}.table-controls select{flex:1}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}button:hover{transform:none}}
 `
 
 func newWebUITemplate(name, source string) *template.Template {
 	return template.Must(template.New(name).Funcs(template.FuncMap{
 		"styles": func() template.CSS { return template.CSS(webUIStyles) },
+		"script": func() template.JS { return template.JS(webUIScript) },
 	}).Parse(source))
 }
 
@@ -152,27 +160,26 @@ var configTemplate = newWebUITemplate("config", `<!DOCTYPE html>
 </main></body></html>`)
 
 var indexTemplate = newWebUITemplate("index", `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="2">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>caldavtest — results</title><style>{{styles}}</style></head><body>
-<main class="shell">
+<main class="shell" id="results-app" data-finished="{{.Finished}}">
 <header class="masthead"><div class="brand"><img src="/logo.svg" alt="caldavtest logo"><div><div class="brand-name">caldavtest</div><div class="brand-tag">CalDAV + CardDAV conformance</div></div></div><span class="loopback"><span class="loopback-dot"></span>Loopback only</span></header>
-<section class="hero"><div class="eyebrow">Live results</div><h1>caldavtest results</h1><p>A live view of case outcomes, discovered capabilities, and cleanup health. This page refreshes every two seconds.</p></section>
+<section class="hero"><div class="eyebrow">Live results</div><h1>caldavtest results</h1><p>A live view of case outcomes, discovered capabilities, and cleanup health. Results update in place while the run is active.</p></section>
 <section class="summary" aria-label="Result summary">
-<div class="metric"><span>Completed</span><strong>{{.Progress.Done}}<small> / {{.Progress.Total}}</small></strong></div>
-<div class="metric pass"><span>Passed</span><strong>{{.Progress.Pass}}</strong></div>
-<div class="metric fail"><span>Failed</span><strong>{{.Progress.Fail}}</strong></div>
-<div class="metric skip"><span>Skipped</span><strong>{{.Progress.Skip}}</strong></div>
-<div class="metric error"><span>Errors</span><strong>{{.Progress.Error}}</strong></div>
+<div class="metric"><span>Completed</span><strong><span class="metric-number" id="done-count">{{.Progress.Done}}</span><small> / <span class="metric-number" id="total-count">{{.Progress.Total}}</span></small></strong></div>
+<div class="metric pass"><span>Passed</span><strong id="pass-count">{{.Progress.Pass}}</strong></div>
+<div class="metric fail"><span>Failed</span><strong id="fail-count">{{.Progress.Fail}}</strong></div>
+<div class="metric skip"><span>Skipped</span><strong id="skip-count">{{.Progress.Skip}}</strong></div>
+<div class="metric error"><span>Errors</span><strong id="error-count">{{.Progress.Error}}</strong></div>
 </section>
-<section class="card progress-card"><div class="progress-heading"><h2>Run progress</h2><span class="live">Live</span></div>
-<div class="bar" role="img" aria-label="Test result progress"><div class="seg pass" style="width:{{.Progress.PassPct}}%"></div><div class="seg fail" style="width:{{.Progress.FailPct}}%"></div><div class="seg error" style="width:{{.Progress.ErrPct}}%"></div><div class="seg skip" style="width:{{.Progress.SkipPct}}%"></div></div>
-<p class="bartext">{{.Progress.Percent}}% — {{.Progress.Done}}/{{.Progress.Total}} tests · {{.Progress.Pass}} passed, {{.Progress.Fail}} failed, {{.Progress.Skip}} skipped, {{.Progress.Error}} errors · elapsed {{.Progress.Elapsed}}</p>
-<div class="features"><span>Discovered features</span><code>{{.Features}}</code></div></section>
-{{if .CleanupErrors}}<section class="card cleanup"><h2>Cleanup errors</h2><ul>{{range .CleanupErrors}}<li>{{.}}</li>{{end}}</ul></section>{{end}}
-<section class="card table-card"><div class="table-heading"><h2>Case results</h2><span>{{.Progress.Done}} recorded</span></div>{{if .Results}}<div class="table-scroll"><table><thead><tr><th>Status</th><th>Group</th><th>Case</th><th>Detail</th><th>Duration</th></tr></thead><tbody>{{range .Results}}<tr><td class="{{.Status}}"><span class="status {{.Status}}">{{.Status}}</span></td><td class="group">{{.Case.Group}}</td><td class="case-id">{{.Case.ID}}</td><td class="detail">{{.Detail}}</td><td class="duration">{{.Duration}}</td></tr>{{end}}</tbody></table></div>{{else}}<div class="empty"><strong>No results yet</strong>Discovery and test execution are starting. New cases will appear here automatically.</div>{{end}}</section>
+<section class="card progress-card"><div class="progress-heading"><h2>Run progress</h2><span class="live{{if .Finished}} finished{{end}}" id="run-state">{{if .Finished}}Finished{{else}}Live{{end}}</span></div>
+<div class="bar" role="img" aria-label="Test result progress"><div class="seg pass" id="pass-bar" style="width:{{.Progress.PassPct}}%"></div><div class="seg fail" id="fail-bar" style="width:{{.Progress.FailPct}}%"></div><div class="seg error" id="error-bar" style="width:{{.Progress.ErrPct}}%"></div><div class="seg skip" id="skip-bar" style="width:{{.Progress.SkipPct}}%"></div></div>
+<p class="bartext" id="progress-text">{{.Progress.Percent}}% — {{.Progress.Done}}/{{.Progress.Total}} tests · {{.Progress.Pass}} passed, {{.Progress.Fail}} failed, {{.Progress.Skip}} skipped, {{.Progress.Error}} errors · elapsed {{.Progress.Elapsed}}</p>
+<div class="features"><span>Discovered features</span><code id="features">{{.Features}}</code></div></section>
+<section class="card cleanup" id="cleanup-errors"{{if not .CleanupErrors}} hidden{{end}}><h2>Cleanup errors</h2><ul id="cleanup-list">{{range .CleanupErrors}}<li>{{.}}</li>{{end}}</ul></section>
+<section class="card table-card"><div class="table-heading"><h2>Case results</h2><div class="table-controls"><label for="status-filter">Status</label><select id="status-filter"><option value="">All statuses</option><option value="PASS">Passed</option><option value="FAIL">Failed</option><option value="SKIP">Skipped</option><option value="ERROR">Errors</option></select><span id="result-count">{{.Progress.Done}} recorded</span></div></div>
+<div class="table-scroll" id="results-table"{{if not .Results}} hidden{{end}}><table><thead><tr><th>Status</th><th>Group</th><th>Case</th><th>Detail</th><th>Duration</th></tr></thead><tbody id="result-rows">{{range .Results}}<tr class="result-row {{.Status}}" data-case-id="{{.Case.ID}}" data-status="{{.Status}}"><td><span class="status {{.Status}}">{{.Status}}</span></td><td class="group">{{.Case.Group}}</td><td class="case-id">{{.Case.ID}}</td><td class="detail">{{if .Detail}}<details class="case-detail"><summary>View details</summary><div class="detail-text">{{.Detail}}</div></details>{{else}}<span class="no-detail">—</span>{{end}}</td><td class="duration">{{.Duration}}</td></tr>{{end}}</tbody></table></div>
+<div class="empty" id="empty-results"{{if .Results}} hidden{{end}}><strong>No results yet</strong>Discovery and test execution are starting. New cases will appear here automatically.</div>
+<div class="empty" id="no-matches" hidden><strong>No matching cases</strong>Choose another status filter.</div></section>
 <div class="results-footer"><a class="button secondary" href="/results.json">View results.json</a><details class="attribution"><summary>Logo attribution</summary><p>The logo is derived from the Go gopher, originally designed by <a href="https://reneefrench.blogspot.com/">Renée French</a> and licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></details></div>
-</main></body></html>`)
-
-var submittedTemplate = newWebUITemplate("submitted", `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="2">
-<title>caldavtest — run starting</title><style>{{styles}}</style></head><body><main class="shell"><section class="card success-card"><div class="success-icon">✓</div><div class="eyebrow">Configuration accepted</div><h1>Run starting…</h1><p>Your settings were accepted. Discovery and test execution will begin shortly.</p><a class="button" href="/">View live results</a></section></main></body></html>`)
+</main><script>{{script}}</script></body></html>`)

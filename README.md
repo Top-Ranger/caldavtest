@@ -174,8 +174,10 @@ Exit codes: `0` all pass/skip, `1` case failures or global cleanup errors, `2` u
 A case watchdog expiry or a `WARNING: cleanup ... fixtures may be left behind` message means cleanup is not guaranteed: a case goroutine can unwind late, and failed or timed-out DELETE/verification requests can leave namespaced objects and server-generated scheduling messages. Do not reuse those dedicated accounts until their residue has been inspected and removed; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#deadline-and-leftover-behavior).
 During a run, stderr shows a live progress bar (counts of pass/fail/skip/error);
 with `-webui` the same progress is a stacked bar in the browser, together with the
-per-case results table, cleanup errors, and `/results.json`. The responsive UI uses
-embedded styles and the local logo; it loads no JavaScript or third-party assets.
+per-case results table, cleanup errors, and `/results.json`. The results page updates
+in place while the run is active and stops polling when the run finishes. Cases can be
+filtered by status, with details expanded on demand. The responsive UI uses embedded
+styles, inline JavaScript, and the local logo; it loads no third-party assets.
 
 ## Repository layout
 

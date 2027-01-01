@@ -136,7 +136,7 @@ func TestWebUIConfigPostUsesCLIValidation(t *testing.T) {
 	}
 }
 
-func TestWebUIPagesUseNoJavaScriptOrRemoteAssets(t *testing.T) {
+func TestWebUIPagesUseOnlyLocalAssets(t *testing.T) {
 	_, configSrv, _ := newConfigTestUI(t)
 	_, resultsSrv := newTestUI(t, &harness.Results{})
 	for name, url := range map[string]string{"config": configSrv.URL, "results": resultsSrv.URL} {
@@ -145,9 +145,9 @@ func TestWebUIPagesUseNoJavaScriptOrRemoteAssets(t *testing.T) {
 			if status != http.StatusOK {
 				t.Fatalf("GET / status = %d", status)
 			}
-			for _, unwanted := range []string{"<script", `src="http://`, `src="https://`, "<link"} {
+			for _, unwanted := range []string{"<script src=", `src="http://`, `src="https://`, "<link"} {
 				if strings.Contains(strings.ToLower(body), unwanted) {
-					t.Errorf("page contains non-local or scripted asset %q", unwanted)
+					t.Errorf("page contains non-local asset %q", unwanted)
 				}
 			}
 			if !strings.Contains(body, "<style>") || !strings.Contains(body, `src="/logo.svg"`) {
@@ -166,5 +166,31 @@ func TestWebUIIndexShowsCleanupErrors(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("index HTML missing %q", want)
 		}
+	}
+}
+
+func TestWebUIConfigPostRedirectsToResults(t *testing.T) {
+	_, srv, _ := newConfigTestUI(t)
+	client := &http.Client{CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	resp, err := client.Post(srv.URL+"/config", "application/x-www-form-urlencoded", strings.NewReader("server=http://dav.example.com&user=alice&pass=secret"))
+	if err != nil {
+		t.Fatalf("POST /config: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("POST /config status = %d, want 303", resp.StatusCode)
+	}
+	if location := resp.Header.Get("Location"); location != "/" {
+		t.Fatalf("POST /config Location = %q, want /", location)
+	}
+
+	status, _, body := get(t, srv.URL+"/")
+	if status != http.StatusOK {
+		t.Fatalf("redirect GET / status = %d, want 200", status)
+	}
+	if !strings.Contains(body, "caldavtest results") {
+		t.Fatal("redirect did not reach the results page")
 	}
 }

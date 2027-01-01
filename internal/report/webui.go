@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -18,15 +19,17 @@ import (
 )
 
 type WebUI struct {
-	addr       string
-	srv        *http.Server
-	handler    http.Handler
-	results    *harness.Results
-	feats      *discovery.Features
-	started    time.Time
-	configMode atomic.Bool
-	configCh   chan<- *config.Config
-	cliCfg     *config.Config
+	addr        string
+	srv         *http.Server
+	handler     http.Handler
+	results     *harness.Results
+	featsMu     sync.RWMutex
+	feats       *discovery.Features
+	started     time.Time
+	configMode  atomic.Bool
+	runFinished atomic.Bool
+	configCh    chan<- *config.Config
+	cliCfg      *config.Config
 }
 
 type Progress struct {
@@ -98,7 +101,19 @@ func (ui *WebUI) SetResultsMode() {
 }
 
 func (ui *WebUI) SetFeatures(feats *discovery.Features) {
+	ui.featsMu.Lock()
+	defer ui.featsMu.Unlock()
 	ui.feats = feats
+}
+
+func (ui *WebUI) SetRunFinished() {
+	ui.runFinished.Store(true)
+}
+
+func (ui *WebUI) features() *discovery.Features {
+	ui.featsMu.RLock()
+	defer ui.featsMu.RUnlock()
+	return ui.feats
 }
 
 type configFormData struct {
@@ -247,15 +262,17 @@ func (ui *WebUI) handleIndex(w http.ResponseWriter, r *http.Request) {
 		configTemplate.Execute(w, ui.defaultFormData())
 		return
 	}
+	feats := ui.features()
 	features := ""
-	if ui.feats != nil {
-		features = FormatFeatures(ui.feats)
+	if feats != nil {
+		features = FormatFeatures(feats)
 	}
 	indexTemplate.Execute(w, map[string]any{
 		"Results":       ui.results.Snapshot(),
 		"Features":      features,
 		"Progress":      ui.progress(),
 		"CleanupErrors": ui.results.CleanupErrors(),
+		"Finished":      ui.runFinished.Load(),
 	})
 }
 
@@ -294,9 +311,7 @@ func (ui *WebUI) handleConfig(w http.ResponseWriter, r *http.Request) {
 		ui.configCh <- cfg
 	}
 	ui.configMode.Store(false)
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	submittedTemplate.Execute(w, nil)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (ui *WebUI) progress() Progress {
@@ -360,11 +375,15 @@ func toResultJSON(items []harness.Result) []resultJSON {
 
 func (ui *WebUI) handleJSON(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	feats := ui.features()
 	payload := map[string]any{
-		"results":  toResultJSON(ui.results.Snapshot()),
-		"features": ui.feats,
-		"progress": ui.progress(),
-		"time":     time.Now().UTC(),
+		"results":      toResultJSON(ui.results.Snapshot()),
+		"features":     feats,
+		"featuresText": FormatFeatures(feats),
+		"progress":     ui.progress(),
+		"finished":     ui.runFinished.Load(),
+		"time":         time.Now().UTC(),
 	}
 	if cleanupErrors := ui.results.CleanupErrors(); len(cleanupErrors) != 0 {
 		payload["cleanupErrors"] = cleanupErrors

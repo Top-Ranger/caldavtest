@@ -184,7 +184,7 @@ func strictNonstandardCalendarVerifyFull(t *harness.T, label string, body []byte
 
 func strictRunNonstandardCalendar(ctx context.Context, t *harness.T) error {
 	calendar := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, "strict-nonstandard-calendar"), "/")
-	if err := t.Fixtures.MKCALENDAR(ctx, calendar, "strict-nonstandard-calendar", "VEVENT", strictExtensionComponent); err != nil {
+	if err := t.Fixtures.MKCALENDAR(ctx, calendar, "strict-nonstandard-calendar"); err != nil {
 		return err
 	}
 	uid := fmt.Sprintf("strict-nonstandard-calendar-%x@caldavtest.local", t.Fixtures.RNG().Uint64())

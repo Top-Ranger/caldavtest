@@ -33,6 +33,9 @@ func TestStrictOptionalNonstandardFiltersEndToEnd(t *testing.T) {
 			fake.absoluteHrefs = true
 			fake.cdata = true
 		}, want: harness.StatusPass, wantReports: 6, wantNote: "supports the optional"},
+		{name: "explicit X-component initialization is not required", setup: func(fake *strictFiltersFake) {
+			fake.optionalMode = "reject-component-set"
+		}, want: harness.StatusPass, wantReports: 6},
 		{name: "rejected filters", setup: rejectAll, want: harness.StatusPass, wantReports: 6},
 		{name: "rejected filters with 409", setup: func(fake *strictFiltersFake) {
 			rejectAll(fake)

@@ -100,9 +100,9 @@ func strictOptionalFilterProfiles(t *harness.T) []strictOptionalFilterProfile {
 
 func strictCreateOptionalFilterFixture(ctx context.Context, t *harness.T, profile strictOptionalFilterProfile) (*strictOptionalFilterFixture, error) {
 	calendar := strings.TrimPrefix(t.Fixtures.HomePath(t.Feats.CalendarHome, profile.suffix), "/")
-	components := []string{"VEVENT"}
-	if profile.kind == "component" {
-		components = append(components, strictOptionalComponent)
+	var components []string
+	if profile.kind != "component" {
+		components = []string{"VEVENT"}
 	}
 	if err := t.Fixtures.MKCALENDAR(ctx, calendar, profile.suffix, components...); err != nil {
 		return nil, err

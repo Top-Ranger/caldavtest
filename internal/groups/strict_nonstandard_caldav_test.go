@@ -258,6 +258,11 @@ func (f *strictNonstandardCalendarFake) ServeHTTP(w http.ResponseWriter, r *http
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	switch r.Method {
 	case "MKCALENDAR":
+		payload, _ := io.ReadAll(r.Body)
+		if f.fault == "reject-component-set" && strings.Contains(string(payload), "supported-calendar-component-set") {
+			w.WriteHeader(409)
+			return
+		}
 		f.calendars[path] = true
 		w.WriteHeader(201)
 	case "PUT":
@@ -385,6 +390,7 @@ func TestStrictNonstandardCalendarEndToEnd(t *testing.T) {
 		wantReports int
 	}{
 		{name: "compliant", want: harness.StatusPass, wantReports: 18},
+		{name: "explicit component set is not required", fault: "reject-component-set", want: harness.StatusPass, wantReports: 18},
 		{name: "folded reordered whitespace responses", whitespace: true, want: harness.StatusPass, wantReports: 18},
 		{name: "rejected storage", fault: "reject-storage", want: harness.StatusFail},
 		{name: "dropped extension", fault: "drop-extension", want: harness.StatusFail, wantReports: 18},

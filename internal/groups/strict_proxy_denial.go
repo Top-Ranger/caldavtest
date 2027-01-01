@@ -297,7 +297,7 @@ func strictProxyDenialRun(ctx context.Context, t *harness.T) error {
 		if membership.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictProxyMembershipCleanup(cleanupCtx, t, membership, "19i.3a deferred membership cleanup"); err != nil {
 			t.Errorf("19i.3a deferred membership cleanup: %v", err)
@@ -345,7 +345,7 @@ func strictProxyDenialRun(ctx context.Context, t *harness.T) error {
 		if fixture.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictProxyDenialRestoreOutbox(cleanupCtx, t, fixture, "19i.3a deferred outbox restore"); err != nil {
 			t.Errorf("19i.3a deferred outbox restore: %v", err)

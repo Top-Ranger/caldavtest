@@ -56,9 +56,7 @@ func ensureSchedulingBaseline(ctx context.Context, cl *client.Client, features *
 		err = fmt.Errorf("set scheduling baseline default calendar: status %d", resp.Status)
 	}
 	if err != nil {
-		cleanCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		if cleanupErrs := fx.Cleanup(cleanCtx); len(cleanupErrs) != 0 {
+		if cleanupErrs := harness.RunCleanup(ctx, "scheduling baseline setup cleanup", 15*time.Second, fx.Cleanup); len(cleanupErrs) != 0 {
 			err = fmt.Errorf("%w; cleanup: %v", err, cleanupErrs)
 		}
 		return nil, err
@@ -202,11 +200,10 @@ func run() (retCode int) {
 
 	var baselines []*schedulingBaseline
 	cleanupBaselines := func() []error {
-		cleanCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
 		var errs []error
 		for index := len(baselines) - 1; index >= 0; index-- {
-			for _, err := range baselines[index].Cleanup(cleanCtx) {
+			baseline := baselines[index]
+			for _, err := range harness.RunCleanup(ctx, "scheduling baseline cleanup", 30*time.Second, baseline.Cleanup) {
 				errs = append(errs, fmt.Errorf("scheduling baseline cleanup: %w", err))
 			}
 		}
@@ -254,6 +251,7 @@ func run() (retCode int) {
 		Features:        feats,
 		Parallel:        cfg.Parallel,
 		Timeout:         cfg.Timeout,
+		CaseTimeout:     cfg.CaseTimeout,
 		Results:         results,
 		OnResult:        bar.Add,
 		Seed:            cfg.Seed,

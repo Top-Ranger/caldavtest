@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"caldavtest/internal/client"
 	"caldavtest/internal/dav"
@@ -198,13 +199,20 @@ func registerStrictAgentAttendee(r *harness.Runner) {
 					var added []string
 					trackSecond := func(href string) { added = append(added, href) }
 					defer func() {
-						for _, href := range added {
-							resp, err := t.Client2.Do(ctx, client.Request{Method: "DELETE", Path: strictDefaultCalendarRequestPath(href)})
-							if err != nil {
-								t.Errorf("attendee-agent organizer cleanup %s: %v", href, err)
-							} else if resp.Status != 204 && resp.Status != 404 {
-								t.Errorf("attendee-agent organizer cleanup %s returned HTTP %d", href, resp.Status)
+						errs := harness.RunCleanup(ctx, "attendee-agent organizer cleanup", 20*time.Second, func(cleanupCtx context.Context) []error {
+							var errs []error
+							for _, href := range added {
+								resp, err := t.Client2.Do(cleanupCtx, client.Request{Method: "DELETE", Path: strictDefaultCalendarRequestPath(href)})
+								if err != nil {
+									errs = append(errs, fmt.Errorf("attendee-agent organizer cleanup %s: %w", href, err))
+								} else if resp.Status != 204 && resp.Status != 404 {
+									errs = append(errs, fmt.Errorf("attendee-agent organizer cleanup %s returned HTTP %d", href, resp.Status))
+								}
 							}
+							return errs
+						})
+						for _, err := range errs {
+							t.Errorf("%v", err)
 						}
 					}()
 					endpoint := &strictAgentEndpoint{client: t.Client2, inbox: inbox, secondUser: true, trackSecond: trackSecond, attendee: attendee}

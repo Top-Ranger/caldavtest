@@ -447,7 +447,7 @@ func strictResourceSharingInviteRun(ctx context.Context, t *harness.T) (returnEr
 		if base.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictResourceSharingInviteCleanup(cleanupCtx, t, fixture, "19l.5 deferred cleanup"); err != nil {
 			if returnErr == nil || errors.Is(returnErr, fixtures.ErrUnsupported) {

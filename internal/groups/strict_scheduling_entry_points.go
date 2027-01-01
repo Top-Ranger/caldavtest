@@ -318,8 +318,8 @@ func strictEntryPointCleanup(ctx context.Context, t *harness.T, cl *client.Clien
 	}
 }
 
-func strictEntryPointResetObjects(t *harness.T, firstTracker, secondTracker *strictEntryPointTracker, preserve map[string]bool, label string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+func strictEntryPointResetObjects(ctx context.Context, t *harness.T, firstTracker, secondTracker *strictEntryPointTracker, preserve map[string]bool, label string) {
+	ctx, cancel := harness.CleanupContext(ctx, 15*time.Second)
 	defer cancel()
 	cleanup := func(cl *client.Client, tracker *strictEntryPointTracker, label string) {
 		remaining := make([]string, 0, len(tracker.paths))
@@ -370,7 +370,7 @@ func strictEntryPointRun(ctx context.Context, t *harness.T) error {
 	originalDefault := strictDefaultCalendarState{}
 	restoreDefault := false
 	defer func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 30*time.Second)
 		defer cancel()
 		if restoreDefault {
 			inbox := strings.TrimPrefix(strictDefaultCalendarRequestPath(endpoints.first.inbox), "/")

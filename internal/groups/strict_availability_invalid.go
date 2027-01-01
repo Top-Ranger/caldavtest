@@ -235,7 +235,7 @@ func strictAvailabilityInvalidPropertyRun(ctx context.Context, t *harness.T) err
 		if !dirty {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictAvailabilityRestoreProperty(cleanupCtx, t, inbox, original, present); err != nil {
 			t.Errorf("19g.10 deferred property restoration: %v", err)
@@ -538,7 +538,7 @@ func strictAvailabilityInvalidUnauthorizedRun(ctx context.Context, t *harness.T)
 		if !dirty {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictAvailabilityRestoreProperty(cleanupCtx, t, inbox, original, present); err != nil {
 			t.Errorf("19g.10 deferred unauthorized property restoration: %v", err)

@@ -605,7 +605,7 @@ func strictPrivateEventsTransitionRun(ctx context.Context, t *harness.T) error {
 		if fixture.schedule.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictPrivateEventsTransitionScheduleCleanup(cleanupCtx, t, fixture.schedule, "19j.7 deferred scheduling cleanup"); err != nil {
 			t.Errorf("19j.7 deferred scheduling cleanup: %v", err)

@@ -412,7 +412,7 @@ func strictAvailabilityPrivacyPropertyRun(ctx context.Context, t *harness.T) err
 		if !dirty {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictAvailabilityRestoreProperty(cleanupCtx, t, inbox, original, present); err != nil {
 			t.Errorf("19g.10a deferred property restoration: %v", err)
@@ -511,7 +511,7 @@ func strictAvailabilityPrivacyITIPRun(ctx context.Context, t *harness.T) error {
 		return err
 	}
 	property.dirty = property.present
-	defer property.restoreDeferred(t)
+	defer property.restoreDeferred(ctx, t)
 	if err := strictAvailabilityOverlayClearProperty(ctx, t, property); err != nil {
 		return err
 	}
@@ -523,7 +523,7 @@ func strictAvailabilityPrivacyITIPRun(ctx context.Context, t *harness.T) error {
 		return err
 	}
 	defer func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		fixture.cleanup(cleanupCtx, t)
 	}()
@@ -573,7 +573,7 @@ func strictAvailabilityPrivacyInboxRun(ctx context.Context, t *harness.T) error 
 	documents := strictAvailabilityPrivacyDocuments(prefix)
 	value := string(documents[0].body)
 	property.dirty = true
-	defer property.restoreDeferred(t)
+	defer property.restoreDeferred(ctx, t)
 	outcome, err := property.write(ctx, t, &value, "19g.10a set private Inbox availability")
 	if err != nil {
 		return err
@@ -597,7 +597,7 @@ func strictAvailabilityPrivacyInboxRun(ctx context.Context, t *harness.T) error 
 		return err
 	}
 	defer func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		fixture.cleanup(cleanupCtx, t)
 	}()

@@ -91,7 +91,7 @@ func strictResourceSharingDeletionRunProfile(ctx context.Context, t *harness.T, 
 		if fixture.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictResourceSharingDeletionCleanup(cleanupCtx, t, fixture, ownerOwned, "19l.10 "+profile.name+" deferred cleanup"); err != nil {
 			if returnErr == nil || errors.Is(returnErr, fixtures.ErrUnsupported) {

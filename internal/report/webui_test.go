@@ -193,7 +193,7 @@ func TestWebUIConfigPostSubmitsAndSwitchesMode(t *testing.T) {
 	srv := httptest.NewServer(ui.Handler())
 	t.Cleanup(srv.Close)
 
-	form := "server=http://dav.example.com&user=alice&pass=secret&auth=digest&parallel=4&timeout=10m&req-timeout=15s&seed=42&report=junit&out=report.xml&log-file=run.log&well-known=1"
+	form := "server=http://dav.example.com&user=alice&pass=secret&auth=digest&parallel=4&timeout=10m&case-timeout=75s&req-timeout=15s&seed=42&report=junit&out=report.xml&log-file=run.log&well-known=1"
 	resp, err := http.Post(srv.URL+"/config", "application/x-www-form-urlencoded", strings.NewReader(form))
 	if err != nil {
 		t.Fatalf("POST /config: %v", err)
@@ -222,6 +222,9 @@ func TestWebUIConfigPostSubmitsAndSwitchesMode(t *testing.T) {
 		}
 		if cfg.Timeout != 10*time.Minute {
 			t.Errorf("timeout = %v", cfg.Timeout)
+		}
+		if cfg.CaseTimeout != 75*time.Second {
+			t.Errorf("case-timeout = %v", cfg.CaseTimeout)
 		}
 		if cfg.Client.Timeout != 15*time.Second {
 			t.Errorf("req-timeout = %v", cfg.Client.Timeout)

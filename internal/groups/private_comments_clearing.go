@@ -545,7 +545,7 @@ func strictPrivateCommentClearingRun(ctx context.Context, t *harness.T) error {
 		if fixture.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictPrivateCommentClearingCleanup(cleanupCtx, t, fixture, "19k.3 deferred cleanup"); err != nil {
 			t.Notef("19k.3 deferred cleanup: %v", err)

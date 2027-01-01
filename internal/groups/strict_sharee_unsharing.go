@@ -43,7 +43,7 @@ func strictShareeUnsharingFlowNew(ctx context.Context, t *harness.T, recipients 
 	ready := false
 	defer func() {
 		if !ready {
-			strictShareeUnsharingCleanup(t, flow)
+			strictShareeUnsharingCleanup(ctx, t, flow)
 		}
 	}()
 	ownerResources, err := strictSharingNotificationResources(ctx, t.Client, ownerNotifications)
@@ -67,11 +67,11 @@ func strictShareeUnsharingFlowNew(ctx context.Context, t *harness.T, recipients 
 	return flow, nil
 }
 
-func strictShareeUnsharingCleanup(t *harness.T, flow *strictShareeProfileFlow) {
+func strictShareeUnsharingCleanup(ctx context.Context, t *harness.T, flow *strictShareeProfileFlow) {
 	if flow.cleaned {
 		return
 	}
-	cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 	defer cancel()
 	if err := strictShareeCleanup(cleanupCtx, t, flow); err != nil {
 		t.Errorf("19h.7 deferred cleanup: %v", err)
@@ -349,7 +349,7 @@ func strictShareeUnsharingProfileRun(ctx context.Context, t *harness.T, recipien
 	if err != nil {
 		return err
 	}
-	defer strictShareeUnsharingCleanup(t, flow)
+	defer strictShareeUnsharingCleanup(ctx, t, flow)
 	original := strictShareeUnsharingEvent(profile.name, "owner data")
 	if err := strictAvailabilityPut(ctx, t, flow.calendar+"/owner.ics", original, "19h.7 "+profile.name+" owner object"); err != nil {
 		return err

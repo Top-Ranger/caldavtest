@@ -563,7 +563,7 @@ func strictACLLifecycleRunCase(ctx context.Context, t *harness.T) (result error)
 		if state.cleaned || state.cleanupAttempted {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 30*time.Second)
 		defer cancel()
 		if err := strictACLLifecycleCleanup(cleanupCtx, t, state, "19c.11 deferred cleanup"); err != nil {
 			t.Errorf("19c.11 deferred cleanup: %v", err)

@@ -555,7 +555,7 @@ func strictTimeRangeRunSpec(ctx context.Context, t *harness.T, spec *strictTimeR
 		if cleanupAttempted {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 45*time.Second)
 		defer cancel()
 		if err := strictTimeRangeCleanup(cleanupCtx, t, fixture, home, baseline, spec.name); err != nil {
 			if result == nil || errors.Is(result, harness.ErrNotApplicable) {

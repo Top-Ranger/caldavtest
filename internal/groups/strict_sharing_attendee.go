@@ -416,7 +416,7 @@ func strictSharingAttendeeProfileRun(ctx context.Context, t *harness.T, env *str
 		if fixture.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := fixture.cleanup(cleanupCtx, t); err != nil {
 			t.Errorf("19h.9b %s deferred cleanup: %v", profile.name, err)

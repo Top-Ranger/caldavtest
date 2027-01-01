@@ -380,7 +380,7 @@ func strictSharingCapabilityProfileRun(ctx context.Context, t *harness.T, env *s
 		if fixture.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictSharingFlowCleanup(cleanupCtx, t, fixture.flow); err != nil {
 			t.Errorf("19h.10 %s deferred cleanup: %v", profile.name, err)

@@ -869,7 +869,7 @@ func strictSharingSchedulingProfileRun(ctx context.Context, t *harness.T, env *s
 		if cleanup.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 30*time.Second)
 		defer cancel()
 		if err := strictSharingSchedulingCleanupRun(cleanupCtx, t, cleanup); err != nil {
 			t.Errorf("19h.9a %s deferred cleanup: %v", profile, err)

@@ -355,7 +355,7 @@ func strictResourceSharingMutationRun(ctx context.Context, t *harness.T) error {
 		if base.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if err := strictResourceSharingEnforcementCleanup(cleanupCtx, t, base, "19l.3 deferred cleanup"); err != nil {
 			t.Notef("19l.3 deferred cleanup: %v", err)

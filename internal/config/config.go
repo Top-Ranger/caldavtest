@@ -38,19 +38,20 @@ type DiscoveryConfig struct {
 }
 
 type Config struct {
-	Client    ClientConfig
-	Discovery DiscoveryConfig
-	Parallel  int
-	Timeout   time.Duration
-	Seed      int64
-	Report    string
-	Out       string
-	LogFile   string
-	WebUI     bool
-	WebUIAddr string
-	ListTests bool
-	Only      string
-	Except    string
+	Client      ClientConfig
+	Discovery   DiscoveryConfig
+	Parallel    int
+	Timeout     time.Duration
+	CaseTimeout time.Duration
+	Seed        int64
+	Report      string
+	Out         string
+	LogFile     string
+	WebUI       bool
+	WebUIAddr   string
+	ListTests   bool
+	Only        string
+	Except      string
 }
 
 func (c *Config) HasRequired() bool {
@@ -76,6 +77,7 @@ func Load(args []string) (*Config, error) {
 	fs.StringVar(&cfg.Discovery.FilesHome, "files-home", envOr("CALDAVTEST_FILES_HOME", ""), "path of a plain WebDAV area for generic WebDAV cases (default: auto-detected)")
 	fs.IntVar(&cfg.Parallel, "parallel", 1, "parallel test groups")
 	fs.DurationVar(&cfg.Timeout, "timeout", 30*time.Minute, "global run timeout")
+	fs.DurationVar(&cfg.CaseTimeout, "case-timeout", 5*time.Minute, "per-case timeout (0 disables)")
 	fs.Int64Var(&cfg.Seed, "seed", 0, "RNG seed (0 = random)")
 	fs.StringVar(&cfg.Report, "report", "console", "reporter: console, junit, json")
 	fs.StringVar(&cfg.Out, "out", "", "report output file (default stdout)")
@@ -102,6 +104,9 @@ func Load(args []string) (*Config, error) {
 	}
 	if cfg.Parallel < 1 {
 		return nil, fmt.Errorf("-parallel must be >= 1")
+	}
+	if cfg.CaseTimeout < 0 {
+		return nil, fmt.Errorf("-case-timeout must be >= 0")
 	}
 	if cfg.WebUI {
 		if err := validateLoopbackAddr(cfg.WebUIAddr); err != nil {

@@ -362,7 +362,7 @@ func strictSharingProtectionRun(ctx context.Context, t *harness.T) error {
 		if flow.cleaned {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		if guard.dirty {
 			if err := guard.restore(cleanupCtx, t); err != nil {

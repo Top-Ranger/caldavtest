@@ -21,7 +21,9 @@ normal returns, case failures, global-context cancellation, `SIGINT`, and `SIGTE
 It deliberately preserves the pre-run baseline and does not adopt stale objects.
 Consequently, `SIGKILL`, power loss, or a host crash can still leave newly created
 objects because no userspace defer runs, and a later run cannot distinguish those
-objects from pre-existing user data.
+objects from pre-existing user data. Case watchdog expiry and cleanup deadline
+warnings have the same manual-cleanup requirement: a late case goroutine or failed
+DELETE can leave residue that the next run preserves as part of its baseline.
 
 The next design step is a local, permission-restricted persistent journal that
 records target roots and baseline hrefs before writes, attributes newly discovered

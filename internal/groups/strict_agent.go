@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"caldavtest/internal/client"
@@ -128,6 +129,19 @@ type strictAgentEndpoint struct {
 	secondUser  bool
 	trackSecond func(string)
 	attendee    string
+	operations  *strictAgentOperationState
+}
+
+type strictAgentMemberState struct {
+	path string
+	etag string
+	body []byte
+}
+
+type strictAgentOperationState struct {
+	inbox                    map[string]strictAgentMemberState
+	calendar                 map[string]bool
+	reducedInboxChangeChecks bool
 }
 
 type strictAgentOperationOptions struct {
@@ -236,21 +250,186 @@ func strictAgentVerifyMessage(t *harness.T, label string, body []byte, uid strin
 	}
 }
 
-func (e *strictAgentEndpoint) operate(ctx context.Context, t *harness.T, label, uid string, wantMethods []string, operation func() (*client.Response, error), options ...strictAgentOperationOptions) (*client.Response, error) {
-	before, err := e.snapshot(ctx, t)
+func strictAgentCollectionMetadata(ctx context.Context, cl *client.Client, collection string) (map[string]strictAgentMemberState, error) {
+	requestPath := strictDefaultCalendarRequestPath(collection)
+	resp, err := cl.Do(ctx, client.Request{
+		Method: "PROPFIND", Path: requestPath,
+		Body: dav.PropfindBody(false, "<D:resourcetype/>", "<D:getetag/>"), Headers: map[string]string{"Depth": "1"},
+	})
 	if err != nil {
 		return nil, err
+	}
+	if resp.Status != 207 {
+		return nil, fmt.Errorf("PROPFIND %s returned HTTP %d", requestPath, resp.Status)
+	}
+	root, err := strictParseXML(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	canonicalCollection := strictDefaultCalendarHref(collection)
+	state := map[string]strictAgentMemberState{}
+	for _, response := range strictXMLChildren(root, davNamespace, "response") {
+		href := strings.TrimSpace(strictXMLText(strictXMLFirst(response, davNamespace, "href")))
+		canonical := strictDefaultCalendarHref(href)
+		if canonical == "" || canonical == canonicalCollection {
+			continue
+		}
+		resourcetype := strictXMLProperty(response, davNamespace, "resourcetype", 200)
+		if resourcetype != nil && strictXMLFirst(resourcetype, davNamespace, "collection") != nil {
+			continue
+		}
+		member := strictAgentMemberState{path: strictDefaultCalendarRequestPath(href)}
+		if etag := strictXMLProperty(response, davNamespace, "getetag", 200); etag != nil {
+			member.etag = strictXMLText(etag)
+		}
+		state[canonical] = member
+	}
+	return state, nil
+}
+
+func strictAgentGetMember(ctx context.Context, cl *client.Client, member strictAgentMemberState) ([]byte, error) {
+	resp, err := cl.Do(ctx, client.Request{Method: "GET", Path: member.path})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Status != 200 {
+		return nil, fmt.Errorf("GET %s returned HTTP %d", member.path, resp.Status)
+	}
+	return resp.Body, nil
+}
+
+func (e *strictAgentEndpoint) calendarHrefs(ctx context.Context, t *harness.T) (map[string]bool, error) {
+	if !e.secondUser {
+		return strictDefaultCalendarObjects(ctx, t)
+	}
+	members, err := strictForceSendUser2Hrefs(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	hrefs := make(map[string]bool, len(members))
+	for href := range members {
+		hrefs[href] = true
+	}
+	return hrefs, nil
+}
+
+func (e *strictAgentEndpoint) track(t *harness.T, href string) {
+	if e.secondUser && e.trackSecond != nil {
+		e.trackSecond(href)
+		return
+	}
+	t.Fixtures.Track(href)
+}
+
+func (e *strictAgentEndpoint) initializeOperations(ctx context.Context, t *harness.T) error {
+	inbox, err := strictAgentCollectionMetadata(ctx, e.client, e.inbox)
+	if err != nil {
+		return err
+	}
+	for href, member := range inbox {
+		body, err := strictAgentGetMember(ctx, e.client, member)
+		if err != nil {
+			return err
+		}
+		member.body = body
+		inbox[href] = member
+	}
+	calendar, err := e.calendarHrefs(ctx, t)
+	if err != nil {
+		return err
+	}
+	e.operations = &strictAgentOperationState{inbox: inbox, calendar: calendar}
+	return nil
+}
+
+func (e *strictAgentEndpoint) refreshInbox(ctx context.Context, t *harness.T) (strictForceSendChanges, error) {
+	current, err := strictAgentCollectionMetadata(ctx, e.client, e.inbox)
+	if err != nil {
+		return strictForceSendChanges{}, err
+	}
+	var changes strictForceSendChanges
+	reduced := false
+	for href, member := range current {
+		previous, exists := e.operations.inbox[href]
+		if !exists {
+			body, err := strictAgentGetMember(ctx, e.client, member)
+			if err != nil {
+				return strictForceSendChanges{}, err
+			}
+			member.body = body
+			current[href] = member
+			e.track(t, href)
+			changes.added = append(changes.added, href)
+			continue
+		}
+		member.body = previous.body
+		switch {
+		case previous.etag != "" && member.etag != "" && previous.etag != member.etag:
+			body, err := strictAgentGetMember(ctx, e.client, member)
+			if err != nil {
+				return strictForceSendChanges{}, err
+			}
+			member.body = body
+			if !ical.EqualUnordered(previous.body, body) {
+				changes.changed = append(changes.changed, href)
+			}
+		case previous.etag == "" || member.etag == "":
+			reduced = true
+		}
+		current[href] = member
+	}
+	for href := range e.operations.inbox {
+		if _, exists := current[href]; !exists {
+			changes.removed = append(changes.removed, href)
+		}
+	}
+	sort.Strings(changes.added)
+	sort.Strings(changes.changed)
+	sort.Strings(changes.removed)
+	e.operations.inbox = current
+	if reduced && !e.operations.reducedInboxChangeChecks {
+		t.Notef("inbox members without stable ETags receive addition/removal checks only; preexisting body-change detection is reduced to bound runtime")
+		e.operations.reducedInboxChangeChecks = true
+	}
+	return changes, nil
+}
+
+func (e *strictAgentEndpoint) refreshCalendar(ctx context.Context, t *harness.T) error {
+	current, err := e.calendarHrefs(ctx, t)
+	if err != nil {
+		return err
+	}
+	var added []string
+	for href := range current {
+		if !e.operations.calendar[href] {
+			added = append(added, href)
+		}
+	}
+	sort.Strings(added)
+	for _, href := range added {
+		e.track(t, href)
+	}
+	e.operations.calendar = current
+	return nil
+}
+
+func (e *strictAgentEndpoint) operate(ctx context.Context, t *harness.T, label, uid string, wantMethods []string, operation func() (*client.Response, error), options ...strictAgentOperationOptions) (*client.Response, error) {
+	if e.operations == nil {
+		if err := e.initializeOperations(ctx, t); err != nil {
+			return nil, err
+		}
 	}
 	resp, err := operation()
 	if err != nil {
 		return nil, err
 	}
-	after, err := e.snapshot(ctx, t)
+	changes, err := e.refreshInbox(ctx, t)
 	if err != nil {
 		return nil, err
 	}
-	e.diff(t, before.calendar, after.calendar)
-	changes := e.diff(t, before.inbox, after.inbox)
+	if err := e.refreshCalendar(ctx, t); err != nil {
+		return nil, err
+	}
 	if len(changes.changed) != 0 || len(changes.removed) != 0 {
 		t.Errorf("%s: preexisting inbox messages changed or disappeared: changed=%q removed=%q", label, changes.changed, changes.removed)
 	}
@@ -268,7 +447,7 @@ func (e *strictAgentEndpoint) operate(ctx context.Context, t *harness.T, label, 
 		t.Errorf("%s: observed %d new inbox messages, want exactly one", label, len(changes.added))
 		return resp, nil
 	}
-	body := after.inbox[changes.added[0]]
+	body := e.operations.inbox[changes.added[0]].body
 	strictAgentVerifyMessage(t, label, body, uid, wantMethods)
 	if len(options) != 0 && options[0].partstat != "" {
 		strictAllowedChangeExpectParameter(t, label, body, "ATTENDEE", e.attendee, "PARTSTAT", options[0].partstat, true)

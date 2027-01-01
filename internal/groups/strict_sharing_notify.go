@@ -507,7 +507,7 @@ func strictSharingNotifyProfileRun(ctx context.Context, t *harness.T, env *stric
 		if fixture.cleaned || fixture.flow == nil {
 			return
 		}
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 30*time.Second)
 		defer cancel()
 		if err := strictSharingNotifyCleanup(cleanupCtx, t, fixture); err != nil {
 			t.Errorf("19h.11 %s deferred cleanup: %v", profile.name, err)

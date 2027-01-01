@@ -437,7 +437,7 @@ func strictImplicitFailureRun(ctx context.Context, t *harness.T) error {
 		return err
 	}
 	defer func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 		defer cancel()
 		cleanupSecond := func() {
 			for i := len(secondObjects) - 1; i >= 0; i-- {

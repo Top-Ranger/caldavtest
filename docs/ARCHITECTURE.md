@@ -47,17 +47,19 @@ NFC credential handling.
   func(ctx context.Context, t *harness.T) error
   ```
 
-- The runner schedules **cases** through a semaphore. The default is one concurrent
-  case; `-parallel N` permits N concurrent cases. Fixture names are collision-free,
-  but parallel cases can still observe each other's scheduling messages and shared
-  account state. Use parallelism only for independently isolated cases; the full
-  stateful and scheduling matrix runs sequentially.
-- The global run context applies to the run, and `-req-timeout` applies to each
-  request. Per-case fixture cleanup uses a fresh 15-second background context,
-  discovered final reconciliation uses a fresh two-minute context, scheduling
-  baseline restoration uses a fresh 30-second context, and scheduling ACL
-  provisioning restoration uses a fresh 60-second context. Cancellation of the run
-  does not skip teardown.
+- The runner schedules **cases** through a cancellation-aware semaphore. The default
+  is one concurrent case; `-parallel N` permits N concurrent cases. Fixture names are
+  collision-free, but parallel cases can still observe each other's scheduling
+  messages and shared account state. Use parallelism only for independently isolated
+  cases; the full stateful and scheduling matrix runs sequentially.
+- The global run context applies to the run, `-case-timeout` bounds each started case
+  (five minutes by default, `0` disables it), and `-req-timeout` applies to each
+  request. Case expiry reports `ERROR` without waiting indefinitely for the case
+  goroutine. Per-case fixture cleanup uses a detached 15-second context, discovered
+  final reconciliation uses a detached two-minute context, scheduling baseline
+  restoration uses a detached 30-second context, and scheduling ACL provisioning
+  restoration uses a detached 60-second context. Cancellation of the run does not
+  skip teardown. Cleanup deadlines emit a loud `WARNING` when exceeded.
 - Assertion failures are recorded on `harness.T` and take precedence over a returned
   case error. `harness.ErrNotApplicable` and `fixtures.ErrUnsupported` produce
   `SKIP`; other case errors and recovered panics produce `ERROR`.
@@ -148,7 +150,37 @@ deferred reconciliation with a fresh context. `SIGKILL`, power loss, and a host
 crash cannot execute userspace defers. There is currently no persistent journal or
 stale-object adoption, so objects left by those events and residues that predate a
 run are preserved and require explicit dedicated-account cleanup. Normal repeated
-runs do not accumulate newly generated scheduling objects.
+runs do not accumulate newly generated scheduling objects when cleanup completes
+without warnings.
+
+### Deadline and leftover behavior
+
+A case watchdog bounds the tester, not the server or the Go scheduler. On expiry the
+runner cancels the case context and records `ERROR` without waiting forever. Go
+cannot kill the underlying goroutine, so a case that ignores cancellation can unwind
+late, issue a late write, or run its own deferred cleanup after its result was
+reported. Stop the tester process and do not access the accounts with other clients
+until that old process is gone.
+
+Tracked and discovered cleanup use detached, bounded contexts so run cancellation
+does not skip teardown. Reaching a cleanup deadline prints
+`WARNING: cleanup ... fixtures may be left behind` to stderr. Central tracked and
+discovered cleanup also returns that warning in case teardown details or global
+`cleanupErrors`; group-specific deferred helpers emit the stderr warning before
+their own error handling. DELETE and verification are not transactional: a server
+can fail after partial deletion, return HTTP 500, become unreachable, or ignore
+cancellation. A warning therefore means possible residue, not proof that every
+fixture remains or that cleanup succeeded.
+
+After any watchdog expiry, cleanup warning, cancellation, or uncatchable termination,
+inspect the dedicated accounts before rerunning. Use the report seed and the
+`caldavtest-run-...` fixture namespace to identify owned collections and objects,
+and also inspect calendar homes, address-book homes, generic WebDAV homes, and
+scheduling Inbox/Outbox collections for server-generated messages. Remove confirmed
+test residue explicitly. Final reconciliation compares against the pre-run baseline;
+it deliberately preserves stale or pre-existing hrefs and cannot clean residue from
+an earlier run automatically. Shared production accounts are unsafe because the
+same baseline comparison cannot distinguish concurrent external writes.
 
 ## Secrets and sanitization
 
@@ -187,6 +219,6 @@ backoff; other HTTP statuses are returned to the case. HTTP 429 honors `Retry-Af
 for up to five retries with waits no greater than 90 seconds unless the request sets
 `NoThrottleRetry`.
 
-Each case recovers from panics so one case does not terminate the process. The global
-watchdog bounds the run, while the fresh cleanup context still allows tracked
-fixtures to be removed and teardown failures to be reported.
+Each case recovers from panics so one case does not terminate the process. Global
+and per-case watchdogs bound the run, while detached bounded cleanup contexts allow
+tracked fixtures to be removed and teardown failures or stuck cleanup to be reported.

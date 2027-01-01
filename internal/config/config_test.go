@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"testing"
+	"time"
 )
 
 func TestLoadRequiresServerAndUser(t *testing.T) {
@@ -98,6 +99,26 @@ func TestParseNetrc(t *testing.T) {
 func TestParseNetrcMissingFile(t *testing.T) {
 	if _, err := parseNetrc("/nonexistent/.netrc"); err == nil {
 		t.Fatal("expected error for missing netrc")
+	}
+}
+
+func TestLoadCaseTimeout(t *testing.T) {
+	cfg, err := Load([]string{"-server", "http://x", "-user", "u"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.CaseTimeout != 5*time.Minute {
+		t.Fatalf("default case timeout = %v, want 5m", cfg.CaseTimeout)
+	}
+	cfg, err = Load([]string{"-server", "http://x", "-user", "u", "-case-timeout", "0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.CaseTimeout != 0 {
+		t.Fatalf("disabled case timeout = %v, want 0", cfg.CaseTimeout)
+	}
+	if _, err := Load([]string{"-server", "http://x", "-user", "u", "-case-timeout", "-1s"}); err == nil {
+		t.Fatal("negative case timeout was accepted")
 	}
 }
 

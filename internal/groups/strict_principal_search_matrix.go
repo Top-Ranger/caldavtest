@@ -897,11 +897,11 @@ func strictPrincipalSearchMatrixSetMixedFour(ctx context.Context, t *harness.T, 
 	return true, nil
 }
 
-func strictPrincipalSearchMatrixRestoreDeferred(t *harness.T, state *strictPrincipalSearchMatrixState) {
+func strictPrincipalSearchMatrixRestoreDeferred(ctx context.Context, t *harness.T, state *strictPrincipalSearchMatrixState) {
 	if state.run.cleaned {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := harness.CleanupContext(ctx, 20*time.Second)
 	defer cancel()
 	if err := strictPrincipalSearchRestoreAll(ctx, t, state.run, "19c.3 deferred fixture restoration"); err != nil {
 		t.Errorf("19c.3 deferred fixture restoration: %v", err)
@@ -948,7 +948,7 @@ func strictPrincipalSearchMatrixRunCase(ctx context.Context, t *harness.T) error
 		return harness.NotApplicablef("19c.3 current principal cannot be resolved safely: %v", err)
 	}
 	state := &strictPrincipalSearchMatrixState{run: &strictPrincipalSearchRun{}, principal: principal, own: strictHrefPath(principal)}
-	defer strictPrincipalSearchMatrixRestoreDeferred(t, state)
+	defer strictPrincipalSearchMatrixRestoreDeferred(ctx, t, state)
 	seen := map[string]bool{}
 	collectionsCapped := false
 	for _, href := range t.Feats.PrincipalCollections {

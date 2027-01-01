@@ -444,7 +444,7 @@ func strictValueRunProfile(ctx context.Context, t *harness.T, state *strictValue
 		return nil
 	}
 	if state.serial > 0 {
-		strictEntryPointResetObjects(t, state.firstTracker, state.secondTracker, nil, "19e.18")
+		strictEntryPointResetObjects(ctx, t, state.firstTracker, state.secondTracker, nil, "19e.18")
 	}
 	state.serial++
 	baseUID := fmt.Sprintf("urn:caldavtest:value:%s:%d:%x", profile.name, state.serial, t.Fixtures.RNG().Uint64())
@@ -509,7 +509,7 @@ func strictValueRunFreeBusyParameters(ctx context.Context, t *harness.T, state *
 		}
 		roles := strictValueRolesFor(state, profile.table, profile.kind)
 		if state.serial > 0 {
-			strictEntryPointResetObjects(t, state.firstTracker, state.secondTracker, nil, "19e.18")
+			strictEntryPointResetObjects(ctx, t, state.firstTracker, state.secondTracker, nil, "19e.18")
 		}
 		state.serial++
 		baseUID := fmt.Sprintf("urn:caldavtest:value:%s:%d:%x", profile.name, state.serial, t.Fixtures.RNG().Uint64())
@@ -590,7 +590,7 @@ func strictValueRunProfiles(ctx context.Context, t *harness.T, profiles []strict
 	state.firstCalendar = state.initial.first.defaultCalendar
 	state.secondCalendar = state.initial.second.defaultCalendar
 	defer func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		cleanupCtx, cancel := harness.CleanupContext(ctx, 45*time.Second)
 		defer cancel()
 		cleanup := func() {
 			strictEntryPointCleanup(cleanupCtx, t, t.Client2, state.secondTracker, "19e.18 second user")

@@ -825,3 +825,16 @@ func TestStrictFakeEventTimeZones(t *testing.T) {
 		})
 	}
 }
+
+func TestStrictFilterObjectPaths(t *testing.T) {
+	fixture := &strictFilterMatrixFixture{Objects: map[string]string{
+		"absolute": "/calendars/alice/absolute.ics",
+		"relative": "calendars/alice/relative.ics",
+		"double":   "//calendars/alice/double.ics",
+	}}
+	got := strings.Join(strictFilterObjectPaths(fixture, "absolute", "relative", "double"), "\n")
+	want := "/calendars/alice/absolute.ics\n/calendars/alice/relative.ics\n/calendars/alice/double.ics"
+	if got != want {
+		t.Fatalf("object paths = %q, want %q", got, want)
+	}
+}

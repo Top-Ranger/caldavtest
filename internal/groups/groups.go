@@ -102,6 +102,7 @@ func Register(r *harness.Runner) {
 	registerStrictFilters(r)
 	registerStrictReports(r)
 	registerStrictTimezone(r)
+	registerStrictTimezoneFiltering(r)
 	registerStrictNonstandard(r)
 	registerStrictNonstandardCardDAV(r)
 	registerStrictPartialCardDAV(r)

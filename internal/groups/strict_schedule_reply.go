@@ -236,7 +236,7 @@ func registerStrictScheduleReply(r *harness.Runner) {
 						}
 					}()
 
-					plain := davCol(t, "schedule-reply-plain")
+					plain := davGenericCol(t, "schedule-reply-plain")
 					plainAvailable := true
 					if err := t.Fixtures.MKCOL(ctx, plain); err != nil {
 						if !errors.Is(err, fixtures.ErrUnsupported) {

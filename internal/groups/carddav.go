@@ -758,7 +758,7 @@ func registerCardDAV(r *harness.Runner) {
 				ID: "8.26-query-on-plain-collection", Group: "carddav", Kind: harness.Negative,
 				Requires: []string{"addressbook"}, RequiresFunc: abRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					plain := davCol(t, "plain-8-26")
+					plain := davGenericCol(t, "plain-8-26")
 					if err := t.Fixtures.MKCOL(ctx, plain); err != nil {
 						return err
 					}

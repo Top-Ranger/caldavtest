@@ -164,10 +164,7 @@ func strictPrivilegeSecondIdentity(ctx context.Context, t *harness.T) (*strictAC
 }
 
 func strictPrivilegeDenialNewState(ctx context.Context, t *harness.T) (*strictPrivilegeDenialState, error) {
-	home := t.Feats.PlainHome
-	if home == "" {
-		home = davBase(t)
-	}
+	home := davPlainHome(t, "generic file fixture")
 	resolved, err := strictPrincipalSearchResolve(t.Client, home)
 	if err != nil {
 		return nil, err

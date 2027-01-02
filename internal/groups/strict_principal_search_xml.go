@@ -113,6 +113,29 @@ func strictPrincipalSearchResolveResponse(cl *client.Client, response *client.Re
 	return strictPrincipalSearchResolve(cl, href)
 }
 
+func strictSingleTargetResponse(cl *client.Client, response *client.Response, label string) (*strictXMLNode, string, error) {
+	root, err := strictParseXML(response.Body)
+	if err != nil {
+		return nil, "", fmt.Errorf("%s returned malformed XML: %w", label, err)
+	}
+	if root == nil || root.Name.Space != davNamespace || root.Name.Local != "multistatus" {
+		return nil, "", fmt.Errorf("%s response root is not DAV:multistatus", label)
+	}
+	responses := strictXMLChildren(root, davNamespace, "response")
+	if len(responses) != 1 {
+		return nil, "", fmt.Errorf("%s returned %d responses, want exactly one", label, len(responses))
+	}
+	hrefs := strictXMLChildren(responses[0], davNamespace, "href")
+	if len(hrefs) != 1 || strings.TrimSpace(strictXMLText(hrefs[0])) == "" {
+		return nil, "", fmt.Errorf("%s target requires one nonempty DAV:href", label)
+	}
+	resolved, err := strictPrincipalSearchResolveResponse(cl, response, strictXMLText(hrefs[0]))
+	if err != nil {
+		return nil, "", err
+	}
+	return responses[0], resolved, nil
+}
+
 func strictPrincipalSearchResolveResource(cl *client.Client, resource, href string) (string, error) {
 	base, err := url.Parse(cl.Base())
 	if err != nil {

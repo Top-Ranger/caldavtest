@@ -72,36 +72,9 @@ func strictACEvaluationResponse(t *harness.T, cl *client.Client, response *clien
 	if response.Status != http.StatusMultiStatus {
 		return nil, fmt.Errorf("%s returned HTTP %d, want 207", label, response.Status)
 	}
-	root, err := strictParseXML(response.Body)
+	target, _, err := strictSingleTargetResponse(cl, response, label)
 	if err != nil {
-		return nil, fmt.Errorf("%s returned malformed XML: %v", label, err)
-	}
-	if root == nil || root.Name.Space != davNamespace || root.Name.Local != "multistatus" {
-		return nil, fmt.Errorf("%s response root is not DAV:multistatus", label)
-	}
-	var target *strictXMLNode
-	seen := map[string]bool{}
-	requestPath := strictCurrentPrincipalResponsePath(response, path)
-	for _, node := range strictXMLChildren(root, davNamespace, "response") {
-		href := strictXMLText(strictXMLFirst(node, davNamespace, "href"))
-		if href == "" {
-			return nil, fmt.Errorf("%s response omitted DAV:href", label)
-		}
-		resolved, err := strictPrincipalSearchResolveResponse(cl, response, href)
-		if err != nil {
-			return nil, err
-		}
-		key := strictPrincipalMatchPath(resolved)
-		if seen[key] {
-			return nil, fmt.Errorf("%s returned duplicate response href %s", label, key)
-		}
-		seen[key] = true
-		if key == strictPrincipalMatchPath(requestPath) {
-			target = node
-		}
-	}
-	if target == nil || len(seen) != 1 {
-		return nil, fmt.Errorf("%s returned %d responses and target presence %v, want only %s", label, len(seen), target != nil, requestPath)
+		return nil, err
 	}
 	return target, nil
 }
@@ -1002,10 +975,7 @@ func strictACEvaluationRunProfile(ctx context.Context, t *harness.T, state *stri
 }
 
 func strictACEvaluationNewState(ctx context.Context, t *harness.T) (*strictACEvaluationState, error) {
-	home := t.Feats.PlainHome
-	if home == "" {
-		home = davBase(t)
-	}
+	home := davPlainHome(t, "generic file fixture")
 	resolved, err := strictPrincipalSearchResolve(t.Client, home)
 	if err != nil {
 		return nil, err

@@ -1342,10 +1342,7 @@ func strictDASLRunProperties(schema strictDASLSchema) []strictDASLProperty {
 }
 
 func strictDASLRunCase(ctx context.Context, t *harness.T) (runErr error) {
-	home := t.Feats.PlainHome
-	if home == "" {
-		home = davBase(t)
-	}
+	home := davPlainHome(t, "generic file fixture")
 	baseline := strictLiveMembers(ctx, t, home, "19f.5 original home")
 	if baseline == nil {
 		return fmt.Errorf("19f.5 original home is unavailable")

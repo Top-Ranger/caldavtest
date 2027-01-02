@@ -56,9 +56,21 @@ func davPath(t *harness.T, name string) string {
 	return strings.TrimPrefix(t.Fixtures.HomePath(base, name), "/")
 }
 
+func davPlainHome(t *harness.T, label string) string {
+	if t.Feats.PlainHome == "" {
+		panic(fmt.Errorf("%s: no verified plain WebDAV home: %w", label, fixtures.ErrUnsupported))
+	}
+	return t.Feats.PlainHome
+}
+
 func davCol(t *harness.T, name string) string {
+	home := davPlainHome(t, "davCol "+name)
+	return strings.TrimPrefix(t.Fixtures.HomePath(home, name), "/")
+}
+
+func davGenericCol(t *harness.T, name string) string {
 	if t.Feats.PlainHome == "" && t.Feats.GenericHome == "" {
-		panic(fmt.Errorf("davCol %s: no verified generic WebDAV home: %w", name, fixtures.ErrUnsupported))
+		panic(fmt.Errorf("davGenericCol %s: no verified generic WebDAV home: %w", name, fixtures.ErrUnsupported))
 	}
 	return davPath(t, name)
 }
@@ -403,7 +415,7 @@ func registerWebDAV(r *harness.Runner) {
 			{
 				ID: "1.6-mkcol-creates-collection", Group: "webdav-core", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-1-6")
+					col := davGenericCol(t, "col-1-6")
 					resp, err := t.Fixtures.Request(ctx, "MKCOL", col, nil, nil)
 					if err != nil {
 						return err
@@ -431,7 +443,7 @@ func registerWebDAV(r *harness.Runner) {
 			{
 				ID: "1.7-mkcol-existing-405", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-1-7")
+					col := davGenericCol(t, "col-1-7")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
 						return err
 					}
@@ -450,7 +462,7 @@ func registerWebDAV(r *harness.Runner) {
 			{
 				ID: "1.8-mkcol-with-body", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-1-8")
+					col := davGenericCol(t, "col-1-8")
 					body := []byte(`<?xml version="1.0"?><mkcol xmlns="DAV:"><set><prop><resourcetype><collection/></resourcetype><displayname>ext-mkcol</displayname></prop></set></mkcol>`)
 					resp, err := t.Fixtures.Request(ctx, "MKCOL", col, body, nil)
 					if err != nil {
@@ -471,7 +483,7 @@ func registerWebDAV(r *harness.Runner) {
 			{
 				ID: "1.9-extended-mkcol-sets-props", Group: "webdav-core", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-1-9")
+					col := davGenericCol(t, "col-1-9")
 					body := []byte(`<?xml version="1.0"?><mkcol xmlns="DAV:"><set><prop><resourcetype><collection/></resourcetype><displayname>ext-mkcol-1-9</displayname></prop></set></mkcol>`)
 					resp, err := t.Fixtures.Request(ctx, "MKCOL", col, body, nil)
 					if err != nil {
@@ -584,7 +596,7 @@ func registerWebDAV(r *harness.Runner) {
 			{
 				ID: "1.13-put-missing-parent-409", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					base := davCol(t, "col-1-13")
+					base := davGenericCol(t, "col-1-13")
 					if err := t.Fixtures.MKCOL(ctx, base); err != nil {
 						return err
 					}
@@ -599,7 +611,7 @@ func registerWebDAV(r *harness.Runner) {
 			{
 				ID: "1.14-put-content-length-mismatch", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-1-14")
+					col := davGenericCol(t, "col-1-14")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
 						return err
 					}
@@ -1108,7 +1120,7 @@ func registerWebDAV(r *harness.Runner) {
 			{
 				ID: "1.25-move-collection-into-own-child", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-1-25")
+					col := davGenericCol(t, "col-1-25")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
 						return err
 					}
@@ -1185,7 +1197,7 @@ func registerWebDAV(r *harness.Runner) {
 			{
 				ID: "1.28-delete-nonexistent-404", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-1-28")
+					col := davGenericCol(t, "col-1-28")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
 						return err
 					}
@@ -1360,7 +1372,7 @@ func registerWebDAV(r *harness.Runner) {
 			{
 				ID: "1.33-if-match-star-nonexistent-412", Group: "webdav-core", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-1-33")
+					col := davGenericCol(t, "col-1-33")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
 						return err
 					}
@@ -1659,7 +1671,7 @@ func registerWebDAV(r *harness.Runner) {
 			{
 				ID: "1.42-get-on-collection", Group: "webdav-core", Kind: harness.Positive,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-1-42")
+					col := davGenericCol(t, "col-1-42")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
 						return err
 					}

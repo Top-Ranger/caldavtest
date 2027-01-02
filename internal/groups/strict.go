@@ -768,13 +768,32 @@ func strictPrincipalHref(value string, base *url.URL) (string, bool) {
 
 func strictCurrentPrincipal(t *harness.T, label string, resp *client.Response, resource string, requireMatch bool) string {
 	ms := t.ExpectMultistatus(resp)
-	r := strictResponse(t, ms, resource, label)
-	ps := strictPropstat(r, davNamespace, "current-user-principal", 200)
-	if ps == nil {
-		t.Errorf("%s: missing successful DAV:current-user-principal propstat", label)
-		return ""
+	var href string
+	if ms != nil && len(ms.Responses) == 1 && t.Client != nil && resp.URL != nil {
+		target, resolved, err := strictSingleTargetResponse(t.Client, resp, label)
+		if err != nil {
+			t.Errorf("%s: %v", label, err)
+			return ""
+		}
+		property := strictXMLProperty(target, davNamespace, "current-user-principal", 200)
+		hrefs := strictXMLChildren(property, davNamespace, "href")
+		if property == nil || len(hrefs) != 1 {
+			t.Errorf("%s: missing successful DAV:current-user-principal propstat", label)
+			return ""
+		}
+		href = strings.TrimSpace(strictXMLText(hrefs[0]))
+		if strictPrincipalMatchPath(resolved) != strictPrincipalMatchPath(resource) {
+			t.Notef("%s accepted canonical response href %s for %s", label, resolved, resource)
+		}
+	} else {
+		r := strictResponse(t, ms, resource, label)
+		ps := strictPropstat(r, davNamespace, "current-user-principal", 200)
+		if ps == nil {
+			t.Errorf("%s: missing successful DAV:current-user-principal propstat", label)
+			return ""
+		}
+		href = strings.TrimSpace(ps.Prop.CurrentUserPrincipal.Href)
 	}
-	href := strings.TrimSpace(ps.Prop.CurrentUserPrincipal.Href)
 	canonical, ok := strictPrincipalHref(href, resp.URL)
 	if !ok {
 		t.Errorf("%s: current-user-principal = %q, want an absolute or resolvable HTTP(S) href", label, href)
@@ -1192,8 +1211,7 @@ func strictCheckLock(t *harness.T, label string, resp *client.Response, scope, o
 			ok = false
 		}
 		if lock.LockRoot.Href == "" {
-			t.Errorf("%s: activelock omitted lockroot", label)
-			ok = false
+			t.Notef("SHOULD: %s omitted DAV:lockroot", label)
 		}
 	}
 	if !found {

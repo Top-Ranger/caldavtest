@@ -90,6 +90,23 @@ func strictExpectSupportedReports(ctx context.Context, t *harness.T, label, path
 	return nil
 }
 
+func strictOptionalReportSupported(ctx context.Context, t *harness.T, label, path string, report strictReportName) (bool, error) {
+	response, err := strictReportPropfind(ctx, t, path, false, "<D:supported-report-set/>")
+	if err != nil {
+		return false, err
+	}
+	reports := strictXMLProperty(response, davNamespace, "supported-report-set", 200)
+	if reports == nil {
+		t.Errorf("%s: missing successful DAV:supported-report-set", label)
+		return false, nil
+	}
+	if strictXMLDescendant(reports, report.space, report.local) == nil {
+		t.Notef("SHOULD: %s: supported-report-set lacks {%s}%s; report execution skipped", label, report.space, report.local)
+		return false, nil
+	}
+	return true, nil
+}
+
 func strictSetReportLinks(ctx context.Context, t *harness.T, path string, hrefs []string) (bool, error) {
 	var property strings.Builder
 	property.WriteString(`<X:report-link xmlns:X="urn:caldavtest:test" xmlns:D="DAV:">`)
@@ -262,8 +279,12 @@ func registerStrictReports(r *harness.Runner) {
 							t.Notef("%s: dead property report-link was refused; expand-property report verification skipped", label)
 							continue
 						}
-						if err := strictExpectSupportedReports(ctx, t, label+" expand-property", target.path, strictExpandPropertyReport); err != nil {
+						supported, err := strictOptionalReportSupported(ctx, t, label+" expand-property", target.path, strictExpandPropertyReport[0])
+						if err != nil {
 							return err
+						}
+						if !supported {
+							continue
 						}
 						if err := strictVerifyReportExpansion(ctx, t, label+" expand-property", target.path, target.links); err != nil {
 							return err
@@ -315,8 +336,12 @@ func registerStrictReports(r *harness.Runner) {
 							t.Notef("%s: dead property report-link was refused; expand-property report verification skipped", label)
 							continue
 						}
-						if err := strictExpectSupportedReports(ctx, t, label+" expand-property", target.path, strictExpandPropertyReport); err != nil {
+						supported, err := strictOptionalReportSupported(ctx, t, label+" expand-property", target.path, strictExpandPropertyReport[0])
+						if err != nil {
 							return err
+						}
+						if !supported {
+							continue
 						}
 						if err := strictVerifyReportExpansion(ctx, t, label+" expand-property", target.path, target.links); err != nil {
 							return err

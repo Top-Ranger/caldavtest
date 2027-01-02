@@ -18,6 +18,14 @@ func mkDavCol(ctx context.Context, t *harness.T, name string) string {
 	return col
 }
 
+func mkGenericDavCol(ctx context.Context, t *harness.T, name string) string {
+	col := davGenericCol(t, name)
+	if err := t.Fixtures.MKCOL(ctx, col); err != nil {
+		panic(err)
+	}
+	return col
+}
+
 func mkReq(method, path string) client.Request {
 	return client.Request{Method: method, Path: path}
 }

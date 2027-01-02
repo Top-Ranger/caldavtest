@@ -379,10 +379,7 @@ func (run *strictDASLRejectRun) includeFamily(ctx context.Context) error {
 }
 
 func strictDASLRejectRunCase(ctx context.Context, t *harness.T) (runErr error) {
-	home := t.Feats.PlainHome
-	if home == "" {
-		home = davBase(t)
-	}
+	home := davPlainHome(t, "generic file fixture")
 	original := strictLiveMembers(ctx, t, home, "19f.8b original home")
 	if original == nil {
 		return fmt.Errorf("19f.8b original home is unavailable")

@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -18,6 +19,54 @@ func normalizeWS(s string) string {
 
 func lockRequired(f *discovery.Features) bool { return f.Allow["LOCK"] }
 
+func strictSharedLockCapability(ctx context.Context, t *harness.T, path, label string) error {
+	response, err := t.Fixtures.Request(ctx, "PROPFIND", path, dav.PropfindBody(false, "<D:supportedlock/>"), map[string]string{"Depth": "0"})
+	if err != nil {
+		return err
+	}
+	if response.Status == http.StatusForbidden || response.Status == http.StatusMethodNotAllowed || response.Status == http.StatusNotImplemented {
+		return fmt.Errorf("%s returned HTTP %d: %w", label, response.Status, fixtures.ErrUnsupported)
+	}
+	if response.Status != http.StatusMultiStatus {
+		t.Errorf("%s returned HTTP %d, want 207", label, response.Status)
+		return fmt.Errorf("%s returned HTTP %d", label, response.Status)
+	}
+	root, err := strictParseXML(response.Body)
+	if err != nil {
+		t.Errorf("%s returned malformed multistatus XML: %v", label, err)
+		return err
+	}
+	responses := strictXMLChildren(root, davNamespace, "response")
+	if len(responses) != 1 {
+		t.Errorf("%s returned %d responses, want exactly one", label, len(responses))
+		return fmt.Errorf("%s returned %d responses", label, len(responses))
+	}
+	hrefs := strictXMLChildren(responses[0], davNamespace, "href")
+	if len(hrefs) != 1 {
+		t.Errorf("%s target requires one DAV:href", label)
+		return fmt.Errorf("%s target requires one DAV:href", label)
+	}
+	resolved, err := strictPrincipalSearchResolveResponse(t.Client, response, strictXMLText(hrefs[0]))
+	if err != nil {
+		t.Errorf("%s has an invalid target href: %v", label, err)
+		return err
+	}
+	if strictPrincipalMatchPath(resolved) != strictPrincipalMatchPath(path) {
+		t.Errorf("%s target href %q does not match %q", label, resolved, path)
+		return fmt.Errorf("%s target href does not match", label)
+	}
+	supported := strictXMLProperty(responses[0], davNamespace, "supportedlock", 200)
+	if supported == nil {
+		t.Errorf("%s omitted successful DAV:supportedlock", label)
+		return fmt.Errorf("%s omitted DAV:supportedlock", label)
+	}
+	if strictClass2SupportedScopes(supported)["shared"] {
+		return nil
+	}
+	t.Notef("%s: shared write lock capability is not advertised; shared LOCK profiles skipped", label)
+	return fmt.Errorf("shared write lock capability is not advertised: %w", fixtures.ErrUnsupported)
+}
+
 func lockFixture(ctx context.Context, t *harness.T, name string, shared bool) (obj, token string, err error) {
 	col := davCol(t, "col-"+name)
 	if err := t.Fixtures.MKCOL(ctx, col); err != nil {
@@ -26,6 +75,11 @@ func lockFixture(ctx context.Context, t *harness.T, name string, shared bool) (o
 	obj = col + "/f.txt"
 	if err := putText(ctx, t, obj, "locked"); err != nil {
 		return "", "", err
+	}
+	if shared {
+		if err := strictSharedLockCapability(ctx, t, obj, "shared LOCK fixture capability"); err != nil {
+			return "", "", err
+		}
 	}
 	body := dav.LockBody("caldavtest", 300)
 	if shared {
@@ -408,7 +462,7 @@ func registerLocking(r *harness.Runner) {
 				ID: "2.15-lock-depth1-400", Group: "locking", Kind: harness.Negative,
 				RequiresFunc: lockRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := davCol(t, "col-2-15")
+					col := davGenericCol(t, "col-2-15")
 					if err := t.Fixtures.MKCOL(ctx, col); err != nil {
 						return err
 					}

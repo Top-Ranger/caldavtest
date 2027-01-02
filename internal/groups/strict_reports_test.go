@@ -276,6 +276,27 @@ func TestStrictCalDAVReportDiscoveryEndToEnd(t *testing.T) {
 	}
 }
 
+func TestStrictExpandPropertyReportOptional(t *testing.T) {
+	for _, id := range []string{"19d.1-caldav-report-discovery", "19e.1-carddav-report-discovery"} {
+		t.Run(id, func(t *testing.T) {
+			fake, items := runStrictReportsFakeCase(t, id, func(fake *strictReportsFake) {
+				fake.omitReport = "expand-property"
+			})
+			if len(items) != 1 || items[0].Status != harness.StatusPass || !strings.Contains(items[0].Detail, "SHOULD:") || !strings.Contains(items[0].Detail, "expand-property") {
+				t.Fatalf("report result = %+v, want optional-report PASS with SHOULD note", items)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if fake.expandReports != 0 || len(fake.expandedHrefCounts) != 0 {
+				t.Fatalf("expand reports=%d href counts=%v, want no expansion execution", fake.expandReports, fake.expandedHrefCounts)
+			}
+			if len(fake.collections) != 0 || len(fake.objects) != 0 || len(fake.links) != 0 {
+				t.Fatalf("report fixtures leaked: collections=%v objects=%v links=%v", fake.collections, fake.objects, fake.links)
+			}
+		})
+	}
+}
+
 func TestStrictValidPrincipalAddress(t *testing.T) {
 	for _, value := range []string{"/addressbooks/alice.vcf", "https://example.test/addressbooks/alice.vcf"} {
 		if !strictValidPrincipalAddress(value) {

@@ -43,10 +43,7 @@ func strictVersionLifecycleChild(parent, name string) string {
 }
 
 func strictVersionLifecycleNewState(ctx context.Context, t *harness.T) (*strictVersionLifecycleState, error) {
-	home := t.Feats.PlainHome
-	if home == "" {
-		home = davBase(t)
-	}
+	home := davPlainHome(t, "generic file fixture")
 	resolved, err := strictPrincipalSearchResolve(t.Client, home)
 	if err != nil {
 		return nil, err

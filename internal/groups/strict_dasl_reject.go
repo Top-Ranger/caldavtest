@@ -299,10 +299,7 @@ func strictDASLRejectSnapshotsEqual(left, right strictDASLRejectSnapshot) bool {
 }
 
 func (run *strictDASLRejectRun) checkState(ctx context.Context, label string) error {
-	home := run.t.Feats.PlainHome
-	if home == "" {
-		home = davBase(run.t)
-	}
+	home := davPlainHome(run.t, "19f.8b generic file fixture")
 	actual, err := strictDASLRejectTakeSnapshot(ctx, run.t, home, run.root, []string{run.one, run.three, run.sentinel}, []strictDASLProperty{strictDASLRejectProperty("getcontentlength"), strictDASLRejectProperty("displayname")})
 	if err != nil {
 		return err

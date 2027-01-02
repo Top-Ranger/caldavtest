@@ -253,10 +253,10 @@ func TestExtendedMKCOLPositiveRefusalAndCleanup(t *testing.T) {
 	})
 }
 
-func TestDavColUsesVerifiedGenericHome(t *testing.T) {
+func TestDavColRequiresVerifiedPlainHome(t *testing.T) {
 	fx := fixtures.NewRun(nil, 42, []string{"/"})
 	ht := &harness.T{Feats: &discovery.Features{GenericHome: "/generic/"}, Fixtures: fx}
-	if got := davCol(ht, "collection"); !strings.HasPrefix(got, "generic/") {
+	if got := davGenericCol(ht, "collection"); !strings.HasPrefix(got, "generic/") {
 		t.Fatalf("GenericHome path = %q", got)
 	}
 	ht.Feats.PlainHome = "/plain/"
@@ -264,16 +264,27 @@ func TestDavColUsesVerifiedGenericHome(t *testing.T) {
 		t.Fatalf("PlainHome path = %q", got)
 	}
 
-	results := &harness.Results{}
-	runner := harness.New(harness.Options{Features: &discovery.Features{}, Results: results})
-	runner.Register(harness.Group{Name: "generic", Cases: []harness.Case{{ID: "no-home", Run: func(_ context.Context, t *harness.T) error {
-		davCol(t, "collection")
-		return nil
-	}}}})
-	runner.Run(context.Background())
-	items := results.Snapshot()
-	if len(items) != 1 || items[0].Status != harness.StatusSkip {
-		t.Fatalf("results = %+v, want SKIP", items)
+	for _, probe := range []struct {
+		name string
+		run  func(*harness.T)
+		want harness.Status
+	}{
+		{name: "file fixture", run: func(t *harness.T) { davCol(t, "collection") }, want: harness.StatusSkip},
+		{name: "collection fixture", run: func(t *harness.T) { davGenericCol(t, "collection") }, want: harness.StatusPass},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			results := &harness.Results{}
+			runner := harness.New(harness.Options{Features: &discovery.Features{GenericHome: "/generic/"}, Results: results, FixturePrefixes: []string{"/"}})
+			runner.Register(harness.Group{Name: "generic", Cases: []harness.Case{{ID: "home", Run: func(_ context.Context, t *harness.T) error {
+				probe.run(t)
+				return nil
+			}}}})
+			runner.Run(context.Background())
+			items := results.Snapshot()
+			if len(items) != 1 || items[0].Status != probe.want {
+				t.Fatalf("results = %+v, want %s", items, probe.want)
+			}
+		})
 	}
 }
 
@@ -282,6 +293,38 @@ func TestDavPathDoesNotRequireGenericHome(t *testing.T) {
 	ht := &harness.T{Feats: &discovery.Features{CalendarHome: "/calendar/"}, Fixtures: fx}
 	if got := davPath(ht, "collection"); !strings.HasPrefix(got, "calendar/") {
 		t.Fatalf("path-only fallback = %q", got)
+	}
+}
+
+func TestStrictACLFileMatricesRequirePlainHome(t *testing.T) {
+	for _, probe := range []struct {
+		name string
+		run  func(context.Context, *harness.T) error
+	}{
+		{name: "evaluation", run: func(ctx context.Context, t *harness.T) error {
+			_, err := strictACEvaluationNewState(ctx, t)
+			return err
+		}},
+		{name: "denial", run: func(ctx context.Context, t *harness.T) error {
+			_, err := strictPrivilegeDenialNewState(ctx, t)
+			return err
+		}},
+		{name: "lifecycle", run: func(ctx context.Context, t *harness.T) error {
+			_, err := strictACLLifecycleNewState(ctx, t)
+			return err
+		}},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			results := &harness.Results{}
+			features := &discovery.Features{GenericHome: "/generic/", CalendarHome: "/calendar/"}
+			runner := harness.New(harness.Options{Features: features, Results: results})
+			runner.Register(harness.Group{Name: "plain-home", Cases: []harness.Case{{ID: "file-matrix", Run: probe.run}}})
+			runner.Run(context.Background())
+			items := results.Snapshot()
+			if len(items) != 1 || items[0].Status != harness.StatusSkip || !strings.Contains(items[0].Detail, "no verified plain WebDAV home") {
+				t.Fatalf("results = %+v, want plain-home SKIP", items)
+			}
+		})
 	}
 }
 
@@ -346,6 +389,30 @@ func TestStrictCheckLock(t *testing.T) {
 			items := results.Snapshot()
 			if len(items) != 1 || items[0].Status != probe.want {
 				t.Fatalf("result = %+v, want %s", items, probe.want)
+			}
+		})
+	}
+}
+
+func TestStrictCheckLockLockrootOptional(t *testing.T) {
+	body := []byte(`<?xml version="1.0"?><D:prop xmlns:D="DAV:"><D:lockdiscovery><D:activelock><D:locktype><D:write/></D:locktype><D:lockscope><D:exclusive/></D:lockscope><D:depth>infinity</D:depth><D:owner><D:href>caldavtest</D:href></D:owner><D:locktoken><D:href>urn:uuid:test</D:href></D:locktoken></D:activelock></D:lockdiscovery></D:prop>`)
+	for _, probe := range []struct {
+		name string
+		body []byte
+		want harness.Status
+	}{
+		{name: "omitted", body: body, want: harness.StatusPass},
+		{name: "wrong depth remains mandatory", body: []byte(strings.Replace(string(body), "<D:depth>infinity</D:depth>", "<D:depth>0</D:depth>", 1)), want: harness.StatusFail},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			result := runStrictHelper(t, func(ht *harness.T) {
+				strictCheckLock(ht, "test lock", &client.Response{Status: 200, Headers: http.Header{}, Body: probe.body}, "exclusive", "caldavtest", "urn:uuid:test", "infinity", false)
+			})
+			if result.Status != probe.want {
+				t.Fatalf("result = %+v, want %s", result, probe.want)
+			}
+			if probe.want == harness.StatusPass && (!strings.Contains(result.Detail, "SHOULD:") || !strings.Contains(result.Detail, "omitted DAV:lockroot")) {
+				t.Fatalf("result detail = %q, want lockroot note", result.Detail)
 			}
 		})
 	}

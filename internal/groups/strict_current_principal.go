@@ -84,13 +84,6 @@ func strictCurrentPrincipalRootPath(cl *client.Client) string {
 	return path + "/"
 }
 
-func strictCurrentPrincipalResponsePath(response *client.Response, fallback string) string {
-	if response != nil && response.URL != nil {
-		return response.URL.EscapedPath()
-	}
-	return fallback
-}
-
 func strictCurrentPrincipalRead(ctx context.Context, cl *client.Client, path, label string) (string, error) {
 	response, err := cl.Do(ctx, client.Request{
 		Method: "PROPFIND", Path: path, Body: dav.PropfindBody(false, "<D:current-user-principal/>"),
@@ -102,7 +95,7 @@ func strictCurrentPrincipalRead(ctx context.Context, cl *client.Client, path, la
 	if response.Status != http.StatusMultiStatus {
 		return "", &strictCurrentPrincipalHTTPStatus{status: response.Status}
 	}
-	target, err := strictCardAdditionalReportResponse(cl, response, strictCurrentPrincipalResponsePath(response, path))
+	target, _, err := strictSingleTargetResponse(cl, response, label)
 	if err != nil {
 		return "", err
 	}
@@ -179,7 +172,7 @@ func strictCurrentPrincipalDiscover(ctx context.Context, t *harness.T, cl *clien
 	if aliasResponse.Status != http.StatusMultiStatus {
 		return strictCurrentPrincipalBaseline{}, &strictCurrentPrincipalHTTPStatus{status: aliasResponse.Status}
 	}
-	target, err := strictCardAdditionalReportResponse(cl, aliasResponse, strictCurrentPrincipalResponsePath(aliasResponse, principalPath))
+	target, _, err := strictSingleTargetResponse(cl, aliasResponse, label+" principal aliases")
 	if err != nil {
 		return strictCurrentPrincipalBaseline{}, err
 	}
@@ -227,7 +220,7 @@ func strictCurrentPrincipalVerifyUnauthenticated(ctx context.Context, t *harness
 		t.Errorf("%s: HTTP %d, want 401 or 207 with DAV:unauthenticated", label, response.Status)
 		return false, fmt.Errorf("%s returned HTTP %d", label, response.Status)
 	}
-	target, err := strictCardAdditionalReportResponse(cl, response, strictCurrentPrincipalResponsePath(response, path))
+	target, _, err := strictSingleTargetResponse(cl, response, label)
 	if err != nil {
 		t.Errorf("%s: %v", label, err)
 		return false, err
@@ -253,7 +246,7 @@ func strictCurrentPrincipalPatchResponse(ctx context.Context, t *harness.T, cl *
 		t.Errorf("%s: HTTP %d, want 207 property failure or high-level 4xx rejection", label, response.Status)
 		return fmt.Errorf("%s returned HTTP %d", label, response.Status)
 	}
-	target, err := strictCardAdditionalReportResponse(cl, response, strictCurrentPrincipalResponsePath(response, path))
+	target, _, err := strictSingleTargetResponse(cl, response, label)
 	if err != nil {
 		t.Errorf("%s: %v", label, err)
 		return err
@@ -539,10 +532,10 @@ func strictCurrentPrincipalRun(ctx context.Context, t *harness.T) error {
 	if strictCurrentPrincipalAliasesOverlap(alice, bob) {
 		return fmt.Errorf("second user maps to the same principal aliases: %w", fixtures.ErrUnsupported)
 	}
-	home := t.Feats.PlainHome
-	if home == "" {
-		home = davBase(t)
+	if t.Feats.PlainHome == "" {
+		return fmt.Errorf("19f.2 file fixtures require a verified plain WebDAV home: %w", fixtures.ErrUnsupported)
 	}
+	home := t.Feats.PlainHome
 	baselineMembers := strictLiveMembers(ctx, t, home, "19f.2 original home")
 	sentinel := t.Fixtures.HomePath(home, "strict-current-principal-sentinel.txt")
 	sentinelBody := []byte("strict-current-principal-unrelated-sentinel")

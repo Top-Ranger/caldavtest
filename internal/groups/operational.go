@@ -338,7 +338,7 @@ func registerOperational(r *harness.Runner) {
 				ID: "17.9-ui-xss-probe", Group: "operational", Kind: harness.Negative,
 				RequiresFunc: webUIRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-17-9")
+					col := mkGenericDavCol(ctx, t, "col-17-9")
 					payload := "<script>alert('xss-17-9')</script>"
 					body := []byte(`<?xml version="1.0"?><D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:displayname>` + payload + `</D:displayname></D:prop></D:set></D:propertyupdate>`)
 					resp, err := t.Fixtures.Request(ctx, "PROPPATCH", col, body, nil)
@@ -567,7 +567,7 @@ func registerOperational(r *harness.Runner) {
 			{
 				ID: "17.18-version-disclosure-recorded", Group: "operational", Kind: harness.Negative,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-17-18")
+					col := mkGenericDavCol(ctx, t, "col-17-18")
 					resp, err := t.Client.Do(ctx, client.Request{Method: "GET", Path: col + "/missing"})
 					if err != nil {
 						return err

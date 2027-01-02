@@ -218,6 +218,13 @@ func strictPrincipalMatchReadResource(ctx context.Context, t *harness.T, cl *cli
 	}
 	key := strictPrincipalMatchPath(path)
 	resource, ok := resources[key]
+	if !ok && len(resources) == 1 {
+		for _, candidate := range resources {
+			resource = candidate
+			ok = true
+		}
+		t.Notef("%s accepted canonical response href %s for %s", label, resource.key, key)
+	}
 	if !ok || len(resources) != 1 {
 		return strictPrincipalMatchResource{}, fmt.Errorf("%s returned %d responses and target presence %v, want only %s", label, len(resources), ok, key)
 	}

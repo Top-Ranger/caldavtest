@@ -84,7 +84,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.2-acl-method-grant-read", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-3-2")
+					col := mkGenericDavCol(ctx, t, "col-3-2")
 					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:all/></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
 					if err != nil {
@@ -110,7 +110,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.3-acl-unknown-principal", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-3-3")
+					col := mkGenericDavCol(ctx, t, "col-3-3")
 					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:href>/principals/nobody-such-3-3/</D:href></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
 					if err != nil {
@@ -124,7 +124,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.4-acl-unknown-privilege", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-3-4")
+					col := mkGenericDavCol(ctx, t, "col-3-4")
 					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:" xmlns:X="urn:caldavtest:bogus"><D:ace><D:principal><D:all/></D:principal><D:grant><D:privilege><X:total-makeover/></D:privilege></D:grant></D:ace></D:acl>`)
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
 					if err != nil {
@@ -185,7 +185,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.11-acl-invalid-xml", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-3-11")
+					col := mkGenericDavCol(ctx, t, "col-3-11")
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, []byte("<D:acl><unclosed"), nil)
 					if err != nil {
 						return err
@@ -301,7 +301,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.15-acl-inherited-element-rejected", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-3-15")
+					col := mkGenericDavCol(ctx, t, "col-3-15")
 					body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:all/></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant><D:inherited/></D:ace></D:acl>`)
 					resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
 					if err != nil {
@@ -318,7 +318,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.17-need-privileges", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-3-17")
+					col := mkGenericDavCol(ctx, t, "col-3-17")
 					pb := userBPrincipal(ctx, t)
 					if pb == "" {
 						t.Errorf("could not resolve user B principal")
@@ -352,7 +352,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.18-inherited-aces-visible", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					parent := davCol(t, "col-3-18")
+					parent := davGenericCol(t, "col-3-18")
 					child := parent + "/child"
 					if err := t.Fixtures.MKCOL(ctx, child); err != nil {
 						return err
@@ -384,7 +384,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.21-pseudo-principals", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl"}, RequiresFunc: aclRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-3-21")
+					col := mkGenericDavCol(ctx, t, "col-3-21")
 					for _, pseudo := range []string{"all", "authenticated"} {
 						body := []byte(`<?xml version="1.0"?><D:acl xmlns:D="DAV:"><D:ace><D:principal><D:` + pseudo + `/></D:principal><D:grant><D:privilege><D:read/></D:privilege></D:grant></D:ace></D:acl>`)
 						resp, err := t.Fixtures.Request(ctx, "ACL", col, body, nil)
@@ -496,7 +496,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.5-nonprivileged-protected-ace", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-3-5")
+					col := mkGenericDavCol(ctx, t, "col-3-5")
 					pb := userBPrincipal(ctx, t)
 					if pb == "" {
 						return nil
@@ -514,7 +514,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.16-userB-without-write-acl", Group: "acl", Kind: harness.Negative,
 				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-3-16")
+					col := mkGenericDavCol(ctx, t, "col-3-16")
 					pb := userBPrincipal(ctx, t)
 					if pb == "" {
 						return nil
@@ -538,7 +538,7 @@ func registerACL(r *harness.Runner) {
 				ID: "3.22-userB-privilege-set", Group: "acl", Kind: harness.Positive,
 				Requires: []string{"acl"}, RequiresFunc: func(f *discovery.Features) bool { return aclRequired(f) && twoUsersRequired(f) },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-3-22")
+					col := mkGenericDavCol(ctx, t, "col-3-22")
 					pb := userBPrincipal(ctx, t)
 					if pb == "" {
 						return nil

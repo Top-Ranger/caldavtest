@@ -612,7 +612,7 @@ func registerCalDAV(r *harness.Runner) {
 				ID: "5.27-free-busy-on-plain-collection", Group: "caldav-core", Kind: harness.Negative,
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					plain := davCol(t, "plain-5-27")
+					plain := davGenericCol(t, "plain-5-27")
 					if err := t.Fixtures.MKCOL(ctx, plain); err != nil {
 						return err
 					}
@@ -1117,7 +1117,7 @@ func registerCalDAV(r *harness.Runner) {
 				ID: "5.39-calendar-query-on-plain-collection", Group: "caldav-core", Kind: harness.Negative,
 				Requires: []string{"calendar-access"}, RequiresFunc: calRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
-					plain := davCol(t, "plain-5-39")
+					plain := davGenericCol(t, "plain-5-39")
 					if err := t.Fixtures.MKCOL(ctx, plain); err != nil {
 						return err
 					}

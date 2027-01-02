@@ -42,7 +42,7 @@ func strictInvalidOrderingExpectMissing(ctx context.Context, t *harness.T, label
 }
 
 func strictInvalidMKCOLRun(ctx context.Context, t *harness.T) error {
-	parent := davCol(t, "strict-invalid-mkcol-parent")
+	parent := davGenericCol(t, "strict-invalid-mkcol-parent")
 	created, err := strictCapabilityCreateCollection(ctx, t, parent, "", "19g.6 invalid Ordering-Type parent", false)
 	if err != nil || !created {
 		return err
@@ -105,7 +105,7 @@ func strictInvalidOrderingPlainBase(t *harness.T) string {
 }
 
 func strictInvalidNamespaceRun(ctx context.Context, t *harness.T) error {
-	nested := davCol(t, "strict-invalid-namespace-nested")
+	nested := davGenericCol(t, "strict-invalid-namespace-nested")
 	created, err := strictCapabilityCreateCollection(ctx, t, nested, "", "19g.6 namespace nested parent", false)
 	if err != nil || !created {
 		return err

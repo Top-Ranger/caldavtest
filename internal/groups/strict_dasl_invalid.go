@@ -225,10 +225,7 @@ func strictDASLInvalidReduceError(err error) error {
 }
 
 func strictDASLInvalidRunCase(ctx context.Context, t *harness.T) (runErr error) {
-	home := t.Feats.PlainHome
-	if home == "" {
-		home = davBase(t)
-	}
+	home := davPlainHome(t, "generic file fixture")
 	original := strictLiveMembers(ctx, t, home, "19f.7 original home")
 	if original == nil {
 		return fmt.Errorf("19f.7 original home is unavailable")

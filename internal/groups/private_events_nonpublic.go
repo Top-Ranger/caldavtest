@@ -58,7 +58,7 @@ func strictPrivateEventsNonPublicSetupLabel(ctx context.Context, t *harness.T, l
 		return fixture, strictPrivateEventsFailure(t, label+" fixture owner = %s, current principal = %s", ownerPrincipal, currentPrincipal)
 	}
 	if secondPrincipal == ownerPrincipal {
-		return fixture, strictPrivateEventsFailure(t, label+" second user is the fixture owner")
+		return fixture, strictPrivateEventsFailure(t, "%s second user is the fixture owner", label)
 	}
 	aclBody, expectedACL, err := strictPrivateEventsPublicACLRequest(acl, secondPrincipal)
 	if err != nil {
@@ -85,7 +85,7 @@ func strictPrivateEventsNonPublicSetupLabel(ctx context.Context, t *harness.T, l
 	}
 	read, write := strictPrivateEventsPublicEffective(privileges)
 	if !read || !write {
-		return fixture, strictPrivateEventsFailure(t, label+" ACL grant did not provide effective read and write privileges")
+		return fixture, strictPrivateEventsFailure(t, "%s ACL grant did not provide effective read and write privileges", label)
 	}
 	fixture.secondPrincipal = secondPrincipal
 	fixture.expectedACL = expectedACL

@@ -23,7 +23,7 @@ func registerExtensions(r *harness.Runner) {
 				ID: "12.1-quota-properties", Group: "extensions", Kind: harness.Positive,
 				Requires: []string{"quota"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasQuota },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-12-1")
+					col := mkGenericDavCol(ctx, t, "col-12-1")
 					r, err := strictQuotaProps(ctx, t, col)
 					if err != nil {
 						return err
@@ -193,7 +193,7 @@ func registerExtensions(r *harness.Runner) {
 				ID: "12.5-bind-loop-rejected", Group: "extensions", Kind: harness.Negative,
 				Requires: []string{"bind"}, RequiresFunc: func(f *discovery.Features) bool { return f.HasBind },
 				Run: func(ctx context.Context, t *harness.T) error {
-					col := mkDavCol(ctx, t, "col-12-5")
+					col := mkGenericDavCol(ctx, t, "col-12-5")
 					sub := col + "/sub"
 					if err := t.Fixtures.MKCOL(ctx, sub); err != nil {
 						return err

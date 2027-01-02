@@ -2,7 +2,6 @@ package groups
 
 import (
 	"fmt"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -283,12 +282,7 @@ func strictValueSetParameter(line, name, value string) string {
 }
 
 func strictValueValidCalAddress(line string) bool {
-	value := strings.TrimSpace(strictITIPPropertyValue(line))
-	if value == "" || strings.ContainsAny(value, " \t\r\n") {
-		return false
-	}
-	u, err := url.Parse(value)
-	return err == nil && u.IsAbs() && u.Scheme != "" && (u.Scheme != "mailto" || strings.Contains(u.Opaque, "@") || strings.Contains(u.Path, "@"))
+	return strictValidCalAddressURI(strictITIPPropertyValue(line))
 }
 
 func strictValueUTCStamp(line string) bool {

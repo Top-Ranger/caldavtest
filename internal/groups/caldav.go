@@ -235,7 +235,27 @@ func registerCalDAV(r *harness.Runner) {
 					if err != nil {
 						return err
 					}
-					t.ExpectMultistatus(resp)
+					ms := t.ExpectMultistatus(resp)
+					if ms == nil {
+						return nil
+					}
+					var hrefs []string
+					for i := range ms.Responses {
+						for _, ps := range ms.Responses[i].Propstats {
+							if strings.Contains(ps.Status, "200") {
+								hrefs = append(hrefs, ps.Prop.CalendarUserAddressSet.Hrefs...)
+							}
+						}
+					}
+					if len(hrefs) == 0 {
+						t.Errorf("calendar-user-address-set has no hrefs")
+						return nil
+					}
+					for _, href := range hrefs {
+						if !strictValidCalAddressURI(href) {
+							t.Errorf("calendar-user-address-set href %q is not an absolute URI (RFC 5545 §3.3.3 CAL-ADDRESS)", href)
+						}
+					}
 					return nil
 				},
 			},

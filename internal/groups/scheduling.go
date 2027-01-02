@@ -190,8 +190,9 @@ func registerScheduling(r *harness.Runner) {
 				RequiresFunc: schedulingRequired,
 				Run: func(ctx context.Context, t *harness.T) error {
 					// RFC 6638 §2.4.1: principals that take part in scheduling expose
-					// CALDAV:calendar-user-address-set. (SCHEDULE-AGENT is an iCalendar
-					// parameter, not a WebDAV property.)
+					// CALDAV:calendar-user-address-set. Each href must be an absolute
+					// URI per RFC 5545 §3.3.3 (CAL-ADDRESS). (SCHEDULE-AGENT is an
+					// iCalendar parameter, not a WebDAV property.)
 					if t.Feats.CurrentPrincipal == "" {
 						return nil
 					}
@@ -200,14 +201,23 @@ func registerScheduling(r *harness.Runner) {
 						return err
 					}
 					t.ExpectMultistatus(resp)
+					var hrefs []string
 					for i := range ms.Responses {
 						for _, ps := range ms.Responses[i].Propstats {
-							if strings.Contains(ps.Status, "200") && strings.Contains(ps.Prop.InnerXML, "href") {
-								return nil
+							if strings.Contains(ps.Status, "200") {
+								hrefs = append(hrefs, ps.Prop.CalendarUserAddressSet.Hrefs...)
 							}
 						}
 					}
-					t.Errorf("principal has scheduling collections but no calendar-user-address-set")
+					if len(hrefs) == 0 {
+						t.Errorf("principal has scheduling collections but no calendar-user-address-set")
+						return nil
+					}
+					for _, href := range hrefs {
+						if !strictValidCalAddressURI(href) {
+							t.Errorf("calendar-user-address-set href %q is not an absolute URI (RFC 5545 §3.3.3 CAL-ADDRESS)", href)
+						}
+					}
 					return nil
 				},
 			},

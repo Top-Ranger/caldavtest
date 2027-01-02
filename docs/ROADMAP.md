@@ -1,18 +1,31 @@
 # CalDAV / CardDAV Test Roadmap
 
 The current registered-case inventory is in [FEATURES.md](FEATURES.md). This
-document lists only work that is not implemented. The suite currently has 640
+document lists only work that is not implemented. The suite currently has 658
 registered cases; a green run means those cases passed at their documented
 requirement levels, not that every cited RFC or frozen draft is fully covered.
 
 ## Status
 
-- **Open:** two design items: DeltaV optional-feature semantics and persistent
-  cleanup journaling for uncatchable termination.
+- **Open:** three design items: DeltaV optional-feature semantics, persistent
+  cleanup journaling for uncatchable termination, and VTIMEZONE in iTIP
+  scheduling messages.
 - **Blocked or excluded:** three entries: `19d.31c`, Apple principal property
   search and WebDAV-Push.
 
 ## Open
+
+### VTIMEZONE in iTIP scheduling messages
+
+Test set 20 covers VTIMEZONE parsing for calendar object storage and query
+filtering (20.1–20.18). VTIMEZONE handling in iTIP scheduling messages
+(REQUEST/REPLY/CANCEL delivered through scheduling outbox POST and received in
+the attendee Inbox) is not yet covered. The next design step is to derive the
+fixture requirements from RFC 5546 §3.2 and the existing scheduling test
+infrastructure: an organizer sends a REQUEST containing a VTIMEZONE-qualified
+recurring event, and the test verifies the VTIMEZONE is preserved in the
+delivered Inbox message and correctly applied when the attendee's server
+expands the recurrence for free-busy reporting.
 
 ### Persistent cleanup journal for `SIGKILL` and host crashes
 

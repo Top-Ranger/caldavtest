@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const strictValueExpectedReferenceFingerprint = "3a2d24d5225371ec6864287b674642272d78280d5761dc3029070782585eab21"
+const strictValueExpectedReferenceFingerprint = "e05255e724cc1675b92e20b7cdffb7e76f50b1a734e7610f439451e6edf578e4"
 
 func strictValueReferenceRoles() strictValueRoles {
 	return strictValueRoles{organizer: "mailto:alice@example.test", alternateOrganizer: "mailto:alice-alias@example.test", attendee: "mailto:bob@example.test", delegate: "mailto:bob-alias@example.test", otherOrganizer: "mailto:bob@example.test", owner: "mailto:alice@example.test"}
@@ -83,6 +83,59 @@ func TestStrictValueRSVPAllowsOrdinaryRequestReadings(t *testing.T) {
 			if violations := strictValueAllViolations(fixture); len(violations) != 0 {
 				t.Errorf("%s reading was rejected: %v", reading, violations)
 			}
+		}
+	}
+}
+
+func TestStrictValueDelegationAllowsOrdinaryRequestReadings(t *testing.T) {
+	profiles, err := strictValueProfiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	roles := strictValueReferenceRoles()
+	for _, profile := range profiles {
+		if profile.kind != "delegation" {
+			continue
+		}
+		var names []string
+		for _, mutation := range profile.mutations {
+			names = append(names, mutation.name)
+		}
+		if got := strings.Join(names, ","); got != "wrong-sequence-echo,invalid-delegated-to,different-uid" {
+			t.Errorf("%s delegation probes = %q", profile.name, got)
+		}
+		if profile.name != "vevent-request-delegation" {
+			continue
+		}
+		chain, err := strictValueBuildChain(profile, "urn:caldavtest:value:delegation-readings", roles)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sequence := strictValueComponentSequence(strictValueMainComponents(chain.candidate.root, "VEVENT")[0]); sequence != 7 {
+			t.Errorf("delegation control SEQUENCE = %d, want original value 7", sequence)
+		}
+		for _, reading := range []string{"without-delegated-to", "ordinary-higher-sequence"} {
+			root := strictITIPClone(chain.candidate.root)
+			component := strictValueMainComponents(root, "VEVENT")[0]
+			for index, line := range component.Properties {
+				if strictITIPPropertyName(line) == "ATTENDEE" {
+					component.Properties[index] = strictValueRemoveParameter(line, "DELEGATED-TO")
+				}
+			}
+			if reading == "ordinary-higher-sequence" {
+				strictValueSetLine(component, "SEQUENCE:8")
+			}
+			fixture := &strictValueFixture{table: profile.table, root: root, original: chain.original, roles: roles, kind: profile.kind}
+			if violations := strictValueAllViolations(fixture); len(violations) != 0 {
+				t.Errorf("%s reading was rejected: %v", reading, violations)
+			}
+		}
+		root := strictITIPClone(chain.candidate.root)
+		component := strictValueMainComponents(root, "VEVENT")[0]
+		strictValueSetLine(component, "SEQUENCE:8")
+		fixture := &strictValueFixture{table: profile.table, root: root, original: chain.original, roles: roles, kind: profile.kind}
+		if err := strictValueExpectedViolation(fixture, "SEQUENCE echo"); err != nil {
+			t.Errorf("delegated higher sequence was accepted: %v", err)
 		}
 	}
 }
@@ -184,7 +237,7 @@ func TestStrictValueReferenceProfiles(t *testing.T) {
 	if len(tables) != 22 {
 		t.Errorf("tables = %d, want 22", len(tables))
 	}
-	if mutations != 334 || outcomes[strictValueGeneral] != 318 || outcomes[strictValueStale] != 10 || outcomes[strictValueOrganizer] != 6 {
+	if mutations != 332 || outcomes[strictValueGeneral] != 316 || outcomes[strictValueStale] != 10 || outcomes[strictValueOrganizer] != 6 {
 		t.Errorf("mutations = %d, outcomes = %v", mutations, outcomes)
 	}
 	fingerprint, err := strictValueReferenceFingerprint(profiles)

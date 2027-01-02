@@ -454,6 +454,25 @@ func strictValidCollationIdentifier(identifier string) bool {
 	return identifier != "" && !strings.Contains(identifier, "*")
 }
 
+// strictValidCalAddressURI reports whether value is a RFC 5545 §3.3.3
+// CAL-ADDRESS: an absolute URI per RFC 3986. A mailto URI must contain an
+// address (('@' in the opaque part or path)). Relative references such as
+// "/dav/principals/user/" are not valid CAL-ADDRESS values.
+func strictValidCalAddressURI(value string) bool {
+	value = strings.TrimSpace(value)
+	if value == "" || strings.ContainsAny(value, " \t\r\n") {
+		return false
+	}
+	u, err := url.Parse(value)
+	if err != nil || !u.IsAbs() || u.Scheme == "" {
+		return false
+	}
+	if u.Scheme == "mailto" {
+		return strings.Contains(u.Opaque, "@") || strings.Contains(u.Path, "@")
+	}
+	return true
+}
+
 func strictWeakETag(etag string) string {
 	if strings.HasPrefix(etag, "W/") {
 		return etag

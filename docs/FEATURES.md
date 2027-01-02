@@ -186,7 +186,7 @@ Legend: **P** = positive test, **N** = negative test.
 | 5.5 | N | `MKCALENDAR` on existing calendar path | 403/409 with DAV:resource-must-be-null; existing calendar properties and members unchanged | `5.5-mkcalendar-existing-405` |
 | 5.6 | P | Optional `supported-calendar-data` is checked in its own 200 propstat and lists text/calendar when defined; absence is allowed by RFC 4791 §5.2.4 and leaves the default text/calendar version 2.0 profile | 207 when defined; no unrelated propstat can satisfy the check | `5.6-supported-calendar-data` |
 | 5.7 | P | `supported-calendar-component-set` includes at least VEVENT for a basic calendar | 207 containing VEVENT | `5.7-component-set-has-vevent` |
-| 5.7a | P | `calendar-user-address-set` on the principal lists mailto: URIs used for scheduling | 207 | `5.7a-calendar-user-address-set` |
+| 5.7a | P | `calendar-user-address-set` on the principal lists absolute URI hrefs (RFC 5545 §3.3.3 CAL-ADDRESS) used for scheduling | 207 with all hrefs validated as absolute URIs | `5.7a-calendar-user-address-set` |
 | 5.7b | P | `MKCALENDAR` with request body setting `supported-calendar-component-set` (VEVENT+VTODO) and `displayname` | 201, props set | `5.7b-mkcalendar-sets-props` |
 | 5.7c | N | `MKCALENDAR` body requesting a component type the server cannot support | 201 with verified components remains valid; failure uses MKCALENDAR 207 with a failing component-set propstat or actual 403/409/415, with no partial creation | `5.7c-mkcalendar-unsupported-comp` |
 | 5.8 | P | `calendar-timezone` property returns valid VTIMEZONE iCalendar | 207 | `5.8-calendar-timezone` |
@@ -274,7 +274,7 @@ Per RFC 4791 §7.10 only opaque VEVENTs and VFREEBUSY components are considered,
 | # | Type | Test | Expected | Case ID |
 |---|---|---|---|---|
 | 6.1 | P | `PROPFIND` inbox/outbox shows resourcetype `schedule-inbox`/`schedule-outbox` | 207 | `6.1-inbox-outbox-resourcetype` |
-| 6.2 | P | Principal exposes `calendar-user-address-set` with at least one href | 207 | `6.2-calendar-user-address-set` |
+| 6.2 | P | Principal exposes `calendar-user-address-set` with at least one href, each an absolute URI (RFC 5545 §3.3.3 CAL-ADDRESS) | 207 with all hrefs validated as absolute URIs | `6.2-calendar-user-address-set` |
 | 6.3 | P | Optional general outbox POST interoperability probe for a valid iTIP REQUEST; this is not an RFC 6638 general scheduling entry point and unsupported profiles skip | any 2xx when the implementation-specific profile is accepted | `6.3-post-itip-request-outbox` |
 | 6.4 | N | Malformed iTIP body submitted to the free-busy outbox POST entry point | 400 with `CALDAV:valid-scheduling-message` or 403/409 with `CALDAV:valid-calendar-data` (RFC 6638 §5.2 reuses both preconditions for outbox POST without ordering them) | `6.4-post-malformed-itip` |
 | 6.5 | N | Otherwise valid VFREEBUSY REQUEST submitted to outbox with `Content-Type: text/plain` | 403/409 with `CALDAV:supported-calendar-data`; actual status recorded | `6.5-post-text-plain-to-outbox` |

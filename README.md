@@ -11,7 +11,7 @@ pre-existing hrefs, and reconciles newly discovered fixtures so repeated runs do
 accumulate server-generated scheduling objects. Use dedicated test accounts as
 described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-**Status:** 640 test cases in `internal/groups/` are listed with their case IDs in
+**Status:** 648 test cases in `internal/groups/` are listed with their case IDs in
 [docs/FEATURES.md](docs/FEATURES.md). [docs/ROADMAP.md](docs/ROADMAP.md) contains
 two open design items and three blocked or excluded entries:
 `19d.31c`, Apple principal property search and WebDAV-Push.

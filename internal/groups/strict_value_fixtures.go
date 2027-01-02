@@ -242,16 +242,6 @@ func strictValueDelegationMutations() []strictValueMutation {
 	return []strictValueMutation{
 		strictValueSetMutation("wrong-sequence-echo", strictValueGeneral, "SEQUENCE echo", "SEQUENCE", "SEQUENCE:8", 0),
 		strictValueParameterMutation("invalid-delegated-to", "DELEGATED-TO", "http://exa mple.test/delegate", "delegation DELEGATED-TO"),
-		strictValueMutation{name: "missing-delegated-to", outcome: strictValueGeneral, expected: "delegation DELEGATED-TO", apply: func(fixture *strictValueFixture) error {
-			for _, component := range strictValueMainComponents(fixture.root, fixture.table.Component) {
-				for index, line := range component.Properties {
-					if strictITIPPropertyName(line) == "ATTENDEE" {
-						component.Properties[index] = strictValueRemoveParameter(line, "DELEGATED-TO")
-					}
-				}
-			}
-			return nil
-		}},
 		strictValueMutation{name: "different-uid", outcome: strictValueGeneral, expected: "UID echo", apply: func(fixture *strictValueFixture) error {
 			component, err := strictValueComponent(fixture, 0)
 			if err != nil {

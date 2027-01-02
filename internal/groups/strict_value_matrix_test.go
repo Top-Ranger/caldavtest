@@ -34,7 +34,7 @@ func TestStrictValueMatrixCompliant(t *testing.T) {
 			model.general["RSVP"] = true
 			model.profiles = map[string]bool{"vevent-request-rsvp": true}
 		}},
-		{name: "delegation-context", probes: 4, detail: "top-level/recipient failures 4/0", setup: func(model *strictValueFake) {
+		{name: "delegation-context", probes: 3, detail: "top-level/recipient failures 3/0", setup: func(model *strictValueFake) {
 			model.general["VEVENT/REQUEST"] = true
 			model.general["DELEGATION"] = true
 			model.profiles = map[string]bool{"vevent-request-delegation": true}

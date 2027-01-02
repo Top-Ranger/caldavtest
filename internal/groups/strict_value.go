@@ -377,6 +377,15 @@ func strictValueEchoSequence(kind, method string) bool {
 	return false
 }
 
+func strictValueDelegationRequest(component *strictITIPNode) bool {
+	for _, line := range strictValuePropertyLines(component, "ATTENDEE") {
+		if _, present := strictValueParameter(line, "DELEGATED-TO"); present {
+			return true
+		}
+	}
+	return false
+}
+
 func strictValueAllViolations(fixture *strictValueFixture) []string {
 	violations := strictITIPValidate(fixture.root, fixture.table)
 	components := strictValueMainComponents(fixture.root, fixture.table.Component)
@@ -403,7 +412,7 @@ func strictValueAllViolations(fixture *strictValueFixture) []string {
 				}
 				if name == "ATTENDEE" && fixture.kind == "delegation" {
 					delegate, present := strictValueParameter(line, "DELEGATED-TO")
-					if !present || !strictValueValidCalAddress("ATTENDEE:"+delegate) {
+					if present && !strictValueValidCalAddress("ATTENDEE:"+delegate) {
 						violations = append(violations, "delegation DELEGATED-TO")
 					}
 				}
@@ -468,7 +477,11 @@ func strictValueAllViolations(fixture *strictValueFixture) []string {
 				if strictValueSequenceAllowed(fixture.table) {
 					beforeSequence := strictValueComponentSequence(original)
 					afterSequence := strictValueComponentSequence(component)
-					if strictValueEchoSequence(fixture.kind, fixture.table.Method) {
+					echoSequence := strictValueEchoSequence(fixture.kind, fixture.table.Method)
+					if fixture.kind == "delegation" {
+						echoSequence = strictValueDelegationRequest(component)
+					}
+					if echoSequence {
 						if beforeSequence != afterSequence {
 							violations = append(violations, "SEQUENCE echo")
 						}

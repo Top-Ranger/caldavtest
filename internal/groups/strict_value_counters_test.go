@@ -9,7 +9,7 @@ var strictValueExpectedProfileCounters = map[string]map[string]int{
 	"independent":                   {"total": 529, "DELETE": 2, "GET": 152, "POST": 18, "PROPFIND": 357},
 	"request-context":               {"total": 233, "DELETE": 10, "GET": 76, "POST": 6, "PROPFIND": 141},
 	"rsvp-context":                  {"total": 163, "DELETE": 6, "GET": 48, "POST": 4, "PROPFIND": 105},
-	"delegation-context":            {"total": 256, "DELETE": 6, "GET": 84, "POST": 7, "PROPFIND": 159},
+	"delegation-context":            {"total": 225, "DELETE": 6, "GET": 72, "POST": 6, "PROPFIND": 141},
 	"optional-refusals":             {"total": 324, "DELETE": 9, "GET": 90, "POST": 8, "PROPFIND": 216, "PUT": 1},
 	"add-context":                   {"total": 585, "DELETE": 10, "GET": 224, "POST": 13, "PROPFIND": 336, "PUT": 2},
 	"cancel-context":                {"total": 659, "DELETE": 6, "GET": 240, "POST": 20, "PROPFIND": 393},

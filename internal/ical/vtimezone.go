@@ -40,11 +40,18 @@ func (tz Timezone) component() []byte {
 }
 
 func CalendarWithTimezone(tz Timezone, components ...[]byte) []byte {
+	return CalendarWithTimezones([]Timezone{tz}, components...)
+}
+
+func CalendarWithTimezones(tzs []Timezone, components ...[]byte) []byte {
 	vcal := Component("VCALENDAR", []Property{
 		{Name: "VERSION", Value: "2.0"},
 		{Name: "PRODID", Value: "-//caldavtest//EN"},
 	})
-	children := [][]byte{tz.component()}
+	children := make([][]byte, 0, len(tzs)+len(components))
+	for _, tz := range tzs {
+		children = append(children, tz.component())
+	}
 	children = append(children, components...)
 	return Nest(vcal, children...)
 }
@@ -89,6 +96,22 @@ func SimpleDSTTimezone(tzid, stdOffset, dstOffset string) Timezone {
 			DaylightObservance("19700329T020000", stdOffset, dstOffset,
 				Property{Name: "RRULE", Value: "FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU"},
 				Property{Name: "TZNAME", Value: "DST"},
+			),
+		},
+	}
+}
+
+func NegativeDSTTimezone(tzid, stdOffset, dstOffset string) Timezone {
+	return Timezone{
+		TZID: tzid,
+		Observances: []Observance{
+			StandardObservance("19700329T010000", dstOffset, stdOffset,
+				Property{Name: "RRULE", Value: "FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU"},
+				Property{Name: "TZNAME", Value: "IST"},
+			),
+			DaylightObservance("19701025T020000", stdOffset, dstOffset,
+				Property{Name: "RRULE", Value: "FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU"},
+				Property{Name: "TZNAME", Value: "GMT"},
 			),
 		},
 	}

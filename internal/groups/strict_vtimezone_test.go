@@ -85,9 +85,20 @@ func (f *strictVTimezoneFake) validateVTimezone(body []byte) bool {
 		if !inObservance {
 			continue
 		}
+		if strings.HasPrefix(upper, "DTSTART;") {
+			hasDTStart = true
+			if f.fault != "accept-invalid" {
+				return false
+			}
+			continue
+		}
 		if val, ok := strings.CutPrefix(trimmed, "DTSTART:"); ok {
 			hasDTStart = true
-			if !strictVTimezoneValidDateTime(strings.TrimSpace(val)) {
+			value := strings.TrimSpace(val)
+			if strings.HasSuffix(value, "Z") && f.fault != "accept-invalid" {
+				return false
+			}
+			if !strictVTimezoneValidDateTime(value) {
 				return false
 			}
 		}
@@ -122,6 +133,42 @@ func (f *strictVTimezoneFake) validateVTimezone(body []byte) bool {
 	if inObservance && (!hasDTStart || !hasOffsetFrom || !hasOffsetTo) {
 		return false
 	}
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		upper := strings.ToUpper(trimmed)
+		if strings.HasPrefix(upper, "DTSTAMP;") {
+			if f.fault != "accept-invalid" {
+				return false
+			}
+		}
+		if val, ok := strings.CutPrefix(trimmed, "DTSTAMP:"); ok {
+			value := strings.TrimSpace(val)
+			if !strings.HasSuffix(value, "Z") && f.fault != "accept-invalid" {
+				return false
+			}
+		}
+		if strings.HasPrefix(upper, "TZID:") {
+			value := strings.TrimSpace(trimmed[len("TZID:"):])
+			if value == "" && f.fault != "accept-invalid" {
+				return false
+			}
+		}
+		if strings.Contains(upper, "TZID=") {
+			parts := strictICalSplitUnquoted(trimmed, ':')
+			if len(parts) >= 1 {
+				nameAndParams := strictICalSplitUnquoted(parts[0], ';')
+				for _, param := range nameAndParams[1:] {
+					name, value, ok := strings.Cut(param, "=")
+					if ok && strings.EqualFold(name, "TZID") {
+						trimmedValue := strings.Trim(strings.TrimSpace(value), `"`)
+						if trimmedValue == "" && f.fault != "accept-invalid" {
+							return false
+						}
+					}
+				}
+			}
+		}
+	}
 	return true
 }
 
@@ -132,36 +179,101 @@ func (f *strictVTimezoneFake) resolveOffset(body []byte, tzid string) int {
 	if f.fault == "name-assumption" && strings.EqualFold(tzid, "America/New_York") {
 		return -5 * 3600
 	}
+	lookupTZID := tzid
 	lines := ical.Unfold(string(body))
+	inTZ := false
 	inObs := false
-	offsetTo := 0
+	currentTZID := ""
+	currentOffset := 0
+	result := 0
+	matched := false
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		upper := strings.ToUpper(trimmed)
 		switch upper {
+		case "BEGIN:VTIMEZONE":
+			inTZ = true
+			currentTZID = ""
+			currentOffset = 0
+		case "END:VTIMEZONE":
+			if currentTZID == lookupTZID {
+				result = currentOffset
+				matched = true
+			}
+			inTZ = false
+			inObs = false
 		case "BEGIN:STANDARD", "BEGIN:DAYLIGHT":
-			inObs = true
+			if inTZ {
+				inObs = true
+			}
 		case "END:STANDARD", "END:DAYLIGHT":
 			inObs = false
 		}
-		if inObs && strings.HasPrefix(upper, "TZOFFSETTO:") {
+		if inTZ && !inObs && strings.HasPrefix(upper, "TZID:") {
+			currentTZID = strings.TrimSpace(trimmed[len("TZID:"):])
+		}
+		if inTZ && inObs && strings.HasPrefix(upper, "TZOFFSETTO:") {
 			offsetStr := strings.TrimSpace(trimmed[len("TZOFFSETTO:"):])
 			if secs, err := ical.ParseUTCOffsetSeconds(offsetStr); err == nil {
-				offsetTo = secs
+				if f.fault == "truncate-seconds" {
+					secs = (secs / 60) * 60
+				}
+				currentOffset = secs
 			}
 		}
 	}
-	return offsetTo
+	if matched {
+		return result
+	}
+	return 0
 }
 
-func strictVTimezoneEventProperty(body []byte, name string) *strictICalProperty {
+func strictVTimezoneEventProperties(body []byte, name string) []strictICalProperty {
+	var result []strictICalProperty
 	for _, property := range strictICalProperties(body, name) {
 		if property.Component == "VEVENT" {
-			copy := property
-			return &copy
+			result = append(result, property)
 		}
 	}
-	return nil
+	return result
+}
+
+func strictVTimezoneRawTZIDForInstance(body []byte, propName string, instance int) string {
+	component := ""
+	currentInstance := -1
+	for _, line := range ical.Unfold(string(body)) {
+		trimmed := strings.TrimSpace(line)
+		upper := strings.ToUpper(trimmed)
+		if strings.HasPrefix(upper, "BEGIN:") {
+			component = strings.TrimSpace(trimmed[len("BEGIN:"):])
+			if component == "VEVENT" {
+				currentInstance++
+			}
+			continue
+		}
+		if strings.HasPrefix(upper, "END:") {
+			component = ""
+			continue
+		}
+		if component != "VEVENT" || currentInstance != instance {
+			continue
+		}
+		parts := strictICalSplitUnquoted(trimmed, ':')
+		if len(parts) < 2 {
+			continue
+		}
+		nameAndParams := strictICalSplitUnquoted(parts[0], ';')
+		if !strings.EqualFold(nameAndParams[0], propName) {
+			continue
+		}
+		for _, param := range nameAndParams[1:] {
+			name, value, ok := strings.Cut(param, "=")
+			if ok && strings.EqualFold(name, "TZID") {
+				return strings.Trim(value, `"`)
+			}
+		}
+	}
+	return ""
 }
 
 func (f *strictVTimezoneFake) serveReport(w http.ResponseWriter, path string, payload []byte) {
@@ -186,49 +298,52 @@ func (f *strictVTimezoneFake) serveReport(w http.ResponseWriter, path string, pa
 		return
 	}
 
-	var matched []string
+	matched := map[string]bool{}
 	for objectPath, body := range f.objects {
 		parent := objectPath[:strings.LastIndex(objectPath, "/")]
 		if parent != path {
 			continue
 		}
-		dtstart := strictVTimezoneEventProperty(body, "DTSTART")
-		dtend := strictVTimezoneEventProperty(body, "DTEND")
-		if dtstart == nil {
-			continue
-		}
-		wall, err := time.Parse("20060102T150405", dtstart.Value)
-		if err != nil {
-			wall, err = time.Parse("20060102T150405Z", dtstart.Value)
+		dtstarts := strictVTimezoneEventProperties(body, "DTSTART")
+		dtends := strictVTimezoneEventProperties(body, "DTEND")
+		for i, dtstart := range dtstarts {
+			wall, err := time.Parse("20060102T150405", dtstart.Value)
 			if err != nil {
+				wall, err = time.Parse("20060102T150405Z", dtstart.Value)
+				if err != nil {
+					continue
+				}
+				if start.Before(wall) && end.After(wall) {
+					matched[objectPath] = true
+				}
 				continue
 			}
-			if !start.Before(wall) || !end.After(wall) {
-				continue
+			startTZID := strictVTimezoneRawTZIDForInstance(body, "DTSTART", i)
+			offset := f.resolveOffset(body, startTZID)
+			eventStart := wall.Add(-time.Duration(offset) * time.Second)
+			eventEnd := eventStart
+			if i < len(dtends) {
+				endWall, err := time.Parse("20060102T150405", dtends[i].Value)
+				if err == nil {
+					endTZID := strictVTimezoneRawTZIDForInstance(body, "DTEND", i)
+					endOffset := f.resolveOffset(body, endTZID)
+					eventEnd = endWall.Add(-time.Duration(endOffset) * time.Second)
+				}
 			}
-			matched = append(matched, objectPath)
-			continue
-		}
-		offset := f.resolveOffset(body, dtstart.Parameters["TZID"])
-		eventStart := wall.Add(-time.Duration(offset) * time.Second)
-		eventEnd := eventStart
-		if dtend != nil {
-			endWall, err := time.Parse("20060102T150405", dtend.Value)
-			if err == nil {
-				endOffset := f.resolveOffset(body, dtend.Parameters["TZID"])
-				eventEnd = endWall.Add(-time.Duration(endOffset) * time.Second)
+			if start.Before(eventEnd) && end.After(eventStart) {
+				matched[objectPath] = true
 			}
 		}
-		if !start.Before(eventEnd) || !end.After(eventStart) {
-			continue
-		}
-		matched = append(matched, objectPath)
 	}
-	sort.Strings(matched)
+	var matchedList []string
+	for objectPath := range matched {
+		matchedList = append(matchedList, objectPath)
+	}
+	sort.Strings(matchedList)
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	w.WriteHeader(http.StatusMultiStatus)
 	_, _ = fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`)
-	for _, objectPath := range matched {
+	for _, objectPath := range matchedList {
 		_, _ = fmt.Fprintf(w, `<D:response><D:href>%s</D:href><D:propstat><D:prop><D:getetag>"vtz"</D:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`, xmlEsc(objectPath))
 	}
 	_, _ = fmt.Fprint(w, `</D:multistatus>`)
@@ -472,5 +587,169 @@ func TestStrictVTimezoneInvalidObservanceEndToEnd(t *testing.T) {
 				t.Errorf("fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
 			}
 		})
+	}
+}
+
+func TestStrictVTimezoneMultipleTimezonesEndToEnd(t *testing.T) {
+	fake, items := runStrictVTimezoneFakeCase(t, "20.9-vtimezone-multiple-timezones", "")
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("result = %+v, want PASS", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.calendars) != 0 || len(fake.objects) != 0 {
+		t.Errorf("fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+	}
+}
+
+func TestStrictVTimezoneRecurrenceIDEXDATETEndToEnd(t *testing.T) {
+	fake, items := runStrictVTimezoneFakeCase(t, "20.10-vtimezone-recurrence-id-exdate", "")
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("result = %+v, want PASS", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.calendars) != 0 || len(fake.objects) != 0 {
+		t.Errorf("fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+	}
+}
+
+func TestStrictVTimezoneSubMinuteOffsetEndToEnd(t *testing.T) {
+	for _, probe := range []struct {
+		name  string
+		fault string
+		want  harness.Status
+	}{
+		{name: "compliant", want: harness.StatusPass},
+		{name: "truncate-seconds", fault: "truncate-seconds", want: harness.StatusFail},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			fake, items := runStrictVTimezoneFakeCase(t, "20.11-vtimezone-subminute-offset", probe.fault)
+			if len(items) != 1 || items[0].Status != probe.want {
+				t.Fatalf("result = %+v, want %s", items, probe.want)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if len(fake.calendars) != 0 || len(fake.objects) != 0 {
+				t.Errorf("fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+			}
+		})
+	}
+}
+
+func TestStrictVTimezoneCaseSensitivityEndToEnd(t *testing.T) {
+	fake, items := runStrictVTimezoneFakeCase(t, "20.12-vtimezone-case-sensitivity", "")
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("result = %+v, want PASS", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.calendars) != 0 || len(fake.objects) != 0 {
+		t.Errorf("fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+	}
+}
+
+func TestStrictVTimezoneNegativeDSTEndToEnd(t *testing.T) {
+	fake, items := runStrictVTimezoneFakeCase(t, "20.13-vtimezone-negative-dst", "")
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("result = %+v, want PASS", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.calendars) != 0 || len(fake.objects) != 0 {
+		t.Errorf("fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+	}
+}
+
+func TestStrictVTimezoneObservanceDTSTARTFormatEndToEnd(t *testing.T) {
+	for _, probe := range []struct {
+		name  string
+		fault string
+		want  harness.Status
+	}{
+		{name: "compliant", want: harness.StatusPass},
+		{name: "accept-invalid", fault: "accept-invalid", want: harness.StatusFail},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			fake, items := runStrictVTimezoneFakeCase(t, "20.14-vtimezone-observance-dtstart-format", probe.fault)
+			if len(items) != 1 || items[0].Status != probe.want {
+				t.Fatalf("result = %+v, want %s", items, probe.want)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if len(fake.calendars) != 0 || len(fake.objects) != 0 {
+				t.Errorf("fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+			}
+		})
+	}
+}
+
+func TestStrictVTimezoneSpecialCharTZIDEndToEnd(t *testing.T) {
+	fake, items := runStrictVTimezoneFakeCase(t, "20.15-vtimezone-special-char-tzid", "")
+	if len(items) != 1 || items[0].Status != harness.StatusPass {
+		t.Fatalf("result = %+v, want PASS", items)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.calendars) != 0 || len(fake.objects) != 0 {
+		t.Errorf("fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+	}
+}
+
+func TestStrictVTimezoneEmptyTZIDEndToEnd(t *testing.T) {
+	for _, probe := range []struct {
+		name  string
+		fault string
+		want  harness.Status
+	}{
+		{name: "compliant", want: harness.StatusPass},
+		{name: "accept-invalid", fault: "accept-invalid", want: harness.StatusFail},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			fake, items := runStrictVTimezoneFakeCase(t, "20.16-vtimezone-empty-tzid", probe.fault)
+			if len(items) != 1 || items[0].Status != probe.want {
+				t.Fatalf("result = %+v, want %s", items, probe.want)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if len(fake.calendars) != 0 || len(fake.objects) != 0 {
+				t.Errorf("fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+			}
+		})
+	}
+}
+
+func TestStrictVTimezoneDTSTAMPTZIDEndToEnd(t *testing.T) {
+	for _, probe := range []struct {
+		name  string
+		fault string
+		want  harness.Status
+	}{
+		{name: "compliant", want: harness.StatusPass},
+		{name: "accept-invalid", fault: "accept-invalid", want: harness.StatusFail},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			fake, items := runStrictVTimezoneFakeCase(t, "20.17-vtimezone-dtstamp-tzid", probe.fault)
+			if len(items) != 1 || items[0].Status != probe.want {
+				t.Fatalf("result = %+v, want %s", items, probe.want)
+			}
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			if len(fake.calendars) != 0 || len(fake.objects) != 0 {
+				t.Errorf("fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
+			}
+		})
+	}
+}
+
+func TestStrictVTimezoneCalendarTZPrecedenceEndToEnd(t *testing.T) {
+	fake, items := runStrictVTimezoneFakeCase(t, "20.18-vtimezone-calendar-tz-precedence", "")
+	if len(items) != 1 {
+		t.Fatalf("result count = %d, want 1", len(items))
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.calendars) != 0 || len(fake.objects) != 0 {
+		t.Errorf("fixtures leaked: calendars=%v objects=%v", fake.calendars, fake.objects)
 	}
 }

@@ -214,3 +214,43 @@ func TestCountComponentsZero(t *testing.T) {
 		t.Errorf("CountComponents(VTIMEZONE) = %d, want 0", got)
 	}
 }
+
+func TestCalendarWithTimezones(t *testing.T) {
+	tzA := FixedOffsetTimezone("Test/Multi/A", "+0200")
+	tzB := FixedOffsetTimezone("Test/Multi/B", "-0500")
+	body := CalendarWithTimezones([]Timezone{tzA, tzB})
+	s := string(body)
+	if !strings.Contains(s, "TZID:Test/Multi/A") {
+		t.Error("missing TZID:Test/Multi/A")
+	}
+	if !strings.Contains(s, "TZID:Test/Multi/B") {
+		t.Error("missing TZID:Test/Multi/B")
+	}
+	if got := CountComponents(body, "VTIMEZONE"); got != 2 {
+		t.Errorf("CountComponents(VTIMEZONE) = %d, want 2", got)
+	}
+}
+
+func TestNegativeDSTTimezone(t *testing.T) {
+	tz := NegativeDSTTimezone("Test/Ireland", "+0100", "+0000")
+	body := CalendarWithTimezone(tz)
+	s := string(body)
+	if !strings.Contains(s, "BEGIN:STANDARD") {
+		t.Error("missing BEGIN:STANDARD")
+	}
+	if !strings.Contains(s, "BEGIN:DAYLIGHT") {
+		t.Error("missing BEGIN:DAYLIGHT")
+	}
+	if !strings.Contains(s, "TZOFFSETTO:+0100") {
+		t.Error("missing STANDARD TZOFFSETTO:+0100")
+	}
+	if !strings.Contains(s, "TZOFFSETTO:+0000") {
+		t.Error("missing DAYLIGHT TZOFFSETTO:+0000")
+	}
+	if !strings.Contains(s, "TZNAME:IST") {
+		t.Error("missing TZNAME:IST")
+	}
+	if !strings.Contains(s, "TZNAME:GMT") {
+		t.Error("missing TZNAME:GMT")
+	}
+}
